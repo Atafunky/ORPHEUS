@@ -401,6 +401,21 @@ impl ContactWorld {
         &self.shapes
     }
 
+    /// Aggregate finite fat bounds across all static shapes in this world.
+    pub fn scene_bounds(&self) -> Option<ContactBounds> {
+        let mut iter = self.shapes.iter().filter_map(|shape| shape.fat_bounds());
+        let first = iter.next()?;
+        let mut low = first.low;
+        let mut high = first.high;
+        for bounds in iter {
+            for axis in 0..3 {
+                low[axis] = low[axis].min(bounds.low[axis]);
+                high[axis] = high[axis].max(bounds.high[axis]);
+            }
+        }
+        Some(ContactBounds { low, high })
+    }
+
     pub fn shape_breakable_placement(&self, id: u32) -> Option<usize> {
         self.shape(id)?.breakable_placement()
     }

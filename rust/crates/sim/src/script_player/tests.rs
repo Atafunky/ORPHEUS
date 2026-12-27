@@ -3662,7 +3662,10 @@ fn posed_volley_keeps_the_authored_shot_frame_and_drains_unposed_reports() {
         panic!("expected the opening shot")
     };
     assert_eq!(shot.source, spawn.entity);
-    assert_eq!(shot.origin, [1.0, 3.55, 3.0]);
+    assert_eq!(
+        shot.origin,
+        [1.0, 2.0 + MoverSettings::default().eye_height(false), 3.0]
+    );
     assert_eq!(shot.shot_frame, 101);
     assert_eq!(shot.command, command);
     assert_eq!(
@@ -3834,7 +3837,10 @@ fn secondary_volley_uses_authored_projectile_and_owner_lease() {
         (spawn.entity, fire.frame)
     );
     assert_eq!((rocket.shot.instance, rocket.shot.raw_state), (1, 1));
-    assert_eq!(rocket.origin, [1.0, 3.55, 3.0]);
+    assert_eq!(
+        rocket.origin,
+        [1.0, 2.0 + MoverSettings::default().eye_height(false), 3.0]
+    );
     assert_eq!(rocket.direction, aim_direction(&fire));
     assert_eq!(
         rocket.ballistics.definition,

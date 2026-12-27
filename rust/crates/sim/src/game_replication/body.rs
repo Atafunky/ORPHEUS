@@ -195,6 +195,7 @@ impl BodyScript {
         step: BodyStep,
         frame_us: u32,
         previously_processed: Option<u32>,
+        blockers: &[crate::contact_cache::CapsulePose],
     ) -> io::Result<()> {
         if command.frame > *buffers.frame {
             if let Err(error) = runtime.advance(command, mover, step) {
@@ -248,7 +249,9 @@ impl BodyScript {
         mover.set_surface_target_mode(runtime.surface_target_mode());
         mover.set_authored_facing(runtime.authored_facing());
         mover.set_tether(runtime.active_tether());
-        mover.set_mover_override(runtime.mover_override());
+        mover
+            .set_mover_override(runtime.mover_override(), blockers)
+            .map_err(|err| invalid(format!("mover override failed: {err:?}")))?;
         let velocity_changes = runtime.take_velocity_changes();
         if runtime
             .vitals()

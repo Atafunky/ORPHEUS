@@ -144,6 +144,7 @@ impl<'a> BotQueries<'a> {
                             clear = false;
                             break;
                         }
+                        EdgeQuery::Error(err) => return PathQuery::Error(err),
                     }
                 }
                 if clear && validated.len() >= 2 {
@@ -254,7 +255,7 @@ impl<'a> BotQueries<'a> {
         let Some(settings) = self.movers.for_body(bot.spawn.body) else {
             return;
         };
-        let eye = crate::game_combat::eye_height(bot.spawn.hero, false);
+        let eye = settings.eye_height(false);
         pursuit.pursue(
             bot,
             tick,
@@ -276,7 +277,7 @@ impl<'a> BotQueries<'a> {
             feet: bot.position,
             height: settings.stand_height,
             radius: settings.stand_radius,
-            eye: crate::game_combat::eye_height(bot.spawn.hero, false),
+            eye: settings.eye_height(false),
         }
     }
 

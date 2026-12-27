@@ -17,12 +17,105 @@ impl BotCatalog {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BotWalk {
+    pub speed: f64,
+    pub acceleration: f64,
+    pub brake: f64,
+    pub jump_speed: f64,
+    pub step_up: f64,
+}
+
+impl BotWalk {
+    pub fn from_mover(run_forward: f64, accel_ground: f64, decel_ground_base: f64) -> Self {
+        let defaults = MoverSettings::default();
+        Self::from_mover_with_jump(
+            run_forward,
+            accel_ground,
+            decel_ground_base,
+            defaults.jump_speed,
+            defaults.step_up,
+        )
+    }
+
+    pub fn from_mover_with_jump(
+        run_forward: f64,
+        accel_ground: f64,
+        decel_ground_base: f64,
+        jump_speed: f64,
+        step_up: f64,
+    ) -> Self {
+        Self {
+            speed: run_forward,
+            acceleration: accel_ground * run_forward,
+            brake: decel_ground_base * run_forward,
+            jump_speed,
+            step_up,
+        }
+    }
+
+    pub fn from_settings(settings: &MoverSettings) -> Self {
+        Self::from_mover_with_jump(
+            settings.run_forward,
+            settings.accel_ground,
+            settings.decel_ground_base,
+            settings.jump_speed,
+            settings.step_up,
+        )
+    }
+}
+
+impl Default for BotWalk {
+    fn default() -> Self {
+        Self::from_settings(&MoverSettings::default())
+    }
+}
+
 impl Bot {
+    /// Collision capsule radius for this bot (falls back to `MoverSettings::default().stand_radius` if unbound).
+    pub(crate) fn collision_radius(&self) -> f64 {
+        self.collision
+            .as_ref()
+            .map_or(MoverSettings::default().stand_radius, |c| {
+                f64::from(c.body.radius())
+            })
+    }
+
     /// Update the bot's bound `ContactWorld` layer (e.g. when dynamic solid walls change).
     pub(crate) fn set_contact_layer(&mut self, world: Arc<ContactWorld>) {
         if let Some(collision) = &mut self.collision {
             collision.body.set_contact_layer(world);
         }
+    }
+
+    /// Swap the bot's `ContactWorld` layer, optionally sweeping the bot upward
+    /// against `carry.1` (so ceilings stop the lift naturally) before switching.
+    pub(crate) fn carry_on_contact_layer(
+        &mut self,
+        world: Arc<ContactWorld>,
+        carry: Option<([f64; 3], &Arc<ContactWorld>)>,
+        dt: f64,
+    ) -> Result<(), crate::contact_hull::HullContactError> {
+        let Some(collision) = &mut self.collision else {
+            return Ok(());
+        };
+        if let Some((delta, rider_world)) = carry {
+            if let Some(displacement) = crate::script_init::SweptDisplacement::new(delta) {
+                collision.body.set_contact_layer(Arc::clone(rider_world));
+                let start = collision.body.position();
+                let mut staged = collision.body.fresh_at(start);
+                let moved = staged.move_capsule_against(displacement.delta(), dt as f32, &[])?;
+                let end = moved.position;
+                let feet: [f64; 3] = std::array::from_fn(|axis| {
+                    snap(self.position[axis] + f64::from(end[axis]) - f64::from(start[axis]))
+                });
+                staged.teleport(standing_origin(feet, collision.lift));
+                collision.body = staged;
+                self.position = feet;
+            }
+        }
+        collision.body.set_contact_layer(world);
+        Ok(())
     }
 
     /// Match the player mover's next-frame activation and retirement semantics.
@@ -490,13 +583,17 @@ impl Bot {
     }
 
     /// Attempt one scheduled capsule move without changing steering or velocity.
-    pub(crate) fn apply_scripted_motion(&mut self, tick: u32, motion: ScriptedMotion) -> bool {
+    pub(crate) fn apply_scripted_motion(
+        &mut self,
+        tick: u32,
+        motion: ScriptedMotion,
+    ) -> Result<bool, crate::contact_hull::HullContactError> {
         if self.dead {
-            return false;
+            return Ok(false);
         }
         let blockers = self.movement_blocker_snapshot(tick);
         let Some(collision) = self.collision.as_mut() else {
-            return false;
+            return Ok(false);
         };
         let from = self.position;
         let blockers = blockers.as_deref().unwrap_or(&[]);
@@ -509,30 +606,19 @@ impl Bot {
                     .chain(to)
                     .all(|axis| (axis as f32).is_finite())
                 {
-                    return false;
+                    return Err(crate::contact_hull::HullContactError::NonFiniteSweep);
                 }
-                let Ok(after) = collision.try_advance(
-                    tick,
-                    from,
-                    to,
-                    TICK_PERIOD.as_secs_f64(),
-                    blockers,
-                    None,
-                ) else {
-                    return false;
-                };
-                after
+                collision.try_advance(tick, from, to, TICK_PERIOD.as_secs_f64(), blockers, None)?
             }
             ScriptedMotion::Relocate(relocation) => {
                 let Some(to) = relocation.destination_from(from) else {
-                    return false;
+                    return Ok(false);
                 };
                 if !collision
                     .body
-                    .relocate_if_clear(standing_origin(to, collision.lift), blockers)
-                    .unwrap_or(false)
+                    .relocate_if_clear(standing_origin(to, collision.lift), blockers)?
                 {
-                    return false;
+                    return Ok(false);
                 }
                 if let Some(trace) = &mut collision.trace {
                     trace.last_clip = None;
@@ -543,15 +629,11 @@ impl Bot {
             }
             ScriptedMotion::Teleport(relocation) => {
                 let Some(to) = relocation.teleport_destination() else {
-                    return false;
+                    return Err(crate::contact_hull::HullContactError::NonFiniteSweep);
                 };
                 let origin = standing_origin(to, collision.lift);
-                if !collision
-                    .body
-                    .relocate_if_clear(origin, blockers)
-                    .unwrap_or(false)
-                {
-                    return false;
+                if !collision.body.relocate_if_clear(origin, blockers)? {
+                    return Ok(false);
                 }
                 if let Some(trace) = &mut collision.trace {
                     trace.last_clip = None;
@@ -562,15 +644,14 @@ impl Bot {
             }
         };
         if !after.into_iter().all(f64::is_finite) {
-            eprintln!("bot scripted motion produced non-finite position {after:?} at tick {tick}");
-            return false;
+            return Err(crate::contact_hull::HullContactError::NonFiniteSweep);
         }
         self.position = after;
         if after != from {
             self.walk_route = None;
             self.moved_tick = Some(tick);
         }
-        true
+        Ok(true)
     }
 
     pub(crate) fn walk_speed(&self) -> f64 {
@@ -730,8 +811,7 @@ impl Bot {
             .any(|&(frame, _)| frame == tick)
         {
             let mut velocity = [x * fraction / dt, y * fraction / dt, z * fraction / dt];
-            // Patrol walk ticks do not carry a per-bot MoverSettings; plumb jump_speed via BotWalk when refactoring bot profiles.
-            let jump_speed = MoverSettings::default().jump_speed;
+            let jump_speed = self.walk.jump_speed;
             for &(_, change) in self
                 .velocity_changes
                 .iter()
@@ -744,13 +824,20 @@ impl Bot {
         self.velocity_changes.retain(|&(frame, _)| frame > tick);
         let blockers = self.movement_blocker_snapshot(tick);
         let collision = self.collision.as_mut().expect("bound objective capsule");
-        self.position = collision.advance(
+        self.position = match collision.try_advance(
             tick,
             start,
             intended,
             dt,
             blockers.as_deref().unwrap_or(&[]),
-        );
+            None,
+        ) {
+            Ok(pos) => pos,
+            Err(err) => {
+                self.last_contact_error = Some((tick, err));
+                start
+            }
+        };
         if self.position == start {
             self.stop_objective(tick);
             return;

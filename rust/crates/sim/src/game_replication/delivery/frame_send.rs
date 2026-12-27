@@ -163,14 +163,14 @@ impl WorldDelivery {
             None
         } else {
             let ack_floor = self.last_command_ack;
+            let ack_lead = history.map_or(
+                crate::mover_correction::MIN_ACK_LEAD,
+                crate::mover_correction::CorrectionHistory::ack_lead,
+            );
             let passes_ack = |candidate: &crate::mover_correction::Correction| {
                 protect_correction
-                    || ack_floor.is_none_or(|floor| {
-                        candidate
-                            .frame()
-                            .saturating_add(crate::mover_correction::ACK_LEAD)
-                            >= floor
-                    })
+                    || ack_floor
+                        .is_none_or(|floor| candidate.frame().saturating_add(ack_lead) >= floor)
             };
             owner_history
                 .and_then(|(id, history)| {
@@ -291,8 +291,14 @@ impl WorldDelivery {
             let ack = history.map_or(newest, |history| {
                 history.command_ack(tick, Some(newest), selected)
             });
+            let ack_lead = history.map_or(
+                crate::mover_correction::MIN_ACK_LEAD,
+                crate::mover_correction::CorrectionHistory::ack_lead,
+            );
             let ack = pending.map_or(ack, |pending| {
-                selected.unwrap_or(&pending.pose).limit_replay_ack(ack)
+                selected
+                    .unwrap_or(&pending.pose)
+                    .limit_replay_ack_with_lead(ack, ack_lead)
             });
             floor.map_or(ack, |min_ack| ack.max(min_ack))
         };
@@ -369,6 +375,7 @@ impl WorldDelivery {
                     sequence: sent.sequence,
                     pose: correction,
                     retry: false,
+                    sent_at: self.last_input_received,
                 });
             }
             if detached {

@@ -261,6 +261,10 @@ pub enum StateKind {
     MotionCurveControl,
     ZeroMotionCurve,
     ModelPoseRecord,
+    ServerMotionDrive,
+    StatusVisualEffect,
+    ModifierScale,
+    SubgraphLifecycle,
     YawSteer(YawSteerConfig),
     CameraOrbit(CameraOrbitSettings),
     PlacementCast {

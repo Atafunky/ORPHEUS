@@ -1041,11 +1041,7 @@ mod tests {
         let map = GameMap::practice_range();
         let bots = bots.make(map.map_guid, |body| {
             let mover = movers.require_for_body(body).unwrap();
-            BotWalk::from_mover(
-                mover.run_forward,
-                mover.accel_ground,
-                mover.decel_ground_base,
-            )
+            BotWalk::from_settings(mover)
         });
         let card = PlayerCard {
             account: [0x1234_5678, 0x0100_0000_0000_0000],

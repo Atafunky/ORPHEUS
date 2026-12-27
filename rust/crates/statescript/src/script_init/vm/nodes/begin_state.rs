@@ -1157,6 +1157,10 @@ fn classify_generic_player_state(node: &Node) -> Option<StateKind> {
             decel_deg: 0.0,
         }),
         "STU_54A1A6B6" => StateKind::ModelPoseRecord,
+        "STU_4773DA56" => StateKind::ServerMotionDrive,
+        "STU_4D076571" => StateKind::StatusVisualEffect,
+        "STU_D1BF5FA6" => StateKind::ModifierScale,
+        "STU_D09BD154" => StateKind::SubgraphLifecycle,
         "STU_EF4C12FB" => StateKind::DirectionalDash,
         "STU_1E356736" if crate::script_init::shapes::is_zero_motion_curve(node) => {
             StateKind::ZeroMotionCurve

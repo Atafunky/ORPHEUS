@@ -11,11 +11,13 @@ use super::{
 };
 use crate::{game_combat::CombatError, vitals::Death};
 
+type SolidWallEntry = (u32, [f64; 3], i32, [f32; 3], f64);
+
 /// Dynamic convex-box solid-wall layer composed on top of the active room `ContactWorld`.
 pub(in crate::game_combat) struct DynamicWallContacts {
     layer: Arc<ContactWorld>,
     base_ptr: usize,
-    walls: Vec<(u32, [f64; 3], i32)>,
+    walls: Vec<SolidWallEntry>,
 }
 
 impl DynamicWallContacts {
@@ -24,7 +26,29 @@ impl DynamicWallContacts {
     }
 }
 
-pub(in crate::game_combat) const SOLID_WALL_HALF_EXTENTS: [f32; 3] = [0.78, 1.7, 0.78];
+fn actor_inside_oriented_wall(
+    actor_feet: [f64; 3],
+    actor_radius: f64,
+    wall_pos: [f64; 3],
+    wall_yaw: i32,
+    half_extents: [f32; 3],
+    center_y: f64,
+) -> Option<f64> {
+    let wall_bottom = wall_pos[1] + center_y - f64::from(half_extents[1]);
+    let wall_top = wall_pos[1] + center_y + f64::from(half_extents[1]);
+    if actor_feet[1] < wall_bottom - 0.05 || actor_feet[1] >= wall_top {
+        return None;
+    }
+    let dx = actor_feet[0] - wall_pos[0];
+    let dz = actor_feet[2] - wall_pos[2];
+    let angle = f64::from(wall_yaw) * std::f64::consts::TAU / 65_536.0;
+    let (sin_y, cos_y) = angle.sin_cos();
+    let local_x = dx * cos_y + dz * sin_y;
+    let local_z = -dx * sin_y + dz * cos_y;
+    (local_x.abs() <= f64::from(half_extents[0]) + actor_radius
+        && local_z.abs() <= f64::from(half_extents[2]) + actor_radius)
+        .then_some(wall_top)
+}
 
 impl RoomSimulation {
     /// Count all living solid-wall structures (e.g. Mei Ice Wall pillars).
@@ -45,13 +69,21 @@ impl RoomSimulation {
         &mut self,
         dt: f64,
     ) -> Result<(), CombatError> {
-        let walls: Vec<(u32, [f64; 3], i32)> = self
-            .iter_pets()
-            .filter(|(_, pet)| {
-                pet.solid_wall && pet.vitals.as_ref().is_none_or(|v| v.death().is_none())
-            })
-            .map(|(wire, pet)| (wire, pet.position, pet.yaw))
-            .collect();
+        let mut walls: Vec<SolidWallEntry> = Vec::new();
+        for (wire, pet) in self.iter_pets() {
+            if pet.solid_wall && pet.vitals.as_ref().is_none_or(|v| v.death().is_none()) {
+                let (half_extents, center_y) = pet.solid_wall_bounds.ok_or_else(|| {
+                    CombatError::ObjectiveContacts(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        format!(
+                            "solid_wall pet 0x{wire:08x} (def 0x{:016x}) missing CASC solid_wall_bounds",
+                            pet.definition
+                        ),
+                    ))
+                })?;
+                walls.push((wire, pet.position, pet.yaw, half_extents, center_y));
+            }
+        }
 
         if walls.is_empty() && self.services().dynamic_wall_contacts.is_none() {
             return Ok(());
@@ -116,22 +148,18 @@ impl RoomSimulation {
             .services()
             .dynamic_wall_contacts
             .as_ref()
-            .map(|c| c.walls.iter().map(|&(w, _, _)| w).collect())
+            .map(|c| c.walls.iter().map(|&(w, _, _, _, _)| w).collect())
             .unwrap_or_default();
 
         let mut shapes = Vec::with_capacity(walls.len());
-        let half_h = f64::from(SOLID_WALL_HALF_EXTENTS[1]);
-        for &(_, pos, yaw) in &walls {
+        for &(_, pos, yaw, half_extents, center_y) in &walls {
             let half_angle = (f64::from(yaw) * std::f64::consts::TAU / 65_536.0) * 0.5;
             let (sin_h, cos_h) = half_angle.sin_cos();
             let frame = ContactFrame {
-                translation: [pos[0] as f32, (pos[1] + half_h) as f32, pos[2] as f32],
+                translation: [pos[0] as f32, (pos[1] + center_y) as f32, pos[2] as f32],
                 rotation: [0.0, sin_h as f32, 0.0, cos_h as f32],
             };
-            let hull = box_hull(
-                SOLID_WALL_HALF_EXTENTS,
-                orpheus_physics::surface_mask::MOVER_CATEGORY,
-            );
+            let hull = box_hull(half_extents, orpheus_physics::surface_mask::MOVER_CATEGORY);
             shapes.push(
                 StaticShape::new(StaticGeometry::Hull(Arc::new(hull)), Some(frame))
                     .map_err(|e| CombatError::ObjectiveContacts(std::io::Error::other(e)))?,
@@ -142,10 +170,10 @@ impl RoomSimulation {
                 .map_err(|e| CombatError::ObjectiveContacts(std::io::Error::other(e)))?,
         );
 
-        let newly_spawned: Vec<([f64; 3], f64)> = walls
+        let newly_spawned: Vec<([f64; 3], i32, [f32; 3], f64)> = walls
             .iter()
-            .filter(|(wire, _, _)| !prev_wires.contains(wire))
-            .map(|&(_, pos, _)| (pos, pos[1] + f64::from(SOLID_WALL_HALF_EXTENTS[1]) * 2.0))
+            .filter(|(wire, _, _, _, _)| !prev_wires.contains(wire))
+            .map(|&(_, pos, yaw, half_extents, center_y)| (pos, yaw, half_extents, center_y))
             .collect();
 
         let player_entities: Vec<_> = self
@@ -159,16 +187,18 @@ impl RoomSimulation {
                 let feet = player.mover.pose().position;
                 let (_, radius) = player.mover.capsule();
                 let mut best_lift: Option<f64> = None;
-                for &(wall_pos, wall_top) in &newly_spawned {
-                    let dx = feet[0] - wall_pos[0];
-                    let dz = feet[2] - wall_pos[2];
-                    let reach = radius + f64::from(SOLID_WALL_HALF_EXTENTS[0]);
-                    if dx.hypot(dz) < reach
-                        && feet[1] >= wall_pos[1] - 0.1
-                        && feet[1] < wall_top
-                        && best_lift.is_none_or(|prev| wall_top > prev)
-                    {
-                        best_lift = Some(wall_top);
+                for &(wall_pos, wall_yaw, half_extents, center_y) in &newly_spawned {
+                    if let Some(wall_top) = actor_inside_oriented_wall(
+                        feet,
+                        radius,
+                        wall_pos,
+                        wall_yaw,
+                        half_extents,
+                        center_y,
+                    ) {
+                        if best_lift.is_none_or(|prev| wall_top > prev) {
+                            best_lift = Some(wall_top);
+                        }
                     }
                 }
                 if let Some(top) = best_lift {
@@ -189,7 +219,28 @@ impl RoomSimulation {
         let bot_entities: Vec<_> = self.actors_index().by_wire.values().copied().collect();
         for entity in bot_entities {
             if let Some(mut state) = self.world.get_mut::<crate::game_combat::BotState>(entity) {
-                state.bot.set_contact_layer(Arc::clone(&new_world));
+                let feet = state.bot.position;
+                let radius = state.bot.collision_radius();
+                let mut best_lift: Option<f64> = None;
+                for &(wall_pos, wall_yaw, half_extents, center_y) in &newly_spawned {
+                    if let Some(wall_top) = actor_inside_oriented_wall(
+                        feet,
+                        radius,
+                        wall_pos,
+                        wall_yaw,
+                        half_extents,
+                        center_y,
+                    ) {
+                        if best_lift.is_none_or(|prev| wall_top > prev) {
+                            best_lift = Some(wall_top);
+                        }
+                    }
+                }
+                let carry = best_lift.map(|top| ([0.0, top - feet[1], 0.0], &prev_layer));
+                state
+                    .bot
+                    .carry_on_contact_layer(Arc::clone(&new_world), carry, dt)
+                    .map_err(|e| CombatError::ObjectiveContacts(std::io::Error::other(e)))?;
             }
         }
 

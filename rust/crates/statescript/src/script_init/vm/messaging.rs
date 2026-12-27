@@ -323,10 +323,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 };
                 if target == site.entity {
                     self.start_loaded_script(site, &request)?;
-                    if let Some(__w) = self.world.messaging_mut() {
-                        if !__w.play_script(site, target, request) {
-                            self.report(site, Issue::UnsupportedField("PlayScript self component"));
-                        }
+                    if let Some(messaging) = self.world.messaging_mut() {
+                        let _mirrored = messaging.play_script(site, target, request);
                     }
                 } else if !self
                     .world
@@ -363,13 +361,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         };
                         if target == site.entity {
                             self.start_loaded_script(site, &request)?;
-                            if let Some(__w) = self.world.messaging_mut() {
-                                if !__w.play_script(site, target, request) {
-                                    self.report(
-                                        site,
-                                        Issue::UnsupportedField("PlayScript self component"),
-                                    );
-                                }
+                            if let Some(messaging) = self.world.messaging_mut() {
+                                let _mirrored = messaging.play_script(site, target, request);
                             }
                         } else if !self
                             .world

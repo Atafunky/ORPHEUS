@@ -729,11 +729,7 @@ impl SceneAssets {
         };
         let mut bots = self.bots.try_make(map.map_guid, |body| {
             let settings = self.movers.require_for_body(body)?;
-            Ok::<_, io::Error>(BotWalk::from_mover(
-                settings.run_forward,
-                settings.accel_ground,
-                settings.decel_ground_base,
-            ))
+            Ok::<_, io::Error>(BotWalk::from_settings(settings))
         })?;
         let practice_target_setup = map.hero_target_spawn.and_then(|spawn| {
             let mut heroes: Vec<_> = self
@@ -754,11 +750,7 @@ impl SceneAssets {
                 .unwrap_or(crate::game_bots::BOT_ENTITY.saturating_sub(1))
                 .saturating_add(1);
             let settings = self.movers.for_body(body)?;
-            let walk = crate::game_bots::BotWalk::from_mover(
-                settings.run_forward,
-                settings.accel_ground,
-                settings.decel_ground_base,
-            );
+            let walk = crate::game_bots::BotWalk::from_settings(settings);
             bots.push(crate::game_bots::Bot::practice_target(
                 entity,
                 hero,

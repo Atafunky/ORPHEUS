@@ -55,7 +55,11 @@ fn swept_bot_displacement_requires_a_live_capsule_and_preserves_motion() {
         SweptDisplacement::new(serde_json::from_value(input["displacement"].clone()).unwrap())
             .unwrap();
     let mut free = walker([0.0, 0.0, 10.0]);
-    assert!(!free.apply_scripted_motion(1, ScriptedMotion::Sweep(displacement)));
+    assert!(
+        !free
+            .apply_scripted_motion(1, ScriptedMotion::Sweep(displacement))
+            .unwrap()
+    );
     assert_eq!(free.position, [0.0; 3]);
     free.attach_collision(
         &settings,
@@ -69,7 +73,10 @@ fn swept_bot_displacement_requires_a_live_capsule_and_preserves_motion() {
     free.held = [21, -32];
     let before = free.movement(1);
     let input_tick = free.input_tick;
-    assert!(free.apply_scripted_motion(2, ScriptedMotion::Sweep(displacement)));
+    assert!(
+        free.apply_scripted_motion(2, ScriptedMotion::Sweep(displacement))
+            .unwrap()
+    );
     assert_eq!(free.position, displacement.delta().map(f64::from));
     let after = free.movement(2);
     assert_eq!(after.velocity, before.velocity);
@@ -81,7 +88,11 @@ fn swept_bot_displacement_requires_a_live_capsule_and_preserves_motion() {
     assert_eq!(free.moved_tick, Some(2));
     free.dead = true;
     let stopped = free.position;
-    assert!(!free.apply_scripted_motion(3, ScriptedMotion::Sweep(displacement)));
+    assert!(
+        !free
+            .apply_scripted_motion(3, ScriptedMotion::Sweep(displacement))
+            .unwrap()
+    );
     assert_eq!(free.position, stopped);
 
     let wall = Mesh {
@@ -115,7 +126,7 @@ fn swept_bot_displacement_requires_a_live_capsule_and_preserves_motion() {
         SweptDisplacement::new(serde_json::from_value(input["wall_displacement"].clone()).unwrap())
             .unwrap();
     let sweep = ScriptedMotion::Sweep(displacement);
-    assert!(blocked.apply_scripted_motion(10, sweep));
+    assert!(blocked.apply_scripted_motion(10, sweep).unwrap());
     assert!(blocked.position[2] > fixture["expected"]["wall_min_z"].as_f64().unwrap());
     assert!(blocked.position[2] < fixture["expected"]["wall_max_z"].as_f64().unwrap());
     assert_eq!(blocked.velocity, before.velocity);
@@ -128,7 +139,7 @@ fn swept_bot_displacement_requires_a_live_capsule_and_preserves_motion() {
     assert_eq!(clip.tick, 10);
     assert_eq!(clip.after, blocked.position);
     let stopped = blocked.position;
-    assert!(blocked.apply_scripted_motion(11, sweep));
+    assert!(blocked.apply_scripted_motion(11, sweep).unwrap());
     let tolerance = fixture["expected"]["repeated_block_tolerance"]
         .as_f64()
         .unwrap();
@@ -137,13 +148,17 @@ fn swept_bot_displacement_requires_a_live_capsule_and_preserves_motion() {
 
     let behind_wall = displacement.delta().map(f64::from);
     let relocation = ScriptedMotion::Relocate(Relocation::new(behind_wall).unwrap());
-    assert!(blocked.apply_scripted_motion(12, relocation));
+    assert!(blocked.apply_scripted_motion(12, relocation).unwrap());
     assert_eq!(blocked.position, behind_wall);
     assert!(blocked.last_contact_clip().is_none());
     assert_eq!(blocked.velocity, before.velocity);
     assert_eq!(blocked.moved_tick, Some(12));
     let teleport = |to| ScriptedMotion::Teleport(Relocation::new(to).unwrap());
-    assert!(blocked.apply_scripted_motion(13, teleport([0.0; 3])));
+    assert!(
+        blocked
+            .apply_scripted_motion(13, teleport([0.0; 3]))
+            .unwrap()
+    );
     assert_eq!(blocked.position, [0.0; 3]);
 
     let mut actor_blocked = walker([0.0, 0.0, 10.0]);
@@ -160,7 +175,7 @@ fn swept_bot_displacement_requires_a_live_capsule_and_preserves_motion() {
     let actor_feet = serde_json::from_value(input["actor_feet"].clone()).unwrap();
     let actor = standing_capsule(&settings, actor_feet);
     actor_blocked.set_movement_blockers(20, vec![actor]);
-    assert!(actor_blocked.apply_scripted_motion(20, sweep));
+    assert!(actor_blocked.apply_scripted_motion(20, sweep).unwrap());
     assert!(actor_blocked.position[2] > fixture["expected"]["wall_min_z"].as_f64().unwrap());
     assert!(actor_blocked.position[2] < fixture["expected"]["wall_max_z"].as_f64().unwrap());
     assert_eq!(actor_blocked.velocity, before.velocity);
@@ -172,7 +187,7 @@ fn swept_bot_displacement_requires_a_live_capsule_and_preserves_motion() {
     );
     let before_relocation = actor_blocked.position;
     let occupied = ScriptedMotion::Relocate(Relocation::new(actor_feet).unwrap());
-    assert!(!actor_blocked.apply_scripted_motion(20, occupied));
+    assert!(!actor_blocked.apply_scripted_motion(20, occupied).unwrap());
     assert_eq!(actor_blocked.position, before_relocation);
 
     actor_blocked.set_movement_blockers(21, vec![actor]);
@@ -182,7 +197,11 @@ fn swept_bot_displacement_requires_a_live_capsule_and_preserves_motion() {
         .unwrap()
         .body
         .capsule_pose();
-    assert!(!actor_blocked.apply_scripted_motion(21, teleport(actor_feet)));
+    assert!(
+        !actor_blocked
+            .apply_scripted_motion(21, teleport(actor_feet))
+            .unwrap()
+    );
     assert_eq!(actor_blocked.position, before_relocation);
     assert_eq!(
         actor_blocked
@@ -195,7 +214,11 @@ fn swept_bot_displacement_requires_a_live_capsule_and_preserves_motion() {
     );
     assert_eq!(actor_blocked.moved_tick, Some(20));
     assert_eq!(actor_blocked.velocity, before.velocity);
-    assert!(actor_blocked.apply_scripted_motion(21, teleport(behind_wall)));
+    assert!(
+        actor_blocked
+            .apply_scripted_motion(21, teleport(behind_wall))
+            .unwrap()
+    );
     assert_eq!(actor_blocked.position, behind_wall);
     assert_eq!(actor_blocked.moved_tick, Some(21));
 }

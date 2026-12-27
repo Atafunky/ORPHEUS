@@ -361,15 +361,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                             Issue::UnsupportedField("velocity ops service"),
                                         );
                                     }
-                                } else if script_expr::valid_entity(entity)
-                                    && !self.world.combat_mut().is_some_and(|__w| {
-                                        __w.queue_modify_health(site, entity, 0.0, Some(delta))
-                                    })
-                                {
-                                    self.report(
-                                        site,
-                                        Issue::UnsupportedField("modify health service"),
-                                    );
+                                } else if script_expr::valid_entity(entity) {
+                                    if let Some(combat) = self.world.combat_mut() {
+                                        let _applied = combat.queue_modify_health(
+                                            site,
+                                            entity,
+                                            0.0,
+                                            Some(delta),
+                                        );
+                                    } else {
+                                        self.report(
+                                            site,
+                                            Issue::UnsupportedField("modify health service"),
+                                        );
+                                    }
                                 }
                             }
                         }
@@ -1191,29 +1196,32 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
+            "STU_064A9E0D"
+                if is_self_target(node, "m_targets")
+                    && !field(&node.fields, "m_priority").is_null() =>
+            {
+                self.follow_self_action(id, node, "m_priority", caller, depth)
+            }
+            "STU_D087B558"
+                if registration.shape(
+                    is_self_target(node, "m_target")
+                        && field(&node.fields, "m_instigator").is_null()
+                        && !field(&node.fields, "m_D7DDEEAD").is_null(),
+                ) =>
+            {
+                self.follow_self_action(id, node, "m_D7DDEEAD", None, depth)
+            }
             "STU_6FEE499E"
                 if registration.shape(matches!(
                     field(&node.fields, "m_93CDFD2F").as_u64(),
                     Some(0 | 1)
                 )) =>
             {
-                let mode = field(&node.fields, "m_93CDFD2F")
-                    .as_u64()
-                    .expect("validated movement reset mode") as u8;
-                let site = self.site(id, node);
-                let frame = self.machine.frame;
-                if (mode == 0 || mode == 1)
-                    && !self
-                        .world
-                        .movement_mut()
-                        .is_some_and(|movement| movement.reset_movement_state(site, frame, mode))
-                {
-                    self.report(
-                        site,
-                        Issue::UnsupportedField("movement state reset service"),
-                    );
-                }
-                self.follow(id, node, "m_outPlug", caller, depth)?;
+                self.reset_movement_action(id, node, caller, depth)
+            }
+            "STU_88DE7AD3" => {
+                // 104319 base action forwarding the authored post-match phase handoff.
+                self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
             "STU_631D36C3" | "STU_71FE9852" | "STU_94771561"

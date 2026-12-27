@@ -657,7 +657,7 @@ mod tests {
             .unwrap();
         enemy
             .scripts
-            .advance(&graphs, &enemy.binding, &mut state.vitals, 4)
+            .advance(&graphs, &enemy.binding, &mut state.vitals, 6)
             .unwrap();
         let committed_health = expected["committed_health"].as_f64().unwrap();
         assert_eq!(state.vitals.total(), committed_health);

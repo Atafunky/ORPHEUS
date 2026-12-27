@@ -55,8 +55,10 @@ pub struct MoverSettings {
     pub ground_gravity_accel: f64,
     pub ground_gravity_decel: f64,
     pub character_collision: u32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eye_height_override: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crouch_eye_height_override: Option<f64>,
 }
 
 static DEFAULT_SETTINGS: MoverSettings = MoverSettings {
@@ -71,7 +73,7 @@ static DEFAULT_SETTINGS: MoverSettings = MoverSettings {
     pogo_frequency: 10.0,
     pogo_damping: 1.0,
     max_slope: 45.0,
-    step_up: 0.6,
+    step_up: 0.5,
     step_down: 0.5,
     run_forward: 5.5,
     run_backward: 4.95,
@@ -96,6 +98,7 @@ static DEFAULT_SETTINGS: MoverSettings = MoverSettings {
     ground_gravity_decel: 0.0,
     character_collision: 1,
     eye_height_override: None,
+    crouch_eye_height_override: None,
 };
 
 impl Default for MoverSettings {
@@ -118,7 +121,7 @@ impl From<orpheus_statescript::script_modifiers::MoverProfile> for MoverSettings
             pogo_frequency: profile.pogo_frequency,
             pogo_damping: profile.pogo_damping,
             max_slope: profile.max_slope,
-            step_up: DEFAULT_SETTINGS.step_up,
+            step_up: profile.stand_pogo,
             step_down: profile.step_down,
             run_forward: profile.run_forward,
             run_backward: profile.run_backward,
@@ -143,6 +146,7 @@ impl From<orpheus_statescript::script_modifiers::MoverProfile> for MoverSettings
             ground_gravity_decel: profile.ground_gravity_decel,
             character_collision: profile.character_collision,
             eye_height_override: None,
+            crouch_eye_height_override: None,
         }
     }
 }
@@ -150,19 +154,14 @@ impl From<orpheus_statescript::script_modifiers::MoverProfile> for MoverSettings
 impl MoverSettings {
     /// Data-driven standing/crouching eye height derived from the hero body's
     /// authored CASC model hardpoint `0x0DC0000000000001` when available,
-    /// falling back to `STUCharacterMoverComponent` stand/crouch heights.
-    /// Matches retail Soldier (`stand_height=2.0 -> 1.55`, `crouch_height=1.25 -> 1.085`).
+    /// falling back to `STUCharacterMoverComponent` stand/crouch heights and pogos.
     pub fn eye_height(&self, crouched: bool) -> f64 {
         if crouched {
-            if let Some(stand_eye) = self.eye_height_override {
-                let ratio = self.crouch_height / self.stand_height.max(0.5);
-                (stand_eye * ratio).clamp(0.4, (self.crouch_height - 0.165).max(0.4))
-            } else {
-                (self.crouch_height - 0.165).max(0.4)
-            }
+            self.crouch_eye_height_override
+                .unwrap_or_else(|| (self.crouch_height - self.crouch_pogo).max(self.crouch_radius))
         } else {
             self.eye_height_override
-                .unwrap_or_else(|| (self.stand_height - 0.45).max(0.5))
+                .unwrap_or_else(|| (self.stand_height - self.stand_pogo).max(self.stand_radius))
         }
     }
 
@@ -221,8 +220,15 @@ impl MoverCatalog {
             {
                 continue;
             }
-            let eye = (base_y + 0.03).min((settings.stand_height - 0.25).max(0.5));
-            settings.eye_height_override = Some((eye * 1000.0).round() / 1000.0);
+            let eye = (base_y + 0.03).min(head_y.min(settings.stand_height));
+            let rounded_eye = (eye * 1000.0).round() / 1000.0;
+            settings.eye_height_override = Some(rounded_eye);
+            if settings.stand_height > 0.0 {
+                let ratio = settings.crouch_height / settings.stand_height;
+                let crouch_eye =
+                    (rounded_eye * ratio).clamp(settings.crouch_radius, settings.crouch_height);
+                settings.crouch_eye_height_override = Some((crouch_eye * 1000.0).round() / 1000.0);
+            }
         }
     }
     /// Read game_movers_174.json from the selected runtime (fail-fast if absent or malformed).
@@ -232,11 +238,21 @@ impl MoverCatalog {
     }
 
     pub fn from_json(text: &str) -> io::Result<Self> {
-        let raw: IndexMap<String, MoverSettings> = serde_json::from_str(text)
+        let raw: IndexMap<String, serde_json::Value> = serde_json::from_str(text)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         let by_body = raw
             .into_iter()
-            .map(|(body, settings)| Ok((body_guid(&body)?, settings)))
+            .map(|(body, value)| {
+                let has_step_up = value
+                    .as_object()
+                    .is_some_and(|obj| obj.contains_key("step_up"));
+                let mut settings: MoverSettings = serde_json::from_value(value)
+                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+                if !has_step_up {
+                    settings.step_up = settings.stand_pogo;
+                }
+                Ok((body_guid(&body)?, settings))
+            })
             .collect::<io::Result<_>>()?;
         Ok(Self { by_body })
     }

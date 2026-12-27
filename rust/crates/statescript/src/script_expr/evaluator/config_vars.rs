@@ -699,6 +699,10 @@ impl Evaluator {
                     Value::Entity(entity) if valid_entity(entity) => {
                         match context.has_target_tag(entity, tag) {
                             Some(present) => Value::Bool(present),
+                            None if !context.strict() => {
+                                context.note_tolerated_config(class);
+                                Value::Null
+                            }
                             None => return Err(unsupported()),
                         }
                     }
@@ -724,6 +728,10 @@ impl Evaluator {
                 return match self.entity_filter(config, context, nested) {
                     Err(error @ EvalError::UnsupportedConfig(_)) => match context.native(config) {
                         Some(value @ Value::Bool(_)) => Ok(value),
+                        _ if !context.strict() => {
+                            context.note_tolerated_config(class);
+                            Ok(Value::Null)
+                        }
                         _ => Err(error),
                     },
                     result => result,
@@ -1337,6 +1345,21 @@ impl Evaluator {
                 };
                 let product = rounded(base * scalar);
                 Value::Float(if product > least { product } else { least })
+            }
+            "STU_94E489DB" => {
+                let _pos = self.config(child(config, "m_position"), context, nested)?;
+                let _rad = self.config(child(config, "m_radius"), context, nested)?;
+                context.native(config).unwrap_or(Value::Null)
+            }
+            "STU_A77AC2AC" | "STU_A3DEF368" if native_shape(config, class, None) => {
+                match context.native(config) {
+                    Some(value) => value,
+                    None if !context.strict() => {
+                        context.note_tolerated_config(class);
+                        Value::Null
+                    }
+                    None => return Err(EvalError::UnsupportedConfig(class.into())),
+                }
             }
             _ => {
                 if let Some(field) = resource_field(class) {

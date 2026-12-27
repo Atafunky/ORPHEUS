@@ -561,6 +561,7 @@ impl WorldDelivery {
     }
 
     pub fn queue_game_message(&mut self, tick: u32, received: Duration, message: Message) {
+        self.last_input_received = Some(received);
         if let Some(report) = ClientGameMessage::read(&message).and_then(ClientWheelUse::read) {
             if let Some(body) = self
                 .active_body_id()
@@ -643,6 +644,7 @@ impl WorldDelivery {
     }
 
     pub fn queue_skin(&mut self, hero: u64, tick: u32, received: Duration) {
+        self.last_input_received = Some(received);
         if self.can_handle_game_message() {
             self.input.push(InputWork::Skin {
                 hero,

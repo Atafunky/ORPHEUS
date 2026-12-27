@@ -308,7 +308,8 @@ impl HurtPose {
         if self.active_profile().is_none() {
             // Compatibility for bodies that have no separately measured combat profile.
             let impact_y = origin[1] + direction[1] * contact.hit.distance;
-            contact.head = impact_y >= self.movement.feet[1] + self.movement.eye - HEAD_BELOW_EYE;
+            contact.head =
+                impact_y >= self.movement.feet[1] + (self.movement.eye + 0.04) - HEAD_BELOW_EYE;
         }
         Some(contact)
     }

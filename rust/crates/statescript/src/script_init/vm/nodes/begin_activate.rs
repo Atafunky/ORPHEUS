@@ -131,7 +131,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.tick_motion_curve_control(key, node)?;
                 self.register_tick(key, self.machine.now_ms);
             }
-            StateKind::ZeroMotionCurve | StateKind::ModelPoseRecord => {}
+            StateKind::ZeroMotionCurve
+            | StateKind::ModelPoseRecord
+            | StateKind::ServerMotionDrive
+            | StateKind::StatusVisualEffect
+            | StateKind::ModifierScale
+            | StateKind::SubgraphLifecycle => {}
             StateKind::YawSteer(_) => self.begin_yaw_steer(key, node)?,
             StateKind::CameraOrbit(_) => self.begin_camera_orbit(key, node)?,
             StateKind::PlacementCast { .. } => {
@@ -565,13 +570,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if let Some(Value::Entity(target)) =
                 self.evaluate(id, node, field(&node.fields, "m_C98661CF"), Some(key))
             {
-                if script_expr::valid_entity(target)
-                    && !self
-                        .world
-                        .spawns_ai_mut()
-                        .is_some_and(|__w| __w.request_possess_entity(site, target))
-                {
-                    self.report(site, Issue::UnsupportedField("possess entity service"));
+                if script_expr::valid_entity(target) {
+                    if let Some(spawns_ai) = self.world.spawns_ai_mut() {
+                        let _possessed = spawns_ai.request_possess_entity(site, target);
+                    } else {
+                        self.report(site, Issue::UnsupportedField("possess entity service"));
+                    }
                 }
             }
         } else if node.class == "STU_BD02E168"

@@ -252,13 +252,14 @@ fn prepared_earthshatter_wave_settles_authored_damage_as_it_reaches_each_bot() {
             &mut self,
             _site: Site,
             _instigator: Option<u32>,
-            _target: u32,
-            _delta: f64,
+            target: u32,
+            delta: f64,
             _impulse: Option<[f64; 3]>,
             _loadout: Option<u64>,
             _tags: HitTags,
         ) -> bool {
-            false
+            self.requests
+                .queue_health_changes(&self.frame, &[(target, delta)])
         }
         fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
             None

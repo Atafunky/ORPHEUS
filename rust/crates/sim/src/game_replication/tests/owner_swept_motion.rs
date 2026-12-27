@@ -406,7 +406,10 @@ fn solo_owner_input_uses_the_npc_pose_committed_earlier_in_the_same_tick() {
             let before = room.movement_contact_frame().unwrap();
             let npc = room.body_mut(wire).unwrap();
             before.stage_bot(npc, tick);
-            assert!(npc.apply_scripted_motion(tick, ScriptedMotion::Sweep(npc_step)));
+            assert!(
+                npc.apply_scripted_motion(tick, ScriptedMotion::Sweep(npc_step))
+                    .unwrap()
+            );
         }
         room.prepare_peer_movement_frame(tick).unwrap();
         assert!(

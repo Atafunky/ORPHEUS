@@ -525,7 +525,9 @@ impl RoomSimulation {
                 .copied()
                 .map_or(base_speed, |s| s * time_scale);
             if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(entity) {
-                state.mover.set_mod_scales(gravity, speed);
+                if let Err(err) = state.mover.set_mod_scales(gravity, speed) {
+                    eprintln!("invalid mod scales ({gravity}, {speed}) for 0x{wire:08x}: {err}");
+                }
                 if let Some(runtime) = state.runtime.as_deref_mut() {
                     runtime.set_ult_charge_scale(ult_scale);
                     runtime.set_cooldown_scale(cd_scale);

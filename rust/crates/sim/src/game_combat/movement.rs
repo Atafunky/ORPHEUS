@@ -203,7 +203,13 @@ impl RoomSimulation {
         } else if let Some(state) = self.state_mut(target)? {
             queries.ensure_bot_mover(&mut state.bot);
             if let Some(motion) = sweep(state.bot.position) {
-                state.bot.apply_scripted_motion(tick, motion);
+                state
+                    .bot
+                    .apply_scripted_motion(tick, motion)
+                    .map_err(|error| CombatError::Contact {
+                        wire: target,
+                        error,
+                    })?;
             }
         }
         Ok(())

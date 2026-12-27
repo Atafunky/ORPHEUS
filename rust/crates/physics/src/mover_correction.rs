@@ -9,9 +9,9 @@ use std::collections::VecDeque;
 use orpheus_core::Movement;
 
 const HISTORY: usize = 64;
-// The client retains input from ACK - 1. To replay after F it needs F + 1.
-pub const ACK_LEAD: u32 = 2;
-const SERVER_MOTION_TAIL_US: u32 = 250_000;
+// Protocol floor: the client retains input from ACK - 1, so replaying after F
+// requires at least F + 1 when RTT <= 1 frame.
+pub const MIN_ACK_LEAD: u32 = 2;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct BodyLifetime {
@@ -32,7 +32,11 @@ impl Correction {
     }
 
     pub fn limit_replay_ack(&self, newest: u32) -> u32 {
-        newest.min(self.frame.saturating_add(ACK_LEAD))
+        self.limit_replay_ack_with_lead(newest, MIN_ACK_LEAD)
+    }
+
+    pub fn limit_replay_ack_with_lead(&self, newest: u32, ack_lead: u32) -> u32 {
+        newest.min(self.frame.saturating_add(ack_lead.max(MIN_ACK_LEAD)))
     }
 
     pub fn entity(&self) -> u32 {
@@ -52,6 +56,8 @@ pub struct CorrectionHistory {
     corrected: Option<u32>,
     processed_at_spawn: Option<u32>,
     impulse_correction: Option<(u32, u32)>,
+    measured_rtt_us: Option<u32>,
+    ack_lead_frames: u32,
 }
 
 impl CorrectionHistory {
@@ -62,6 +68,36 @@ impl CorrectionHistory {
             corrected: None,
             processed_at_spawn: None,
             impulse_correction: None,
+            measured_rtt_us: None,
+            ack_lead_frames: MIN_ACK_LEAD,
+        }
+    }
+
+    /// Update the dynamic ACK lead and correction tail duration from measured RTT.
+    pub fn set_measured_rtt_us(&mut self, rtt_us: u32, frame_us: u32) {
+        self.measured_rtt_us = Some(rtt_us);
+        if let Some(frames) = rtt_us.checked_div(frame_us) {
+            self.ack_lead_frames = frames.max(MIN_ACK_LEAD);
+        }
+    }
+
+    pub fn ack_lead(&self) -> u32 {
+        self.ack_lead_frames
+    }
+
+    pub fn motion_tail_us(&self, frame_us: u32) -> u32 {
+        let floor = frame_us.saturating_mul(self.ack_lead_frames.max(MIN_ACK_LEAD));
+        match self.measured_rtt_us {
+            Some(rtt_us) => rtt_us.saturating_mul(2).max(floor),
+            None => floor,
+        }
+    }
+
+    /// Open or extend the correction window when authoritative state diverges from prediction.
+    pub fn record_divergence(&mut self, frame: u32, frame_us: u32, position_error: f64) {
+        if position_error.is_finite() && position_error > 0.0 {
+            let tail_us = self.motion_tail_us(frame_us);
+            self.motion_correction_window(frame, frame_us, tail_us, true);
         }
     }
 
@@ -73,7 +109,8 @@ impl CorrectionHistory {
 
     /// Open or extend the server-only motion correction window through this frame's tail.
     pub fn server_motion(&mut self, frame: u32, frame_us: u32) {
-        self.server_motion_with_tail(frame, frame_us, SERVER_MOTION_TAIL_US);
+        let tail_us = self.motion_tail_us(frame_us);
+        self.server_motion_with_tail(frame, frame_us, tail_us);
     }
 
     /// Open or extend the server-only motion correction window with an explicit tail duration.
@@ -83,7 +120,8 @@ impl CorrectionHistory {
 
     /// Correct a swept displacement starting with the pose where it actually moved.
     pub fn swept_motion(&mut self, first_moved_frame: u32, frame_us: u32) {
-        self.motion_correction_window(first_moved_frame, frame_us, SERVER_MOTION_TAIL_US, true);
+        let tail_us = self.motion_tail_us(frame_us);
+        self.motion_correction_window(first_moved_frame, frame_us, tail_us, true);
     }
 
     fn motion_correction_window(
@@ -112,7 +150,8 @@ impl CorrectionHistory {
 
     /// Open or extend a walking-ability correction window from `start_frame`.
     pub fn walking_ability_window(&mut self, start_frame: u32, frame_us: u32) {
-        self.motion_correction_window(start_frame, frame_us, SERVER_MOTION_TAIL_US, true);
+        let tail_us = self.motion_tail_us(frame_us);
+        self.motion_correction_window(start_frame, frame_us, tail_us, true);
     }
 
     pub fn impulse_correction(&self) -> Option<(u32, u32)> {
@@ -212,7 +251,7 @@ impl CorrectionHistory {
         // A fresh body can have no usable pose yet while the room clock trails
         // the input stream. Its initial pose already replaces the earlier history.
         let replay_from = replay_from.max(self.processed_at_spawn.unwrap_or_default());
-        newest.min(replay_from.saturating_add(ACK_LEAD))
+        newest.min(replay_from.saturating_add(self.ack_lead_frames))
     }
 
     /// Commit after the selected datagram has been sent successfully.

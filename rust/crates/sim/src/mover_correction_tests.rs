@@ -187,6 +187,7 @@ mod tests {
         assert_eq!((window.1 - window.0, window.0), (tail, impulse_frame));
 
         let mut history = CorrectionHistory::new(ENTITY, 1);
+        history.set_measured_rtt_us(125_000, quanta);
         history.swept_motion(impulse_frame, quanta);
         assert_eq!(history.impulse_correction(), Some(window));
         for frame in impulse_frame..=last_pose {
@@ -327,6 +328,7 @@ mod tests {
     #[test]
     fn swept_motion_includes_first_moved_pose_without_repeating_old_frames() {
         let mut history = CorrectionHistory::new(ENTITY, 1);
+        history.set_measured_rtt_us(125_000, 100_000);
         assert!(history.record(pose(9)));
         history.swept_motion(10, 100_000);
         assert_eq!(history.impulse_correction(), Some((10, 12)));
@@ -348,6 +350,7 @@ mod tests {
     #[test]
     fn swept_motion_window_expires_only_after_sending_its_bounded_tail() {
         let mut history = CorrectionHistory::new(ENTITY, 1);
+        history.set_measured_rtt_us(125_000, 100_000);
         history.swept_motion(10, 100_000);
         for frame in 10..=13 {
             assert!(history.record(pose(frame)));
@@ -381,6 +384,7 @@ mod tests {
     #[test]
     fn swept_motion_preserves_zero_duration_saturation_and_existing_window_extension() {
         let mut history = CorrectionHistory::new(ENTITY, 1);
+        history.set_measured_rtt_us(125_000, 100_000);
         history.swept_motion(10, 0);
         assert_eq!(history.impulse_correction(), None);
 
@@ -391,6 +395,7 @@ mod tests {
         assert_eq!(history.impulse_correction(), Some((10, 17)));
 
         let mut overlapping = CorrectionHistory::new(ENTITY, 1);
+        overlapping.set_measured_rtt_us(125_000, 100_000);
         overlapping.server_motion(10, 100_000);
         assert_eq!(overlapping.impulse_correction(), Some((11, 13)));
         overlapping.server_motion(8, 100_000);
@@ -409,6 +414,21 @@ mod tests {
         let mut saturated = CorrectionHistory::new(ENTITY, 1);
         saturated.swept_motion(u32::MAX, 16_000);
         assert_eq!(saturated.impulse_correction(), Some((u32::MAX, u32::MAX)));
+    }
+
+    #[test]
+    fn rtt_changes_ack_lead_and_impulse_window_length() {
+        let mut low_rtt = CorrectionHistory::new(ENTITY, 1);
+        low_rtt.set_measured_rtt_us(32_000, 16_000);
+        low_rtt.swept_motion(100, 16_000);
+        assert_eq!(low_rtt.ack_lead(), 2);
+        assert_eq!(low_rtt.impulse_correction(), Some((100, 103)));
+
+        let mut high_rtt = CorrectionHistory::new(ENTITY, 1);
+        high_rtt.set_measured_rtt_us(160_000, 16_000);
+        high_rtt.swept_motion(100, 16_000);
+        assert_eq!(high_rtt.ack_lead(), 10);
+        assert_eq!(high_rtt.impulse_correction(), Some((100, 119)));
     }
 }
 

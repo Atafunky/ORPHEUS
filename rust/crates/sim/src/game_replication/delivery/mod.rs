@@ -220,6 +220,9 @@ impl WorldDelivery {
             bot_chunk_waited: false,
             last_sent_remote_movement: None,
             last_command_ack: None,
+            measured_rtt_us: None,
+            last_input_received: None,
+            last_frame_us: 0,
             gate: None,
             next_biotic_view: FIRST_BIOTIC_VIEW,
             mine_seen: HashMap::new(),
@@ -824,6 +827,27 @@ impl WorldDelivery {
             .then_some(pending)
     }
 
+    /// Record a measured round-trip time and propagate it to active correction histories.
+    pub fn record_measured_rtt_us(&mut self, rtt_us: u32, frame_us: u32) {
+        self.measured_rtt_us = Some(rtt_us);
+        if frame_us > 0 {
+            self.last_frame_us = frame_us;
+        }
+        let effective_frame_us = if frame_us > 0 {
+            frame_us
+        } else {
+            self.last_frame_us
+        };
+        if let Some(script) = self.body_script.as_mut() {
+            if let Some(history) = script.corrections.as_mut() {
+                history.set_measured_rtt_us(rtt_us, effective_frame_us);
+            }
+        }
+        if let Some((_, history)) = self.detached_motion.as_mut() {
+            history.set_measured_rtt_us(rtt_us, effective_frame_us);
+        }
+    }
+
     pub fn acknowledge(&mut self, report: DeliveryReport<Arc<Record>>, now: Duration) {
         if self.started.is_none() {
             return;
@@ -833,6 +857,14 @@ impl WorldDelivery {
                 .current_owner_correction()
                 .filter(|pending| pending.sequence == sequence)
             {
+                if arrived {
+                    if let Some(sent_at) = pending.sent_at {
+                        if let Some(elapsed) = now.checked_sub(sent_at) {
+                            let rtt_us = u32::try_from(elapsed.as_micros()).unwrap_or(u32::MAX);
+                            self.record_measured_rtt_us(rtt_us, self.last_frame_us);
+                        }
+                    }
+                }
                 self.pending_owner_correction = (!arrived).then_some(PendingOwnerCorrection {
                     retry: true,
                     ..pending

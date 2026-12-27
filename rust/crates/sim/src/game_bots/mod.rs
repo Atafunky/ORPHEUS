@@ -42,7 +42,6 @@ pub const BOT_RECORD_DELAY: u32 = 8;
 
 const ARRIVED: f64 = 0.05;
 const MAX_DETOUR_SAMPLES: usize = 64;
-const STEP_UP: f64 = 0.6;
 const DROP: f64 = 4.0;
 const MAX_SLOPE: f64 = 1.0;
 const FORWARD: f64 = 127.0;
@@ -53,28 +52,7 @@ const CATCH_UP: u32 = 625;
 const EPSILON: f64 = 1.0e-9;
 const GRAVITY_SCALE: f64 = 1.75;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BotWalk {
-    pub speed: f64,
-    pub acceleration: f64,
-    pub brake: f64,
-}
-
-impl BotWalk {
-    pub fn from_mover(run_forward: f64, accel_ground: f64, decel_ground_base: f64) -> Self {
-        Self {
-            speed: run_forward,
-            acceleration: accel_ground * run_forward,
-            brake: decel_ground_base * run_forward,
-        }
-    }
-}
-
-impl Default for BotWalk {
-    fn default() -> Self {
-        Self::from_mover(5.5, 35.0, 15.0)
-    }
-}
+pub use movement::BotWalk;
 
 #[derive(Debug)]
 pub struct BotSpawn {
@@ -300,18 +278,6 @@ impl PatrolCollision {
         })
     }
 
-    pub(in crate::game_bots) fn advance(
-        &mut self,
-        tick: u32,
-        from: [f64; 3],
-        to: [f64; 3],
-        dt: f64,
-        blockers: &[CapsulePose],
-    ) -> [f64; 3] {
-        self.try_advance(tick, from, to, dt, blockers, None)
-            .unwrap_or(from)
-    }
-
     pub(in crate::game_bots) fn try_advance(
         &mut self,
         tick: u32,
@@ -325,24 +291,28 @@ impl PatrolCollision {
         self.body.teleport(start);
         let delta = sub(standing_origin(to, self.lift), start);
         let mut clip = None;
-        let saved_budget = self.body.budget();
-        let step_once = |body: &mut crate::contact_body::CharacterBody, clip: &mut _| {
-            if self.trace.is_some() {
-                body.move_capsule_against_traced(delta, dt as f32, actor_capsules, clip)
+        let should_break = velocity_after_contacts.is_some();
+        let outcome = if self.trace.is_some() {
+            if should_break {
+                self.body.move_capsule_against_breaking_traced(
+                    delta,
+                    dt as f32,
+                    actor_capsules,
+                    &mut clip,
+                    |_| true,
+                )
             } else {
-                body.move_capsule_against(delta, dt as f32, actor_capsules)
+                self.body
+                    .move_capsule_against_traced(delta, dt as f32, actor_capsules, &mut clip)
             }
-            .map(|m| m.position)
-        };
-        let mut outcome = step_once(&mut self.body, &mut clip);
-        if outcome.is_ok()
-            && velocity_after_contacts.is_some()
-            && self.body.break_contacted_breakables() > 0
-        {
-            self.body.set_budget(saved_budget);
-            self.body.teleport(start);
-            outcome = step_once(&mut self.body, &mut clip);
+        } else if should_break {
+            self.body
+                .move_capsule_against_breaking(delta, dt as f32, actor_capsules, |_| true)
+        } else {
+            self.body
+                .move_capsule_against(delta, dt as f32, actor_capsules)
         }
+        .map(|m| m.position);
         let after = match outcome {
             Ok(position) => {
                 let planes = self.body.last_move_planes();
@@ -434,6 +404,7 @@ pub struct Bot {
     input_tick: Option<u32>,
     moved_tick: Option<u32>,
     last_tick: Option<u32>,
+    last_contact_error: Option<(u32, crate::contact_hull::HullContactError)>,
     records_from: Option<u32>,
     hitbox_ready_from: Option<u32>,
     patrol_failed: bool,
@@ -659,6 +630,7 @@ impl Bot {
             input_tick: None,
             moved_tick: None,
             last_tick: None,
+            last_contact_error: None,
             records_from: None,
             hitbox_ready_from: None,
             patrol_failed: false,
@@ -814,8 +786,8 @@ impl Bot {
                 same_floor(point)
                     && planar_distance(from, point) > ARRIVED
                     && planar_distance(point, target) > ARRIVED
-                    && collision.supported(from, point, STEP_UP, ground)
-                    && collision.supported(point, target, STEP_UP, ground)
+                    && collision.supported(from, point, self.walk.step_up, ground)
+                    && collision.supported(point, target, self.walk.step_up, ground)
             })
             .min_by(|&a, &b| {
                 let length = |point| planar_distance(from, point) + planar_distance(point, target);
@@ -860,6 +832,13 @@ impl Bot {
         [None; 2]
     }
 
+    #[cfg(test)]
+    pub(crate) fn take_contact_error(
+        &mut self,
+    ) -> Option<(u32, crate::contact_hull::HullContactError)> {
+        self.last_contact_error.take()
+    }
+
     pub(in crate::game_bots) fn planned_detour(&self, previous: usize) -> Detour {
         let Some(plans) = &self.plans else {
             return [None; 2];
@@ -873,7 +852,7 @@ impl Bot {
         }
         let from = self.spawn.route[previous];
         if planar_distance(self.position, from) <= ARRIVED
-            && (self.position[1] - from[1]).abs() <= STEP_UP
+            && (self.position[1] - from[1]).abs() <= self.walk.step_up
         {
             plans.legs[self.index]
         } else {
@@ -898,7 +877,7 @@ impl Bot {
         // Catch up across skipped server ticks (`CATCH_UP` bounded) until the bot lands cleanly.
         if !self.dead && self.collision.is_some() {
             let [x, y, z] = self.position;
-            if ground(x, z, y + ARRIVED, y - STEP_UP).is_none() {
+            if ground(x, z, y + ARRIVED, y - self.walk.step_up).is_none() {
                 let ticks = self
                     .last_tick
                     .map_or(1, |last| tick.saturating_sub(last))
@@ -938,7 +917,7 @@ impl Bot {
                     if let Some(floor_y) = ground(
                         after[0],
                         after[2],
-                        from[1] + STEP_UP,
+                        from[1] + self.walk.step_up,
                         after[1].min(from[1]) - 0.15,
                     ) {
                         if after[1] <= floor_y + 0.02 && velocity[1] <= 0.0 {
@@ -975,18 +954,22 @@ impl Bot {
             let [x, y, z] = self.position;
             let nx = x + sep[0];
             let nz = z + sep[1];
-            let ny = ground(nx, nz, y + STEP_UP, y - DROP).unwrap_or(y);
+            let ny = ground(nx, nz, y + self.walk.step_up, y - DROP).unwrap_or(y);
             let intended = [nx, ny, nz];
             let blockers = self.movement_blocker_snapshot(tick);
-            let after = self.collision.as_mut().map_or(intended, |collision| {
-                collision.advance(
-                    tick,
-                    self.position,
-                    intended,
-                    dt,
-                    blockers.as_deref().unwrap_or(&[]),
-                )
-            });
+            let after = match self.collision.as_mut() {
+                Some(collision) => collision
+                    .try_advance(
+                        tick,
+                        self.position,
+                        intended,
+                        dt,
+                        blockers.as_deref().unwrap_or(&[]),
+                        None,
+                    )
+                    .map_err(|err| io::Error::other(format!("{err:?}")))?,
+                None => intended,
+            };
             if after != self.position {
                 self.position = after;
                 self.moved_tick = Some(tick);
@@ -1347,9 +1330,18 @@ impl Bot {
             self.floor(nx, y, nz, ground)
         };
         let intended = [nx, ny, nz];
-        let [nx, ny, nz] = self.collision.as_mut().map_or(intended, |collision| {
-            collision.advance(tick, self.position, intended, dt, blockers)
-        });
+        let [nx, ny, nz] = match self.collision.as_mut() {
+            Some(collision) => {
+                match collision.try_advance(tick, self.position, intended, dt, blockers, None) {
+                    Ok(pos) => pos,
+                    Err(err) => {
+                        self.last_contact_error = Some((tick, err));
+                        self.position
+                    }
+                }
+            }
+            None => intended,
+        };
         self.position = [nx, ny, nz];
         self.velocity = [(nx - x) / dt, (ny - y) / dt, (nz - z) / dt];
         if self.position == intended {
@@ -1366,7 +1358,7 @@ impl Bot {
         z: f64,
         ground: &mut impl FnMut(f64, f64, f64, f64) -> Option<f64>,
     ) -> f64 {
-        if let Some(height) = ground(x, z, y + STEP_UP, y - DROP) {
+        if let Some(height) = ground(x, z, y + self.walk.step_up, y - DROP) {
             return height;
         }
         if self.collision.is_some() {

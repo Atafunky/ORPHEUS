@@ -321,6 +321,31 @@ impl RoomSimulation {
                     && !c.contains("STUProjectileVisualComponent")
                     && !create_flags.has_character_mover
             });
+        let solid_wall_bounds = if solid_wall {
+            receiver
+                .as_ref()
+                .and_then(|r| r.local_bounds())
+                .map(|(min, max)| {
+                    (
+                        [
+                            ((max[0] - min[0]) * 0.5) as f32,
+                            ((max[1] - min[1]) * 0.5) as f32,
+                            ((max[2] - min[2]) * 0.5) as f32,
+                        ],
+                        (min[1] + max[1]) * 0.5,
+                    )
+                })
+                .or_else(|| {
+                    let (graphs, _) = self.deployable_graphs()?;
+                    let [radius, height] = graphs.bodies().get(&definition)?.mover_capsule?;
+                    Some((
+                        [radius as f32, (height * 0.5) as f32, radius as f32],
+                        height * 0.5,
+                    ))
+                })
+        } else {
+            None
+        };
         let charge_ticks =
             if attach.is_none() && !solid_wall && receiver.is_none() && max_hp >= 800.0 {
                 186
@@ -349,6 +374,7 @@ impl RoomSimulation {
                 published_movement: false,
                 hidden_by_script,
                 solid_wall,
+                solid_wall_bounds,
                 parent_pet: None,
                 ai_fire_cooldown: 16,
                 charge_ticks,
@@ -500,6 +526,7 @@ impl RoomSimulation {
                 published_movement: glide_vel != [0.0; 3],
                 hidden_by_script: false,
                 solid_wall: false,
+                solid_wall_bounds: None,
                 parent_pet: None,
                 ai_fire_cooldown: 0,
                 charge_ticks: 0,
@@ -1417,25 +1444,17 @@ impl RoomSimulation {
                     crate::game_clock::TICK_PERIOD.as_secs_f64(),
                 );
             }
-            let script_dead = self
-                .world
-                .get::<crate::room_script_world::components::ScriptSubjectComponent>(entity)
-                .is_some_and(|s| s.dead);
-            let synced_vitals = self
-                .world
-                .get::<crate::room_script_world::components::ScriptVitalsComponent>(entity)
-                .map(|sv| sv.vitals.clone());
+            use crate::room_script_world::components::{
+                ScriptSubjectComponent as Subject, ScriptVitalsComponent as Vitals,
+            };
+            let script_dead = self.world.get::<Subject>(entity).is_some_and(|s| s.dead);
+            let synced_vitals = self.world.get::<Vitals>(entity).map(|sv| sv.vitals.clone());
             let Some(mut deployable) = self.world.get_mut::<RoomDeployable>(entity) else {
                 continue;
             };
             let deployable = &mut *deployable;
             if let Some(sv) = synced_vitals {
-                if sv.maximum() > 0.0
-                    && deployable
-                        .vitals
-                        .as_ref()
-                        .is_none_or(|existing| existing != &sv)
-                {
+                if sv.maximum() > 0.0 && deployable.vitals.as_ref() != Some(&sv) {
                     deployable.vitals = Some(sv);
                 }
             }

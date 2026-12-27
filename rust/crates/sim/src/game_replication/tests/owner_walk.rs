@@ -968,6 +968,7 @@ fn owner_hook_runs_the_prepared_widowmaker_graph() {
     let mover = Mover::new(
         MoverSettings {
             gravity_scale: 0.0,
+            eye_height_override: Some(1.55),
             ..MoverSettings::default()
         },
         Arc::new(ContactWorld::new(vec![]).unwrap()),
@@ -1223,6 +1224,7 @@ fn drive_full_kit(
     let mover = Mover::new(
         MoverSettings {
             gravity_scale: 0.0,
+            eye_height_override: Some(1.55),
             ..MoverSettings::default()
         },
         Arc::new(ContactWorld::new(vec![]).unwrap()),
@@ -1484,6 +1486,7 @@ impl HookLane {
         let mover = Mover::new(
             MoverSettings {
                 gravity_scale,
+                eye_height_override: Some(1.55),
                 ..MoverSettings::default()
             },
             Arc::new(ContactWorld::new(vec![]).unwrap()),
@@ -1755,7 +1758,10 @@ impl HookLane {
             crate::script_graph::RoomSpatialNeeds::Queries,
         );
         room.player_body_mut(self.id).unwrap().mover = Mover::new(
-            MoverSettings::default(),
+            MoverSettings {
+                eye_height_override: Some(1.55),
+                ..MoverSettings::default()
+            },
             Arc::new(ContactWorld::new(vec![]).unwrap()),
             [0.0; 3],
             0,
@@ -2781,8 +2787,17 @@ fn full_kit_translated_oblique_hit_publishes_static_attach() {
         Arc::clone(&spatial),
         crate::script_graph::RoomSpatialNeeds::Queries,
     );
-    room.player_body_mut(lane.id).unwrap().mover =
-        Mover::new(MoverSettings::default(), physical, [x, floor.y, z], 0, 0x18).unwrap();
+    room.player_body_mut(lane.id).unwrap().mover = Mover::new(
+        MoverSettings {
+            eye_height_override: Some(1.55),
+            ..MoverSettings::default()
+        },
+        physical,
+        [x, floor.y, z],
+        0,
+        0x18,
+    )
+    .unwrap();
     let (yaw, pitch) = (27500, -4100);
     for _ in 0..20 {
         lane.step_aim(0, yaw, pitch);

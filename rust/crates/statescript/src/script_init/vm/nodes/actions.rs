@@ -95,6 +95,46 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         }
     }
 
+    pub(in crate::script_init) fn follow_self_action(
+        &mut self,
+        id: u16,
+        node: &Node,
+        param_field: &str,
+        caller: Option<StateKey>,
+        depth: usize,
+    ) -> Result<bool, InitFault> {
+        let _param = self.evaluate(id, node, field(&node.fields, param_field), caller);
+        self.follow(id, node, "m_outPlug", caller, depth)?;
+        Ok(true)
+    }
+
+    pub(in crate::script_init) fn reset_movement_action(
+        &mut self,
+        id: u16,
+        node: &Node,
+        caller: Option<StateKey>,
+        depth: usize,
+    ) -> Result<bool, InitFault> {
+        let mode = field(&node.fields, "m_93CDFD2F")
+            .as_u64()
+            .expect("validated movement reset mode") as u8;
+        let site = self.site(id, node);
+        let frame = self.machine.frame;
+        if (mode == 0 || mode == 1)
+            && !self
+                .world
+                .movement_mut()
+                .is_some_and(|movement| movement.reset_movement_state(site, frame, mode))
+        {
+            self.report(
+                site,
+                Issue::UnsupportedField("movement state reset service"),
+            );
+        }
+        self.follow(id, node, "m_outPlug", caller, depth)?;
+        Ok(true)
+    }
+
     #[inline(never)]
     pub(in crate::script_init) fn execute_generic_or_unsupported_action(
         &mut self,

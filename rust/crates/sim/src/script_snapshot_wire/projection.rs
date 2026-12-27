@@ -1105,6 +1105,10 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::DynamicValueSync
             | StateKind::ZeroMotionCurve
             | StateKind::ModelPoseRecord
+            | StateKind::ServerMotionDrive
+            | StateKind::StatusVisualEffect
+            | StateKind::ModifierScale
+            | StateKind::SubgraphLifecycle
             | StateKind::SyncVars
             | StateKind::FilterArray
             | StateKind::Shockwave { .. }
@@ -1183,7 +1187,9 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::CombatModFilter { .. }
             | StateKind::OutgoingDamageFilter { .. }
             | StateKind::InputControlLock { .. }
-            | StateKind::RollMovementParameter,
+            | StateKind::RollMovementParameter
+            | StateKind::StatusVisualEffect
+            | StateKind::ModifierScale,
             Some("link" | "linked_target"),
         )
         | (StateKind::Registered { .. }, Some("link" | "linked_target")) => StatePayload::new(),

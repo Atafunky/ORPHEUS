@@ -175,14 +175,16 @@ impl Mover {
         self.mover_override.as_ref().unwrap_or(&self.base)
     }
 
-    pub fn set_mover_override(&mut self, override_settings: Option<MoverSettings>) {
+    pub fn set_mover_override(
+        &mut self,
+        override_settings: Option<MoverSettings>,
+        blockers: &[CapsulePose],
+    ) -> Result<bool, HullContactError> {
         if self.mover_override == override_settings {
-            return;
+            return Ok(true);
         }
         let active = override_settings.as_ref().unwrap_or(&self.base);
-        let Ok(probe) = GroundProbe::new(active) else {
-            return;
-        };
+        let probe = GroundProbe::new(active).map_err(HullContactError::PointSetSize)?;
         let mut posture = self.posture.clone();
         posture.set_spring_limits(active);
         let crouched = posture.crouched();
@@ -199,8 +201,8 @@ impl Mover {
                 .as_ref()
                 .is_some_and(|s| s.stand_radius <= self.base.stand_radius)
         {
-            match body.try_resize_with_separation(radius, segment + radius, max_shift, &[]) {
-                Ok(Some(resolved)) => {
+            match body.try_resize_with_separation(radius, segment + radius, max_shift, blockers)? {
+                Some(resolved) => {
                     if resolved != origin {
                         let feet = [
                             f64::from(resolved[0]),
@@ -211,18 +213,19 @@ impl Mover {
                     }
                     true
                 }
-                _ => false,
+                None => false,
             }
         } else {
-            matches!(body.try_resize(radius, segment + radius), Ok(true))
+            body.try_resize_against(radius, segment + radius, blockers)?
         };
         if !resized {
-            return;
+            return Ok(false);
         }
         self.body = body;
         self.posture = posture;
         self.probe = probe;
         self.mover_override = override_settings;
+        Ok(true)
     }
 
     pub fn eye_height(&self) -> f64 {
@@ -238,14 +241,21 @@ impl Mover {
     }
 
     #[cfg(feature = "lua-mods")]
-    pub fn set_mod_scales(&mut self, gravity_scale: f64, speed_scale: f64) {
-        if gravity_scale.is_finite() && gravity_scale > 0.0 {
-            self.mod_gravity_scale = gravity_scale.clamp(0.05, 10.0);
-            self.pose.gravity = self.effective_base().gravity_scale * self.mod_gravity_scale;
+    pub fn set_mod_scales(
+        &mut self,
+        gravity_scale: f64,
+        speed_scale: f64,
+    ) -> Result<(), &'static str> {
+        if !gravity_scale.is_finite() || gravity_scale <= 0.0 {
+            return Err("invalid gravity scale: must be finite and positive");
         }
-        if speed_scale.is_finite() && speed_scale > 0.0 {
-            self.mod_speed_scale = speed_scale.clamp(0.1, 10.0);
+        if !speed_scale.is_finite() || speed_scale <= 0.0 {
+            return Err("invalid speed scale: must be finite and positive");
         }
+        self.mod_gravity_scale = gravity_scale;
+        self.pose.gravity = self.effective_base().gravity_scale * self.mod_gravity_scale;
+        self.mod_speed_scale = speed_scale;
+        Ok(())
     }
 
     #[cfg(feature = "lua-mods")]
@@ -505,7 +515,22 @@ impl Mover {
         self.owner_drive_velocity = [0.0; 3];
         self.drive_release_keep = false;
         self.move_request = None;
-        self.set_mover_override(None);
+        if self.mover_override.is_some() {
+            self.mover_override = None;
+            if let Ok(probe) = GroundProbe::new(&self.base) {
+                self.probe = probe;
+            }
+            self.posture.set_spring_limits(&self.base);
+            let crouched = self.posture.crouched();
+            let (radius, segment) = crate::mover_ground::capsule(&self.base, crouched);
+            let lift = pogo(&self.base, crouched) as f32 + self.posture.spring_offset();
+            let origin = crate::mover_ground::standing_origin(self.pose.position, lift);
+            self.body = self.body.fresh_capsule(CapsulePose {
+                position: origin,
+                radius,
+                top: segment + radius,
+            });
+        }
     }
 
     pub fn clear_pending_motion(&mut self) {
@@ -762,7 +787,8 @@ impl Mover {
                         self.apply_relocation(relocation, blockers)?;
                     }
                     ScriptedMotion::Teleport(relocation) => {
-                        let _moved = self.apply_teleport(relocation, rays, blockers)?;
+                        let moved = self.apply_teleport(relocation, blockers)?;
+                        scripted_motion_changed |= moved;
                     }
                 }
                 let changed = self.pose.position != before;
@@ -977,7 +1003,7 @@ impl Mover {
             && !scripted_motion_changed;
         let (vertical, actor_contact, tether_limited) = if let Some(mode) = self.surface_target_mode
         {
-            self.step_surface_target(rays, velocity, dt, mode)?;
+            self.step_surface_target(velocity, dt, mode)?;
             (0.0, false, false)
         } else {
             self.move_body(
@@ -1111,21 +1137,14 @@ impl Mover {
                 .intent(crate::mover_modifiers::CHARGE_COLLISION_SLOT, 0.0)
                 > crate::mover_modifiers::CAP_TINY
             || self.mover_override.is_some();
-        let saved_budget = self.body.budget();
-        let (mut capsule_end, mut touching, mut actor_contact) = {
-            let m = self.body.move_capsule_against(displacement, dt, blockers)?;
+        let (mut capsule_end, touching, actor_contact) = {
+            let m = self
+                .body
+                .move_capsule_against_breaking(displacement, dt, blockers, |n| {
+                    break_all || f64::from(n[1]) > max_slope
+                })?;
             (m.position, m.touching, m.actor_contact)
         };
-        if self
-            .body
-            .break_contacted_breakables_matching(|n| break_all || f64::from(n[1]) > max_slope)
-            > 0
-        {
-            self.body.set_budget(saved_budget);
-            self.body.teleport(start);
-            let m = self.body.move_capsule_against(displacement, dt, blockers)?;
-            (capsule_end, touching, actor_contact) = (m.position, m.touching, m.actor_contact);
-        }
         let planes = self.body.last_move_planes();
         let [mut x, mut y, mut z] = clip_velocity(velocity, planes).map(f64::from);
         let tether_liftoff =
@@ -1172,8 +1191,19 @@ impl Mover {
             }
         }
         let [px, py, pz] = capsule_end;
+        if ![px, py, pz].iter().all(|v| v.is_finite()) {
+            return Err(HullContactError::NonFiniteSweep);
+        }
         let feet = f64::from(py - lift);
-        let floor = ray_probe_floor(rays.lowest());
+        if !feet.is_finite() {
+            return Err(HullContactError::NonFiniteSweep);
+        }
+        let floor = self
+            .body
+            .world()
+            .scene_bounds()
+            .map(|b| ray_probe_floor(f64::from(b.low[1])))
+            .unwrap_or_else(|| ray_probe_floor(rays.lowest()));
         let feet_raw = [f64::from(px), feet.max(floor), f64::from(pz)];
         if !feet_raw.iter().all(|v| v.is_finite()) {
             return Err(HullContactError::NonFiniteSweep);

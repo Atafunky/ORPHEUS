@@ -95,6 +95,7 @@ fn server_only_motion_window_extends_and_retires_after_tail() {
     let mut windows = BTreeMap::new();
     let mut sent = Vec::new();
     let dt = f64::from(frame_us) / 1e6;
+    history.set_measured_rtt_us(125_000, frame_us);
 
     for frame in first..=last {
         let cmd = Command {

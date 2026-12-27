@@ -30,7 +30,6 @@ impl ReceiverShape {
         Some(Self { policy, triangles })
     }
 
-    #[cfg(any(test, feature = "inspector", feature = "test-support"))]
     pub(in crate::game_combat) fn local_bounds(&self) -> Option<([f64; 3], [f64; 3])> {
         let mut iter = self.policy.triangles.iter().flat_map(|tri| tri.iter());
         let first = *iter.next()?;

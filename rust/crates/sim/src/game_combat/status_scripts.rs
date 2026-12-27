@@ -274,6 +274,10 @@ impl RoomSimulation {
             None
         };
         let result = if let Some(id) = self.player_handle_for_wire(wire) {
+            let team = self.player_body(id)?.team;
+            let blockers = self
+                .movement_contact_frame()
+                .map_or_else(Vec::new, |frame| frame.blockers(wire, team));
             let player = self.player_body_mut(id)?;
             let runtime = player.runtime.as_mut()?;
             if let Some(frame) = &admission_frame {
@@ -288,7 +292,12 @@ impl RoomSimulation {
                     .set_surface_target_mode(runtime.surface_target_mode());
                 player.mover.set_authored_facing(runtime.authored_facing());
                 player.mover.set_tether(runtime.active_tether());
-                player.mover.set_mover_override(runtime.mover_override());
+                if let Err(err) = player
+                    .mover
+                    .set_mover_override(runtime.mover_override(), &blockers)
+                {
+                    return Some(Err(format!("set_mover_override failed: {err:?}")));
+                }
                 let velocity_changes = runtime.take_velocity_changes();
                 if runtime
                     .vitals()

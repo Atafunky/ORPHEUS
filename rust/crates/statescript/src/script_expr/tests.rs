@@ -4776,15 +4776,18 @@ fn policy_probe_queries() -> [(&'static str, Json); 4] {
 #[test]
 fn the_normal_policy_answers_unresolved_natives_as_typed_null() {
     for (label, query) in policy_probe_queries() {
-        let class = class(&query).unwrap_or_default();
-        assert!(
-            matches!(
-                PolicyHost { strict: false }.evaluate(&query),
-                Err(EvalError::UnsupportedConfig(ref rejected)) if rejected == class
-            ),
-            "{label} must report UnsupportedConfig instead of silently returning null"
+        assert_eq!(
+            PolicyHost { strict: false }.evaluate(&query),
+            Ok(Value::Null),
+            "{label} should resolve to typed null under the normal policy"
         );
     }
+    let unknown = json!({"$":"STU_DEADBEEF","m_EE729DCB":0});
+    assert_eq!(
+        PolicyHost { strict: false }.evaluate(&unknown),
+        Err(EvalError::UnsupportedConfig("STU_DEADBEEF".into())),
+        "unknown config classes must stay loud even under the normal policy"
+    );
 }
 
 #[test]

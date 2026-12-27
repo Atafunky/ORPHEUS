@@ -1689,16 +1689,50 @@ fn blocked_profile_change_keeps_the_active_capsule_and_can_retry() {
     };
     let mut mover = Mover::new(base, world, [0.0; 3], 0, 0x18).unwrap();
     let initial = mover.contact_capsule();
-    mover.set_mover_override(Some(wider));
+    let _ = mover.set_mover_override(Some(wider), &[]).unwrap();
     assert_eq!(mover.contact_capsule(), initial);
     assert_eq!(mover.mover_override, None);
     mover.pose.position[0] = -3.0;
     mover
         .body
         .teleport(mover.capsule_origin(mover.pose.position));
-    mover.set_mover_override(Some(wider));
+    assert!(mover.set_mover_override(Some(wider), &[]).unwrap());
     assert_eq!(mover.contact_capsule().radius, 1.0);
     assert_eq!(mover.mover_override, Some(wider));
+}
+
+#[test]
+fn set_mover_override_rejects_expansion_into_dynamic_actor_blocker() {
+    let world = Arc::new(ContactWorld::new(Vec::new()).unwrap());
+    let base = MoverSettings {
+        stand_radius: 0.5,
+        ..MoverSettings::default()
+    };
+    let wider = MoverSettings {
+        stand_radius: 1.0,
+        ..base
+    };
+    let mut mover = Mover::new(base, world, [0.0; 3], 0, 0x18).unwrap();
+    let blocker = CapsulePose {
+        position: [1.2, 0.5, 0.0],
+        radius: 0.5,
+        top: 1.5,
+    };
+    assert!(!mover.set_mover_override(Some(wider), &[blocker]).unwrap());
+    assert_eq!(mover.contact_capsule().radius, 0.5);
+    assert_eq!(mover.mover_override, None);
+}
+
+#[test]
+fn correction_history_scales_ack_lead_and_window_from_rtt_and_divergence() {
+    let mut history = crate::mover_correction::CorrectionHistory::new(0xa000_0001, 1);
+    assert_eq!(history.ack_lead(), crate::mover_correction::MIN_ACK_LEAD);
+    assert_eq!(history.motion_tail_us(16_000), 32_000);
+    history.set_measured_rtt_us(80_000, 16_000);
+    assert_eq!(history.ack_lead(), 5);
+    assert_eq!(history.motion_tail_us(16_000), 160_000);
+    history.record_divergence(10, 16_000, 0.25);
+    assert_eq!(history.impulse_correction(), Some((10, 19)));
 }
 
 #[test]
@@ -1765,7 +1799,7 @@ fn mover_override_resizes_capsule_and_lands_cleanly_under_piledriver_slam() {
     };
     let mut mover = Mover::new(crab, world, [0.0, 6.0, 0.0], 0, 0x18).unwrap();
     // Switch into Ball MoverProfile override while airborne (like Ctrl Piledriver).
-    mover.set_mover_override(Some(ball));
+    assert!(mover.set_mover_override(Some(ball), &[]).unwrap());
     assert!(
         (mover.contact_capsule().radius - 0.5).abs() < 1e-4,
         "mover override must resize collision capsule to ball radius"
@@ -1949,40 +1983,36 @@ fn surface_target_mode_climbs_high_ground_ledge() {
 
 #[test]
 fn surface_target_mode_uses_roof_to_limit_climb() {
-    use crate::{collision_index::SceneTriangle, script_init::SurfaceTargetMode};
+    use crate::script_init::SurfaceTargetMode;
 
-    let quad = |y: f64, start_z: f64, end_z: f64| {
-        let a = [-2.0, y, start_z];
-        let b = [-2.0, y, end_z];
-        let c = [2.0, y, start_z];
-        let d = [2.0, y, end_z];
-        [
-            SceneTriangle {
-                vertices: [a, b, c],
-                mask: 0x18,
-                surface: 0,
-            },
-            SceneTriangle {
-                vertices: [d, c, b],
-                mask: 0x18,
-                surface: 0,
-            },
-        ]
-    };
     let landing = |roof: bool, stay_under_roof: bool| {
-        let mut triangles = Vec::new();
-        triangles.extend(quad(0.0, -2.0, 2.0));
-        triangles.extend(quad(4.0, 0.2, 2.0));
+        use crate::{
+            contact_hull::box_hull,
+            contact_math::ContactFrame,
+            contact_world::{StaticGeometry, StaticShape},
+        };
+        let slab = |min_y: f32, max_y: f32, start_z: f32, end_z: f32| {
+            let hy = (max_y - min_y) * 0.5;
+            let hz = (end_z - start_z) * 0.5;
+            let hull = box_hull([2.0, hy, hz], 0x18);
+            StaticShape::new(
+                StaticGeometry::Hull(Arc::new(hull)),
+                Some(ContactFrame {
+                    translation: [0.0, min_y + hy, start_z + hz],
+                    rotation: [0.0, 0.0, 0.0, 1.0],
+                }),
+            )
+            .unwrap()
+        };
+        let mut shapes = vec![slab(-0.2, 0.0, -2.0, 2.0), slab(3.8, 4.0, 0.2, 2.0)];
         if roof {
-            triangles.extend(quad(2.0, -2.0, 1.0));
+            shapes.push(slab(2.0, 2.2, -2.0, 1.0));
         }
-        let rays = TriangleIndex::new(triangles).unwrap();
-        let world = Arc::new(ContactWorld::new(Vec::new()).unwrap());
+        let world = Arc::new(ContactWorld::new(shapes).unwrap());
         let mut mover =
             Mover::new(MoverSettings::default(), world, [0.2, 0.0, -0.1], 0, 0x18).unwrap();
         mover
             .step_surface_target(
-                &rays,
                 [0.0, 0.0, 25.0],
                 0.016,
                 SurfaceTargetMode {
@@ -2033,7 +2063,7 @@ fn step_surface_target_uses_dynamic_contact_world_hull_and_roof() {
     };
 
     let category = 0x18;
-    let rays = TriangleIndex::new([
+    let _rays = TriangleIndex::new([
         SceneTriangle {
             vertices: [[-10.0, 0.0, -10.0], [-10.0, 0.0, 10.0], [10.0, 0.0, -10.0]],
             mask: category,
@@ -2065,8 +2095,17 @@ fn step_surface_target_uses_dynamic_contact_world_hull_and_roof() {
     )
     .unwrap();
 
+    // Floor Hull matching the ray floor so ContactWorld owns all ground queries.
+    let floor = StaticShape::new(
+        StaticGeometry::Hull(Arc::new(box_hull([10.0, 0.1, 10.0], category))),
+        Some(ContactFrame {
+            translation: [0.0, -0.1, 0.0],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+        }),
+    )
+    .unwrap();
     // Open sky above start -> climbs onto dynamic ContactWorld Hull top (y = 2.0).
-    let open_world = Arc::new(ContactWorld::new(vec![platform.clone()]).unwrap());
+    let open_world = Arc::new(ContactWorld::new(vec![floor.clone(), platform.clone()]).unwrap());
     let mut climber = Mover::new(
         MoverSettings::default(),
         open_world,
@@ -2077,7 +2116,6 @@ fn step_surface_target_uses_dynamic_contact_world_hull_and_roof() {
     .unwrap();
     climber
         .step_surface_target(
-            &rays,
             [0.0, 0.0, 40.0],
             0.016,
             SurfaceTargetMode {
@@ -2094,7 +2132,7 @@ fn step_surface_target_uses_dynamic_contact_world_hull_and_roof() {
     );
 
     // Dynamic Hull ceiling overhead -> stay_under_roof prevents climbing onto y = 2.0 platform.
-    let roofed_world = Arc::new(ContactWorld::new(vec![platform, ceiling]).unwrap());
+    let roofed_world = Arc::new(ContactWorld::new(vec![floor, platform, ceiling]).unwrap());
     let mut capped = Mover::new(
         MoverSettings::default(),
         roofed_world,
@@ -2105,7 +2143,6 @@ fn step_surface_target_uses_dynamic_contact_world_hull_and_roof() {
     .unwrap();
     capped
         .step_surface_target(
-            &rays,
             [0.0, 0.0, 40.0],
             0.016,
             SurfaceTargetMode {
@@ -3098,7 +3135,19 @@ fn surface_target_stays_under_low_overhang_when_stepping_under_ceiling() {
         });
     }
     let rays = TriangleIndex::new(tris).unwrap();
-    let world = Arc::new(ContactWorld::new(Vec::new()).unwrap());
+    let slab = |min_y: f32, max_y: f32| {
+        let hy = (max_y - min_y) * 0.5;
+        let hull = orpheus_collision::contact_hull::box_hull([5.0, hy, 7.5], category);
+        orpheus_collision::contact_world::StaticShape::new(
+            orpheus_collision::contact_world::StaticGeometry::Hull(Arc::new(hull)),
+            Some(orpheus_collision::contact_math::ContactFrame {
+                translation: [0.0, min_y + hy, 2.5],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+            }),
+        )
+        .unwrap()
+    };
+    let world = Arc::new(ContactWorld::new(vec![slab(0.8, 1.0), slab(2.9, 3.3)]).unwrap());
     let mut mover = Mover::new(
         MoverSettings::default(),
         world,
@@ -3545,7 +3594,7 @@ fn wave3_tether_liftoff_override_and_ascent_guard() {
         run_strafe: 3.0,
         ..MoverSettings::default()
     };
-    mover.set_mover_override(Some(slow_override));
+    assert!(mover.set_mover_override(Some(slow_override), &[]).unwrap());
     mover
         .step(
             &rays,

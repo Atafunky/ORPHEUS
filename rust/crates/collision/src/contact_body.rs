@@ -22,7 +22,19 @@ use crate::{
 
 const MAX_ROUNDS: u32 = 20;
 const FIT_SHRINK: f32 = 0.02;
-const AXIS_CONTACT_NORMAL: Vec3 = [-1.0, 0.0, 0.0];
+
+fn normalized_nonzero(v: Vec3) -> Option<Vec3> {
+    if !v.into_iter().all(f32::is_finite) {
+        return None;
+    }
+    let len = dot(v, v).sqrt();
+    (len.is_finite() && len > 1.0e-6).then(|| scale(v, 1.0 / len))
+}
+
+fn validated_breakable_normal(normal: Vec3, fallback_translation: Vec3) -> Option<Vec3> {
+    normalized_nonzero(normal)
+        .or_else(|| normalized_nonzero(fallback_translation).map(|dir| dir.map(|axis| -axis)))
+}
 
 pub struct BodyMove<'a> {
     pub position: Vec3,
@@ -379,7 +391,20 @@ impl CharacterBody {
         dt: f32,
         actors: &[CapsulePose],
     ) -> Result<BodyMove<'_>, HullContactError> {
-        self.move_capsule_inner::<false>(displacement, dt, actors, &mut None)
+        self.move_capsule_inner::<false>(displacement, dt, actors, &mut None, None)
+    }
+
+    /// Single-pass capsule move that breaks contacted breakable placements whose
+    /// validated outward normal satisfies `break_pred` immediately inside the
+    /// solver loop without teleporting back or re-running the step.
+    pub fn move_capsule_against_breaking(
+        &mut self,
+        displacement: Vec3,
+        dt: f32,
+        actors: &[CapsulePose],
+        break_pred: impl Fn(Vec3) -> bool,
+    ) -> Result<BodyMove<'_>, HullContactError> {
+        self.move_capsule_inner::<false>(displacement, dt, actors, &mut None, Some(&break_pred))
     }
 
     /// Observe the first clipped solver sweep of this move.
@@ -402,7 +427,21 @@ impl CharacterBody {
         clip: &mut Option<SweepClip>,
     ) -> Result<BodyMove<'_>, HullContactError> {
         *clip = None;
-        self.move_capsule_inner::<true>(displacement, dt, actors, clip)
+        self.move_capsule_inner::<true>(displacement, dt, actors, clip, None)
+    }
+
+    /// Single-pass traced capsule move that breaks matching breakable placements
+    /// inline inside the solver loop.
+    pub fn move_capsule_against_breaking_traced(
+        &mut self,
+        displacement: Vec3,
+        dt: f32,
+        actors: &[CapsulePose],
+        clip: &mut Option<SweepClip>,
+        break_pred: impl Fn(Vec3) -> bool,
+    ) -> Result<BodyMove<'_>, HullContactError> {
+        *clip = None;
+        self.move_capsule_inner::<true>(displacement, dt, actors, clip, Some(&break_pred))
     }
 
     fn move_capsule_inner<const TRACE: bool>(
@@ -411,6 +450,7 @@ impl CharacterBody {
         dt: f32,
         actors: &[CapsulePose],
         clip: &mut Option<SweepClip>,
+        break_pred: Option<&dyn Fn(Vec3) -> bool>,
     ) -> Result<BodyMove<'_>, HullContactError> {
         let rounds = self.budget;
         let mut current = self.pose.position;
@@ -421,6 +461,7 @@ impl CharacterBody {
         for _ in 0..rounds {
             self.update_pairs();
             self.constraints.clear();
+            let mut broken_in_round = Vec::new();
             for (shape_id, contact) in &mut self.contacts {
                 let breakable = self
                     .world
@@ -428,6 +469,7 @@ impl CharacterBody {
                     .and_then(|s| s.breakable_placement());
                 let sign = contact.normal_sign();
                 let manifolds = contact.manifolds(self.pose)?;
+                let mut broke_shape = false;
                 for (normal, points) in manifolds.iter() {
                     let normal = if sign > 0.0 {
                         normal
@@ -435,11 +477,35 @@ impl CharacterBody {
                         normal.map(|axis| -axis)
                     };
                     if let Some(placement) = breakable {
-                        self.active_breakable_contacts.push((placement, normal));
+                        if let Some(valid_normal) = validated_breakable_normal(normal, displacement)
+                        {
+                            self.active_breakable_contacts
+                                .push((placement, valid_normal));
+                            if let (Some(pred), Some(breakables)) =
+                                (break_pred, self.breakables.as_deref())
+                            {
+                                if pred(valid_normal) {
+                                    breakables.mark_broken(placement);
+                                    broken_in_round.push(*shape_id);
+                                    broke_shape = true;
+                                    break;
+                                }
+                            }
+                        }
                     }
                     self.constraints
                         .push(contact_constraint(current, normal, points));
                 }
+                let _broke = broke_shape;
+            }
+            if !broken_in_round.is_empty() {
+                self.contacts.retain(|(id, _)| {
+                    let keep = !broken_in_round.contains(id);
+                    if !keep {
+                        self.pairs.remove(id);
+                    }
+                    keep
+                });
             }
             let static_constraints = self.constraints.len();
             if !actors.is_empty() {
@@ -455,7 +521,17 @@ impl CharacterBody {
                     let distance = norm(separation);
                     if distance <= radius + f64::from(TOUCH) {
                         let normal = if distance == 0.0 {
-                            AXIS_CONTACT_NORMAL
+                            let Some(derived) =
+                                normalized_nonzero([displacement[0], 0.0, displacement[2]])
+                                    .map(|dir| dir.map(|axis| -axis))
+                                    .or_else(|| {
+                                        let delta = sub(current, actor.position);
+                                        normalized_nonzero([delta[0], 0.0, delta[2]])
+                                    })
+                            else {
+                                continue;
+                            };
+                            derived
                         } else {
                             separation.map(|axis| (axis / distance) as f32)
                         };
@@ -474,7 +550,8 @@ impl CharacterBody {
                 .iter()
                 .any(|constraint| constraint.impulse > 0.0);
             passes_total += passes;
-            let (moved, actor_clipped) = self.set_position::<TRACE>(projected, actors, clip)?;
+            let (moved, actor_clipped) =
+                self.set_position::<TRACE>(projected, actors, clip, break_pred)?;
             actor_contact |= actor_clipped;
             let step = sub(moved, current);
             current = moved;
@@ -556,6 +633,7 @@ impl CharacterBody {
         target: Vec3,
         actors: &[CapsulePose],
         clip: &mut Option<SweepClip>,
+        break_pred: Option<&dyn Fn(Vec3) -> bool>,
     ) -> Result<(Vec3, bool), HullContactError> {
         let swept = self.pose.swept_bounds(target);
         self.move_proxy(swept);
@@ -579,14 +657,28 @@ impl CharacterBody {
         let mut proxy_id = None;
         let mut actor_clipped = false;
         if translation != [0.0; 3] {
+            let mut broken_on_sweep = Vec::new();
             for (id, contact) in &mut self.contacts {
                 if let Some(candidate) = contact.cast(self.pose, swept, translation)? {
                     if candidate.fraction < 1.0 {
                         if let Some(placement) =
                             self.world.shape(*id).and_then(|s| s.breakable_placement())
                         {
-                            self.active_breakable_contacts
-                                .push((placement, candidate.normal));
+                            if let Some(valid_normal) =
+                                validated_breakable_normal(candidate.normal, translation)
+                            {
+                                self.active_breakable_contacts
+                                    .push((placement, valid_normal));
+                                if let (Some(pred), Some(breakables)) =
+                                    (break_pred, self.breakables.as_deref())
+                                {
+                                    if pred(valid_normal) {
+                                        breakables.mark_broken(placement);
+                                        broken_on_sweep.push(*id);
+                                        continue;
+                                    }
+                                }
+                            }
                         }
                     }
                     fraction = minps(fraction, candidate.fraction);
@@ -594,6 +686,15 @@ impl CharacterBody {
                         proxy_id = Some(*id);
                     }
                 }
+            }
+            if !broken_on_sweep.is_empty() {
+                self.contacts.retain(|(id, _)| {
+                    let keep = !broken_on_sweep.contains(id);
+                    if !keep {
+                        self.pairs.remove(id);
+                    }
+                    keep
+                });
             }
             if !actors.is_empty() {
                 let low = swept.low.map(f64::from);
@@ -612,7 +713,7 @@ impl CharacterBody {
                             let outward = if hit.distance == 0.0
                                 && norm(segment_separation(origin, a, b)) == 0.0
                             {
-                                AXIS_CONTACT_NORMAL
+                                normalized_nonzero(translation).unwrap_or([0.0; 3])
                             } else {
                                 hit.normal.map(|axis| axis as f32)
                             };
@@ -1191,14 +1292,31 @@ mod tests {
     }
 
     #[test]
-    fn coincident_actor_capsules_escape_through_the_same_projection_and_sweep() {
+    fn coincident_actor_capsules_escape_without_arbitrary_axis_bias() {
         let world = Arc::new(ContactWorld::new(Vec::new()).unwrap());
         let pose = standing([0.0; 3]);
-        let mut body = CharacterBody::new(world, pose, 0x18);
-        let result = body.move_capsule_against([0.0; 3], 0.016, &[pose]).unwrap();
+        // With strictly coincident positions and zero displacement, no arbitrary
+        // axis normal is fabricated.
+        let mut stationary = CharacterBody::new(Arc::clone(&world), pose, 0x18);
+        let idle = stationary
+            .move_capsule_against([0.0; 3], 0.016, &[pose])
+            .unwrap();
+        assert!(!idle.actor_contact);
+        assert_eq!(idle.position, [0.0; 3]);
+
+        // With nonzero horizontal displacement, separation follows the opposite
+        // displacement axis deterministically rather than hardcoded -X.
+        let mut moving = CharacterBody::new(world, pose, 0x18);
+        let result = moving
+            .move_capsule_against([0.0, 0.0, 0.5], 0.016, &[pose])
+            .unwrap();
         assert!(result.actor_contact);
-        assert!(result.position[0] <= -2.0 * pose.radius + TOUCH);
-        assert_eq!([result.position[1], result.position[2]], [0.0, 0.0]);
+        assert!(
+            result.position[2] <= -2.0 * pose.radius + TOUCH,
+            "got {:?}",
+            result.position
+        );
+        assert_eq!([result.position[0], result.position[1]], [0.0, 0.0]);
     }
 
     #[test]
@@ -1352,37 +1470,21 @@ mod tests {
         );
         let mut body = CharacterBody::new(world, standing([0.0, 0.0, 0.0]), 0x18);
         body.move_capsule([0.0, 0.0, 3.0], 0.016).unwrap();
-        assert!(
-            !body.active_breakable_contacts.is_empty(),
-            "expected breakable contact to be recorded"
-        );
+        assert!(!body.active_breakable_contacts.is_empty());
         for &(placement, normal) in &body.active_breakable_contacts {
             assert_eq!(placement, 7);
-            assert!(
-                normal.iter().all(|c| c.is_finite()),
-                "non-finite normal: {normal:?}"
-            );
+            assert!(normal.iter().all(|c| c.is_finite()), "{normal:?}");
             let len = norm(normal.map(f64::from));
-            assert!(
-                len > 0.99 && len < 1.01,
-                "expected unit normal, got {normal:?} (len={len})"
-            );
-            assert!(
-                normal[2] < -0.9,
-                "expected normal pointing toward capsule (-Z), got {normal:?}"
-            );
+            assert!(len > 0.99 && len < 1.01, "len={len} for {normal:?}");
+            assert!(normal[2] < -0.9, "{normal:?}");
         }
-
-        let err = body
-            .move_capsule([f32::NAN, 0.0, 0.0], 0.016)
-            .err()
-            .expect("NaN sweep must fail");
-        assert_eq!(err, HullContactError::NonFiniteSweep);
-
-        let err = body
-            .move_capsule([0.0, f32::INFINITY, 0.0], 0.016)
-            .err()
-            .expect("Inf sweep must fail");
-        assert_eq!(err, HullContactError::NonFiniteSweep);
+        assert_eq!(
+            body.move_capsule([f32::NAN, 0.0, 0.0], 0.016).err(),
+            Some(HullContactError::NonFiniteSweep)
+        );
+        assert_eq!(
+            body.move_capsule([0.0, f32::INFINITY, 0.0], 0.016).err(),
+            Some(HullContactError::NonFiniteSweep)
+        );
     }
 }

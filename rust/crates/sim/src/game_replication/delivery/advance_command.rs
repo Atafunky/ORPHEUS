@@ -9,6 +9,10 @@ impl WorldDelivery {
         frame_us: u32,
         budget: usize,
     ) -> io::Result<(usize, bool)> {
+        if frame_us > 0 {
+            self.last_frame_us = frame_us;
+        }
+        let measured_rtt_us = self.measured_rtt_us;
         let Some(id) = self.body.map(|body| body.id) else {
             return Ok((1, true));
         };
@@ -109,6 +113,7 @@ impl WorldDelivery {
                     step,
                     frame_us,
                     previously_processed,
+                    &blockers,
                 ) {
                     mover.track_modifiers(frame, &BTreeMap::new());
                     mover.clear_pending_script_motion();
@@ -158,11 +163,12 @@ impl WorldDelivery {
                         *detached_motion = None;
                     }
                     let (_, history) = detached_motion.get_or_insert_with(|| {
-                        (
-                            id,
-                            CorrectionHistory::new(id.entity, id.generation)
-                                .with_processed_at_spawn(previously_processed),
-                        )
+                        let mut history = CorrectionHistory::new(id.entity, id.generation)
+                            .with_processed_at_spawn(previously_processed);
+                        if let Some(rtt_us) = measured_rtt_us {
+                            history.set_measured_rtt_us(rtt_us, frame_us);
+                        }
+                        (id, history)
                     });
                     history.swept_motion(command.frame, frame_us);
                 }
@@ -198,6 +204,7 @@ impl WorldDelivery {
                         BodyStep::Posed,
                         frame_us,
                         previously_processed,
+                        &blockers,
                     ) {
                         mover.track_modifiers(command.frame, &BTreeMap::new());
                         mover.clear_pending_script_motion();

@@ -538,7 +538,10 @@ fn spatial_actor_poses_follow_room_frames_and_body_generations() {
     let contact = Arc::new(ContactWorld::new(Vec::new()).unwrap());
     let spawn = |room: &mut RoomSimulation, id, (position, [yaw, _]): Pose| {
         let mover = Mover::new(
-            MoverSettings::default(),
+            MoverSettings {
+                eye_height_override: Some(1.55),
+                ..MoverSettings::default()
+            },
             Arc::clone(&contact),
             position,
             yaw,
@@ -724,7 +727,10 @@ fn owner_startup_spatial_frame_excludes_the_frozen_body_on_each_replacement() {
     let contact = Arc::new(ContactWorld::new(Vec::new()).unwrap());
     let mover = |(position, [yaw, _]): Pose| {
         Mover::new(
-            MoverSettings::default(),
+            MoverSettings {
+                eye_height_override: Some(1.55),
+                ..MoverSettings::default()
+            },
             Arc::clone(&contact),
             position,
             yaw,
@@ -7219,6 +7225,7 @@ fn pet_and_deployable_spatial_targets_expose_absent_instead_of_unavailable_scrip
             with_create_movement: false,
             published_movement: false,
             solid_wall: false,
+            solid_wall_bounds: None,
             parent_pet: None,
             ai_fire_cooldown: 0,
             charge_ticks: 0,

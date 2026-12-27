@@ -161,11 +161,10 @@ impl Mover {
     pub(super) fn apply_teleport(
         &mut self,
         relocation: Relocation,
-        rays: &TriangleIndex,
         blockers: &[CapsulePose],
     ) -> Result<bool, HullContactError> {
         let Some(feet) = relocation.teleport_destination().map(|feet| feet.map(snap)) else {
-            return Ok(false);
+            return Err(HullContactError::NonFiniteSweep);
         };
         let origin = self.capsule_origin(feet);
         if self.body.relocate_if_clear(origin, blockers)? {
@@ -175,16 +174,28 @@ impl Mover {
         }
         let active = *self.effective_base();
         let max_slope_cos = active.max_slope.to_radians().clamp(0.0, 1.5707845).cos();
-        if let Some(hit) = rays.ground_with_breakables(
-            feet[0],
-            feet[2],
-            feet[1] + active.step_down,
-            feet[1] - active.step_down,
-            self.category,
-            self.body.breakables(),
-        ) {
-            if hit.surface & NOT_GROUND == 0 && hit.normal[1] > max_slope_cos {
-                let grounded_feet = [feet[0], snap(hit.y), feet[2]];
+        let (radius, segment) = crate::mover_ground::capsule(&active, self.posture.crouched());
+        let lift = pogo(&active, self.posture.crouched()) as f32 + self.posture.spring_offset();
+        let top = (feet[1] + active.step_down) as f32;
+        let bottom = (feet[1] - active.step_down) as f32;
+        if let Some(hit) = self
+            .body
+            .world()
+            .scene_sweep_with_breakables(
+                orpheus_collision::contact_gjk::sweep::MeshProbe {
+                    points: &[[0.0, radius, 0.0], [0.0, segment + radius, 0.0]],
+                    radius,
+                    start: [feet[0] as f32, top + lift, feet[2] as f32],
+                    end: [feet[0] as f32, bottom + lift, feet[2] as f32],
+                    category: self.category,
+                },
+                self.body.breakables(),
+            )
+            .map_err(HullContactError::PointSetSize)?
+        {
+            if f64::from(hit.hit.normal[1]) > max_slope_cos {
+                let hit_y = f64::from(top) + f64::from(bottom - top) * f64::from(hit.hit.fraction);
+                let grounded_feet = [feet[0], snap(hit_y), feet[2]];
                 if self
                     .body
                     .relocate_if_clear(self.capsule_origin(grounded_feet), blockers)?
@@ -200,18 +211,21 @@ impl Mover {
 
     pub(super) fn step_surface_target(
         &mut self,
-        rays: &TriangleIndex,
         velocity: [f64; 3],
         dt: f64,
         mode: orpheus_statescript::script_init::SurfaceTargetMode,
     ) -> Result<(), HullContactError> {
         self.drive_pose_moved = false;
         let active = *self.effective_base();
-        let radius = if self.posture.crouched() {
+        let crouched = self.posture.crouched();
+        let radius = if crouched {
             active.crouch_radius
         } else {
             active.stand_radius
         };
+        let (cap_radius, _cap_seg) = crate::mover_ground::capsule(&active, crouched);
+        let probe_radius = orpheus_collision::contact_triangle::SKIN;
+        let lift = pogo(&active, crouched) as f32 + self.posture.spring_offset();
         let max_slope_cos = active.max_slope.to_radians().clamp(0.0, 1.5707845).cos();
         let max_step = (radius * 0.9).max(0.05);
         let [mut cx, mut cy, mut cz] = self.pose.position;
@@ -222,39 +236,37 @@ impl Mover {
         let substeps = (total_dist / max_step).ceil().max(1.0) as usize;
         let step_dx = total_dx / substeps as f64;
         let step_dz = total_dz / substeps as f64;
-        let world_floor = ray_probe_floor(rays.lowest());
-        let sample_ground = |gx: f64,
-                             gz: f64,
-                             top: f64,
-                             bottom: f64|
-         -> Result<Option<f64>, HullContactError> {
-            let ray_y = rays
-                .ground_with_breakables(gx, gz, top, bottom, self.category, self.body.breakables())
-                .map(|hit| hit.y);
-            let contact_y = if top > bottom {
-                self.body
+        let world_floor = self
+            .body
+            .world()
+            .scene_bounds()
+            .map(|b| ray_probe_floor(f64::from(b.low[1])))
+            .unwrap_or(mode.min_y);
+        let sample_ground =
+            |gx: f64, gz: f64, top: f64, bottom: f64| -> Result<Option<f64>, HullContactError> {
+                if top <= bottom {
+                    return Ok(None);
+                }
+                let hit = self
+                    .body
                     .world()
                     .scene_sweep_with_breakables(
                         orpheus_collision::contact_gjk::sweep::MeshProbe {
                             points: &[[0.0, 0.0, 0.0]],
-                            radius: 0.015,
+                            radius: probe_radius,
                             start: [gx as f32, top as f32, gz as f32],
                             end: [gx as f32, bottom as f32, gz as f32],
                             category: self.category,
                         },
                         self.body.breakables(),
                     )
-                    .map_err(HullContactError::PointSetSize)?
+                    .map_err(HullContactError::PointSetSize)?;
+                Ok(hit
                     .filter(|hit| f64::from(hit.hit.normal[1]) > max_slope_cos)
-                    .map(|hit| top + (bottom - top) * f64::from(hit.hit.fraction))
-            } else {
-                None
+                    .map(|hit| {
+                        top + (bottom - top) * f64::from(hit.hit.fraction) - f64::from(probe_radius)
+                    }))
             };
-            Ok(match (ray_y, contact_y) {
-                (Some(a), Some(b)) => Some(a.max(b)),
-                (a, b) => a.or(b),
-            })
-        };
 
         let try_step = |ox: f64,
                         oy: f64,
@@ -264,38 +276,26 @@ impl Mover {
          -> Result<Option<f64>, HullContactError> {
             let mut ceiling_y = oy + mode.max_climb_height;
             if mode.stay_under_roof {
-                let probe_start_y = oy + radius;
+                let start_y = oy as f32 + lift.min(cap_radius);
                 let probe_len = mode.max_climb_height + active.stand_height;
-                if let Some(roof) = rays
-                    .cast_ray_with_breakables(
-                        [ox, probe_start_y, oz],
-                        [0.0, 1.0, 0.0],
-                        probe_len,
-                        self.category,
-                        self.body.breakables(),
-                    )
-                    .map_err(|_| HullContactError::NonFiniteSweep)?
-                {
-                    ceiling_y =
-                        ceiling_y.min((probe_start_y + roof.distance - radius * 0.5).max(oy));
-                }
+                let end_y = (start_y as f64 + probe_len) as f32;
                 if let Some(roof) = self
                     .body
                     .world()
                     .scene_sweep_with_breakables(
                         orpheus_collision::contact_gjk::sweep::MeshProbe {
                             points: &[[0.0, 0.0, 0.0]],
-                            radius: 0.015,
-                            start: [ox as f32, probe_start_y as f32, oz as f32],
-                            end: [ox as f32, (probe_start_y + probe_len) as f32, oz as f32],
+                            radius: probe_radius,
+                            start: [ox as f32, start_y, oz as f32],
+                            end: [ox as f32, end_y, oz as f32],
                             category: self.category,
                         },
                         self.body.breakables(),
                     )
                     .map_err(HullContactError::PointSetSize)?
                 {
-                    let roof_dist = probe_len * f64::from(roof.hit.fraction);
-                    ceiling_y = ceiling_y.min((probe_start_y + roof_dist - radius * 0.5).max(oy));
+                    let hit_y = f64::from(start_y) + probe_len * f64::from(roof.hit.fraction);
+                    ceiling_y = ceiling_y.min(hit_y.max(oy));
                 }
             }
             let min_y = mode.min_y.max(world_floor);
@@ -306,7 +306,6 @@ impl Mover {
             let ddz = nz - oz;
             let dist = ddx.hypot(ddz);
             if dist > 1e-4 {
-                let lift = self.capsule_origin([ox, oy, oz])[1] - oy as f32;
                 let from = [ox as f32, (oy.max(floor_y) as f32) + lift, oz as f32];
                 let to = [nx as f32, (oy.max(floor_y) as f32) + lift, nz as f32];
                 if let Some(hit) = self

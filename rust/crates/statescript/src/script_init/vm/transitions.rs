@@ -151,9 +151,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             .graph(id)
                             .state(usize::from(raw))
                             .expect("generic modify health state");
-                        let is_damage = field(field(&node.fields, "m_modifyHealth"), "m_93CDFD2F")
-                            .as_u64()
-                            == Some(1);
                         if super::effects::timed_health_spread(node) {
                             // over-time effects stop applying when their period
                             // elapses, then finish so `m_onFinishedPlug` runs.
@@ -168,7 +165,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             let period_ms = (period * 1000.0) as u64;
                             let start = self.state(key).map_or(now, |state| state.start_ms);
                             let end = start.saturating_add(period_ms);
-                            if now >= end || !is_damage || elapsed_ms >= 48 {
+                            if now >= end || elapsed_ms >= 48 {
                                 let from = now.saturating_sub(elapsed_ms).max(start);
                                 let span = end.min(now).saturating_sub(from);
                                 if span > 0 {
@@ -180,9 +177,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                 continue;
                             }
                         }
-                        // Retail continuous damage beams (Winston Tesla, Zarya, Symmetra, Moira)
-                        // settle at 20 Hz (~48 ms) rather than flooding 62.5 Hz hit notices.
-                        if is_damage && elapsed_ms < 48 {
+                        // Retail continuous beams (Winston Tesla, Zarya, Symmetra, Moira,
+                        // and Mercy healing) settle at 20 Hz (~48 ms).
+                        if elapsed_ms < 48 {
                             if let Some(last) = self
                                 .machine
                                 .ticking

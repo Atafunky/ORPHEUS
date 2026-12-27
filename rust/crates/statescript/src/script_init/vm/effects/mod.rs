@@ -986,14 +986,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     kb.radial_delta([dx, dz], distance, true, target_scale)
                 }
             });
-            if (delta != 0.0 || impulse.is_some())
-                && !self.world.combat_mut().is_some_and(|__w| {
-                    __w.queue_modify_health_with_instigator(
+            if delta != 0.0 || impulse.is_some() {
+                if let Some(combat) = self.world.combat_mut() {
+                    let _applied = combat.queue_modify_health_with_instigator(
                         site, instigator, target, delta, impulse, loadout, hit_tags,
-                    )
-                })
-            {
-                self.report(site, Issue::UnsupportedField("modify health service"));
+                    );
+                } else {
+                    self.report(site, Issue::UnsupportedField("modify health service"));
+                }
             }
         }
         Ok(())

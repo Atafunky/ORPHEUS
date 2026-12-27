@@ -14,7 +14,10 @@ fn authored_launch_offset_uses_the_body_yaw_for_flight_and_native_presentation()
             spawn.pose.position = serde_json::from_value(fixture["body_position"].clone()).unwrap();
             spawn.pose.yaw = case["yaw"].as_i64().unwrap() as i32;
             let mover = Mover::new(
-                MoverSettings::default(),
+                MoverSettings {
+                    eye_height_override: Some(1.55),
+                    ..MoverSettings::default()
+                },
                 Arc::new(ContactWorld::new(Vec::new()).unwrap()),
                 spawn.pose.position,
                 spawn.pose.yaw,

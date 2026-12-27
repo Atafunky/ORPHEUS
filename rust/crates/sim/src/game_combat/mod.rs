@@ -82,6 +82,11 @@ pub enum CombatError {
     },
     #[error("combat collision query failed: {0}")]
     Collision(#[from] IndexError),
+    #[error("hull contact failure for actor {wire:08X}: {error:?}")]
+    Contact {
+        wire: u32,
+        error: crate::contact_hull::HullContactError,
+    },
     #[error("objective contact layer: {0}")]
     ObjectiveContacts(#[source] io::Error),
     #[error("timed objective script: {0}")]

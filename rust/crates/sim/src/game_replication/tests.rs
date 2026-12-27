@@ -2084,6 +2084,7 @@ fn authored_facing_refreshes_after_each_pose_and_releases_after_failure() {
                         BodyStep::Posed,
                         16_000,
                         None,
+                        &[],
                     );
                 },
             )
@@ -2865,6 +2866,7 @@ fn step_player(
                     BodyStep::Posed,
                     16_000,
                     None,
+                    &[],
                 )
                 .unwrap();
         })
@@ -5463,6 +5465,7 @@ fn ineligible_windows_pause_candidate_and_resume_restarts_history_from_the_curre
                             BodyStep::Posed,
                             16_000,
                             None,
+                            &[],
                         )
                         .unwrap();
                 },

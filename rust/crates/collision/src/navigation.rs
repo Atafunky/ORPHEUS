@@ -79,8 +79,15 @@ impl NavAgent {
     }
 }
 
+/// Error surfaced by an underlying ray or capsule sweep during navigation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NavigationError {
+    Ray(String),
+    Sweep(String),
+}
+
 /// Result of probing walkable ground at `(x, z)` within a vertical `[bottom, top]` window.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum GroundQuery {
     /// A walkable surface within the slope limit and with standing capsule headroom.
     Walkable(GroundHit),
@@ -91,6 +98,8 @@ pub enum GroundQuery {
     NoSurface,
     /// The scene is empty, parameters/coordinates are invalid, or `(x, z)` lies outside the scene.
     Unknown,
+    /// Underlying geometry query failed.
+    Error(NavigationError),
 }
 
 impl GroundQuery {
@@ -103,19 +112,21 @@ impl GroundQuery {
 }
 
 /// Result of checking upright capsule clearance at a point or along a segment.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ClearanceQuery {
     Clear,
     Blocked,
     Unknown,
+    Error(NavigationError),
 }
 
 /// Result of stepping an agent capsule across terrain from `start` toward `(target_x, target_z)`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum EdgeQuery {
     Walkable(Vec3),
     Blocked,
     Unknown,
+    Error(NavigationError),
 }
 
 impl EdgeQuery {
@@ -169,6 +180,8 @@ pub enum PathQuery {
     BudgetExhausted,
     /// Empty collision scene, invalid agent/options, or coordinates outside the scene bounds.
     Unknown,
+    /// Underlying geometry query failed.
+    Error(NavigationError),
 }
 
 /// Parameters for radial cone spawn candidate sampling.
@@ -188,6 +201,7 @@ pub enum SpawnQuery {
     Found(Vec<Vec3>),
     NoValidSpawns { candidates: Vec<Vec3> },
     Unknown,
+    Error(NavigationError),
 }
 
 fn within_scene_xz(scene: &CollisionScene, agent: &NavAgent, x: f64, z: f64) -> bool {
@@ -219,7 +233,7 @@ fn has_vertical_headroom(
     ) {
         Ok(None) => ClearanceQuery::Clear,
         Ok(Some(_)) => ClearanceQuery::Blocked,
-        Err(_) => ClearanceQuery::Unknown,
+        Err(err) => ClearanceQuery::Error(NavigationError::Ray(format!("{err:?}"))),
     }
 }
 
@@ -252,6 +266,7 @@ pub fn walkable_ground(
         ClearanceQuery::Clear => GroundQuery::Walkable(hit),
         ClearanceQuery::Blocked => GroundQuery::Unwalkable(hit),
         ClearanceQuery::Unknown => GroundQuery::Unknown,
+        ClearanceQuery::Error(err) => GroundQuery::Error(err),
     }
 }
 
@@ -296,7 +311,9 @@ pub fn capsule_clearance(
                 match scene.cast_ray(origin, direction, length, agent.category) {
                     Ok(None) => {}
                     Ok(Some(_)) => return ClearanceQuery::Blocked,
-                    Err(_) => return ClearanceQuery::Unknown,
+                    Err(err) => {
+                        return ClearanceQuery::Error(NavigationError::Ray(format!("{err:?}")));
+                    }
                 }
             }
         }
@@ -314,7 +331,9 @@ pub fn capsule_clearance(
         }) {
             Ok(None) => {}
             Ok(Some(_)) => return ClearanceQuery::Blocked,
-            Err(_) => return ClearanceQuery::Unknown,
+            Err(err) => {
+                return ClearanceQuery::Error(NavigationError::Sweep(format!("{err:?}")));
+            }
         }
     }
     ClearanceQuery::Clear
@@ -361,12 +380,16 @@ pub fn walk_edge(
             GroundQuery::Unknown => {
                 return EdgeQuery::Unknown;
             }
+            GroundQuery::Error(err) => {
+                return EdgeQuery::Error(err);
+            }
         };
         let next = [x, y, z];
         match capsule_clearance(scene, contacts, agent, previous, next) {
             ClearanceQuery::Clear => previous = next,
             ClearanceQuery::Blocked => return EdgeQuery::Blocked,
             ClearanceQuery::Unknown => return EdgeQuery::Unknown,
+            ClearanceQuery::Error(err) => return EdgeQuery::Error(err),
         }
     }
     EdgeQuery::Walkable(previous)
@@ -474,6 +497,39 @@ fn smooth_path(
     out
 }
 
+/// Find a bounded, collision-checked static path, preferring the CASC `0x12`
+/// tactical volume graph when present and verifying each segment against
+/// `contacts` (respecting dynamic obstacles such as Ice Walls).
+pub fn find_path_with_volumes(
+    scene: &CollisionScene,
+    contacts: Option<&ContactWorld>,
+    volumes: Option<&crate::tactical_volumes::TacticalVolumeGraph>,
+    agent: &NavAgent,
+    start: Vec3,
+    goal: Vec3,
+    options: &PathOptions,
+) -> PathQuery {
+    if let Some(graph) = volumes {
+        if let Some(waypoints) = graph.find_path(start, goal, options.max_visited) {
+            let mut valid = true;
+            for pair in waypoints.windows(2) {
+                match capsule_clearance(scene, contacts, agent, pair[0], pair[1]) {
+                    ClearanceQuery::Clear => {}
+                    ClearanceQuery::Error(err) => return PathQuery::Error(err),
+                    ClearanceQuery::Blocked | ClearanceQuery::Unknown => {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+            if valid {
+                return PathQuery::Found(waypoints);
+            }
+        }
+    }
+    find_path(scene, contacts, agent, start, goal, options)
+}
+
 /// Find a bounded, collision-checked static path between `start` and `goal`.
 pub fn find_path(
     scene: &CollisionScene,
@@ -493,21 +549,25 @@ pub fn find_path(
         GroundQuery::Walkable(hit) => [start[0], hit.y, start[2]],
         GroundQuery::Unwalkable(_) | GroundQuery::NoSurface => return PathQuery::NoPath,
         GroundQuery::Unknown => return PathQuery::Unknown,
+        GroundQuery::Error(err) => return PathQuery::Error(err),
     };
     let goal_point = match snap_endpoint(scene, agent, goal) {
         GroundQuery::Walkable(hit) => [goal[0], hit.y, goal[2]],
         GroundQuery::Unwalkable(_) | GroundQuery::NoSurface => return PathQuery::NoPath,
         GroundQuery::Unknown => return PathQuery::Unknown,
+        GroundQuery::Error(err) => return PathQuery::Error(err),
     };
     match capsule_clearance(scene, contacts, agent, start_point, start_point) {
         ClearanceQuery::Clear => {}
         ClearanceQuery::Blocked => return PathQuery::NoPath,
         ClearanceQuery::Unknown => return PathQuery::Unknown,
+        ClearanceQuery::Error(err) => return PathQuery::Error(err),
     }
     match capsule_clearance(scene, contacts, agent, goal_point, goal_point) {
         ClearanceQuery::Clear => {}
         ClearanceQuery::Blocked => return PathQuery::NoPath,
         ClearanceQuery::Unknown => return PathQuery::Unknown,
+        ClearanceQuery::Error(err) => return PathQuery::Error(err),
     }
     let vertical_limit = agent.step_up + agent.step_down + 0.25;
     let vertical_bucket = agent.edge_step();
@@ -533,6 +593,7 @@ pub fn find_path(
             }
             EdgeQuery::Blocked => {}
             EdgeQuery::Unknown => return PathQuery::Unknown,
+            EdgeQuery::Error(err) => return PathQuery::Error(err),
         }
     }
 
@@ -701,6 +762,7 @@ pub fn valid_spawns(
             };
         }
         GroundQuery::Unknown => return SpawnQuery::Unknown,
+        GroundQuery::Error(err) => return SpawnQuery::Error(err),
     };
     let [dx, _, dz] = request.direction;
     let golden_turn = (5.0_f64.sqrt() - 1.0) / 2.0;

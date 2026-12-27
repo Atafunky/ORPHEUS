@@ -567,6 +567,7 @@ struct PendingOwnerCorrection {
     sequence: u32,
     pose: Correction,
     retry: bool,
+    sent_at: Option<Duration>,
 }
 
 struct TemporaryControlDelivery {
@@ -659,6 +660,9 @@ pub struct WorldDelivery {
     bot_chunk_waited: bool,
     last_sent_remote_movement: Option<u32>,
     last_command_ack: Option<u32>,
+    measured_rtt_us: Option<u32>,
+    last_input_received: Option<Duration>,
+    last_frame_us: u32,
     gate: Option<u32>,
     next_biotic_view: u32,
     /// Deployed Venom Mine actors this connection has been shown.

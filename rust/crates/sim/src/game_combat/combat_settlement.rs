@@ -622,7 +622,9 @@ impl RoomSimulation {
                             enemy.objective_mover_attached = queries.attach_objective_mover(bot);
                         }
                         if enemy.objective_mover_attached {
-                            bot.apply_scripted_motion(tick, motion);
+                            if let Err(err) = bot.apply_scripted_motion(tick, motion) {
+                                eprintln!("enemy scripted motion failed at tick {tick}: {err:?}");
+                            }
                         }
                     }
                     enemy.binding.frame = tick;

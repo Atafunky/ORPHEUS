@@ -3118,9 +3118,18 @@ fn dynamic_solid_wall_lifts_stands_blocks_laterally_and_clears_on_break() {
         .unwrap(),
     );
 
-    let mut sim = RoomSimulation::new(Vec::new()).unwrap();
-    sim.set_base_contacts(Arc::clone(&base_world));
     let settings = MoverSettings::default();
+    let mut rider_bot = crate::game_bots::Bot::fixture_walker([0.0, 0.0, 0.0]);
+    let bot_wire = rider_bot.entity;
+    rider_bot.position = [0.0, 0.0, 0.0];
+    rider_bot.attach_collision(
+        &settings,
+        Arc::clone(&base_world),
+        MOVER_CATEGORY,
+        |_, _, _, _| Some(0.0),
+    );
+    let mut sim = RoomSimulation::new(vec![rider_bot]).unwrap();
+    sim.set_base_contacts(Arc::clone(&base_world));
     let rider_id = crate::game_replication::BodyId {
         entity: 0xa000_0101,
         generation: 1,
@@ -3184,16 +3193,18 @@ fn dynamic_solid_wall_lifts_stands_blocks_laterally_and_clears_on_break() {
     );
     if let Some(mut pet) = sim.pet_mut(pillar_id) {
         pet.solid_wall = true;
+        // Real 104319 CASC mover_capsule for 0x0400_0000_0000_0932 is [0.75, 4.0].
+        pet.solid_wall_bounds = Some(([0.75, 2.0, 0.75], 2.0));
     }
     sim.sync_dynamic_wall_contacts(0.016).unwrap();
 
-    // 1. Rider is lifted onto pillar top (~3.4m) and stands natively on the Hull.
+    // 1. Rider is lifted onto pillar top (4.0m from 104319 mover_capsule) and stands natively on the Hull.
     {
         let rider = sim.player_body_mut(rider_id).unwrap();
         let lifted_y = rider.mover.pose().position[1];
         assert!(
-            lifted_y >= 3.38,
-            "expected rider to be lifted onto pillar top (3.4m), got y={lifted_y}"
+            lifted_y >= 3.98,
+            "expected rider to be lifted onto pillar top (4.0m), got y={lifted_y}"
         );
         rider
             .mover
@@ -3214,6 +3225,17 @@ fn dynamic_solid_wall_lifts_stands_blocks_laterally_and_clears_on_break() {
         );
     }
 
+    let lifted_bot_y = sim.body_mut(bot_wire).unwrap().position[1];
+    assert!(
+        lifted_bot_y >= 3.98,
+        "expected bot to be lifted onto pillar top (4.0m), got y={lifted_bot_y}"
+    );
+    assert!(
+        sim.body_mut(bot_wire)
+            .unwrap()
+            .take_contact_error()
+            .is_none()
+    );
     // 2. Second player walking laterally toward +Z is blocked by the Hull pillar face.
     {
         let walker = sim.player_body_mut(walker_id).unwrap();
@@ -3233,7 +3255,7 @@ fn dynamic_solid_wall_lifts_stands_blocks_laterally_and_clears_on_break() {
                 .unwrap();
         }
         assert!(
-            walker.mover.pose().position[2] < -0.78,
+            walker.mover.pose().position[2] < -0.75,
             "expected walker to be blocked by solid wall Hull face, got {:?}",
             walker.mover.pose().position
         );
@@ -3267,8 +3289,27 @@ fn dynamic_solid_wall_lifts_stands_blocks_laterally_and_clears_on_break() {
                 .unwrap();
         }
         assert!(
-            rider.mover.pose().position[1] < 3.2,
+            rider.mover.pose().position[1] < 3.9,
             "expected rider to fall once solid wall Hull is removed, got {:?}",
+            rider.mover.pose().position
+        );
+        for frame in 11..=30u32 {
+            rider
+                .mover
+                .step(
+                    &floor_rays,
+                    Command {
+                        frame,
+                        ..Command::default()
+                    },
+                    0.016,
+                    |_, _| {},
+                )
+                .unwrap();
+        }
+        assert!(
+            rider.mover.pose().position[1] < 2.2,
+            "expected rider to keep falling toward floor after wall removal, got {:?}",
             rider.mover.pose().position
         );
     }
