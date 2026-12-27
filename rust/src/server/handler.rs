@@ -25,7 +25,7 @@ fn handle_chat(ctx: &mut LobbyCtx<'_, '_>, m: &LobbyMessage) -> Result<(), io::E
 fn handle_settings(ctx: &mut LobbyCtx<'_, '_>, m: &LobbyMessage) -> Result<(), io::Error> {
     if let Some(settings) = SettingsRequest::read(m) {
         if let Err(error) = settings.apply(&ctx.login.account) {
-            eprintln!("[lobby] ignoring invalid settings update: {error}");
+            orpheus_core::log_warn!("lobby", "ignoring invalid settings update: {error}");
         }
     }
     Ok(())
@@ -38,7 +38,7 @@ fn handle_ux_state(ctx: &mut LobbyCtx<'_, '_>, m: &LobbyMessage) -> Result<(), i
                 ctx.session.send(&reply)?;
             }
             Err(error) => {
-                eprintln!("[lobby] ignoring invalid UX state update: {error}");
+                orpheus_core::log_warn!("lobby", "ignoring invalid UX state update: {error}");
             }
         }
     }
@@ -48,7 +48,7 @@ fn handle_ux_state(ctx: &mut LobbyCtx<'_, '_>, m: &LobbyMessage) -> Result<(), i
 fn handle_season_seen(ctx: &mut LobbyCtx<'_, '_>, m: &LobbyMessage) -> Result<(), io::Error> {
     if let Some(seen) = crate::lobby_ranked::SeasonSeenRequest::read(m) {
         if let Err(error) = seen.apply(&ctx.login.account) {
-            eprintln!("[lobby] ignoring invalid season-seen update: {error}");
+            orpheus_core::log_warn!("lobby", "ignoring invalid season-seen update: {error}");
         }
     }
     Ok(())

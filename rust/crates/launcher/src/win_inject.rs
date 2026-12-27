@@ -9,7 +9,7 @@ use std::{
     os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
     process::{Child, Command},
-    ptr, thread,
+    ptr,
     time::{Duration, Instant},
 };
 
@@ -101,6 +101,25 @@ unsafe extern "system" {
         thread_id: *mut u32,
     ) -> *mut c_void;
     fn WaitForSingleObject(handle: *mut c_void, milliseconds: u32) -> u32;
+    fn WaitForMultipleObjects(
+        count: u32,
+        handles: *const *mut c_void,
+        wait_all: i32,
+        milliseconds: u32,
+    ) -> u32;
+    fn CreateWaitableTimerW(
+        security_attributes: *mut c_void,
+        manual_reset: i32,
+        timer_name: *const u16,
+    ) -> *mut c_void;
+    fn SetWaitableTimer(
+        timer: *mut c_void,
+        due_time: *const i64,
+        period: i32,
+        completion_routine: *mut c_void,
+        arg: *mut c_void,
+        resume: i32,
+    ) -> i32;
     fn GetExitCodeThread(thread: *mut c_void, exit_code: *mut u32) -> i32;
     fn QueryFullProcessImageNameW(
         process: *mut c_void,
@@ -126,9 +145,8 @@ impl OwnedHandle {
 impl Drop for OwnedHandle {
     fn drop(&mut self) {
         if self.valid() {
-            unsafe {
-                let _ = CloseHandle(self.0);
-            }
+            let closed = unsafe { CloseHandle(self.0) };
+            debug_assert_ne!(closed, 0, "CloseHandle failed");
         }
     }
 }
@@ -193,6 +211,28 @@ fn snapshot_modules_once(pid: u32) -> io::Result<Vec<(String, String, usize)>> {
     }
 }
 
+fn wait_interval_sync(interval: Duration) {
+    let timer = OwnedHandle(unsafe { CreateWaitableTimerW(ptr::null_mut(), 1, ptr::null()) });
+    if !timer.valid() {
+        return;
+    }
+    let ticks_100ns = -((interval.as_nanos() / 100).max(1) as i64);
+    if unsafe {
+        SetWaitableTimer(
+            timer.0,
+            &ticks_100ns,
+            0,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            0,
+        )
+    } != 0
+    {
+        let timeout_ms = (interval.as_millis() as u32).saturating_add(50);
+        let _wait = unsafe { WaitForSingleObject(timer.0, timeout_ms) };
+    }
+}
+
 fn snapshot_modules_with_retry(
     pid: u32,
     patience: Duration,
@@ -202,7 +242,7 @@ fn snapshot_modules_with_retry(
         match snapshot_modules_once(pid) {
             Ok(modules) => return Ok(modules),
             Err(err) if is_transient_snapshot_error(&err) && Instant::now() < deadline => {
-                thread::sleep(Duration::from_millis(10));
+                wait_interval_sync(Duration::from_millis(10));
             }
             Err(err) => return Err(err),
         }
@@ -326,7 +366,12 @@ pub(crate) fn close_stale_same_install(exe: &Path, patience: Duration) {
         if pids.is_empty() {
             return;
         }
-        for pid in pids {
+        let mut wait_handles: Vec<OwnedHandle> = Vec::with_capacity(pids.len());
+        for pid in &pids {
+            let h = OwnedHandle(unsafe { OpenProcess(SYNCHRONIZE, 0, *pid) });
+            if h.valid() {
+                wait_handles.push(h);
+            }
             let mut cmd = Command::new("taskkill");
             if force {
                 cmd.arg("/F");
@@ -336,17 +381,25 @@ pub(crate) fn close_stale_same_install(exe: &Path, patience: Duration) {
                 eprintln!("[win_inject] taskkill PID {pid} failed: {err}");
             }
         }
-        let deadline = Instant::now()
-            + if force {
-                Duration::from_secs(2)
-            } else {
-                patience
-            };
+        let timeout = if force {
+            Duration::from_secs(2)
+        } else {
+            patience
+        };
+        let deadline = Instant::now() + timeout;
+        if !wait_handles.is_empty() {
+            let raw: Vec<*mut c_void> = wait_handles.iter().map(|h| h.0).collect();
+            let ms = timeout.as_millis().min(u128::from(u32::MAX)) as u32;
+            let _wait = unsafe { WaitForMultipleObjects(raw.len() as u32, raw.as_ptr(), 1, ms) };
+            if find_matching_overwatch_pids(exe).is_empty() {
+                return;
+            }
+        }
         while Instant::now() < deadline {
             if find_matching_overwatch_pids(exe).is_empty() {
                 return;
             }
-            thread::sleep(Duration::from_millis(150));
+            wait_interval_sync(Duration::from_millis(150));
         }
     }
 }
@@ -376,7 +429,7 @@ pub(crate) fn wait_and_inject(
             Ok(addr) => break addr,
             Err(err) if Instant::now() < deadline => {
                 last_err = Some(err);
-                thread::sleep(Duration::from_millis(40));
+                wait_interval_sync(Duration::from_millis(40));
             }
             Err(err) => {
                 let detail = last_err
@@ -431,9 +484,8 @@ pub(crate) fn wait_and_inject(
     };
     if write_ok == 0 || written != byte_len {
         let err = io::Error::last_os_error();
-        unsafe {
-            let _ = VirtualFreeEx(process.0, remote, 0, MEM_RELEASE);
-        }
+        let freed = unsafe { VirtualFreeEx(process.0, remote, 0, MEM_RELEASE) };
+        debug_assert_ne!(freed, 0, "VirtualFreeEx failed after WriteProcessMemory");
         return Err(err);
     }
 
@@ -451,9 +503,8 @@ pub(crate) fn wait_and_inject(
     });
     if !remote_thread.valid() {
         let err = io::Error::last_os_error();
-        unsafe {
-            let _ = VirtualFreeEx(process.0, remote, 0, MEM_RELEASE);
-        }
+        let freed = unsafe { VirtualFreeEx(process.0, remote, 0, MEM_RELEASE) };
+        debug_assert_ne!(freed, 0, "VirtualFreeEx failed after CreateRemoteThread");
         return Err(err);
     }
 
@@ -466,17 +517,22 @@ pub(crate) fn wait_and_inject(
         ));
     }
     if wait != WAIT_OBJECT_0 {
-        unsafe {
-            let _ = VirtualFreeEx(process.0, remote, 0, MEM_RELEASE);
-        }
-        return Err(io::Error::last_os_error());
+        let err = io::Error::last_os_error();
+        let freed = unsafe { VirtualFreeEx(process.0, remote, 0, MEM_RELEASE) };
+        debug_assert_ne!(freed, 0, "VirtualFreeEx failed after WaitForSingleObject");
+        return Err(err);
     }
-    unsafe {
-        let _ = VirtualFreeEx(process.0, remote, 0, MEM_RELEASE);
-    }
+    let freed = unsafe { VirtualFreeEx(process.0, remote, 0, MEM_RELEASE) };
+    debug_assert_ne!(freed, 0, "VirtualFreeEx failed");
     if find_loaded_module(pid, clean_path)?.is_none() {
         let mut exit_code = 0u32;
-        let _ = unsafe { GetExitCodeThread(remote_thread.0, &mut exit_code) };
+        if unsafe { GetExitCodeThread(remote_thread.0, &mut exit_code) } == 0 {
+            orpheus_core::log_warn!(
+                "win_inject",
+                "GetExitCodeThread failed: {}",
+                io::Error::last_os_error()
+            );
+        }
         return Err(io::Error::other(format!(
             "owwfd_relay.dll did not load inside Overwatch.exe (thread exit {exit_code:#x}) for {clean}"
         )));

@@ -119,7 +119,7 @@ impl CustomRooms {
     pub(super) fn unregister(&mut self, session: SessionId, game: &GameService) {
         self.peers.remove(&session);
         if let Err(error) = self.leave(session, game) {
-            eprintln!("Custom room disconnect: {error}");
+            orpheus_core::log_warn!("custom_rooms", "Custom room disconnect: {error}");
         }
     }
 
@@ -443,7 +443,7 @@ impl CustomRooms {
         let tickets = match lobby.game.open_prepared(match_id, prepared.scene, players) {
             Ok(tickets) => tickets,
             Err(error) => {
-                eprintln!("Custom game could not start: {error}");
+                orpheus_core::log_warn!("custom_rooms", "Custom game could not start: {error}");
                 return Ok(());
             }
         };
@@ -572,12 +572,16 @@ fn prepare(room: &CustomRoom, lobby: &Lobby) -> Option<PreparedRoom> {
             Ok(_) => continue,
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             Err(error) => {
-                eprintln!("Custom game could not prepare map: {error}");
+                orpheus_core::log_warn!(
+                    "custom_rooms",
+                    "Custom game could not prepare map: {error}"
+                );
                 return None;
             }
         }
     }
-    eprintln!(
+    orpheus_core::log_warn!(
+        "custom_rooms",
         "Custom game could not prepare map: no enabled custom map has a prepared scene with space for the room"
     );
     None

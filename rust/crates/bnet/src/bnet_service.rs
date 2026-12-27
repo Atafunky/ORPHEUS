@@ -166,13 +166,17 @@ fn serve(
             continue;
         }
         if let Some((socket, _)) = stall_peer {
-            let _ = peers.spawn("bnet-peer", socket, hold_open);
+            if let Err(err) = peers.spawn("bnet-peer", socket, hold_open) {
+                orpheus_core::log_warn!("bnet", "failed to spawn stall peer worker: {err}");
+            }
         }
         if let Some((socket, address)) = rpc_peer {
             let endpoint = Arc::clone(&endpoint);
-            let _ = peers.spawn("bnet-peer", socket, move |socket| {
+            if let Err(err) = peers.spawn("bnet-peer", socket, move |socket| {
                 serve_rpc(socket, address, &endpoint)
-            });
+            }) {
+                orpheus_core::log_warn!("bnet", "failed to spawn rpc peer worker: {err}");
+            }
         }
     }
     Ok(())
@@ -186,7 +190,10 @@ fn hold_open(mut socket: PeerStream) {
             Ok(0) => return,
             Ok(_) => (),
             Err(error) if retryable(&error) => (),
-            Err(_) => return,
+            Err(error) => {
+                orpheus_core::log_warn!("bnet", "stall peer read ended with error: {error}");
+                return;
+            }
         }
     }
 }

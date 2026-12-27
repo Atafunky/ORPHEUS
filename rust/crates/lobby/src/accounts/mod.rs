@@ -23,19 +23,19 @@ pub const DEFAULT_ICON: u64 = 0x0250_0000_0000_02f7;
 pub const BOT_NAME: &str = "Bot";
 const UNLOCKS_RESET_MARKER: &str = "unlocks_reset_v2";
 
-// The type order determines the IDs in new profiles.
-pub const BOX_TYPES: [(i32, &str, u64); 11] = [
-    (0, "Standard", 50),
-    (1, "Summer Games", 10),
-    (2, "Halloween Terror", 10),
-    (3, "Winter Wonderland", 10),
-    (4, "Lunar New Year", 10),
-    (5, "Archives", 10),
-    (6, "Anniversary", 10),
-    (7, "Golden", 10),
-    (9, "Legendary Anniversary", 10),
-    (10, "Wrecking Ball", 0),
-    (12, "Legendary", 10),
+// Starter box definitions keyed by numeric type ID (display names come from CASC catalog).
+pub const BOX_TYPES: [(i32, u64); 11] = [
+    (0, 50),
+    (1, 10),
+    (2, 10),
+    (3, 10),
+    (4, 10),
+    (5, 10),
+    (6, 10),
+    (7, 10),
+    (9, 10),
+    (10, 0),
+    (12, 10),
 ];
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -82,6 +82,8 @@ pub struct Profile {
     pub challenge: String,
     pub challenge_wins: i64,
     pub endorsement_level: i64,
+    #[serde(default)]
+    pub endorsement_counts: [u64; 3],
     #[serde(deserialize_with = "map_or_empty")]
     pub ratings: Map<String, Value>,
     pub season: i64,
@@ -134,6 +136,7 @@ impl Default for Profile {
             challenge: String::new(),
             challenge_wins: 0,
             endorsement_level: 1,
+            endorsement_counts: [0; 3],
             ratings: Map::new(),
             season: 32,
             matches: Map::new(),
@@ -315,10 +318,7 @@ pub fn normalize_setting_entries(raw: &Value) -> io::Result<Vec<Value>> {
 }
 
 pub fn box_name(box_type: i32) -> String {
-    BOX_TYPES
-        .iter()
-        .find(|(id, _, _)| *id == box_type)
-        .map_or_else(|| format!("Type {box_type}"), |(_, name, _)| (*name).into())
+    format!("Type {box_type}")
 }
 
 fn box_id_overflow() -> io::Error {
@@ -337,7 +337,7 @@ pub fn new_profile() -> Profile {
         ..Profile::default()
     };
     profile.events.push("halloween".into());
-    for (box_type, _, count) in BOX_TYPES {
+    for (box_type, count) in BOX_TYPES {
         profile
             .add_boxes(box_type, count)
             .expect("starter box IDs fit");
@@ -1290,7 +1290,8 @@ impl Accounts {
 }
 
 fn creation_seconds(metadata: &fs::Metadata) -> i64 {
-    match metadata.created() {
+    let timestamp = metadata.created().or_else(|_| metadata.modified());
+    match timestamp {
         Ok(created) => match created.duration_since(UNIX_EPOCH) {
             Ok(age) => age.as_secs() as i64,
             Err(error) => -(error.duration().as_secs() as i64),
@@ -1298,7 +1299,10 @@ fn creation_seconds(metadata: &fs::Metadata) -> i64 {
         #[cfg(unix)]
         Err(_) => std::os::unix::fs::MetadataExt::ctime(metadata),
         #[cfg(not(unix))]
-        Err(_) => 0,
+        Err(error) => {
+            orpheus_core::log_warn!("accounts", "failed to read file timestamp: {error}");
+            0
+        }
     }
 }
 

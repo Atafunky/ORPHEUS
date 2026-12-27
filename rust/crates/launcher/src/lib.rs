@@ -1,3 +1,4 @@
+#![deny(clippy::let_underscore_must_use)]
 //! Cross-platform Overwatch 1.74 client launcher, TLS relay builder/injector,
 //! and locale resolver for ORPHEUS.
 //!
@@ -189,11 +190,14 @@ pub fn resolve_or_build_relay_dll(
         }
         let full = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         if let Some(app_dir) = default_app_dir() {
-            let _ = fs::create_dir_all(&app_dir);
-            let _ = fs::write(
-                app_dir.join("relay_path.txt"),
-                format!("{}\n", full.display()),
-            );
+            if let Err(err) = fs::create_dir_all(&app_dir).and_then(|()| {
+                fs::write(
+                    app_dir.join("relay_path.txt"),
+                    format!("{}\n", full.display()),
+                )
+            }) {
+                orpheus_core::log_warn!("launcher", "failed to cache relay path: {err}");
+            }
         }
         return Ok(full);
     }
@@ -289,10 +293,14 @@ pub fn launch_and_inject_client_with_extra_args(
             ),
         ));
     }
-    let _ = save_game_path(&exe);
+    if let Err(err) = save_game_path(&exe) {
+        orpheus_core::log_warn!("launcher", "failed to save game path: {err}");
+    }
     win_inject::close_stale_same_install(&exe, std::time::Duration::from_secs(4));
     if let Some(ini_path) = settings_ini::default_settings_ini_path() {
-        let _ = settings_ini::prepare_client_settings_ini(&ini_path, options.max_fps);
+        if let Err(err) = settings_ini::prepare_client_settings_ini(&ini_path, options.max_fps) {
+            orpheus_core::log_warn!("launcher", "failed to prepare Settings_v0.ini: {err}");
+        }
     }
     let relay =
         resolve_or_build_relay_dll(options.relay_dll.as_deref(), options.repo_root.as_deref())?;
@@ -318,7 +326,12 @@ pub fn launch_and_inject_client_with_extra_args(
 
     let mut child = cmd.spawn()?;
     if let Err(error) = win_inject::wait_and_inject(&mut child, &relay, 30_000) {
-        let _ = child.kill();
+        if let Err(kill_err) = child.kill() {
+            orpheus_core::log_warn!(
+                "launcher",
+                "failed to kill Overwatch.exe after inject failure: {kill_err}"
+            );
+        }
         return Err(error);
     }
     Ok(child)

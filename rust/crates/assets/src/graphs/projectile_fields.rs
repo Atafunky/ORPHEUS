@@ -166,12 +166,6 @@ fn travel_profile(
         .and_then(variable_id)
         .and_then(|v| nodes.assigned(v))?;
 
-    let segments = ((duration * speed) / radius.max(0.5))
-        .ceil()
-        .clamp(1.0, 32.0) as u64;
-    let spacing = (speed * 0.25).max(0.25);
-    let core_scale = 0.5_f64;
-    let forward_gate = 0.0_f64;
     if !(duration.is_finite() && duration > 0.0 && duration <= DURATION_MAX)
         || !(radius.is_finite() && radius > 0.0)
         || !(speed.is_finite() && speed > 0.0)
@@ -180,6 +174,15 @@ fn travel_profile(
     {
         return None;
     }
+    let travel_distance = duration * speed;
+    let raw_segments = (travel_distance / radius).ceil();
+    if !(raw_segments.is_finite() && raw_segments >= 1.0 && raw_segments <= f64::from(u32::MAX)) {
+        return None;
+    }
+    let segments = raw_segments as u64;
+    let spacing = radius;
+    let core_scale = 0.5_f64;
+    let forward_gate = 0.0_f64;
     Some(serde_json::json!({
         "kind": "travel",
         "duration": duration,

@@ -1050,6 +1050,7 @@ impl ModScript {
 }
 
 mod host;
+mod host_decode;
 pub use self::host::ModHost;
 use self::host::*;
 #[cfg(test)]

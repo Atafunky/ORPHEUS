@@ -8,7 +8,7 @@ use std::{fs, path::Path};
 
 use owwfd_relay::gallery_policy::{
     DisplayBuilder,
-    gallery_roster::{CODE_SIZE, HERO_TYPE, INSTRUCTIONS, NPC_INDICES, write_code},
+    gallery_roster::{HERO_TYPE, INSTRUCTIONS, code_size, write_code},
     needs_display_filter, retain_display_components, select_resource,
 };
 use serde::Deserialize;
@@ -167,16 +167,20 @@ fn gallery_preview_policy_v1_passes_all_18_selection_and_6_tree_cases() {
 
 #[test]
 fn gallery_roster_stub_emits_exact_npc_allowlist_and_fixups() {
-    let mut code = [0u8; CODE_SIZE];
+    let allowlist = [HERO_TYPE | 0x16B, HERO_TYPE | 0x17C, HERO_TYPE | 0x21D];
     let base = 0x1_4000_0000usize;
     let code_addr = 0x1_4400_0000usize;
-    write_code(&mut code, base, code_addr);
+    let code = write_code(&allowlist, base, code_addr);
+    assert_eq!(code.len(), code_size(allowlist.len()));
     assert_eq!(code[0], 0x0F);
     assert_eq!(code[1], 0x85);
-    assert_eq!(code[63], 23);
-    for (i, &npc_idx) in NPC_INDICES.iter().enumerate() {
+    assert_eq!(
+        u32::from_le_bytes(code[63..67].try_into().unwrap()),
+        allowlist.len() as u32
+    );
+    for (i, &expected_guid) in allowlist.iter().enumerate() {
         let start = INSTRUCTIONS.len() + i * 8;
         let guid = u64::from_le_bytes(code[start..start + 8].try_into().unwrap());
-        assert_eq!(guid, HERO_TYPE | u64::from(npc_idx));
+        assert_eq!(guid, expected_guid);
     }
 }

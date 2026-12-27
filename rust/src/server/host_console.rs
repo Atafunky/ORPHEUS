@@ -7,10 +7,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use orpheus_lobby::{
-    lobby_chat, lobby_login::Identity, lobby_session::live_profile_messages,
-    match_handoff::general_channel,
-};
+use orpheus_lobby::{lobby_chat, match_handoff::general_channel};
 use orpheus_wire::jam_codec::Fields;
 
 use super::Lobby;
@@ -153,38 +150,6 @@ pub(super) fn broadcast_general(lobby: &Lobby, text: &str) -> usize {
         }
     }
     delivered
-}
-
-/// Push a live profile + store refresh (`36602`, `36600`, `20502`, `20504`/`38900`/`38902`,
-/// `24307..24309`/`24313`, `24302`, `58501`, `STORE`) to an online player.
-#[allow(dead_code)]
-pub(super) fn push_live_profile_refresh(
-    lobby: &Lobby,
-    account_lo: u32,
-    menu_hero: Option<u64>,
-    wall_time: u64,
-) -> io::Result<usize> {
-    let Some(account) = lobby.accounts.by_id(account_lo)? else {
-        return Ok(0);
-    };
-    let profile = account.profile();
-    let events = lobby.published_events.for_profile(&profile.events)?;
-    let region = profile.region.clone();
-    drop(profile);
-    let mut messages = live_profile_messages(
-        &account,
-        Identity::for_account(account_lo),
-        &lobby.templates,
-        &lobby.collection,
-        &lobby.celebrations,
-        &events,
-        menu_hero,
-        wall_time,
-    )?;
-    messages.extend(lobby.templates.store_messages(&region));
-    Ok(super::social::push_many_to_peer(
-        lobby, account_lo, messages,
-    ))
 }
 
 #[cfg(test)]

@@ -99,30 +99,6 @@ pub(super) fn push_to_peer(lobby: &Lobby, account_lo: u32, message: LobbyMessage
     sender.is_some_and(|tx| tx.try_send(message).is_ok())
 }
 
-#[cfg_attr(not(feature = "inspector"), allow(dead_code))]
-pub(super) fn push_many_to_peer(
-    lobby: &Lobby,
-    account_lo: u32,
-    messages: Vec<LobbyMessage>,
-) -> usize {
-    let sender = {
-        let active = lobby.active.lock().unwrap_or_else(|e| e.into_inner());
-        active
-            .get(&account_lo)
-            .map(|peer| peer.social_outgoing.clone())
-    };
-    let Some(tx) = sender else {
-        return 0;
-    };
-    let mut sent = 0usize;
-    for msg in messages {
-        if tx.try_send(msg).is_ok() {
-            sent += 1;
-        }
-    }
-    sent
-}
-
 pub(super) fn online_account_ids(lobby: &Lobby) -> HashSet<u32> {
     let active = lobby.active.lock().unwrap_or_else(|e| e.into_inner());
     active.keys().copied().collect()

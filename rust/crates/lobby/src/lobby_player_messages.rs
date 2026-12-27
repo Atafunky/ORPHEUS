@@ -44,10 +44,10 @@ const ACCOUNT_FEATURE_VALUE: u64 = 0xff00_0000_0000_0006;
 
 const SAVED_SETTINGS: [&str; 5] = ["+0x78", "+0x108", "+0x10D", "+0x120", "+0x130"];
 
-const ENDORSEMENT_CATEGORIES: [(u64, u64); 3] = [
-    (0x0d80_0000_0000_3946, 40),
-    (0x0d80_0000_0000_3945, 35),
-    (0x0d80_0000_0000_3944, 25),
+const ENDORSEMENT_CATEGORY_GUIDS: [u64; 3] = [
+    0x0d80_0000_0000_3946,
+    0x0d80_0000_0000_3945,
+    0x0d80_0000_0000_3944,
 ];
 
 pub fn hello(profile: &Profile, identity: Identity) -> Fields {
@@ -91,7 +91,7 @@ pub fn record(profile: &Profile, identity: Identity, portrait_frame: u64, now: u
 pub fn friend_card(profile: &Profile, identity: Identity, portrait_frame: u64, now: u64) -> Fields {
     Fields::from([
         (0x00, Struct(record(profile, identity, portrait_frame, now))),
-        (0x68, Struct(endorsement(profile.endorsement_level))),
+        (0x68, Struct(endorsement(profile))),
         (0x88, Struct(id16(0, 0))),
         (0x98, Unsigned(0)),
         (0xa0, Bool(false)),
@@ -99,9 +99,10 @@ pub fn friend_card(profile: &Profile, identity: Identity, portrait_frame: u64, n
     ])
 }
 
-pub fn endorsement(level: i64) -> Fields {
-    let counts = ENDORSEMENT_CATEGORIES
+pub fn endorsement(profile: &Profile) -> Fields {
+    let counts = ENDORSEMENT_CATEGORY_GUIDS
         .into_iter()
+        .zip(profile.endorsement_counts)
         .map(|(category, count)| {
             Struct(Fields::from([
                 (0, Unsigned(category)),
@@ -109,7 +110,10 @@ pub fn endorsement(level: i64) -> Fields {
             ]))
         })
         .collect();
-    Fields::from([(0, Array(counts)), (0x18, Signed(level))])
+    Fields::from([
+        (0, Array(counts)),
+        (0x18, Signed(profile.endorsement_level)),
+    ])
 }
 
 pub fn summary(profile: &Profile, identity: Identity, portrait_frame: u64, now: u64) -> Fields {
@@ -120,7 +124,7 @@ pub fn summary(profile: &Profile, identity: Identity, portrait_frame: u64, now: 
             Struct(Fields::from([
                 (0x00, Struct(record(profile, identity, portrait_frame, now))),
                 (0x68, Struct(Fields::new())),
-                (0x80, Struct(endorsement(profile.endorsement_level))),
+                (0x80, Struct(endorsement(profile))),
                 (0xa0, Array(Vec::new())),
                 (0xb8, Value::Float64(0.0)),
                 (0xc0, Array(Vec::new())),
@@ -131,7 +135,7 @@ pub fn summary(profile: &Profile, identity: Identity, portrait_frame: u64, now: 
 }
 
 pub fn endorsements(profile: &Profile, identity: Identity, now: u64) -> [LobbyMessage; 3] {
-    let level = endorsement(profile.endorsement_level);
+    let level = endorsement(profile);
     [
         (
             ENDORSEMENTS,

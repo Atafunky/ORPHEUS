@@ -39,7 +39,6 @@ pub enum Crcode {
 }
 #[repr(u64)]
 #[derive(OpcodeEnum, Eq, Hash, PartialEq, Copy, Clone)]
-#[allow(dead_code)]
 pub enum Opcode {
     Unknown = 0,
     ReqChatPost = make_opcode(Crcode::ChatOut, 21700),

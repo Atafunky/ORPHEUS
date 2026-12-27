@@ -779,7 +779,12 @@ pub(super) fn parse_rules(table: &Table) -> Result<ModRules, ModScriptError> {
         rules.cooldown_scale = scale;
     }
     if let Some(scale) = optional_scale(&tbl, "time_scale")? {
-        rules.time_scale = scale.clamp(0.1, 3.0);
+        if !(0.1..=3.0).contains(&scale) {
+            return Err(ModScriptError::InvalidAbi(format!(
+                "rule `time_scale` ({scale}) must be within [0.1, 3.0]"
+            )));
+        }
+        rules.time_scale = scale;
     }
     let ff = tbl
         .raw_get::<Value>("friendly_fire")
@@ -916,6 +921,8 @@ pub(super) fn parse_actions_or_nil(value: Value) -> Result<Vec<ModAction>, ModSc
     }
     Ok(actions)
 }
+
+pub(super) use crate::host_decode::{map_mlua_error, require_range};
 
 pub(super) fn parse_single_action(table: &Table) -> Result<ModAction, ModScriptError> {
     let kind_val = table.raw_get::<Value>("kind").map_err(map_mlua_error)?;
@@ -1058,7 +1065,12 @@ pub(super) fn parse_single_action(table: &Table) -> Result<ModAction, ModScriptE
         "set_status" => Ok(ModAction::SetStatus {
             entity: parse_u32_field(table, "entity")?,
             status: parse_required_string_field(table, "status")?,
-            duration: parse_non_negative_f64_field(table, "duration")?.clamp(0.05, 120.0),
+            duration: require_range(
+                parse_non_negative_f64_field(table, "duration")?,
+                0.05,
+                120.0,
+                "set_status `duration`",
+            )?,
         }),
         "clear_status" => Ok(ModAction::ClearStatus {
             entity: parse_u32_field(table, "entity")?,
@@ -1066,11 +1078,21 @@ pub(super) fn parse_single_action(table: &Table) -> Result<ModAction, ModScriptE
         }),
         "set_ult_charge" => Ok(ModAction::SetUltCharge {
             entity: parse_u32_field(table, "entity")?,
-            percent: parse_non_negative_f64_field(table, "percent")?.clamp(0.0, 100.0),
+            percent: require_range(
+                parse_non_negative_f64_field(table, "percent")?,
+                0.0,
+                100.0,
+                "set_ult_charge `percent`",
+            )?,
         }),
         "add_ult_charge" => Ok(ModAction::AddUltCharge {
             entity: parse_u32_field(table, "entity")?,
-            amount: parse_finite_f64_field(table, "amount")?.clamp(-10_000.0, 10_000.0),
+            amount: require_range(
+                parse_finite_f64_field(table, "amount")?,
+                -10_000.0,
+                10_000.0,
+                "add_ult_charge `amount`",
+            )?,
         }),
         "reset_cooldowns" => Ok(ModAction::ResetCooldowns {
             entity: parse_u32_field(table, "entity")?,
@@ -1145,7 +1167,11 @@ pub(super) fn parse_single_action(table: &Table) -> Result<ModAction, ModScriptE
                     )));
                 }
             };
-            let team = parse_optional_u8_field(table, "team")?.unwrap_or(1);
+            let team = parse_optional_u8_field(table, "team")?.ok_or_else(|| {
+                ModScriptError::InvalidAction(String::from(
+                    "spawn_bot requires explicit `team` field",
+                ))
+            })?;
             let position = parse_vec3_field(table, "position")?;
             let name = optional_string(table, "name")?;
             Ok(ModAction::SpawnBot {
@@ -1166,19 +1192,43 @@ pub(super) fn parse_single_action(table: &Table) -> Result<ModAction, ModScriptE
             source: parse_u32_field(table, "source")?,
             origin: parse_vec3_field(table, "origin")?,
             direction: parse_vec3_field(table, "direction")?,
-            speed: parse_non_negative_f64_field(table, "speed")?.clamp(1.0, 200.0),
-            damage: parse_non_negative_f64_field(table, "damage")?.clamp(0.0, 2000.0),
-            radius: parse_optional_non_negative_f64_field(table, "radius")?
-                .unwrap_or(0.5)
-                .clamp(0.05, 20.0),
-            gravity: parse_optional_finite_f64_field(table, "gravity")?
-                .unwrap_or(0.0)
-                .clamp(-40.0, 40.0),
+            speed: require_range(
+                parse_non_negative_f64_field(table, "speed")?,
+                1.0,
+                200.0,
+                "spawn_projectile `speed`",
+            )?,
+            damage: require_range(
+                parse_non_negative_f64_field(table, "damage")?,
+                0.0,
+                2000.0,
+                "spawn_projectile `damage`",
+            )?,
+            radius: require_range(
+                parse_optional_non_negative_f64_field(table, "radius")?.ok_or_else(|| {
+                    ModScriptError::InvalidAction(String::from(
+                        "spawn_projectile requires explicit `radius` field",
+                    ))
+                })?,
+                0.05,
+                20.0,
+                "spawn_projectile `radius`",
+            )?,
+            gravity: require_range(
+                parse_optional_finite_f64_field(table, "gravity")?.unwrap_or(0.0),
+                -40.0,
+                40.0,
+                "spawn_projectile `gravity`",
+            )?,
         }),
-        "set_time_scale" => {
-            let scale = parse_non_negative_f64_field(table, "scale")?.clamp(0.1, 3.0);
-            Ok(ModAction::SetTimeScale { scale })
-        }
+        "set_time_scale" => Ok(ModAction::SetTimeScale {
+            scale: require_range(
+                parse_non_negative_f64_field(table, "scale")?,
+                0.1,
+                3.0,
+                "set_time_scale `scale`",
+            )?,
+        }),
         "broadcast_chat" => Ok(ModAction::BroadcastChat {
             text: parse_clipped_chat(table, "text")?,
         }),
@@ -1416,35 +1466,4 @@ pub(super) fn parse_vec3_field(
         *slot = num;
     }
     Ok(out)
-}
-
-pub(super) fn is_memory_error(error: &mlua::Error) -> bool {
-    match error {
-        mlua::Error::MemoryError(_) => true,
-        mlua::Error::CallbackError {
-            cause,
-            traceback: _,
-        }
-        | mlua::Error::WithContext { cause, context: _ }
-        | mlua::Error::BadArgument {
-            cause,
-            to: _,
-            pos: _,
-            name: _,
-        } => is_memory_error(cause),
-        _ => false,
-    }
-}
-
-pub(super) fn map_mlua_error(error: mlua::Error) -> ModScriptError {
-    if is_memory_error(&error) {
-        return ModScriptError::MemoryLimitExceeded;
-    }
-    match error {
-        mlua::Error::SyntaxError {
-            message,
-            incomplete_input: _,
-        } => ModScriptError::Syntax(message),
-        other => ModScriptError::Runtime(other.to_string()),
-    }
 }

@@ -273,9 +273,8 @@ mod win_readonly {
     impl Drop for Handle {
         fn drop(&mut self) {
             if !self.0.is_null() && self.0 != INVALID_HANDLE_VALUE {
-                unsafe {
-                    let _ = CloseHandle(self.0);
-                }
+                let closed = unsafe { CloseHandle(self.0) };
+                debug_assert_ne!(closed, 0, "CloseHandle failed");
             }
         }
     }
@@ -345,6 +344,7 @@ mod win_readonly {
 
 /// Locate a running process by executable name (e.g. `"Overwatch.exe"`) and return its PID and
 /// main module base/size using read-only Win32 toolhelp snapshots.
+#[cfg_attr(not(windows), allow(unused_variables))]
 pub fn find_process_module(exe_name: &str) -> io::Result<Option<ProcessModuleInfo>> {
     #[cfg(windows)]
     {
@@ -352,7 +352,6 @@ pub fn find_process_module(exe_name: &str) -> io::Result<Option<ProcessModuleInf
     }
     #[cfg(not(windows))]
     {
-        let _ = exe_name;
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "process module lookup is only supported on Windows",
@@ -368,6 +367,7 @@ pub struct ReadOnlyProcessSampler {
 }
 
 impl ReadOnlyProcessSampler {
+    #[cfg_attr(not(windows), allow(unused_variables))]
     pub fn attach_readonly(pid: u32) -> io::Result<Self> {
         #[cfg(windows)]
         {
@@ -377,7 +377,6 @@ impl ReadOnlyProcessSampler {
         }
         #[cfg(not(windows))]
         {
-            let _ = pid;
             Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "read-only process memory sampling is only supported on Windows",
@@ -385,6 +384,7 @@ impl ReadOnlyProcessSampler {
         }
     }
 
+    #[cfg_attr(not(windows), allow(unused_variables))]
     pub fn read_bytes(&self, addr: u64, len: usize) -> io::Result<Vec<u8>> {
         #[cfg(windows)]
         {
@@ -392,7 +392,6 @@ impl ReadOnlyProcessSampler {
         }
         #[cfg(not(windows))]
         {
-            let _ = (addr, len);
             Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "read-only process memory sampling is only supported on Windows",

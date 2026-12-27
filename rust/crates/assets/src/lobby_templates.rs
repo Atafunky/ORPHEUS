@@ -167,13 +167,6 @@ fn derive_season_specs(
                 .filter(|&n| n > 0)
                 .map(|n| n as u64)
                 .or_else(|| root.u64("m_rankedSeason").filter(|&n| n > 0))
-                .or_else(|| {
-                    install.english_string(title).and_then(|s| {
-                        s.split_whitespace()
-                            .rev()
-                            .find_map(|tok| tok.parse::<u64>().ok())
-                    })
-                })
                 .unwrap_or(0)
         } else {
             0
@@ -877,14 +870,21 @@ fn build_ranked_state_from_specs(schemas: &JsonValue, specs: &[SeasonSpec]) -> R
     let running: Vec<JsonValue> = specs
         .iter()
         .filter(|s| s.running)
-        .map(|s| json!({"+0x0": s.card_id, "+0x8": 2_592_000.0, "+0xC": true}))
+        .map(|s| {
+            let duration_secs = if s.dates[1] > s.dates[0] {
+                (s.dates[1] - s.dates[0]) as f64
+            } else {
+                0.0
+            };
+            json!({"+0x0": s.card_id, "+0x8": duration_secs, "+0xC": true})
+        })
         .collect();
     let all_ids: Vec<u64> = specs.iter().map(|s| s.card_id).collect();
     let primary = specs
         .iter()
         .find(|s| s.running)
         .map(|s| s.card_id)
-        .unwrap_or(ROLE_QUEUE);
+        .ok_or_else(|| asset_error("no running competitive season card derived from 0x0C7"))?;
     Ok(json!({
         "+0x78": primary,
         "+0x80": {"+0x0": cards},

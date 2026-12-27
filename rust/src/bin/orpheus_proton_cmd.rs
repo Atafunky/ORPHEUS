@@ -622,7 +622,12 @@ mod linux_impl {
                 Ok(None) => {
                     if Instant::now() >= deadline {
                         if child.kill().is_ok() {
-                            let _ = child.wait();
+                            if let Err(err) = child.wait() {
+                                orpheus_core::log_warn!(
+                                    "proton",
+                                    "failed waiting for helper process: {err}"
+                                );
+                            }
                         }
                         let message = if args.list_only {
                             "Proton helper listing timed out; existing Wine session and wineserver left untouched"
@@ -673,7 +678,9 @@ mod linux_impl {
     fn spawn_reader<R: Read + Send + 'static>(mut reader: R) -> thread::JoinHandle<String> {
         thread::spawn(move || {
             let mut buf = Vec::new();
-            let _ = io::Read::read_to_end(&mut reader, &mut buf);
+            if let Err(err) = io::Read::read_to_end(&mut reader, &mut buf) {
+                orpheus_core::log_warn!("proton", "failed draining helper output: {err}");
+            }
             String::from_utf8_lossy(&buf).into_owned()
         })
     }

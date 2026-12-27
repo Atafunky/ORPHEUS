@@ -34,7 +34,6 @@ pub const PC_POOL: u64 = 16_025_156;
 const STATE: u32 = 36300;
 const CARD_RATINGS: u32 = 36302;
 pub const MARK_SEASON_SEEN: u32 = 36200;
-const CURRENT_SEASON: u64 = 32;
 const FIRST_ROLE_SEASON: u64 = 18;
 const SEASON_DATES: [u32; 4] = [0x20, 0x28, 0x30, 0x38];
 const DAYS_INTO_SEASON: u64 = 7;
@@ -167,18 +166,36 @@ pub fn rating_of(profile: &Profile, queue: Queue) -> io::Result<Option<u16>> {
             queue.name()
         ))
     })?;
-    Ok(Some(raw.clamp(1, 5000) as u16))
+    if !(1..=5000).contains(&raw) {
+        return Err(invalid(format!(
+            "saved rating {raw} out of range 1..=5000 for {}",
+            queue.name()
+        )));
+    }
+    Ok(Some(raw as u16))
 }
 
 pub fn matches_of(profile: &Profile, queue: Queue) -> io::Result<u16> {
-    Ok(profile_integer(&profile.matches, queue, 0)?.clamp(0, 9999) as u16)
+    let raw = profile_integer(&profile.matches, queue, 0)?;
+    if !(0..=9999).contains(&raw) {
+        return Err(invalid(format!(
+            "saved match count {raw} out of range 0..=9999 for {}",
+            queue.name()
+        )));
+    }
+    Ok(raw as u16)
 }
 
 pub fn wins_of(profile: &Profile, queue: Queue) -> io::Result<u16> {
-    Ok(
-        profile_integer(&profile.wins, queue, 0)?.clamp(0, i64::from(matches_of(profile, queue)?))
-            as u16,
-    )
+    let matches = i64::from(matches_of(profile, queue)?);
+    let raw = profile_integer(&profile.wins, queue, 0)?;
+    if !(0..=matches).contains(&raw) {
+        return Err(invalid(format!(
+            "saved win count {raw} out of range 0..={matches} for {}",
+            queue.name()
+        )));
+    }
+    Ok(raw as u16)
 }
 
 fn profile_integer(values: &Map<String, Json>, queue: Queue, default: i64) -> io::Result<i64> {
@@ -196,6 +213,7 @@ fn profile_integer(values: &Map<String, Json>, queue: Queue, default: i64) -> io
 pub struct Ranked {
     template: Fields,
     seasons: BTreeMap<u64, Season>,
+    default_season: u64,
     card_templates: HashMap<u64, Fields>,
     running_templates: HashMap<u64, Fields>,
 }
@@ -233,9 +251,17 @@ impl Ranked {
                 },
             );
         }
-        if !seasons.contains_key(&CURRENT_SEASON) {
-            return Err(invalid("ranked template lacks the current season"));
-        }
+        let default_season = field(&template, 0x78)
+            .ok()
+            .and_then(|v| unsigned(v).ok())
+            .and_then(|primary_card| {
+                seasons
+                    .values()
+                    .find(|s| s.card == primary_card)
+                    .map(|s| s.number)
+            })
+            .or_else(|| seasons.keys().next_back().copied())
+            .ok_or_else(|| invalid("ranked template contains no numbered seasons"))?;
         let card_templates = by_id(array(structure(field(&template, 0x80)?)?, 0)?, 0x18)?;
         for card in [ROLE_QUEUE, OPEN_QUEUE, COMPETITIVE_CTF] {
             if !card_templates.contains_key(&card) {
@@ -251,6 +277,7 @@ impl Ranked {
         Ok(Self {
             template,
             seasons,
+            default_season,
             card_templates,
             running_templates,
         })
@@ -261,7 +288,7 @@ impl Ranked {
         self.seasons
             .get(&number)
             .copied()
-            .unwrap_or(self.seasons[&CURRENT_SEASON])
+            .unwrap_or(self.seasons[&self.default_season])
     }
 
     pub fn rank(
@@ -592,7 +619,7 @@ mod tests {
     #[test]
     fn queue_selection_depends_on_season_role_and_event_card() {
         let role_season = Season {
-            number: CURRENT_SEASON,
+            number: FIRST_ROLE_SEASON + 14,
             card: ROLE_QUEUE,
             open_card: Some(OPEN_QUEUE),
         };
@@ -620,7 +647,9 @@ mod tests {
         profile.matches.insert("tank".into(), json!(4));
         profile.wins.insert("tank".into(), json!(10));
         let places = LeaderboardPlaces::from([(Queue::Tank, 7)]);
-        assert_eq!(wins_of(&profile, Queue::Tank).unwrap(), 4);
+        assert!(wins_of(&profile, Queue::Tank).is_err());
+        profile.wins.insert("tank".into(), json!(3));
+        assert_eq!(wins_of(&profile, Queue::Tank).unwrap(), 3);
         let rating = Rating::read(&profile, Queue::Tank, &places).unwrap();
         assert_eq!(rating.match_rank(), MatchRank::default());
         let fields = rating.fields();
@@ -640,9 +669,9 @@ mod tests {
         );
         assert_eq!(rating.fields()[&0x40], Bool(false));
         profile.ratings.insert("tank".into(), json!(9000));
-        assert_eq!(rating_of(&profile, Queue::Tank).unwrap(), Some(5000));
+        assert!(rating_of(&profile, Queue::Tank).is_err());
         profile.matches.insert("tank".into(), json!(-5));
-        assert_eq!(matches_of(&profile, Queue::Tank).unwrap(), 0);
+        assert!(matches_of(&profile, Queue::Tank).is_err());
     }
 
     #[test]

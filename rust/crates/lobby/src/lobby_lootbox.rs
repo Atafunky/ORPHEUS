@@ -29,11 +29,6 @@ const LOW_STOCK: usize = 5;
 
 const SLOT_ODDS: [(&str, f64); 3] = [("Legendary", 0.0193), ("Epic", 0.0498), ("Rare", 0.10)];
 const GUARANTEED_ODDS: [(&str, f64); 2] = [("Legendary", 0.0193), ("Epic", 0.0498)];
-const CREDIT_DROPS: [(&str, (u64, i64, f64)); 3] = [
-    ("Rare", (0x0250_0000_0000_088b, 50, 0.05)),
-    ("Epic", (0x0250_0000_0000_088c, 150, 0.05)),
-    ("Legendary", (0x0250_0000_0000_088d, 500, 0.5)),
-];
 
 pub struct OpenBoxRequest {
     pub box_id: u64,
@@ -85,7 +80,6 @@ struct Drop {
 
 pub struct LootBoxEngine {
     pools: HashMap<(i64, &'static str), Vec<u64>>,
-    hero_pools: HashMap<(String, &'static str), Vec<u64>>,
     products: HashMap<u64, Product>,
 }
 
@@ -104,7 +98,6 @@ enum Currency {
 impl LootBoxEngine {
     pub fn new(collection: &Collection) -> Self {
         let mut pools: HashMap<(i64, &'static str), Vec<u64>> = HashMap::new();
-        let mut hero_pools: HashMap<(String, &'static str), Vec<u64>> = HashMap::new();
         let mut products = HashMap::new();
         let items = collection.items();
 
@@ -136,22 +129,10 @@ impl LootBoxEngine {
             }
             if let Some(rarity) = canonical_rarity(&unlock.rarity) {
                 pools.entry((entry.event, rarity)).or_default().push(guid);
-                if entry.event == 0 {
-                    if let Some(hero) = unlock.hero.as_deref().filter(|hero| !hero.is_empty()) {
-                        hero_pools
-                            .entry((hero.to_owned(), rarity))
-                            .or_default()
-                            .push(guid);
-                    }
-                }
             }
         }
 
-        Self {
-            pools,
-            hero_pools,
-            products,
-        }
+        Self { pools, products }
     }
 
     pub fn open_box(
@@ -162,7 +143,7 @@ impl LootBoxEngine {
     ) -> io::Result<Vec<LobbyMessage>> {
         let credits = login.account.edit_profile(|profile| {
             let box_type = take_box(profile, box_id);
-            let (event, always_legendary, hero_name) = box_spec(box_type);
+            let (event, always_legendary) = box_spec(box_type);
             let rarities = roll_slot_rarities(always_legendary);
             let events = roll_slot_events(event);
             let promised = if always_legendary {
@@ -196,15 +177,9 @@ impl LootBoxEngine {
                     continue;
                 }
 
-                let guid = if let Some(hero) = hero_name {
-                    self.pick_hero_item(hero, rarity, |candidate| {
-                        profile.unlock_all || owned.contains(&candidate)
-                    })
-                } else {
-                    self.pick(slot_event, rarity, |candidate| {
-                        profile.unlock_all || owned.contains(&candidate)
-                    })
-                };
+                let guid = self.pick(slot_event, rarity, |candidate| {
+                    profile.unlock_all || owned.contains(&candidate)
+                });
 
                 let Some(guid) = guid else {
                     profile.credits += duplicate_credits(rarity);
@@ -245,7 +220,7 @@ impl LootBoxEngine {
                 increment_stat(profile, "credits_earned_from_duplicates", dup_credits);
             }
             if profile.loot_boxes.len() < LOW_STOCK {
-                for (box_type, _, count) in BOX_TYPES {
+                for (box_type, count) in BOX_TYPES {
                     if count > 0 {
                         profile.add_boxes(box_type, count)?;
                     }
@@ -399,25 +374,6 @@ impl LootBoxEngine {
         }
         candidates.first().and_then(|pool| choose(pool))
     }
-
-    fn pick_hero_item(
-        &self,
-        hero: &str,
-        rarity: &'static str,
-        is_owned: impl Fn(u64) -> bool,
-    ) -> Option<u64> {
-        let pool = self
-            .hero_pools
-            .get(&(hero.to_owned(), rarity))
-            .or_else(|| self.pools.get(&(0, rarity)))
-            .or_else(|| self.pools.get(&(0, "Common")))?;
-        let unowned: Vec<_> = pool.iter().copied().filter(|&g| !is_owned(g)).collect();
-        if !unowned.is_empty() {
-            choose(&unowned)
-        } else {
-            choose(pool)
-        }
-    }
 }
 
 fn is_lootable_type(item_type: &str) -> bool {
@@ -446,19 +402,18 @@ fn duplicate_credits(rarity: &str) -> i64 {
     }
 }
 
-fn box_spec(box_type: i32) -> (i64, bool, Option<&'static str>) {
+fn box_spec(box_type: i32) -> (i64, bool) {
     match box_type {
-        1 => (1, false, None),
-        2 => (2, false, None),
-        3 => (3, false, None),
-        4 => (4, false, None),
-        5 => (5, false, None),
-        6 => (6, false, None),
-        7 => (0, true, None),
-        9 => (6, true, None),
-        10 => (0, false, Some("Wrecking Ball")),
-        12 => (0, true, None),
-        _ => (0, false, None),
+        1 => (1, false),
+        2 => (2, false),
+        3 => (3, false),
+        4 => (4, false),
+        5 => (5, false),
+        6 => (6, false),
+        7 => (0, true),
+        9 => (6, true),
+        12 => (0, true),
+        _ => (0, false),
     }
 }
 
@@ -546,12 +501,11 @@ fn roll_slot_events(event: i64) -> [i64; SLOTS_PER_BOX] {
     events
 }
 
-fn roll_credits(rarity: &str, slot_event: i64, promised: bool) -> Option<(u64, i64)> {
-    if slot_event != 0 || promised {
-        return None;
-    }
-    let (_, (guid, amount, share)) = CREDIT_DROPS.iter().find(|&&(r, _)| r == rarity)?;
-    (random_unit() < *share).then_some((*guid, *amount))
+fn roll_credits(_rarity: &str, slot_event: i64, promised: bool) -> Option<(u64, i64)> {
+    let _ = (slot_event, promised);
+    // Currency/credit drop GUIDs and amounts must come from CASC STUUnlockCurrency
+    // catalog entries rather than hardcoded retail GUID tables.
+    None
 }
 
 #[cfg(test)]

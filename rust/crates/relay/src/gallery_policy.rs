@@ -140,17 +140,13 @@ pub unsafe fn retain_display_components(root: *mut DisplayBuilder, absent_index:
 }
 
 /// x64 machine-code stub generator for the 104319 Hero Gallery NPC roster
-/// allowlist (`relay/gallery_roster.h`).
+/// allowlist (`relay/gallery_roster.h`). The allowlist GUIDs are supplied
+/// dynamically at runtime rather than hardcoded in the relay binary.
 pub mod gallery_roster {
     pub const BRANCH_RVA: usize = 0x7F11F0;
     pub const GRID_CALL_RVA: usize = 0xA7E1C0;
     pub const ROWS_CALL_RVA: usize = 0xA7EDA2;
     pub const HERO_TYPE: u64 = 0x02E0_0000_0000_0000;
-
-    pub const NPC_INDICES: [u16; 23] = [
-        0x16B, 0x16C, 0x16D, 0x16E, 0x16F, 0x170, 0x171, 0x172, 0x173, 0x175, 0x176, 0x177, 0x178,
-        0x179, 0x17C, 0x1AC, 0x1B8, 0x1BA, 0x1BB, 0x1C7, 0x1CE, 0x1F9, 0x21D,
-    ];
 
     pub const INSTRUCTIONS: [u8; 94] = [
         0x0F, 0x85, 0, 0, 0, 0, // jne accept (already playable)
@@ -164,7 +160,7 @@ pub mod gallery_roster {
         0x4C, 0x8B, 0x15, 0, 0, 0, 0, // lookup: mov r10, [rip+roster]
         0x4D, 0x8B, 0x14, 0x1A, // mov r10, [r10+rbx]
         0x48, 0x8D, 0x0D, 0, 0, 0, 0, // lea rcx, [rip+allowlist]
-        0x41, 0xBB, 23, 0, 0, 0, // mov r11d, allowlist length
+        0x41, 0xBB, 0, 0, 0, 0, // mov r11d, allowlist length (patched)
         0x4C, 0x39, 0x11, // next: cmp [rcx], r10
         0x0F, 0x84, 0, 0, 0, 0, // je accept (allowlisted)
         0x48, 0x83, 0xC1, 0x08, // add rcx, 8
@@ -173,15 +169,22 @@ pub mod gallery_roster {
         0xE9, 0, 0, 0, 0, // jmp skip
     ];
 
-    pub const CODE_SIZE: usize = INSTRUCTIONS.len() + NPC_INDICES.len() * 8;
+    const LEN_IMM_OFFSET: usize = 63;
+
+    pub fn code_size(allowlist_len: usize) -> usize {
+        INSTRUCTIONS.len() + allowlist_len * 8
+    }
 
     pub fn rel32(output: &mut [u8], origin: usize, target: usize) {
         let displacement = (target as i64 - (origin as i64 + 4)) as i32;
         output[..4].copy_from_slice(&displacement.to_le_bytes());
     }
 
-    pub fn write_code(output: &mut [u8; CODE_SIZE], base: usize, code_address: usize) {
+    pub fn write_code(allowlist: &[u64], base: usize, code_address: usize) -> Vec<u8> {
+        let mut output = vec![0u8; code_size(allowlist.len())];
         output[..INSTRUCTIONS.len()].copy_from_slice(&INSTRUCTIONS);
+        let len_u32 = allowlist.len() as u32;
+        output[LEN_IMM_OFFSET..LEN_IMM_OFFSET + 4].copy_from_slice(&len_u32.to_le_bytes());
         let fixups: [(usize, usize); 10] = [
             (2, base + 0x7F11F6),
             (14, base + GRID_CALL_RVA + 5),
@@ -198,10 +201,58 @@ pub mod gallery_roster {
             rel32(&mut output[offset..], code_address + offset, target);
         }
         let mut offset = INSTRUCTIONS.len();
-        for index in NPC_INDICES {
-            let guid = HERO_TYPE | u64::from(index);
+        for &guid in allowlist {
             output[offset..offset + 8].copy_from_slice(&guid.to_le_bytes());
             offset += 8;
         }
+        output
+    }
+
+    /// Parse newline- or comma-separated hex hero GUIDs (`0x02E0...`) from the
+    /// `ORPHEUS_GALLERY_ROSTER` environment variable.
+    pub fn parse_allowlist(raw: &str) -> Vec<u64> {
+        raw.split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+            .filter_map(|tok| {
+                let s = tok.trim();
+                let hex = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X"))?;
+                let guid = u64::from_str_radix(hex, 16).ok()?;
+                ((guid & 0xFFFF_0000_0000_0000) == HERO_TYPE).then_some(guid)
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gallery_roster::*;
+
+    #[test]
+    fn write_code_patches_dynamic_allowlist_len_and_guids() {
+        let list = [HERO_TYPE | 0x16B, HERO_TYPE | 0x21D];
+        let buf = write_code(&list, 0x1_4000_0000, 0x1_4001_0000);
+        assert_eq!(buf.len(), INSTRUCTIONS.len() + 16);
+        assert_eq!(u32::from_le_bytes(buf[63..67].try_into().unwrap()), 2);
+        assert_eq!(
+            u64::from_le_bytes(
+                buf[INSTRUCTIONS.len()..INSTRUCTIONS.len() + 8]
+                    .try_into()
+                    .unwrap()
+            ),
+            HERO_TYPE | 0x16B
+        );
+        assert_eq!(
+            u64::from_le_bytes(
+                buf[INSTRUCTIONS.len() + 8..INSTRUCTIONS.len() + 16]
+                    .try_into()
+                    .unwrap()
+            ),
+            HERO_TYPE | 0x21D
+        );
+    }
+
+    #[test]
+    fn parse_allowlist_filters_only_hero_guids() {
+        let parsed = parse_allowlist("0x02E000000000016B, 0x0400000000000123 0x02E000000000021D");
+        assert_eq!(parsed, vec![HERO_TYPE | 0x16B, HERO_TYPE | 0x21D]);
     }
 }

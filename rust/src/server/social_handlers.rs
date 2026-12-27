@@ -67,7 +67,9 @@ fn read_str_field(fields: &Fields, key: u32) -> Option<String> {
 #[recv(ReqLeavingGame)]
 fn handle_leaving_game(ctx: &mut LobbyCtx<'_, '_>, _m: &LobbyMessage) -> Result<(), io::Error> {
     if let Some(seat) = ctx.lease.seat.take() {
-        let _ = ctx.lobby.game.release_seat(&seat.handoff);
+        if let Err(err) = ctx.lobby.game.release_seat(&seat.handoff) {
+            orpheus_core::log_warn!("lobby", "failed to release seat: {err}");
+        }
         let old = ctx.lease.channel();
         ctx.lease.set_seat(None);
         ctx.session.send(&leave_chat_channel(old))?;
@@ -111,7 +113,9 @@ pub(super) fn handle_non_custom_leave_lobby(
     }
 
     if let Some(seat) = ctx.lease.seat.take() {
-        let _ = ctx.lobby.game.release_seat(&seat.handoff);
+        if let Err(err) = ctx.lobby.game.release_seat(&seat.handoff) {
+            orpheus_core::log_warn!("lobby", "failed to release seat: {err}");
+        }
         ctx.lease.set_seat(None);
     }
 

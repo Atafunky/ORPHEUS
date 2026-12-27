@@ -41,6 +41,7 @@ const DERIVATION_SOURCES: &[(&str, &[&str])] = &[
     ("status_scripts", &["src/status_scripts.rs"]),
     ("lists", &["src/lists.rs"]),
     ("arcade_cards", &["src/arcade_cards.rs"]),
+    ("celebrations", &["src/celebrations.rs"]),
     ("heroes", &["src/heroes.rs"]),
     ("modes", &["src/modes.rs"]),
     ("voice", &["src/voice.rs"]),

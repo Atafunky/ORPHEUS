@@ -680,6 +680,7 @@ pub struct TriggerGoal {
 
 /// Retail 1.74 logical button bit for Interact (`Button(30, "Interact")` in `05800000000023b0`).
 pub const INTERACT_BUTTON_BIT: u32 = 1 << 30;
+pub const MELEE_BUTTON_BIT: u32 = 1 << 29;
 
 /// Retail 1.74 reset button cooldown (`Wait_14 after(2.5)` in `05800000000023b0`).
 pub const DEFAULT_RESET_BUTTON_COOLDOWN_SECS: f64 = 2.5;

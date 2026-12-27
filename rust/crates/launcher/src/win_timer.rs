@@ -35,7 +35,8 @@ impl HighResTimerGuard {
             // millisecond period. It is paired 1:1 with `timeEndPeriod(1)` on the `1 -> 0`
             // transition in `Drop`.
             unsafe {
-                let _ = timeBeginPeriod(1);
+                let period_res = timeBeginPeriod(1);
+                debug_assert_eq!(period_res, 0, "timeBeginPeriod(1) failed");
             }
         }
         Self { active: true }
@@ -56,7 +57,8 @@ impl Drop for HighResTimerGuard {
                 #[cfg(windows)]
                 // SAFETY: Matches the `0 -> 1` `timeBeginPeriod(1)` call in `acquire()`.
                 unsafe {
-                    let _ = timeEndPeriod(1);
+                    let period_res = timeEndPeriod(1);
+                    debug_assert_eq!(period_res, 0, "timeEndPeriod(1) failed");
                 }
             }
         }

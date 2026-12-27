@@ -245,8 +245,8 @@ mod win_input {
         unsafe {
             let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let next_style = (ex_style | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) & !WS_EX_APPWINDOW;
-            let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_style);
-            let _ = SetWindowPos(
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_style);
+            if SetWindowPos(
                 hwnd,
                 ptr::null_mut(),
                 -32000,
@@ -254,8 +254,15 @@ mod win_input {
                 320,
                 240,
                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW,
-            );
-            let _ = ShowWindow(hwnd, SW_HIDE);
+            ) == 0
+            {
+                orpheus_core::log_warn!(
+                    "p5_input",
+                    "SetWindowPos failed hiding pid {pid}: {}",
+                    io::Error::last_os_error()
+                );
+            }
+            ShowWindow(hwnd, SW_HIDE);
         }
         Ok(true)
     }
@@ -289,22 +296,20 @@ mod win_input {
             && unsafe { AttachThreadInput(cur_tid, target_tid, 1) != 0 };
 
         unsafe {
-            let _ = AllowSetForegroundWindow(ASFW_ANY);
-            let _ = ShowWindow(hwnd, SW_RESTORE);
-            let _ = BringWindowToTop(hwnd);
-            let _ = SetForegroundWindow(hwnd);
-            let _ = SetFocus(hwnd);
+            AllowSetForegroundWindow(ASFW_ANY);
+            ShowWindow(hwnd, SW_RESTORE);
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
+            SetFocus(hwnd);
         }
 
         if attached_tgt {
-            unsafe {
-                let _ = AttachThreadInput(cur_tid, target_tid, 0);
-            }
+            let detached = unsafe { AttachThreadInput(cur_tid, target_tid, 0) };
+            debug_assert_ne!(detached, 0, "AttachThreadInput detach target failed");
         }
         if attached_fg {
-            unsafe {
-                let _ = AttachThreadInput(cur_tid, fg_tid, 0);
-            }
+            let detached = unsafe { AttachThreadInput(cur_tid, fg_tid, 0) };
+            debug_assert_ne!(detached, 0, "AttachThreadInput detach fg failed");
         }
 
         let mut rect = Rect {
@@ -318,11 +323,19 @@ mod win_input {
             let h = rect.bottom - rect.top;
             let cx = rect.left + w / 2;
             let cy = rect.top + h / 2;
-            unsafe {
-                let _ = SetCursorPos(cx, cy);
+            if unsafe { SetCursorPos(cx, cy) } == 0 {
+                orpheus_core::log_warn!(
+                    "p5_input",
+                    "SetCursorPos failed: {}",
+                    io::Error::last_os_error()
+                );
             }
-            let _ = send_mouse_button(false, true);
-            let _ = send_mouse_button(false, false);
+            if let Err(err) = send_mouse_button(false, true) {
+                orpheus_core::log_warn!("p5_input", "focus click down failed: {err}");
+            }
+            if let Err(err) = send_mouse_button(false, false) {
+                orpheus_core::log_warn!("p5_input", "focus click up failed: {err}");
+            }
             (w, h)
         } else {
             (0, 0)
@@ -454,26 +467,28 @@ mod win_input {
     }
 }
 
-pub fn hide_process_window(pid: u32) -> io::Result<bool> {
+pub fn hide_process_window(
+    #[cfg_attr(not(windows), allow(unused_variables))] pid: u32,
+) -> io::Result<bool> {
     #[cfg(windows)]
     {
         win_input::hide_process_window(pid)
     }
     #[cfg(not(windows))]
     {
-        let _ = pid;
         Ok(false)
     }
 }
 
-pub fn focus_process_window(pid: u32) -> io::Result<FocusInfo> {
+pub fn focus_process_window(
+    #[cfg_attr(not(windows), allow(unused_variables))] pid: u32,
+) -> io::Result<FocusInfo> {
     #[cfg(windows)]
     {
         win_input::focus_process_window(pid)
     }
     #[cfg(not(windows))]
     {
-        let _ = pid;
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "foreground window input is only supported on Windows",
@@ -481,6 +496,7 @@ pub fn focus_process_window(pid: u32) -> io::Result<FocusInfo> {
     }
 }
 
+#[cfg_attr(not(windows), allow(unused_variables))]
 pub fn post_key_to_process_window(
     pid: u32,
     vk: u16,
@@ -493,7 +509,6 @@ pub fn post_key_to_process_window(
     }
     #[cfg(not(windows))]
     {
-        let _ = (pid, vk, scancode, down);
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "window message input is only supported on Windows",
@@ -501,6 +516,7 @@ pub fn post_key_to_process_window(
     }
 }
 
+#[cfg_attr(not(windows), allow(unused_variables))]
 pub fn send_scancode_key(scancode: u16, down: bool) -> io::Result<()> {
     #[cfg(windows)]
     {
@@ -508,7 +524,6 @@ pub fn send_scancode_key(scancode: u16, down: bool) -> io::Result<()> {
     }
     #[cfg(not(windows))]
     {
-        let _ = (scancode, down);
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "scancode input is only supported on Windows",
@@ -516,6 +531,7 @@ pub fn send_scancode_key(scancode: u16, down: bool) -> io::Result<()> {
     }
 }
 
+#[cfg_attr(not(windows), allow(unused_variables))]
 pub fn send_mouse_button(right: bool, down: bool) -> io::Result<()> {
     #[cfg(windows)]
     {
@@ -523,7 +539,6 @@ pub fn send_mouse_button(right: bool, down: bool) -> io::Result<()> {
     }
     #[cfg(not(windows))]
     {
-        let _ = (right, down);
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "mouse input is only supported on Windows",
@@ -531,6 +546,7 @@ pub fn send_mouse_button(right: bool, down: bool) -> io::Result<()> {
     }
 }
 
+#[cfg_attr(not(windows), allow(unused_variables))]
 pub fn send_mouse_move_rel(dx: i32, dy: i32) -> io::Result<()> {
     #[cfg(windows)]
     {
@@ -538,7 +554,6 @@ pub fn send_mouse_move_rel(dx: i32, dy: i32) -> io::Result<()> {
     }
     #[cfg(not(windows))]
     {
-        let _ = (dx, dy);
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "mouse move input is only supported on Windows",
@@ -590,14 +605,20 @@ impl InputReleaseGuard {
 
     pub fn release_all(&mut self) {
         while let Some(sc) = self.held_keys.pop() {
-            let _ = send_scancode_key(sc, false);
+            if let Err(err) = send_scancode_key(sc, false) {
+                orpheus_core::log_warn!("p5_input", "release scancode {sc} failed: {err}");
+            }
         }
         if self.held_lmb {
-            let _ = send_mouse_button(false, false);
+            if let Err(err) = send_mouse_button(false, false) {
+                orpheus_core::log_warn!("p5_input", "release LMB failed: {err}");
+            }
             self.held_lmb = false;
         }
         if self.held_rmb {
-            let _ = send_mouse_button(true, false);
+            if let Err(err) = send_mouse_button(true, false) {
+                orpheus_core::log_warn!("p5_input", "release RMB failed: {err}");
+            }
             self.held_rmb = false;
         }
     }
@@ -609,6 +630,7 @@ impl Drop for InputReleaseGuard {
     }
 }
 
+#[cfg_attr(not(windows), allow(unused_variables))]
 pub fn post_mouse_to_process_window(pid: u32, right: bool, down: bool) -> io::Result<bool> {
     #[cfg(windows)]
     {
@@ -616,7 +638,6 @@ pub fn post_mouse_to_process_window(pid: u32, right: bool, down: bool) -> io::Re
     }
     #[cfg(not(windows))]
     {
-        let _ = (pid, right, down);
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "window message input is only supported on Windows",
@@ -645,7 +666,7 @@ impl WindowInputGuard {
     }
 
     pub fn press_key(&mut self, vk: u16, scancode: u16) -> io::Result<()> {
-        let _ = post_key_to_process_window(self.pid, vk, scancode, true)?;
+        post_key_to_process_window(self.pid, vk, scancode, true)?;
         if !self.held_keys.contains(&(vk, scancode)) {
             self.held_keys.push((vk, scancode));
         }
@@ -654,12 +675,12 @@ impl WindowInputGuard {
 
     pub fn release_key(&mut self, vk: u16, scancode: u16) -> io::Result<()> {
         self.held_keys.retain(|&k| k != (vk, scancode));
-        let _ = post_key_to_process_window(self.pid, vk, scancode, false)?;
+        post_key_to_process_window(self.pid, vk, scancode, false)?;
         Ok(())
     }
 
     pub fn press_mouse(&mut self, right: bool) -> io::Result<()> {
-        let _ = post_mouse_to_process_window(self.pid, right, true)?;
+        post_mouse_to_process_window(self.pid, right, true)?;
         if right {
             self.held_rmb = true;
         } else {
@@ -674,20 +695,26 @@ impl WindowInputGuard {
         } else {
             self.held_lmb = false;
         }
-        let _ = post_mouse_to_process_window(self.pid, right, false)?;
+        post_mouse_to_process_window(self.pid, right, false)?;
         Ok(())
     }
 
     pub fn release_all(&mut self) {
         while let Some((vk, sc)) = self.held_keys.pop() {
-            let _ = post_key_to_process_window(self.pid, vk, sc, false);
+            if let Err(err) = post_key_to_process_window(self.pid, vk, sc, false) {
+                orpheus_core::log_warn!("p5_input", "release window key {vk} failed: {err}");
+            }
         }
         if self.held_lmb {
-            let _ = post_mouse_to_process_window(self.pid, false, false);
+            if let Err(err) = post_mouse_to_process_window(self.pid, false, false) {
+                orpheus_core::log_warn!("p5_input", "release window LMB failed: {err}");
+            }
             self.held_lmb = false;
         }
         if self.held_rmb {
-            let _ = post_mouse_to_process_window(self.pid, true, false);
+            if let Err(err) = post_mouse_to_process_window(self.pid, true, false) {
+                orpheus_core::log_warn!("p5_input", "release window RMB failed: {err}");
+            }
             self.held_rmb = false;
         }
     }

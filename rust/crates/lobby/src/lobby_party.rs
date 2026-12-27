@@ -174,7 +174,7 @@ impl PartyMember<'_> {
         Ok(Fields::from([
             (0x00, Struct(card)),
             (0x68, Array(self.ratings.to_vec())),
-            (0x80, Struct(endorsement(self.profile.endorsement_level))),
+            (0x80, Struct(endorsement(self.profile))),
             (0xa0, Array(lfg_slots)),
             // Invite tiles reuse the hero field for the number of milliseconds left.
             (0xb8, Unsigned(hero_or_timer)),

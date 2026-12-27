@@ -898,8 +898,10 @@ impl RoomSimulation {
         rays: &crate::collision_index::TriangleIndex,
     ) -> Result<(), CombatError> {
         let now_secs = now.as_secs_f64();
-        let interact_positions = Vec::new();
-        let melee_centers = Vec::new();
+        #[cfg_attr(feature = "lua-mods", allow(unused_mut))]
+        let mut interact_positions = Vec::new();
+        #[cfg_attr(feature = "lua-mods", allow(unused_mut))]
+        let mut melee_centers = Vec::new();
         #[cfg(feature = "lua-mods")]
         let mut button_edges = Vec::new();
         let has_props = !self.services().interactive_props.props.is_empty()
@@ -980,7 +982,7 @@ impl RoomSimulation {
                         if pressed & crate::room_primitives::INTERACT_BUTTON_BIT != 0 {
                             interact_positions.push(pose.position);
                         }
-                        if pressed & MELEE_BUTTON_BIT != 0 {
+                        if pressed & crate::room_primitives::MELEE_BUTTON_BIT != 0 {
                             let [fx, fy, fz] =
                                 crate::game_hitscan::aim_direction(&crate::commands::Command {
                                     yaw: pose.yaw,

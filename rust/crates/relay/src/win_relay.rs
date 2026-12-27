@@ -21,7 +21,9 @@ use crate::{
     },
     gallery_policy::{
         DisplayBuilder,
-        gallery_roster::{BRANCH_RVA, CODE_SIZE, GRID_CALL_RVA, ROWS_CALL_RVA, rel32, write_code},
+        gallery_roster::{
+            BRANCH_RVA, GRID_CALL_RVA, ROWS_CALL_RVA, code_size, parse_allowlist, rel32, write_code,
+        },
         needs_display_filter, retain_display_components, select_resource,
     },
     parse_ipv4_host_order,
@@ -925,7 +927,19 @@ unsafe fn install_gallery_roster(base: usize, end: usize) -> InstallResult {
             error: ERROR_SUCCESS,
         };
     }
-    let code = match unsafe { allocate_near_code(base, end, CODE_SIZE) } {
+    let allowlist = std::env::var("ORPHEUS_GALLERY_ROSTER")
+        .ok()
+        .map(|raw| parse_allowlist(&raw))
+        .unwrap_or_default();
+    if allowlist.is_empty() {
+        return InstallResult {
+            state: InstallState::Waiting,
+            stage: "gallery roster empty (set ORPHEUS_GALLERY_ROSTER)",
+            error: ERROR_SUCCESS,
+        };
+    }
+    let size = code_size(allowlist.len());
+    let code = match unsafe { allocate_near_code(base, end, size) } {
         Ok(ptr) => ptr,
         Err(error) => {
             return InstallResult {
@@ -935,12 +949,11 @@ unsafe fn install_gallery_roster(base: usize, end: usize) -> InstallResult {
             };
         }
     };
-    let mut buf = [0u8; CODE_SIZE];
-    write_code(&mut buf, base, code as usize);
-    unsafe { ptr::copy_nonoverlapping(buf.as_ptr(), code, CODE_SIZE) };
+    let buf = write_code(&allowlist, base, code as usize);
+    unsafe { ptr::copy_nonoverlapping(buf.as_ptr(), code, buf.len()) };
     let mut prev = 0u32;
-    if unsafe { VirtualProtect(code.cast(), CODE_SIZE, PAGE_EXECUTE_READ, &mut prev) } == 0
-        || unsafe { FlushInstructionCache(GetCurrentProcess(), code.cast(), CODE_SIZE) } == 0
+    if unsafe { VirtualProtect(code.cast(), size, PAGE_EXECUTE_READ, &mut prev) } == 0
+        || unsafe { FlushInstructionCache(GetCurrentProcess(), code.cast(), size) } == 0
     {
         let error = unsafe { GetLastError() };
         unsafe {

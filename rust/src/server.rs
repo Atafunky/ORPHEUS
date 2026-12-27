@@ -313,8 +313,9 @@ impl Server {
         )?);
         if let Some(path) = &config.ai_script {
             let report = game.reload_ai_script_file(path)?;
-            eprintln!(
-                "[ai] loaded {} (abi v{}, gen {}, sha256 {})",
+            orpheus_core::log_info!(
+                "ai",
+                "loaded {} (abi v{}, gen {}, sha256 {})",
                 path.display(),
                 report.abi_version,
                 report.generation,
@@ -326,7 +327,10 @@ impl Server {
         game.set_career_recorder(Arc::new(move |player_name, record| {
             if let Ok(account) = career_accounts.get(player_name) {
                 if let Err(error) = account.record_career_match(record) {
-                    eprintln!("[career] failed to persist match for {player_name}: {error}");
+                    orpheus_core::log_warn!(
+                        "career",
+                        "failed to persist match for {player_name}: {error}"
+                    );
                 }
             }
         }))?;
@@ -398,13 +402,18 @@ impl Server {
                 .enumerate()
             {
                 if index == MAX_LINK_DIAGNOSTICS {
-                    eprintln!("[script] additional dangling links omitted");
+                    orpheus_core::log_warn!("script", "additional dangling links omitted");
                     break;
                 }
                 let plug: String = link.plug.chars().take(128).collect();
-                eprintln!(
-                    "[script] graph {} node {} plug {:?} link {} points to absent node {}",
-                    link.graph, link.source, plug, link.link_index, link.target
+                orpheus_core::log_warn!(
+                    "script",
+                    "graph {} node {} plug {:?} link {} points to absent node {}",
+                    link.graph,
+                    link.source,
+                    plug,
+                    link.link_index,
+                    link.target
                 );
             }
             let graphs = assets.graphs();
@@ -418,8 +427,11 @@ impl Server {
                         plain_states + usize::from(node.declares_plain_state()),
                     )
                 });
-            eprintln!("[script] {client_only} nodes declared client-only");
-            eprintln!("[script] {plain_states} nodes declared as authored plain states");
+            orpheus_core::log_info!("script", "{client_only} nodes declared client-only");
+            orpheus_core::log_info!(
+                "script",
+                "{plain_states} nodes declared as authored plain states"
+            );
             let geometry = InspectorSceneGeometry(scene.debug_geometry());
             let worker = Arc::clone(&game);
             let mut options = InspectorOptions::default();
@@ -612,7 +624,9 @@ impl Server {
             .take()
             .map_or(Ok(()), |mut bnet| bnet.stop());
         let lobby = if let Some(worker) = self.lobby.take() {
-            let _ = self.stop_lobby.send(());
+            if let Err(err) = self.stop_lobby.send(()) {
+                orpheus_core::log_warn!("lobby", "stop_lobby channel already closed: {err}");
+            }
             worker
                 .join()
                 .map_err(|_| io::Error::other("lobby listener panicked"))
@@ -631,7 +645,9 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.stop();
+        if let Err(err) = self.stop() {
+            orpheus_core::log_warn!("lobby", "server stop during drop failed: {err}");
+        }
     }
 }
 
@@ -907,8 +923,9 @@ impl LoginLease<'_> {
                 .unwrap_or_else(|e| e.into_inner());
             rooms.poll(self.lobby, self.room_session, can_transfer, now)?;
             if auto_join && rooms.join_first_open(self.room_session, &self.lobby.game)? {
-                eprintln!(
-                    "[lobby] ORPHEUS_AUTO_JOIN_CUSTOM joined open custom room for {}",
+                orpheus_core::log_info!(
+                    "lobby",
+                    "ORPHEUS_AUTO_JOIN_CUSTOM joined open custom room for {}",
                     self.account.name
                 );
             }
@@ -950,7 +967,9 @@ impl Drop for LoginLease<'_> {
             .unwrap_or_else(|e| e.into_inner())
             .unregister(self.room_session, &self.lobby.game);
         if let Some(seat) = self.seat.take() {
-            let _ = self.lobby.game.release_seat(&seat.handoff);
+            if let Err(err) = self.lobby.game.release_seat(&seat.handoff) {
+                orpheus_core::log_warn!("lobby", "failed to release seat: {err}");
+            }
         }
         let mut active = self.lobby.active.lock().unwrap_or_else(|e| e.into_inner());
         if active
@@ -1060,7 +1079,7 @@ impl Lobby {
                                 })
                                 .collect(),
                             Some(Err(error)) => {
-                                eprintln!("[mod] on_chat error: {error}");
+                                orpheus_core::log_warn!("mod", "on_chat error: {error}");
                                 Vec::new()
                             }
                             None => Vec::new(),
@@ -1176,8 +1195,9 @@ impl Lobby {
                     |message| session.send(message),
                 )?;
                 lease.set_seat(seat);
-                eprintln!(
-                    "[lobby] ORPHEUS_AUTO_PRACTICE launched Practice Range for {}",
+                orpheus_core::log_info!(
+                    "lobby",
+                    "ORPHEUS_AUTO_PRACTICE launched Practice Range for {}",
                     login.account.name
                 );
             }
@@ -1295,7 +1315,9 @@ impl Lobby {
 fn queue_chat<'a>(peers: impl Iterator<Item = &'a ActiveLobbyPeer>, message: LobbyMessage) {
     let message = Arc::new(message);
     for peer in peers {
-        let _ = peer.outgoing.try_send(Arc::clone(&message));
+        if let Err(err) = peer.outgoing.try_send(Arc::clone(&message)) {
+            orpheus_core::log_warn!("lobby", "failed to queue chat message: {err}");
+        }
     }
 }
 
@@ -1308,7 +1330,7 @@ fn serve(listener: TcpListener, lobby: Arc<Lobby>, shutdown: mpsc::Receiver<()>)
             if peers.len() < MAX_LOBBY_PEERS {
                 id = id.wrapping_add(1);
                 let lobby = Arc::clone(&lobby);
-                let _ = peers.spawn("orpheus-lobby-peer", socket, move |stream| {
+                if let Err(err) = peers.spawn("orpheus-lobby-peer", socket, move |stream| {
                     if let Err(error) = lobby.serve_peer(stream, id) {
                         if !matches!(
                             error.kind(),
@@ -1317,10 +1339,15 @@ fn serve(listener: TcpListener, lobby: Arc<Lobby>, shutdown: mpsc::Receiver<()>)
                                 | io::ErrorKind::ConnectionAborted
                                 | io::ErrorKind::BrokenPipe
                         ) {
-                            eprintln!("[lobby] peer {id} error: {error}");
+                            orpheus_core::log_warn!("lobby", "peer {id} error: {error}");
                         }
                     }
-                });
+                }) {
+                    orpheus_core::log_warn!(
+                        "lobby",
+                        "failed to spawn lobby peer worker {id}: {err}"
+                    );
+                }
             }
         } else if !matches!(
             shutdown.recv_timeout(ACCEPT_POLL),

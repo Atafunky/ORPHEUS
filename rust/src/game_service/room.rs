@@ -903,7 +903,8 @@ impl Room {
                 ) {
                     Ok(result) => result,
                     Err(error) => {
-                        eprintln!(
+                        orpheus_core::log_warn!(
+                            "game_service",
                             "Game input for connection {connection} at frame {tick} stopped: {error}"
                         );
                         (remaining, true)
@@ -1341,7 +1342,11 @@ impl Room {
                     player.quanta(),
                     now,
                 ) {
-                    eprintln!("player {:08X} respawn rejected: {error}", viewer.entity);
+                    orpheus_core::log_warn!(
+                        "game_service",
+                        "player {:08X} respawn rejected: {error}",
+                        viewer.entity
+                    );
                 }
             }
         }
@@ -1370,7 +1375,8 @@ impl Room {
                     player.quanta(),
                     now,
                 ) {
-                    eprintln!(
+                    orpheus_core::log_warn!(
+                        "game_service",
                         "player {:08X} assembly spawn rejected: {error}",
                         viewer.entity
                     );
@@ -1382,7 +1388,11 @@ impl Room {
                     player.quanta(),
                     now,
                 ) {
-                    eprintln!("player {:08X} body swap rejected: {error}", viewer.entity);
+                    orpheus_core::log_warn!(
+                        "game_service",
+                        "player {:08X} body swap rejected: {error}",
+                        viewer.entity
+                    );
                 }
                 let auto_hero = std::env::var("ORPHEUS_AUTO_HERO_GUID")
                     .ok()
@@ -1408,7 +1418,8 @@ impl Room {
                     now,
                     auto_hero,
                 ) {
-                    eprintln!(
+                    orpheus_core::log_warn!(
+                        "game_service",
                         "player {:08X} auto-practice spawn rejected: {error}",
                         viewer.entity
                     );
@@ -1421,7 +1432,8 @@ impl Room {
                     player.quanta(),
                     now,
                 ) {
-                    eprintln!(
+                    orpheus_core::log_warn!(
+                        "game_service",
                         "player {:08X} mod hero switch rejected: {error}",
                         viewer.entity
                     );
@@ -1434,7 +1446,8 @@ impl Room {
                     player.quanta(),
                     now,
                 ) {
-                    eprintln!(
+                    orpheus_core::log_warn!(
+                        "game_service",
                         "player {:08X} mod skin override rejected: {error}",
                         viewer.entity
                     );

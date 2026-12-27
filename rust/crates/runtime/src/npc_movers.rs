@@ -1,106 +1,92 @@
-//! Selected NPC character movers from authorized local DataTool XML.
+//! Selected NPC character movers parsed directly from STUv2 binary `.003`
+//! entity definitions (zero DataTool XML / `roxmltree` dependency, zero defaults).
 use super::{RuntimeError, at};
-use roxmltree::Document;
+use orpheus_stu::{Asset, Value as StuValue};
 use serde_json::{Map, Value, json};
 use std::{fs, io, io::Read, path::Path};
 
-const FIELDS: &[(&str, &str)] = &[
-    ("m_1972C687", "stand_height"),
-    ("m_7A70E3E3", "stand_radius"),
-    ("m_4A576BC2", "stand_pogo"),
-    ("m_03E04168", "crouch_height"),
-    ("m_915FF368", "crouch_radius"),
-    ("m_D97B3735", "crouch_pogo"),
-    ("m_D4AE9D05", "ground_circle_radius"),
-    ("m_5C6B4602", "ground_circle_rays"),
-    ("m_6B7FDB90", "pogo_frequency"),
-    ("m_E54438F7", "pogo_damping"),
-    ("m_AEBAD1B0", "max_slope"),
-    ("m_08FFAA0A", "step_down"),
-    ("m_CFD3E635", "run_forward"),
-    ("m_61D6B4E9", "run_backward"),
-    ("m_19452F15", "run_strafe"),
-    ("m_B470B8DA", "crouch_forward"),
-    ("m_AA6F4CE1", "crouch_backward"),
-    ("m_0DDD18C3", "crouch_strafe"),
-    ("m_DAA0618B", "accel_ground"),
-    ("m_E631BA84", "accel_air"),
-    ("m_D24BF4E6", "accel_air_touching"),
-    ("m_E0A0FE25", "decel_ground_base"),
-    ("m_6F25AA23", "decel_ground_base_speed"),
-    ("m_4E03E892", "decel_ground_per_speed"),
-    ("m_142DA8D4", "decel_air_base"),
-    ("m_031FE7EE", "decel_air_base_speed"),
-    ("m_8895A9C8", "decel_air_per_speed"),
-    ("m_EC289987", "jump_speed"),
-    ("m_C2C40969", "gravity_scale"),
-    ("m_B74245E8", "terminal_velocity"),
-    ("m_975F21A5", "terminal_velocity_up"),
-    ("m_B99EC983", "ground_gravity_accel"),
-    ("m_CEF4898C", "ground_gravity_decel"),
-    ("m_D4A3C694", "character_collision"),
+const STU_CHARACTER_MOVER_COMPONENT: u32 = 0x6EFD_BD73;
+
+const FIELDS: &[(u32, &str)] = &[
+    (0x1972_C687, "stand_height"),
+    (0x7A70_E3E3, "stand_radius"),
+    (0x4A57_6BC2, "stand_pogo"),
+    (0x03E0_4168, "crouch_height"),
+    (0x915F_F368, "crouch_radius"),
+    (0xD97B_3735, "crouch_pogo"),
+    (0xD4AE_9D05, "ground_circle_radius"),
+    (0x5C6B_4602, "ground_circle_rays"),
+    (0x6B7F_DB90, "pogo_frequency"),
+    (0xE544_38F7, "pogo_damping"),
+    (0xAEBA_D1B0, "max_slope"),
+    (0x08FF_AA0A, "step_down"),
+    (0xCFD3_E635, "run_forward"),
+    (0x61D6_B4E9, "run_backward"),
+    (0x1945_2F15, "run_strafe"),
+    (0xB470_B8DA, "crouch_forward"),
+    (0xAA6F_4CE1, "crouch_backward"),
+    (0x0DDD_18C3, "crouch_strafe"),
+    (0xDAA0_618B, "accel_ground"),
+    (0xE631_BA84, "accel_air"),
+    (0xD24B_F4E6, "accel_air_touching"),
+    (0xE0A0_FE25, "decel_ground_base"),
+    (0x6F25_AA23, "decel_ground_base_speed"),
+    (0x4E03_E892, "decel_ground_per_speed"),
+    (0x142D_A8D4, "decel_air_base"),
+    (0x031F_E7EE, "decel_air_base_speed"),
+    (0x8895_A9C8, "decel_air_per_speed"),
+    (0xEC28_9987, "jump_speed"),
+    (0xC2C4_0969, "gravity_scale"),
+    (0xB742_45E8, "terminal_velocity"),
+    (0x975F_21A5, "terminal_velocity_up"),
+    (0xB99E_C983, "ground_gravity_accel"),
+    (0xCEF4_898C, "ground_gravity_decel"),
+    (0xD4A3_C694, "character_collision"),
 ];
-const DRAGON: &str = "https://yretenai.com/dragonml/v1";
 
 fn invalid(message: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-fn character_mover(xml: &str) -> io::Result<Value> {
-    let doc = Document::parse(xml).map_err(invalid)?;
-    let root = doc.root_element();
-    if !root.has_tag_name("STUEntityDefinition") {
-        return Err(invalid("expected entity definition"));
+fn stu_number(value: &StuValue) -> Option<f64> {
+    match value {
+        StuValue::Float(v) => Some(*v),
+        StuValue::Int(v) => Some(*v as f64),
+        StuValue::UInt(v) => Some(*v as f64),
+        _ => None,
     }
-    let mut maps = root
-        .children()
-        .filter(|n| n.is_element() && n.attribute((DRAGON, "name")) == Some("m_componentMap"));
-    let map = maps
+}
+
+fn character_mover_from_asset(asset: &Asset) -> io::Result<Value> {
+    let mut movers = asset
+        .instances
+        .iter()
+        .flatten()
+        .filter(|obj| obj.class == STU_CHARACTER_MOVER_COMPONENT);
+    let mover = movers
         .next()
-        .ok_or_else(|| invalid("missing component map"))?;
-    if maps.next().is_some() || !map.has_tag_name((DRAGON, "map")) {
-        return Err(invalid("invalid component map"));
-    }
-    let mut entries = map
-        .children()
-        .filter(|n| n.has_tag_name("STUCharacterMoverComponent"));
-    let entry = entries
-        .next()
-        .ok_or_else(|| invalid("missing NPC character mover"))?;
-    if entries.next().is_some() {
-        return Err(invalid("duplicate character mover"));
-    }
-    let mut values = entry.children().filter(|n| {
-        n.has_tag_name("STUCharacterMoverComponent")
-            && n.attribute((DRAGON, "name")) == Some("dragon:value")
-    });
-    let value = values
-        .next()
-        .ok_or_else(|| invalid("missing character mover value"))?;
-    if values.next().is_some() {
-        return Err(invalid("duplicate character mover value"));
+        .ok_or_else(|| invalid("missing NPC STUCharacterMoverComponent"))?;
+    if movers.next().is_some() {
+        return Err(invalid("duplicate STUCharacterMoverComponent"));
     }
     let mut result = Map::new();
     for &(hash, name) in FIELDS {
-        let default = match name {
-            "ground_circle_radius" => Some(0.25),
-            "ground_circle_rays" => Some(4.0),
-            "accel_air_touching" => Some(0.5),
-            "character_collision" => Some(1.0),
-            _ => None,
-        };
-        let number = value
-            .attribute(hash)
-            .map(|s| s.replace(',', ".").parse::<f64>().map_err(invalid))
-            .transpose()?
-            .or(default)
-            .ok_or_else(|| invalid(format!("missing mover field {hash}")))?;
+        let raw = mover
+            .fields
+            .iter()
+            .find(|(h, _)| *h == hash)
+            .map(|(_, v)| v)
+            .ok_or_else(|| invalid(format!("missing mover field 0x{hash:08X} ({name})")))?;
+        let number = stu_number(raw)
+            .ok_or_else(|| invalid(format!("non-numeric mover field 0x{hash:08X} ({name})")))?;
         if !number.is_finite() || number < 0.0 {
-            return Err(invalid(format!("invalid mover field {hash}")));
+            return Err(invalid(format!(
+                "invalid mover field 0x{hash:08X} ({name})"
+            )));
         }
         let json = if matches!(name, "ground_circle_rays" | "character_collision") {
             if number.fract() != 0.0 || number > f64::from(u32::MAX) {
-                return Err(invalid("invalid integer mover field"));
+                return Err(invalid(format!("invalid integer mover field {name}")));
             }
             json!(number as u32)
         } else {
@@ -121,10 +107,16 @@ fn character_mover(xml: &str) -> io::Result<Value> {
     Ok(Value::Object(result))
 }
 
+fn character_mover(bytes: &[u8]) -> io::Result<Value> {
+    let asset = orpheus_stu::read(bytes)
+        .map_err(|e| invalid(format!("failed to decode STUv2 .003 asset: {e}")))?;
+    character_mover_from_asset(&asset)
+}
+
 pub(super) fn enrich(
     table: &Path,
     catalog: &Path,
-    xml_dir: &Path,
+    entity_dir: &Path,
 ) -> Result<Vec<u8>, RuntimeError> {
     let mut table_value: Value = at(
         table,
@@ -175,18 +167,18 @@ pub(super) fn enrich(
         if !seen.insert(body) {
             return at(catalog, Err(invalid("duplicate NPC body")));
         }
-        let path = xml_dir.join(format!("{:012X}.003.xml", body & 0x0000_ffff_ffff_ffff));
-        let mut xml = String::new();
+        let path = entity_dir.join(format!("{:012X}.003", body & 0x0000_ffff_ffff_ffff));
+        let mut bytes = Vec::new();
         at(
             &path,
             at(&path, fs::File::open(&path))?
                 .take(16 * 1024 * 1024 + 1)
-                .read_to_string(&mut xml),
+                .read_to_end(&mut bytes),
         )?;
-        if xml.len() > 16 * 1024 * 1024 {
-            return at(&path, Err(invalid("entity XML exceeds size limit")));
+        if bytes.len() > 16 * 1024 * 1024 {
+            return at(&path, Err(invalid("entity STUv2 exceeds size limit")));
         }
-        let mut mover = at(&path, character_mover(&xml))?;
+        let mut mover = at(&path, character_mover(&bytes))?;
         mover["name"] = row["name"].clone();
         records.insert(format!("0x{body:016X}"), mover);
     }
@@ -196,34 +188,58 @@ pub(super) fn enrich(
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    pub(crate) fn fixture() -> String {
-        let fields = FIELDS
-            .iter()
-            .filter(|(_, n)| {
-                !matches!(
-                    *n,
-                    "ground_circle_radius"
-                        | "ground_circle_rays"
-                        | "accel_air_touching"
-                        | "character_collision"
-                )
-            })
-            .map(|(h, n)| format!("{h}=\"{}\"", if n.ends_with("height") { 4.0 } else { 1.0 }))
-            .collect::<Vec<_>>()
-            .join(" ");
-        format!(
-            "<STUEntityDefinition xmlns:dragon=\"{DRAGON}\"><dragon:map dragon:name=\"m_componentMap\"><STUCharacterMoverComponent><STUCharacterMoverComponent dragon:name=\"dragon:value\" {fields}/></STUCharacterMoverComponent></dragon:map></STUEntityDefinition>"
-        )
+    use orpheus_stu::Object;
+
+    pub(crate) fn fixture_asset(overrides: &[(u32, StuValue)]) -> Asset {
+        let mut fields = Vec::with_capacity(FIELDS.len());
+        for &(hash, name) in FIELDS {
+            let val = if let Some((_, v)) = overrides.iter().find(|(h, _)| *h == hash) {
+                v.clone()
+            } else if name.ends_with("height") {
+                StuValue::Float(4.0)
+            } else if matches!(name, "ground_circle_rays") {
+                StuValue::UInt(4)
+            } else if matches!(name, "character_collision") {
+                StuValue::UInt(1)
+            } else if name == "ground_circle_radius" {
+                StuValue::Float(0.25)
+            } else if name == "accel_air_touching" {
+                StuValue::Float(0.5)
+            } else {
+                StuValue::Float(1.0)
+            };
+            fields.push((hash, val));
+        }
+        let stored = fields.len();
+        Asset {
+            instances: vec![Some(Object {
+                class: STU_CHARACTER_MOVER_COMPONENT,
+                fields,
+                stored,
+            })],
+        }
     }
+
     #[test]
-    fn reads_only_the_selected_mover_and_native_field_defaults() {
-        let xml = fixture();
-        let mover = character_mover(&xml).unwrap();
+    fn reads_only_the_selected_stuv2_mover_with_zero_defaults() {
+        let asset = fixture_asset(&[]);
+        let mover = character_mover_from_asset(&asset).unwrap();
         assert_eq!(mover["run_forward"], json!(1.0));
         assert_eq!(mover["ground_circle_rays"], json!(4));
         assert_eq!(mover["accel_air_touching"], json!(0.5));
-        assert!(character_mover(&xml.replace("m_CFD3E635=\"1\"", "m_CFD3E635=\"NaN\"")).is_err());
-        assert!(character_mover(&xml.replace("m_CFD3E635=\"1\"", "")).is_err());
-        assert!(character_mover(&xml.replace("m_7A70E3E3=\"1\"", "m_7A70E3E3=\"3\"")).is_err());
+
+        let nan_asset = fixture_asset(&[(0xCFD3_E635, StuValue::Float(f64::NAN))]);
+        assert!(character_mover_from_asset(&nan_asset).is_err());
+
+        let bad_capsule = fixture_asset(&[(0x7A70_E3E3, StuValue::Float(3.0))]);
+        assert!(character_mover_from_asset(&bad_capsule).is_err());
+
+        let mut missing = fixture_asset(&[]);
+        missing.instances[0]
+            .as_mut()
+            .unwrap()
+            .fields
+            .retain(|(h, _)| *h != 0xD4AE_9D05);
+        assert!(character_mover_from_asset(&missing).is_err());
     }
 }

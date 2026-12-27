@@ -505,7 +505,9 @@ fn cmd_play(args: impl Iterator<Item = OsString>) -> io::Result<()> {
             PLAY_USAGE,
         )
     })?;
-    let _ = save_game_path(&game_install);
+    if let Err(err) = save_game_path(&game_install) {
+        orpheus_core::log_warn!("cli", "failed to save game path: {err}");
+    }
 
     let stages = StageProgress::stderr(4);
     stages.stage(1, "Checking / deriving 104319 runtime pack");
@@ -563,7 +565,9 @@ fn cmd_play(args: impl Iterator<Item = OsString>) -> io::Result<()> {
     let mut child = match launch_and_inject_client(&launch_opts) {
         Ok(child) => child,
         Err(error) => {
-            let _ = server.stop();
+            if let Err(err) = server.stop() {
+                orpheus_core::log_warn!("cli", "server stop failed: {err}");
+            }
             return Err(error);
         }
     };
@@ -572,7 +576,9 @@ fn cmd_play(args: impl Iterator<Item = OsString>) -> io::Result<()> {
         "Overwatch.exe (PID {}) started. Close the game when finished.",
         child.id()
     );
-    let _ = child.wait();
+    if let Err(err) = child.wait() {
+        orpheus_core::log_warn!("cli", "failed waiting for child process: {err}");
+    }
     server.stop()
 }
 
@@ -930,7 +936,7 @@ pub(crate) fn run_interactive_loop(
         }
     } else {
         println!("Press Enter to stop.");
-        let _ = io::stdin().read_line(&mut String::new())?;
+        io::stdin().read_line(&mut String::new())?;
     }
     Ok(())
 }

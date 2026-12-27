@@ -65,20 +65,41 @@ pub fn derive(install: &Install, _out: &Path) -> Result<Vec<Output>> {
             if !params.is_empty() {
                 let diff_hex = guid_hex(diff_guid);
                 by_diff
-                    .entry(diff_hex.clone())
+                    .entry(diff_hex)
                     .or_default()
                     .extend(params.iter().map(|(k, &v)| (k.clone(), v)));
-                if let Some(&tier) = params.get("0x0D80000000002162") {
-                    global_difficulty_params
-                        .entry(diff_hex)
-                        .or_default()
-                        .insert("0x0D80000000002162".into(), tier);
-                }
             }
         }
 
         if !by_diff.is_empty() {
             entity_difficulty_params.insert(guid_hex(entity_guid), by_diff);
+        }
+    }
+
+    // Derive global difficulty parameters generically: for each difficulty GUID,
+    // any parameter GUID that appears in every entity difficulty profile carrying
+    // it with the exact same value is promoted to `global_difficulty_params`
+    // (zero hardcoded GUID literals).
+    let mut param_values_by_diff: BTreeMap<String, BTreeMap<String, Vec<f64>>> = BTreeMap::new();
+    for by_diff in entity_difficulty_params.values() {
+        for (diff_hex, params) in by_diff {
+            let entry = param_values_by_diff.entry(diff_hex.clone()).or_default();
+            for (param_hex, &val) in params {
+                entry.entry(param_hex.clone()).or_default().push(val);
+            }
+        }
+    }
+    for (diff_hex, params) in param_values_by_diff {
+        let mut globals = BTreeMap::new();
+        for (param_hex, values) in params {
+            if let Some(&first) = values.first() {
+                if values.len() >= 2 && values.iter().all(|&v| (v - first).abs() < 1e-9) {
+                    globals.insert(param_hex, first);
+                }
+            }
+        }
+        if !globals.is_empty() {
+            global_difficulty_params.insert(diff_hex, globals);
         }
     }
 

@@ -204,9 +204,16 @@ impl ResidentRoomHandle {
     }
 
     pub(super) fn shutdown_and_join(&mut self) {
-        let _ = self.tx.send(RoomCommand::Shutdown);
+        if let Err(err) = self.tx.send(RoomCommand::Shutdown) {
+            orpheus_core::log_warn!("game_service", "room shutdown channel closed: {err}");
+        }
         if let Some(handle) = self.handle.take() {
-            let _ = handle.join();
+            if let Err(err) = handle.join() {
+                orpheus_core::log_warn!(
+                    "game_service",
+                    "room thread panicked on shutdown: {err:?}"
+                );
+            }
         }
     }
 }
@@ -377,7 +384,8 @@ impl ResidentRoom {
             }
             faults.push_back(record);
         }
-        eprintln!(
+        orpheus_core::log_warn!(
+            "game_service",
             "game room {:016X}{:016X} retired after {} fault at tick {}: {error}",
             self.id[0],
             self.id[1],
@@ -467,7 +475,10 @@ impl ResidentRoom {
             .ok()
             .is_some_and(|mut links| links.begin_leaving(connection, now));
         if begin {
-            eprintln!("game peer {connection:08X} sent home: {reason}");
+            orpheus_core::log_warn!(
+                "game_service",
+                "game peer {connection:08X} sent home: {reason}"
+            );
             let schemas = Arc::clone(&self.tables.schemas);
             self.run_stage(RoomStage::Loading, Some(connection), |room| {
                 room.with_peer(connection, |_, peer, _| {
@@ -495,7 +506,10 @@ impl ResidentRoom {
             return;
         }
         if received.closed {
-            eprintln!("game peer {connection:08X} closed by client");
+            orpheus_core::log_info!(
+                "game_service",
+                "game peer {connection:08X} closed by client"
+            );
             self.retire_member(connection);
             return;
         }
@@ -808,7 +822,8 @@ impl ResidentRoom {
                         {
                             match error {
                                 RoomError::Operation(error) => {
-                                    eprintln!(
+                                    orpheus_core::log_warn!(
+                                        "game_service",
                                         "Game loading for connection {connection} stopped: {error}"
                                     );
                                     if let Some(world) = &mut room.world {
@@ -993,7 +1008,10 @@ impl ResidentRoom {
         match command {
             RoomCommand::Receive { received, now } => self.handle_receive(received, now),
             RoomCommand::Expire { connection, reason } => {
-                eprintln!("game peer {connection:08X} expired: {reason:?}");
+                orpheus_core::log_warn!(
+                    "game_service",
+                    "game peer {connection:08X} expired: {reason:?}"
+                );
                 self.retire_member(connection);
             }
             RoomCommand::RetireMember { connection, reply } => {

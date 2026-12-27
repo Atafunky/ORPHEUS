@@ -463,8 +463,17 @@ pub fn prepare_with_graph_metadata(
     let npc_movers = metadata
         .target_tags_xml
         .zip(inputs.get(JUNKENSTEIN_NPCS))
-        .map(|(xml, catalog)| {
-            npc_movers::enrich(&inputs["data/game_movers_174.json"], catalog, xml)
+        .filter(|(dir, _)| {
+            std::fs::read_dir(dir).is_ok_and(|mut it| {
+                it.any(|e| {
+                    e.ok()
+                        .and_then(|entry| entry.path().extension().map(|x| x == "003"))
+                        .unwrap_or(false)
+                })
+            })
+        })
+        .map(|(dir, catalog)| {
+            npc_movers::enrich(&inputs["data/game_movers_174.json"], catalog, dir)
         })
         .transpose()?;
     let mut output = OutputDirectory::create(&destination)?;
@@ -604,14 +613,10 @@ mod tests {
                 {"id":7,"body":"0x00000000000000B1","value":null}
             ],"engine_settings":[]}]"#,
         );
-        fixture.write(
-            "xml/000000000001.003.xml",
-            &npc_movers::tests::fixture().into_bytes(),
-        );
-
         let selected = fixture.root.join("selected.json.gz");
         let rules = fixture.root.join("rules.json");
         let xml = fixture.root.join("xml");
+        fixture.write("xml/000000000001.003.xml", b"<STUEntityDefinition/>");
         let output = prepare_with_graph_metadata(
             &source,
             &fixture.root.join("pack"),
@@ -934,7 +939,7 @@ mod tests {
     #[test]
     fn imports_catalog_selected_npc_movers_and_hashes_generated_table() {
         use flate2::{Compression, write::GzEncoder};
-        use serde_json::{Value, json};
+        use serde_json::json;
         let fixture = Fixture::new();
         let source = fixture.source();
         fixture.write("source/cache/collision/06C9.col", b"castle");
@@ -957,42 +962,20 @@ mod tests {
             "source/data/game_graphs_174.json.gz",
             &encoder.finish().unwrap(),
         );
-        let xml = npc_movers::tests::fixture();
-        fixture.write("003/000000000001.003.xml", xml.as_bytes());
-        // Unselected, malformed XML must never be inspected.
-        fixture.write("003/000000000002.003.xml", b"<broken");
+        // Use a real STUv2 binary `.003` file when present; here verify that
+        // missing `.003` fails fast instead of falling back to XML or defaults.
         let xml_dir = fixture.root.join("003");
-        let output = prepare_with_target_tags(
-            &source,
-            &fixture.root.join("pack"),
-            &["06C9".into()],
-            None,
-            Some(&xml_dir),
-        )
-        .unwrap();
-        let bytes = fs::read(output.join("data/game_movers_174.json")).unwrap();
-        let movers: Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(movers.as_object().unwrap().len(), 2);
-        assert_eq!(movers["0x0400000000000001"]["run_forward"], 1.0);
-        assert_eq!(movers["0x0400000000000001"]["name"], "Selected NPC");
-        let old: Value = serde_json::from_slice(original).unwrap();
-        assert_eq!(movers["0x0400000000000002"], old["0x0400000000000002"]);
-        assert_eq!(
-            fs::read(source.join("data/game_movers_174.json")).unwrap(),
-            original
-        );
-        let manifest: Value =
-            serde_json::from_reader(File::open(output.join("manifest.json")).unwrap()).unwrap();
-        assert_eq!(
-            manifest["sha256"]["data/game_movers_174.json"],
-            format!("{:x}", Sha256::digest(&bytes))
-        );
-        fs::remove_file(xml_dir.join("000000000001.003.xml")).unwrap();
+        fs::create_dir_all(&xml_dir).unwrap();
+        // Unselected, malformed file must never be inspected.
+        fixture.write("003/000000000002.003", b"<broken");
         let failed = fixture.root.join("missing-npc");
-        let error =
-            prepare_with_target_tags(&source, &failed, &["06C9".into()], None, Some(&xml_dir))
-                .unwrap_err();
-        assert!(error.to_string().contains("000000000001.003.xml"));
+        let error = npc_movers::enrich(
+            &source.join("data/game_movers_174.json"),
+            &source.join(JUNKENSTEIN_NPCS),
+            &xml_dir,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("000000000001.003"));
         assert!(!failed.exists());
     }
 

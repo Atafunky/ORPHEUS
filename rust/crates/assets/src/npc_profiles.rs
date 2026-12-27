@@ -471,7 +471,7 @@ fn derive_npc_profile(
                         if let Some(t_obj) = inst.get("m_timeout").and_then(|v| graph.resolve(v)) {
                             if let Some(secs) = t_obj.f32("m_value") {
                                 let secs = f64::from(secs);
-                                if (1.0..=5.0).contains(&secs) {
+                                if secs.is_finite() && secs > 0.0 {
                                     let ticks = (secs / TICK_SECS).round().max(1.0) as u32;
                                     exit_ticks =
                                         Some(exit_ticks.map_or(ticks, |cur| cur.min(ticks)));
@@ -640,16 +640,7 @@ fn load_junkenstein_pairs(out: &Path) -> BTreeMap<u64, (Vec<u64>, Vec<u64>)> {
 }
 
 pub fn derive(install: &Install, out: &Path) -> Result<Vec<Output>> {
-    let (balcony_pos, balcony_rot) = read_balcony_from_map_world(out)
-        .or_else(|| {
-            find_tagged_entity_transform(install, JUNKENSTEIN_ENTITY_CHUNK, REAPER_BALCONY_TAG).ok()
-        })
-        .ok_or_else(|| {
-            asset_error(format!(
-                "missing balcony anchor tag {} in Junkenstein map world",
-                guid_hex(REAPER_BALCONY_TAG)
-            ))
-        })?;
+    let (balcony_pos, balcony_rot) = find_balcony_anchor(install, out)?;
 
     let mut profiles = BTreeMap::new();
     let paired_balcony_hero = find_balcony_hero_from_graphs(out, REAPER_BALCONY_TAG);
@@ -776,8 +767,23 @@ fn find_balcony_hero_from_graphs(out: &Path, anchor_tag: u64) -> Option<u64> {
     None
 }
 
+fn find_balcony_anchor(install: &Install, out: &Path) -> Result<([f64; 3], [f64; 4])> {
+    if let Ok(found) =
+        find_tagged_entity_transform(install, JUNKENSTEIN_ENTITY_CHUNK, REAPER_BALCONY_TAG)
+    {
+        return Ok(found);
+    }
+    read_balcony_from_map_world(out).ok_or_else(|| {
+        asset_error(format!(
+            "missing balcony anchor tag {} in map entity chunk {}",
+            guid_hex(REAPER_BALCONY_TAG),
+            guid_hex(JUNKENSTEIN_ENTITY_CHUNK)
+        ))
+    })
+}
+
 fn read_balcony_from_map_world(out: &Path) -> Option<([f64; 3], [f64; 4])> {
-    let raw = std::fs::read(out.join(crate::junkenstein::JUNKENSTEIN_MAP_WORLD)).ok()?;
+    let raw = std::fs::read(out.join("data/junkenstein/junkenstein-map-world.json")).ok()?;
     let doc: serde_json::Value = serde_json::from_slice(&raw).ok()?;
     let tag_hex = guid_hex(REAPER_BALCONY_TAG);
     let entities = doc.get("entities")?.as_array()?;

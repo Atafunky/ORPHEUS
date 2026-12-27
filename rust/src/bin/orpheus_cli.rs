@@ -331,13 +331,17 @@ pub(crate) fn cmd_join(mut args: impl Iterator<Item = OsString>) -> io::Result<(
         return Ok(());
     }
 
-    let _ = save_game_path(&game_install);
+    if let Err(err) = save_game_path(&game_install) {
+        orpheus_core::log_warn!("cli", "failed to save game path: {err}");
+    }
     let mut child = launch_and_inject_client(&launch_opts)?;
     println!(
         "Overwatch.exe (PID {}) launched targeting {host}:{stall_port} (RPC {rpc_port}).",
         child.id()
     );
-    let _ = child.wait();
+    if let Err(err) = child.wait() {
+        orpheus_core::log_warn!("cli", "failed waiting for child process: {err}");
+    }
     Ok(())
 }
 

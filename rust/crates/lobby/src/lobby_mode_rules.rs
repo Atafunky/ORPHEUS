@@ -144,7 +144,7 @@ impl CareerProfileRequest {
             (0x98, Struct(Fields::from([(0x00, Array(cards))]))),
             (0xb0, stats.clone()),
             (0xc8, stats),
-            (0xe0, Struct(endorsement(profile.endorsement_level))),
+            (0xe0, Struct(endorsement(&profile))),
             (0x100, Struct(target_identity.account())),
             (0x110, Array(Vec::new())),
             (0x128, Signed(0)),
@@ -426,7 +426,7 @@ mod tests {
             ..Profile::default()
         };
         profile.wins.extend([
-            ("tank".into(), 7.into()),
+            ("tank".into(), 5.into()),
             ("damage".into(), 3.into()),
             ("support".into(), 4.into()),
         ]);
@@ -436,6 +436,7 @@ mod tests {
             ("support".into(), 4.into()),
         ]);
         profile.wins.insert("open".into(), 11.into());
+        profile.matches.insert("open".into(), 11.into());
         let got = career_stats(&profile, &heroes, &items, SEASON).unwrap();
         let all = IndexMap::from([
             (

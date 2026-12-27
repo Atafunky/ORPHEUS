@@ -698,7 +698,9 @@ impl GameService {
     pub fn stop(&mut self) -> io::Result<()> {
         if let Some(worker) = self.worker.take() {
             self.stopping.store(true, Ordering::Release);
-            let _ = self.wake.wake();
+            if let Err(err) = self.wake.wake() {
+                orpheus_core::log_warn!("game_service", "wake failed: {err}");
+            }
             worker
                 .join()
                 .map_err(|_| io::Error::other("game worker panicked"))??;
@@ -711,7 +713,9 @@ impl GameService {
 
 impl Drop for GameService {
     fn drop(&mut self) {
-        let _ = self.stop();
+        if let Err(err) = self.stop() {
+            orpheus_core::log_warn!("game_service", "stop during drop failed: {err}");
+        }
     }
 }
 

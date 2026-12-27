@@ -704,6 +704,7 @@ impl Peer {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(super) fn refresh_card_acks(&mut self) {
         let oldest = self.egress.oldest_pending_reliable();
         for pending in self.shown_cards.values_mut() {
@@ -715,11 +716,12 @@ impl Peer {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub(super) fn is_card_acked(&self, entity: u32) -> bool {
         matches!(self.shown_cards.get(&entity), Some(None))
     }
 
+    #[cfg(test)]
     pub(super) fn queue_reliable_card(
         &mut self,
         entity: u32,

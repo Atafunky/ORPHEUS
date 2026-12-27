@@ -1,8 +1,13 @@
+#[cfg(test)]
 use super::Peer;
+#[cfg(test)]
 use crate::game_instance::{NEW_PLAYERS_PER_TICK, PlayerCardNotice, player_card_message};
+#[cfg(test)]
 use crate::game_messages::encode;
+#[cfg(test)]
 use crate::jam_codec::Schemas;
 
+#[cfg(test)]
 #[allow(dead_code)]
 pub(super) struct CardTarget<'a> {
     pub entity: u32,
@@ -14,6 +19,7 @@ pub(super) struct CardTarget<'a> {
 
 /// Deliver up to `NEW_PLAYERS_PER_TICK` (`3`) unshown `20308` (`ClientInPlayerCard`)
 /// messages to `peer` in deterministic order, tracking reliable ordinal ACKs.
+#[cfg(test)]
 #[allow(dead_code)]
 pub(super) fn flush_player_cards(
     peer: &mut Peer,
@@ -39,6 +45,7 @@ pub(super) fn flush_player_cards(
 }
 
 /// Send a `20308` departure (`Left`) notice to `peer` and clear `entity` from `shown_cards`.
+#[cfg(test)]
 #[allow(dead_code)]
 pub(super) fn send_player_left_card(
     peer: &mut Peer,
@@ -50,7 +57,9 @@ pub(super) fn send_player_left_card(
 ) {
     let msg = player_card_message(account, level, name, PlayerCardNotice::Left);
     if let Ok(bytes) = encode(schemas, msg.id, &msg.fields) {
-        let _ = peer.egress.queue_reliable(bytes);
+        if let Err(err) = peer.egress.queue_reliable(bytes) {
+            orpheus_core::log_warn!("game_service", "failed to queue player-left card: {err}");
+        }
     }
     peer.shown_cards.remove(&entity);
 }

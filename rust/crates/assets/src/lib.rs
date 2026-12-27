@@ -9,6 +9,7 @@
 
 pub mod arcade_cards;
 pub mod cache;
+pub mod celebrations;
 pub mod client;
 pub mod codecs;
 pub mod collision;
@@ -173,6 +174,11 @@ pub const DERIVATIONS: &[Derivation] = &[
         name: "arcade_cards",
         deps: &[],
         derive: arcade_cards::derive,
+    },
+    Derivation {
+        name: "celebrations",
+        deps: &[],
+        derive: celebrations::derive,
     },
     Derivation {
         name: "heroes",
