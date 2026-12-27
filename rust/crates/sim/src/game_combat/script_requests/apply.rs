@@ -286,45 +286,52 @@ impl RoomSimulation {
                 if let HealthEffect::Damage(damage) = effect {
                     if self.pet(request.wire).is_some() || self.deployable(request.wire).is_some() {
                         let is_pet = self.pet(request.wire).is_some();
-                        self.damage_barrier_or_deployable(
+                        let scaled = damage
+                            * self.actor_combat_modifiers(death.killer).0
+                            * self.actor_combat_modifiers(request.wire).1;
+                        self.damage_barrier_or_deployable_with_options(
                             request.wire,
                             is_pet,
-                            damage,
+                            scaled,
                             death.killer,
                             tick,
                             now,
+                            &tags,
+                            crate::vitals::ArmorRule::Standard,
                         );
                         return Ok(());
                     }
                     if tags.restricts_damage_to_shields() {
                         let attacker_team = self.actor_team(death.killer);
-                        let targets: Vec<(u32, bool)> = self
-                            .iter_pets()
-                            .filter(|(_, p)| {
-                                (p.receiver.is_some() || p.solid_wall)
-                                    && attacker_team != Some(p.team)
-                                    && (p.owner == request.wire
-                                        || p.attach == Some(request.wire)
-                                        || p.relative_model_pose.as_ref().is_some_and(|m| {
-                                            m.parent.map(|(e, _)| e) == Some(request.wire)
-                                        }))
-                            })
-                            .map(|(w, _)| (w, true))
-                            .chain(
-                                self.iter_deployables()
-                                    .filter(|(_, d)| {
-                                        d.receiver.is_some()
-                                            && attacker_team != Some(d.team)
-                                            && d.owner == request.wire
-                                    })
-                                    .map(|(w, _)| (w, false)),
-                            )
-                            .collect();
-                        for (b_wire, b_is_pet) in targets {
+                        let pet_barriers = self.iter_pets().filter_map(|(w, p)| {
+                            let owned = p.owner == request.wire
+                                || p.attach == Some(request.wire)
+                                || p.relative_model_pose.as_ref().is_some_and(|m| {
+                                    m.parent.map(|(e, _)| e) == Some(request.wire)
+                                });
+                            let hp = p.vitals.as_ref().map_or(0.0, crate::vitals::Vitals::total);
+                            (p.receiver.is_some()
+                                && !p.solid_wall
+                                && attacker_team != Some(p.team)
+                                && owned
+                                && hp > 0.0)
+                                .then_some((w, true, hp))
+                        });
+                        let dep_barriers = self.iter_deployables().filter_map(|(w, d)| {
+                            let hp = d.vitals.as_ref().map_or(0.0, crate::vitals::Vitals::total);
+                            (d.receiver.is_some()
+                                && attacker_team != Some(d.team)
+                                && d.owner == request.wire
+                                && hp > 0.0)
+                                .then_some((w, false, hp))
+                        });
+                        let targets: Vec<(u32, bool, f64)> =
+                            pet_barriers.chain(dep_barriers).collect();
+                        for (b_wire, b_is_pet, hp) in targets {
                             self.damage_barrier_or_deployable(
                                 b_wire,
                                 b_is_pet,
-                                10_000.0,
+                                hp,
                                 death.killer,
                                 tick,
                                 now,
@@ -669,6 +676,7 @@ impl RoomSimulation {
                             );
                         }
                     }
+                    self.stage_pet_create_for_collision_script(pet_id);
                 }
             }
             ScriptEffect::DespawnPet { pet_id } => {
@@ -1001,8 +1009,17 @@ impl RoomSimulation {
     pub fn take_player_cues(&mut self) -> Vec<PlayerRoomCue> {
         let mut cues = std::mem::take(&mut self.events_mut().player_cues);
         cues.retain(|cue| {
-            self.room_cue_source_current(cue.source)
-                && self.room_cue_listener_current(cue.owner, cue.listener)
+            let self_fall = matches!(
+                cue.notice,
+                CombatNotice::Voice { speaker, listener, stimulus, .. }
+                    if speaker == listener && stimulus == crate::actor_voice::STIMULUS_FALL_SCREAM
+            );
+            let listener_ok = self.room_cue_listener_current(cue.owner, cue.listener)
+                || (self_fall
+                    && self
+                        .player_body(cue.listener)
+                        .is_some_and(|p| p.owner == cue.owner));
+            self.room_cue_source_current(cue.source) && listener_ok
         });
         cues
     }
@@ -1075,6 +1092,16 @@ impl RoomSimulation {
                     variant: pick.wrapping_add(1),
                 });
         }
+        self.push_voice_to_players(speaker_wire, stimulus, line, false);
+    }
+
+    fn push_voice_to_players(
+        &mut self,
+        speaker_wire: u32,
+        stimulus: u64,
+        line: u64,
+        include_dead_speaker: bool,
+    ) {
         let listeners: Vec<(u32, Entity)> = self
             .actors_index()
             .players_by_wire
@@ -1085,8 +1112,11 @@ impl RoomSimulation {
             let Some((owner, listener)) = self
                 .world
                 .get::<PlayerBodyState>(player_entity)
-                .filter(|player| player.id.entity == listener_wire && player.alive())
-                .map(|player| (player.owner, player.id))
+                .filter(|p| {
+                    p.id.entity == listener_wire
+                        && (p.alive() || (include_dead_speaker && listener_wire == speaker_wire))
+                })
+                .map(|p| (p.owner, p.id))
             else {
                 continue;
             };
@@ -1121,17 +1151,11 @@ impl RoomSimulation {
         else {
             return;
         };
-        let Some(player_ent) = self
+        let Some((hero, skin)) = self
             .actors_index()
             .players_by_wire
             .get(&speaker_wire)
-            .copied()
-        else {
-            return;
-        };
-        let Some((hero, skin)) = self
-            .world
-            .get::<PlayerBodyState>(player_ent)
+            .and_then(|&ent| self.world.get::<PlayerBodyState>(ent))
             .map(|p| (p.hero, p.selected_model.map_or(0, |(_, s)| s)))
         else {
             return;
@@ -1148,37 +1172,7 @@ impl RoomSimulation {
         else {
             return;
         };
-        let listeners: Vec<(u32, Entity)> = self
-            .actors_index()
-            .players_by_wire
-            .iter()
-            .map(|(&w, &e)| (w, e))
-            .collect();
-        for (listener_wire, player_entity) in listeners {
-            let Some((owner, listener)) = self
-                .world
-                .get::<PlayerBodyState>(player_entity)
-                .filter(|player| player.id.entity == listener_wire && player.alive())
-                .map(|player| (player.owner, player.id))
-            else {
-                continue;
-            };
-            self.events_mut().player_cues.push(PlayerRoomCue {
-                owner,
-                listener,
-                source: RoomBodyIdentity {
-                    wire: listener_wire,
-                    generation: player_entity.to_bits(),
-                },
-                notice: CombatNotice::Voice {
-                    anchor: speaker_wire,
-                    speaker: speaker_wire,
-                    listener: listener_wire,
-                    stimulus,
-                    line,
-                },
-            });
-        }
+        self.push_voice_to_players(speaker_wire, stimulus, line, true);
     }
 
     pub(in super::super::super) fn record_enemy_elimination(

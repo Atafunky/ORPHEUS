@@ -213,6 +213,7 @@ impl WorldDelivery {
             biotic_views: BTreeMap::new(),
             scene_views: BTreeMap::new(),
             retiring_nameplate_chunks: HashSet::new(),
+            pet_script_entities: HashSet::new(),
             observed_projectiles: Default::default(),
             projectile_references: Default::default(),
             projectile_position_frames: HashMap::new(),
@@ -298,6 +299,7 @@ impl WorldDelivery {
         self.biotic_views.clear();
         self.scene_views.clear();
         self.retiring_nameplate_chunks.clear();
+        self.pet_script_entities.clear();
         self.observed_projectiles = Default::default();
         self.projectile_references = Default::default();
         self.projectile_position_frames.clear();
@@ -620,6 +622,7 @@ impl WorldDelivery {
         }
         self.bots.insert(old, BotLifetime::Retiring);
         self.bots.insert(new, BotLifetime::Live);
+        self.pet_script_entities.remove(&old);
         self.pending_respawn_presentation.remove(&old);
         if replacement.waits_for_presentation {
             self.pending_respawn_presentation.insert(new);
@@ -646,6 +649,7 @@ impl WorldDelivery {
             return;
         }
         self.bots.insert(entity, BotLifetime::RetiringEnemy);
+        self.pet_script_entities.remove(&entity);
         self.health_updates.remove(&entity);
         self.scene_views.remove(&entity);
         self.remove_stale();
@@ -1030,6 +1034,7 @@ impl WorldDelivery {
                         self.bots.remove(&record.update.entity);
                         self.created.remove(&record.update.entity);
                         self.scene_views.remove(&record.update.entity);
+                        self.pet_script_entities.remove(&record.update.entity);
                         self.retiring_nameplate_chunks
                             .retain(|&(entity, _)| entity != record.update.entity);
                     }
@@ -1238,6 +1243,8 @@ impl WorldDelivery {
     }
 
     pub(in crate::game_replication) fn remove_stale(&mut self) {
+        self.pet_script_entities
+            .retain(|entity| self.bots.get(entity) == Some(&BotLifetime::Live));
         let mut queued = std::mem::take(&mut self.queued);
         queued.retain(|record| self.current(record));
         self.queued = queued;

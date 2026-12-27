@@ -668,7 +668,12 @@ impl RoomSimulation {
     /// `0x0623` `[1571:18]` with `slot 23 = 0` and synced var `0x28`).
     pub fn pet_script_projections(
         &self,
-    ) -> impl Iterator<Item = crate::script_snapshot_wire::SceneProjection<'_>> {
+    ) -> impl Iterator<
+        Item = (
+            crate::script_snapshot_wire::SceneProjection<'_>,
+            Option<Vec<u16>>,
+        ),
+    > {
         let graphs = self
             .config()
             .script_graphs
@@ -688,24 +693,179 @@ impl RoomSimulation {
                 return None;
             }
             let snapshot = pet.component.as_ref()?.snapshot()?;
-            if snapshot.instances.is_empty() || !snapshot.diagnostics.is_empty() {
+            if snapshot.instances.is_empty() {
                 return None;
             }
-            let has_remote_state = snapshot.instances.values().any(|inst| {
-                graphs.graph(inst.graph).is_some_and(|g| {
-                    inst.states.iter().any(|(&raw, st)| {
-                        st.active && g.state(usize::from(raw)).is_some_and(|n| n.remote >= 0)
+            let selected = if snapshot.diagnostics.is_empty() {
+                None
+            } else {
+                let mut ids = Vec::new();
+                for &id in snapshot.instances.keys() {
+                    let mut ancestor = Some(id);
+                    while let Some(current) = ancestor {
+                        let branch = snapshot.instances.get(&current)?;
+                        if branch.is_server_only()
+                            || graphs.graph(branch.graph).is_none_or(|graph| {
+                                snapshot.diagnostics.iter().any(|d| {
+                                    d.site.instance == current
+                                        && crate::script_snapshot_wire::SnapshotEncoder::
+                                            scene_diagnostic_blocks(graph, d)
+                                })
+                            })
+                        {
+                            break;
+                        }
+                        ancestor = branch.parent.map(|parent| parent.0);
+                    }
+                    if ancestor.is_none() {
+                        ids.push(id);
+                    }
+                }
+                if ids.is_empty() {
+                    return None;
+                }
+                Some(ids)
+            };
+            let has_remote_state = match selected.as_deref() {
+                Some(ids) => ids.iter().any(|id| {
+                    snapshot.instances.get(id).is_some_and(|inst| {
+                        graphs.graph(inst.graph).is_some_and(|g| {
+                            inst.states.iter().any(|(&raw, st)| {
+                                st.active
+                                    && g.state(usize::from(raw)).is_some_and(|n| n.remote >= 0)
+                            })
+                        })
                     })
-                })
-            });
+                }),
+                None => snapshot.instances.values().any(|inst| {
+                    graphs.graph(inst.graph).is_some_and(|g| {
+                        inst.states.iter().any(|(&raw, st)| {
+                            st.active && g.state(usize::from(raw)).is_some_and(|n| n.remote >= 0)
+                        })
+                    })
+                }),
+            };
             if !has_remote_state {
                 return None;
             }
-            Some(crate::script_snapshot_wire::SceneProjection {
-                snapshot,
-                encoder: crate::script_snapshot_wire::SnapshotEncoder::new(graphs, codecs),
-            })
+            Some((
+                crate::script_snapshot_wire::SceneProjection {
+                    snapshot,
+                    encoder: crate::script_snapshot_wire::SnapshotEncoder::new(graphs, codecs),
+                },
+                selected,
+            ))
         })
+    }
+
+    /// When a solid unattached pet spawns with an active remote-synced state
+    /// that suppresses collision with its owner (`STU_96DB5529` or
+    /// `STU_316CFEF2` row `m_A9561CA0 == 23`), stage its `OP_CREATE` pose
+    /// below the floor until the client acknowledges that `SceneScript`,
+    /// avoiding a 1-RTT capsule pushout while keeping server coordinates intact.
+    pub(super) fn stage_pet_create_for_collision_script(&mut self, pet_id: u32) {
+        let Some(&ecs) = self.actors_index().pet_entities.get(&pet_id) else {
+            return;
+        };
+        let should_stage = {
+            let Some(graphs) = self
+                .config()
+                .script_graphs
+                .as_ref()
+                .map(|(g, _)| g.as_ref())
+            else {
+                return;
+            };
+            let Some(pet) = self.world.get::<super::deployables::RoomPet>(ecs) else {
+                return;
+            };
+            if pet.attach.is_some() {
+                return;
+            }
+            let Some(body) = graphs.entity_body(pet.definition) else {
+                return;
+            };
+            if !body.components.contains("STUContactSetComponent")
+                || !body.components.contains("STUStatescriptComponent")
+            {
+                return;
+            }
+            let Some(snapshot) = pet.component.as_ref().and_then(|c| c.snapshot()) else {
+                return;
+            };
+            snapshot.instances.values().any(|inst| {
+                graphs.graph(inst.graph).is_some_and(|g| {
+                    inst.states.iter().any(|(&raw, st)| {
+                        if !st.active {
+                            return false;
+                        }
+                        let Some(node) = g.state(usize::from(raw)) else {
+                            return false;
+                        };
+                        if node.remote < 0 {
+                            return false;
+                        }
+                        if node.class == "STU_96DB5529" {
+                            return true;
+                        }
+                        node.class == "STU_316CFEF2"
+                            && node
+                                .fields
+                                .get("m_BC5E91CF")
+                                .and_then(serde_json::Value::as_array)
+                                .is_some_and(|rows| {
+                                    rows.iter().any(|row| {
+                                        row.get("m_A9561CA0").and_then(serde_json::Value::as_u64)
+                                            == Some(23)
+                                    })
+                                })
+                    })
+                })
+            })
+        };
+        if !should_stage {
+            return;
+        }
+        let owner_reveal_frame = self
+            .world
+            .get::<super::deployables::RoomPet>(ecs)
+            .map(|pet| pet.owner)
+            .and_then(|owner| self.actors_index().players_by_wire.get(&owner).copied())
+            .and_then(|ent| self.world.get::<super::PlayerBodyState>(ent))
+            .and_then(|body| body.mover.pose().frame)
+            .map_or(0, |frame| frame.saturating_add(1));
+        if let Some(mut pet) = self.world.get_mut::<super::deployables::RoomPet>(ecs) {
+            pet.stage_pose_reveal_frame = Some(owner_reveal_frame);
+            pet.published_movement = true;
+        }
+        for update in &mut self.events_mut().created {
+            if update.entity == pet_id {
+                stage_pet_create_pose(update);
+                break;
+            }
+        }
+    }
+
+    /// Reveal frame for a `RoomPet` whose `OP_CREATE` pose was staged out of
+    /// capsule overlap until its initial `SceneScript` is acknowledged and the
+    /// world clock reaches `owner_frame + 1`.
+    pub fn pet_staged_reveal_frame(&self, entity: u32) -> Option<u32> {
+        self.actors_index()
+            .pet_entities
+            .get(&entity)
+            .and_then(|&ecs| self.world.get::<super::deployables::RoomPet>(ecs))
+            .and_then(|pet| pet.stage_pose_reveal_frame)
+    }
+}
+
+pub(super) const STAGED_SCRIPT_POSE_DROP_Y: f64 = 4.0;
+
+pub(super) fn stage_pet_create_pose(update: &mut crate::world::EntityUpdate) {
+    if let Some(crate::world::Operation::Create(create)) = &mut update.operation {
+        create.position[1] -= STAGED_SCRIPT_POSE_DROP_Y as f32;
+        if let Some(mv) = create.movement.as_mut() {
+            mv.position[1] -= STAGED_SCRIPT_POSE_DROP_Y;
+        }
     }
 }
 

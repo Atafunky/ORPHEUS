@@ -20,7 +20,7 @@ impl ReceiverShape {
         Self::new(graphs.raycast_receiver(definition)?.clone()).map(Arc::new)
     }
 
-    fn new(policy: RaycastReceiver) -> Option<Self> {
+    pub(super) fn new(policy: RaycastReceiver) -> Option<Self> {
         let triangles = TriangleIndex::new(policy.triangles.iter().map(|vertices| SceneTriangle {
             vertices: *vertices,
             mask: u16::MAX,

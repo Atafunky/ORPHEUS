@@ -1326,10 +1326,15 @@ impl WorldDelivery {
                 self.present_scene_script(projection)?;
             }
         }
-        for projection in scene.simulation().pet_script_projections() {
-            self.present_scene_script(projection)?;
-        }
+        self.present_pet_scripts(scene)?;
         self.advance_observed_projectiles(tick)
+    }
+
+    pub fn present_pet_scripts(&mut self, scene: &PreparedScene) -> io::Result<()> {
+        for (projection, selected) in scene.simulation().pet_script_projections() {
+            self.present_pet_script(projection, selected.as_deref())?;
+        }
+        Ok(())
     }
 
     /// Deliver one deployed mine actor's authored idle baseline to this

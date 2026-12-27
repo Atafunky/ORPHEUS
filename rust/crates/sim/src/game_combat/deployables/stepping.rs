@@ -187,6 +187,15 @@ impl RoomSimulation {
                 .map(|(&w, &e)| (w, e))
                 .collect();
             for (pet_wire, pet_entity) in pet_pairs {
+                let cc_locked = self.actor_status(pet_wire).is_some_and(|s| {
+                    s.sleep_until.is_some_and(|until| tick < until)
+                        || s.stunned_until.is_some_and(|until| tick < until)
+                        || s.hacked_until.is_some_and(|until| tick < until)
+                });
+                if cc_locked {
+                    continue;
+                }
+                let out_dmg_scale = self.actor_combat_modifiers(pet_wire).0;
                 let Some(mut pet) = self.world.get_mut::<RoomPet>(pet_entity) else {
                     continue;
                 };
@@ -242,7 +251,7 @@ impl RoomSimulation {
                                 ai_hits.push((
                                     pet.owner,
                                     c.entity,
-                                    120.0,
+                                    120.0 * out_dmg_scale,
                                     Some([dir[0] * 4.0, 9.5, dir[2] * 4.0]),
                                 ));
                                 pet.charge_ticks = 0;
@@ -298,7 +307,7 @@ impl RoomSimulation {
                         pet.published_movement = true;
                     }
                     pet.ai_fire_cooldown = if is_bob { 8 } else { 15 };
-                    ai_hits.push((pet.owner, target, 14.0, None));
+                    ai_hits.push((pet.owner, target, 14.0 * out_dmg_scale, None));
                 } else {
                     pet.ai_fire_cooldown = 6;
                 }

@@ -150,35 +150,8 @@ impl StockBotScript {
     }
 
     pub(in super::super::super) fn combat_modifiers(&self) -> (f64, f64, f64, f64, bool) {
-        const OUT_DMG: u64 = 0x0d80_0000_0000_0317;
-        const IN_DMG: u64 = 0x0d80_0000_0000_0318;
-        const OUT_HEAL: u64 = 0x0d80_0000_0000_0319;
-        const IN_HEAL: u64 = 0x0d80_0000_0000_031a;
-        let (mut out_d, mut in_d, mut out_h, mut in_h, mut cc_immune) =
-            (1.0_f64, 1.0_f64, 1.0_f64, 1.0_f64, false);
-        for entry in self.tags_mods().combat_mods.values() {
-            cc_immune |= entry.cc_immune;
-            let apply = |slot: &mut f64| {
-                if entry.multiplicative {
-                    *slot *= entry.value.max(0.0);
-                } else {
-                    *slot = (*slot + entry.value).max(0.0);
-                }
-            };
-            match entry.stat {
-                OUT_DMG => apply(&mut out_d),
-                IN_DMG => apply(&mut in_d),
-                OUT_HEAL => apply(&mut out_h),
-                IN_HEAL => apply(&mut in_h),
-                _ => {}
-            }
-        }
-        (
-            out_d.clamp(0.0, 5.0),
-            in_d.clamp(0.0, 5.0),
-            out_h.clamp(0.0, 5.0),
-            in_h.clamp(0.0, 5.0),
-            cc_immune,
+        crate::room_script_world::components::aggregate_combat_modifiers(
+            self.tags_mods().combat_mods.values(),
         )
     }
 

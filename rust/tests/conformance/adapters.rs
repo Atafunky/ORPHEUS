@@ -127,6 +127,7 @@ impl ManagedServer {
                 if let Some(script) = &opts.mod_script {
                     c.arg("--mod-script").arg(script);
                 }
+                c.env_remove("ORPHEUS_AUTO_JOIN_CUSTOM");
                 for &(k, v) in extra_env {
                     c.env(k, v);
                 }

@@ -549,6 +549,11 @@ impl State {
                         for record in records {
                             peer.world.create_bot(record.clone());
                         }
+                        if !records.is_empty() && peer.world.world_started() {
+                            if let Some(world) = room.world.as_ref() {
+                                peer.world.present_pet_scripts(&world.scene)?;
+                            }
+                        }
                     }
                     if let Some(events) = player_events.get(&id) {
                         for event in events {

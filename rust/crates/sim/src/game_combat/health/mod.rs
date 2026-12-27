@@ -402,13 +402,16 @@ impl RoomSimulation {
                 let is_pet = self.actors_index().pet_entities.contains_key(&wire);
                 let is_dep = !is_pet && self.actors_index().deployable_entities.contains_key(&wire);
                 if is_pet || is_dep {
-                    let dealt = self.damage_barrier_or_deployable(
+                    let tags = impact.map_or(&crate::script_init::HitTags::EMPTY, |i| &i.tags);
+                    let dealt = self.damage_barrier_or_deployable_with_options(
                         wire,
                         is_pet,
                         amount,
                         source.killer,
                         source.frame,
                         now,
+                        tags,
+                        options.armor_rule,
                     );
                     let killed = if is_pet {
                         self.pet(wire)

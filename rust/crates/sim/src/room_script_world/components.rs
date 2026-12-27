@@ -431,6 +431,118 @@ pub(crate) struct ScriptTagsAndModsComponent {
     pub(crate) pending_body_swap: Option<u64>,
 }
 
+/// Shared combat modifier aggregation enforcing OW1's `-50%` cap on stacked
+/// non-invulnerable incoming damage reduction while keeping invulnerability and
+/// incoming damage amplification (e.g. Discord) intact.
+pub(crate) fn aggregate_combat_modifiers<'a>(
+    entries: impl IntoIterator<Item = &'a CombatModEntry>,
+) -> (f64, f64, f64, f64, bool) {
+    const OUT_DMG: u64 = 0x0d80_0000_0000_0317;
+    const IN_DMG: u64 = 0x0d80_0000_0000_0318;
+    const OUT_HEAL: u64 = 0x0d80_0000_0000_0319;
+    const IN_HEAL: u64 = 0x0d80_0000_0000_031a;
+    const MAX_DAMAGE_REDUCTION: f64 = 0.5;
+    let (mut out_d, mut out_h, mut in_h, mut cc_immune) = (1.0_f64, 1.0_f64, 1.0_f64, false);
+    let mut dr_reduction = 0.0_f64;
+    let mut in_d_amp = 1.0_f64;
+    let mut invulnerable = false;
+    for entry in entries {
+        cc_immune |= entry.cc_immune;
+        let apply = |slot: &mut f64| {
+            if entry.multiplicative {
+                *slot *= entry.value.max(0.0);
+            } else {
+                *slot = (*slot + entry.value).max(0.0);
+            }
+        };
+        match entry.stat {
+            OUT_DMG => apply(&mut out_d),
+            IN_DMG => {
+                if (entry.multiplicative && entry.value <= 0.001)
+                    || (!entry.multiplicative && entry.value <= -0.999)
+                {
+                    invulnerable = true;
+                } else if entry.multiplicative {
+                    if entry.value < 1.0 {
+                        dr_reduction += 1.0 - entry.value.max(0.0);
+                    } else {
+                        in_d_amp *= entry.value;
+                    }
+                } else if entry.value < 0.0 {
+                    dr_reduction += -entry.value;
+                } else {
+                    in_d_amp += entry.value;
+                }
+            }
+            OUT_HEAL => apply(&mut out_h),
+            IN_HEAL => apply(&mut in_h),
+            _ => {}
+        }
+    }
+    let in_d = if invulnerable {
+        0.0
+    } else {
+        (1.0 - dr_reduction.min(MAX_DAMAGE_REDUCTION)) * in_d_amp
+    };
+    (
+        out_d.clamp(0.0, 5.0),
+        in_d.clamp(0.0, 5.0),
+        out_h.clamp(0.0, 5.0),
+        in_h.clamp(0.0, 5.0),
+        cc_immune,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IN_DMG: u64 = 0x0d80_0000_0000_0318;
+    const OUT_DMG: u64 = 0x0d80_0000_0000_0317;
+
+    fn mod_entry(stat: u64, multiplicative: bool, value: f64, cc_immune: bool) -> CombatModEntry {
+        CombatModEntry {
+            stat,
+            multiplicative,
+            value,
+            cc_immune,
+            critical_profile: None,
+        }
+    }
+
+    #[test]
+    fn aggregate_combat_modifiers_caps_stacked_dr_at_fifty_percent() {
+        let nano = mod_entry(IN_DMG, false, -0.5, false);
+        let fortify = mod_entry(IN_DMG, false, -0.4, true);
+        let ironclad = mod_entry(IN_DMG, true, 0.8, false);
+        let discord = mod_entry(IN_DMG, true, 1.25, false);
+        let nano_out = mod_entry(OUT_DMG, false, 0.5, false);
+
+        // Single Nano = -50% DR (0.5x incoming).
+        let (out_d, in_d, _, _, _) = aggregate_combat_modifiers([&nano, &nano_out]);
+        assert!((out_d - 1.5).abs() < 1e-9);
+        assert!((in_d - 0.5).abs() < 1e-9);
+
+        // Nano (-50%) + Fortify (-40%) MUST cap at -50% DR (0.5x incoming, NOT 0.1x).
+        let (_, in_d, _, _, cc_immune) = aggregate_combat_modifiers([&nano, &fortify]);
+        assert!((in_d - 0.5).abs() < 1e-9, "expected 0.5, got {in_d}");
+        assert!(cc_immune);
+
+        // Ironclad (0.8x = -20%) + Nano (-50%) MUST cap at -50% DR (0.5x).
+        let (_, in_d, _, _, _) = aggregate_combat_modifiers([&ironclad, &nano]);
+        assert!((in_d - 0.5).abs() < 1e-9, "expected 0.5, got {in_d}");
+
+        // Fortify (-40% -> 0.6x) + Discord (1.25x) = 0.75x.
+        let (_, in_d, _, _, _) = aggregate_combat_modifiers([&fortify, &discord]);
+        assert!((in_d - 0.75).abs() < 1e-9, "expected 0.75, got {in_d}");
+
+        // Invulnerability (0.0x) overrides everything.
+        let invuln = mod_entry(IN_DMG, true, 0.0, false);
+        let (_, in_d, _, _, _) = aggregate_combat_modifiers([&invuln, &discord]);
+        assert_eq!(in_d, 0.0);
+    }
+}
+
 /// Script-emitted velocity changes, scripted motion, aim locks, and facing claims.
 #[derive(Component, Clone, Default)]
 pub(crate) struct ScriptMotionOutboxComponent {

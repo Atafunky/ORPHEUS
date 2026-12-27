@@ -210,7 +210,6 @@ impl RoomSimulation {
             1.0
         };
         let is_critical = impact.critical && crit_scale >= 1.0;
-        let _ = is_critical;
         let raw_damage = if invulnerable {
             0.0
         } else {
@@ -221,7 +220,7 @@ impl RoomSimulation {
             source,
             impact.entity,
             raw_damage,
-            impact.critical,
+            is_critical,
             false,
             0,
             context.tick,
@@ -271,7 +270,7 @@ impl RoomSimulation {
                 attacker_owner,
                 entity,
                 result.dealt,
-                impact.critical,
+                is_critical,
                 Self::sim_now_secs(context.tick),
             );
         }
@@ -292,7 +291,7 @@ impl RoomSimulation {
                 Some(CombatNotice::Hit {
                     target: entity,
                     dealt: result.dealt,
-                    critical: impact.critical,
+                    critical: is_critical,
                     killed: result.killed,
                     shot_frame,
                 }),
@@ -320,7 +319,7 @@ impl RoomSimulation {
             entity,
             true,
             source,
-            impact.critical,
+            is_critical,
             result.killed,
             context.tick,
         );
@@ -333,7 +332,7 @@ impl RoomSimulation {
             self.record_enemy_elimination(source, entity, victim_team, context.tick);
             if let Some(attacker_owner) = attacker_owner {
                 let now_secs = Self::sim_now_secs(context.tick);
-                if impact.critical {
+                if is_critical {
                     self.services_mut().scoreboard.record_elimination_detail(
                         attacker_owner,
                         true,
@@ -357,7 +356,7 @@ impl RoomSimulation {
                 }
             }
             #[cfg(feature = "lua-mods")]
-            self.mod_on_kill(source, entity, impact.critical, context.tick, context.now);
+            self.mod_on_kill(source, entity, is_critical, context.tick, context.now);
         }
         Ok(Some(hit))
     }

@@ -27,6 +27,10 @@ mod stage_c_runner;
 mod suite_barriers_and_absorbs;
 #[path = "conformance/suites/cc_cleanse_and_sustain.rs"]
 mod suite_cc_cleanse_and_sustain;
+#[path = "conformance/suites/dual_view_and_voice.rs"]
+mod suite_dual_view_and_voice;
+#[path = "conformance/suites/mobility_edge_ults_and_stress.rs"]
+mod suite_mobility_edge_ults_and_stress;
 #[path = "conformance/suites/ui_and_mobility.rs"]
 mod suite_ui_and_mobility;
 #[path = "conformance/v2_cases.rs"]
@@ -974,6 +978,7 @@ fn live_p1_control_plane_verification() {
             let paused = lockstep.pause()?;
             if paused.sim_tick < 1010 {
                 let _ = lockstep.step(1010 - paused.sim_tick)?;
+                let _ = lockstep.wait_settled()?;
             }
             let addr: SocketAddr = format!("127.0.0.1:{port}")
                 .parse()
@@ -981,23 +986,19 @@ fn live_p1_control_plane_verification() {
             let mut client =
                 GameClient::connect_with_step(addr, &handoff, Arc::clone(&game_schemas), || {
                     let _ = lockstep.step(1)?;
-                    std::thread::sleep(Duration::from_millis(25));
+                    let _ = lockstep.wait_settled()?;
                     Ok(())
                 })?;
+            let _ = lockstep.wait_settled()?;
+            while client.telemetry.server_tick < 1030 {
+                let _ = step_client_locked_tick(&mut client, &lockstep, 0, 0, 0, 49152, 0)?;
+            }
             client.send_pick_hero(CASSIDY)?;
             client.send_reliable_only()?;
+            std::thread::sleep(Duration::from_millis(30));
             let target_start = 1060;
             while client.telemetry.server_tick < target_start {
-                let prev = client.telemetry.server_tick;
-                let _ = lockstep.step(1)?;
-                let deadline = std::time::Instant::now() + Duration::from_millis(500);
-                while client.telemetry.server_tick <= prev && std::time::Instant::now() < deadline {
-                    let _ = client.poll_drain()?;
-                    if client.telemetry.server_tick > prev {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(2));
-                }
+                let _ = step_client_locked_tick(&mut client, &lockstep, 0, 0, 0, 49152, 0)?;
             }
             client.cmd_seq = client.telemetry.server_tick.saturating_add(1);
             client.telemetry.clear_events();
@@ -1518,7 +1519,7 @@ fn live_suite_cc_cleanse_and_sustain() {
 #[test]
 #[ignore = "requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
 fn live_probe_quick_melee_freeze() {
-    const SOLDIER: u64 = 0x02E0_0000_0000_0004;
+    const SOLDIER: u64 = 0x02E0_0000_0000_006E;
     let mut solo = l3_client::L3SoloSession::start(20_261_224).expect("start solo L3 session");
     let open_res = solo.probe_quick_melee(SOLDIER, l3_client::PR_DEFAULT_OPEN_SPOT);
     eprintln!(
@@ -1573,4 +1574,92 @@ fn live_probe_quick_melee_freeze() {
             }
         }
     }
+}
+
+#[test]
+fn view_color_01_dual_perspective_team_and_owner_replication() {
+    suite_dual_view_and_voice::verify_view_color_dual_perspective();
+}
+
+#[test]
+fn view_ultvo_01_dual_team_ult_voice_and_nine_exceptions() {
+    suite_dual_view_and_voice::verify_view_ult_voice_distribution();
+}
+
+#[test]
+fn vo_fall_01_scream_and_environmental_kill_attribution() {
+    suite_dual_view_and_voice::verify_vo_fall_scream_and_env_kill();
+}
+
+#[test]
+fn vo_cc_01_cc_and_buff_voice_cues_roundtrip() {
+    suite_dual_view_and_voice::verify_vo_cc_and_buff_cues();
+}
+
+#[test]
+fn vo_bot_01_training_bot_death_voice_anti_spam() {
+    suite_dual_view_and_voice::verify_vo_bot_death_anti_spam();
+}
+
+#[test]
+fn b5_lucio_kit_01_sound_barrier_aura_and_emp_wipe() {
+    suite_mobility_edge_ults_and_stress::verify_lucio_kit();
+}
+
+#[test]
+fn b5_hanzo_kit_01_charge_crit_and_dragonstrike_dot() {
+    suite_mobility_edge_ults_and_stress::verify_hanzo_kit();
+}
+
+#[test]
+fn b5_pharah_kit_01_direct_splash_and_barrage_self_damage() {
+    suite_mobility_edge_ults_and_stress::verify_pharah_kit();
+}
+
+#[test]
+fn b5_bastion_kit_01_ironclad_dr_and_back_crit() {
+    suite_mobility_edge_ults_and_stress::verify_bastion_kit();
+}
+
+#[test]
+fn b5_zen_kit_01_harmony_discord_and_transcendence() {
+    suite_mobility_edge_ults_and_stress::verify_zen_kit();
+}
+
+#[test]
+fn b5_s76_visor_01_duration_and_non_crit_contract() {
+    suite_mobility_edge_ults_and_stress::verify_soldier_visor();
+}
+
+#[test]
+fn b5_cas_wid_01_deadeye_widow_crit_and_infra_sight() {
+    suite_mobility_edge_ults_and_stress::verify_cassidy_and_widow();
+}
+
+#[test]
+fn b5_wb_live_01_minefield_15_mines_and_emp_inhibit() {
+    suite_mobility_edge_ults_and_stress::verify_wrecking_ball_minefield();
+}
+
+#[test]
+fn b5_stress_net_01_twelve_players_loss_and_reorder() {
+    suite_mobility_edge_ults_and_stress::verify_12p_network_stress();
+}
+
+#[test]
+fn glb_five_pools_and_anti_heal_shield_regen() {
+    suite_mobility_edge_ults_and_stress::verify_global_five_pools_and_anti_heal();
+}
+
+#[test]
+fn glb_summons_lamp_and_recall_contracts() {
+    suite_mobility_edge_ults_and_stress::verify_global_summons_and_lamps();
+}
+
+#[test]
+#[ignore = "requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
+fn live_suite_mobility_edge_ults_and_stress() {
+    let path = suite_mobility_edge_ults_and_stress::run_live_mobility_edge_ults_and_stress_suite()
+        .expect("live mobility/edge/ults/stress suite failed");
+    eprintln!("[Stage2] Report written to {}", path.display());
 }

@@ -672,7 +672,6 @@ impl RoomSimulation {
             1.0
         };
         let is_critical = impact.critical && crit_scale >= 1.0;
-        let _ = is_critical;
         let raw_damage = if invulnerable {
             0.0
         } else {
@@ -683,7 +682,7 @@ impl RoomSimulation {
             source,
             impact.entity,
             raw_damage,
-            impact.critical,
+            is_critical,
             false,
             0,
             context.tick,
@@ -727,14 +726,7 @@ impl RoomSimulation {
             return Ok(None);
         };
         self.events_mut().scripted_health.push(health);
-        self.record_actor_hurt_voice(
-            id.entity,
-            false,
-            source,
-            impact.critical,
-            killed,
-            context.tick,
-        );
+        self.record_actor_hurt_voice(id.entity, false, source, is_critical, killed, context.tick);
         let self_hit = source == id.entity;
         let attacker_owner = (!self_hit)
             .then(|| self.resolve_player_owner(source).map(|(o, _)| o))
@@ -750,7 +742,7 @@ impl RoomSimulation {
                     attacker_owner,
                     id.entity,
                     outcome.dealt,
-                    impact.critical,
+                    is_critical,
                     now_secs,
                 );
             }
@@ -774,7 +766,7 @@ impl RoomSimulation {
                 killed_by: !self_hit,
             });
             self.record_enemy_elimination(source, id.entity, victim_team, context.tick);
-            if impact.critical {
+            if is_critical {
                 if let Some(attacker_owner) = attacker_owner {
                     self.services_mut().scoreboard.record_elimination_detail(
                         attacker_owner,
@@ -789,13 +781,7 @@ impl RoomSimulation {
                 .scoreboard
                 .record_death(owner, id.entity);
             #[cfg(feature = "lua-mods")]
-            self.mod_on_kill(
-                source,
-                id.entity,
-                impact.critical,
-                context.tick,
-                context.now,
-            );
+            self.mod_on_kill(source, id.entity, is_critical, context.tick, context.now);
         }
         if self_hit {
             return Ok(None);
@@ -812,7 +798,7 @@ impl RoomSimulation {
                 Some(CombatNotice::Hit {
                     target: id.entity,
                     dealt: outcome.dealt,
-                    critical: impact.critical,
+                    critical: is_critical,
                     killed,
                     shot_frame,
                 }),

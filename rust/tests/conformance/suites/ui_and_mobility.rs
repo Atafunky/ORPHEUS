@@ -24,7 +24,7 @@ const BTN_ULTIMATE: u16 = 0x0020;
 const DOOMFIST_GUID: u64 = 0x02E0_0000_0000_012F;
 const REINHARDT_GUID: u64 = 0x02E0_0000_0000_0007;
 const JUNKRAT_GUID: u64 = 0x02E0_0000_0000_0065;
-const SOLDIER_GUID: u64 = 0x02E0_0000_0000_0004;
+const SOLDIER_GUID: u64 = 0x02E0_0000_0000_006E;
 
 // Inside spawn room (used for open-ground abilities)
 const PR_OPEN_SPOT: [f32; 3] = [54.565, 1.0, 42.148];

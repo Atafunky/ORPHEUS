@@ -906,6 +906,16 @@ impl WorldDelivery {
                     active_temp_target != Some(update.entity)
                         && self.tracks_current_bot(update.entity)
                         && self.created.contains(&update.entity)
+                        && scene
+                            .simulation()
+                            .pet_staged_reveal_frame(update.entity)
+                            .is_none_or(|reveal_frame| {
+                                tick >= reveal_frame
+                                    && self
+                                        .scene_views
+                                        .get(&update.entity)
+                                        .is_some_and(|stream| stream.base().is_some())
+                            })
                 })
                 .map(|mut update| {
                     if let Some(movement) = update.movement.as_mut() {

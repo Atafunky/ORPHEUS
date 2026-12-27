@@ -366,3 +366,288 @@ fn npc_script_chunks_and_reliable_messages_advance_on_separate_frames() {
     assert!(world.scene_views[&placeable].base().is_some());
     assert!(egress.delivered_through(2));
 }
+
+#[test]
+fn live_pet_script_waits_for_create_ack_before_queueing() {
+    let pet = 0xc000_0042;
+    let start = 10;
+    let (graphs, codecs, _, _) = fixture(false);
+    let mut world = WorldDelivery::new(OWNER);
+    world.started = Some(start);
+    world.bots.insert(pet, BotLifetime::Live);
+    let script = Component::start(
+        Arc::clone(&graphs),
+        pet,
+        crate::script_wire::Variables::new(),
+        vec![Root::new(1, 42)],
+        start,
+        &mut EmptyWorld,
+        MAX_INIT_WORK,
+    )
+    .unwrap();
+    world
+        .present_pet_script(
+            SceneProjection {
+                snapshot: script.snapshot().unwrap(),
+                encoder: SnapshotEncoder::new(&graphs, &codecs),
+            },
+            None,
+        )
+        .unwrap();
+    assert!(world.pet_script_entities.contains(&pet));
+    assert!(
+        world.ready().is_empty(),
+        "pet SceneScript must wait for BotCreate ACK before entering the send queue"
+    );
+    world.created.insert(pet);
+    world
+        .present_pet_script(
+            SceneProjection {
+                snapshot: script.snapshot().unwrap(),
+                encoder: SnapshotEncoder::new(&graphs, &codecs),
+            },
+            None,
+        )
+        .unwrap();
+    let ready = world.ready();
+    assert_eq!(ready.len(), 1);
+    assert_eq!(ready[0].tracked().update.entity, pet);
+}
+
+#[test]
+fn live_pet_create_and_script_ship_after_create_ack_with_reliable_traffic() {
+    use crate::world::Create;
+
+    let pet = 0xc000_0043;
+    let start = 10;
+    let (graphs, codecs, _, _) = fixture(false);
+    let mut world = WorldDelivery::new(OWNER);
+    world.started = Some(start);
+    let create = EntityUpdate {
+        entity: pet,
+        operation: Some(Operation::Create(Box::new(Create::new(1, vec![])))),
+        ..Default::default()
+    };
+    world.create_bot(create);
+    let script = Component::start(
+        Arc::clone(&graphs),
+        pet,
+        crate::script_wire::Variables::new(),
+        vec![Root::new(1, 42)],
+        start,
+        &mut EmptyWorld,
+        MAX_INIT_WORK,
+    )
+    .unwrap();
+    world
+        .present_pet_script(
+            SceneProjection {
+                snapshot: script.snapshot().unwrap(),
+                encoder: SnapshotEncoder::new(&graphs, &codecs),
+            },
+            None,
+        )
+        .unwrap();
+    let mut egress = GameEgress::default();
+    let msg = crate::game_messages::EncodedMessage::from_bytes(vec![1, 2]);
+    egress.queue_reliable(msg).unwrap();
+    let mut sent_payload = Vec::new();
+    let sent0 = world
+        .send_frame(start, Vec::new(), false, None, &mut egress, |bytes| {
+            sent_payload = bytes;
+            Ok::<_, ()>(1)
+        })
+        .unwrap();
+    assert_eq!(
+        sent0.records.len(),
+        1,
+        "first frame must ship only BotCreate before create ACK"
+    );
+    assert!(!sent_payload.is_empty());
+    assert!(world.ready().is_empty());
+    transport_outcome(&mut world, &mut egress, 1, true);
+    world
+        .present_pet_script(
+            SceneProjection {
+                snapshot: script.snapshot().unwrap(),
+                encoder: SnapshotEncoder::new(&graphs, &codecs),
+            },
+            None,
+        )
+        .unwrap();
+    let sent1 = world
+        .send_frame(start + 1, Vec::new(), false, None, &mut egress, |_| {
+            Ok::<_, ()>(2)
+        })
+        .unwrap();
+    assert_eq!(
+        sent1.records.len(),
+        1,
+        "pet SceneScript must ship immediately after BotCreate ACK even with queued reliable traffic"
+    );
+    assert!(world.ready().is_empty());
+}
+
+#[test]
+fn live_pet_create_and_script_stay_atomic_ahead_of_crowded_npc_chunks() {
+    use crate::world::Create;
+
+    let start = 10;
+    let (graphs, codecs, _, _) = fixture(false);
+    let mut world = WorldDelivery::new(OWNER);
+    world.started = Some(start);
+    let mut pad = crate::bits::BitWriter::new();
+    for _ in 0..240 {
+        pad.bits(0xaa, 8).unwrap();
+    }
+    let npc_script = Component::start(
+        Arc::clone(&graphs),
+        0xc000_1000,
+        crate::script_wire::Variables::new(),
+        vec![Root::new(1, 42)],
+        start,
+        &mut EmptyWorld,
+        MAX_INIT_WORK,
+    )
+    .unwrap();
+    let npc_snap = SnapshotEncoder::new(&graphs, &codecs)
+        .project(
+            npc_script.snapshot().unwrap(),
+            crate::script_snapshot_wire::View::Observer,
+        )
+        .unwrap();
+    for i in 0..6u32 {
+        let npc = 0xc000_1000 + i;
+        world.bots.insert(npc, BotLifetime::Live);
+        world.created.insert(npc);
+        let mut stream = BodyStream::new(npc);
+        stream.create_arrived();
+        let chunk = stream.full(&pad, npc_snap.clone()).unwrap();
+        world.scene_views.insert(npc, stream);
+        world.push(Record {
+            update: EntityUpdate {
+                entity: npc,
+                chunk: Some(chunk.update.chunk.unwrap()),
+                ..Default::default()
+            },
+            delivery: Delivery::SceneScript { last: chunk.last },
+        });
+    }
+    assert_eq!(
+        world.ready().len(),
+        6,
+        "precondition: all 6 crowded NPC chunks must be ready before pet spawn"
+    );
+    let pet = 0xc000_0044;
+    world.create_bot(EntityUpdate {
+        entity: pet,
+        operation: Some(Operation::Create(Box::new(Create::new(1, vec![])))),
+        ..Default::default()
+    });
+    let script = Component::start(
+        Arc::clone(&graphs),
+        pet,
+        crate::script_wire::Variables::new(),
+        vec![Root::new(1, 42)],
+        start,
+        &mut EmptyWorld,
+        MAX_INIT_WORK,
+    )
+    .unwrap();
+    world
+        .present_pet_script(
+            SceneProjection {
+                snapshot: script.snapshot().unwrap(),
+                encoder: SnapshotEncoder::new(&graphs, &codecs),
+            },
+            None,
+        )
+        .unwrap();
+    // Before BotCreate ACK, present_pet_script registers the pet in
+    // `pet_script_entities` but must NOT prematurely queue its SceneScript
+    // into the same packet as `BotCreate`.
+    assert!(
+        world.pet_script_entities.contains(&pet),
+        "present_pet_script must register the pet in pet_script_entities"
+    );
+    assert!(
+        world
+            .ready()
+            .iter()
+            .all(|item| item.record.update.entity != pet
+                || matches!(item.record.delivery, Delivery::BotCreate { .. })),
+        "only BotCreate may be queued for pet before BotCreate ACK"
+    );
+    let mut egress = GameEgress::default();
+    let mut seq = 1u32;
+    for _ in 0..8 {
+        let _ = world
+            .send_frame(
+                start + seq - 1,
+                Vec::new(),
+                false,
+                None,
+                &mut egress,
+                |_| Ok::<_, ()>(seq),
+            )
+            .unwrap();
+        let had_pet_create = world
+            .ready()
+            .iter()
+            .all(|item| item.record.update.entity != pet);
+        transport_outcome(&mut world, &mut egress, seq, true);
+        seq += 1;
+        if had_pet_create {
+            break;
+        }
+    }
+    assert!(
+        world.created.contains(&pet),
+        "BotCreate ACK must mark pet created"
+    );
+    // After BotCreate ACK, present_pet_script queues the full SceneScript.
+    world
+        .present_pet_script(
+            SceneProjection {
+                snapshot: script.snapshot().unwrap(),
+                encoder: SnapshotEncoder::new(&graphs, &codecs),
+            },
+            None,
+        )
+        .unwrap();
+    assert!(
+        world
+            .ready()
+            .iter()
+            .any(|item| item.record.update.entity == pet
+                && matches!(item.record.delivery, Delivery::SceneScript { .. })),
+        "pet SceneScript must be queued immediately after BotCreate ACK"
+    );
+    let mut shipped_script = false;
+    for _ in 0..8 {
+        let _ = world
+            .send_frame(
+                start + seq - 1,
+                Vec::new(),
+                false,
+                None,
+                &mut egress,
+                |_| Ok::<_, ()>(seq),
+            )
+            .unwrap();
+        if world
+            .ready()
+            .iter()
+            .all(|item| item.record.update.entity != pet)
+        {
+            shipped_script = true;
+            break;
+        }
+        transport_outcome(&mut world, &mut egress, seq, true);
+        seq += 1;
+    }
+    assert!(
+        shipped_script,
+        "pet SceneScript must ship after BotCreate ACK"
+    );
+}
