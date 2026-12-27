@@ -295,7 +295,7 @@ fn spawn_duel(
     let g_body = active_body_id(&guest).ok_or("missing guest body")?;
     let (hp, gp, d_pair) =
         wait_for_duel_close(&mut host, &mut guest, dbg, h_body, g_body, dist_m + 4.0);
-    if d_pair > dist_m + 6.0 {
+    if d_pair > dist_m + 2.5 {
         return Err(format!(
             "spawn_duel {tag}: players failed to close (d={d_pair:.2}m hp={hp:?} gp={gp:?})"
         ));
@@ -834,10 +834,29 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             true,
         )?;
         let (yaw_h, pitch_h) = aim_body(hp, gp, 1.5, 1.2);
+        // Phase 1: Wraith Form (LShift) grants invulnerability/cleanses and moves.
+        let pos0 = query_actor_val(dbg, h_body).map(|a| actor_pos(&a));
+        pump_ticks_pair(
+            &mut host,
+            &mut guest,
+            6,
+            (BTN_ABILITY1, 0, 127, yaw_h, pitch_h),
+            (0, 0, 0, 0, 0),
+        )?;
+        pump_ticks_pair(
+            &mut host,
+            &mut guest,
+            24,
+            (0, 0, 127, yaw_h, pitch_h),
+            (0, 0, 0, 0, 0),
+        )?;
+        let pos1 = query_actor_val(dbg, h_body).map(|a| actor_pos(&a));
+        let wraith_moved = pos0.zip(pos1).is_some_and(|(a, b)| dist_xz(a, b) > 0.5);
+
+        // Phase 2: Death Blossom (Q) damages nearby enemy.
         let g_hp0 = query_actor_val(dbg, g_body)
             .and_then(|a| a["health"].as_f64())
             .unwrap_or(200.0);
-        // Death Blossom (Q)
         pump_ticks_pair(
             &mut host,
             &mut guest,
@@ -855,8 +874,9 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
         let g_hp1 = query_actor_val(dbg, g_body)
             .and_then(|a| a["health"].as_f64())
             .unwrap_or(g_hp0);
-        let pass = g_hp1 < g_hp0 - 50.0;
-        let note = format!("blossom_hp={g_hp0:.0}->{g_hp1:.0}");
+        let blossom_ok = g_hp1 < g_hp0 - 50.0;
+        let pass = wraith_moved && blossom_ok;
+        let note = format!("wraith_moved={wraith_moved} blossom_hp={g_hp0:.0}->{g_hp1:.0}");
         eprintln!(
             "[Batch3] B3-REAPER-KIT-01: {} {note}",
             if pass { "PASS" } else { "LOGIC_FAIL" }

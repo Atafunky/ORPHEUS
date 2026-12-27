@@ -1145,33 +1145,31 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             "b1_pr_target",
         )?;
         let my_body = pick_hero_and_settle(&mut client, crate::roster::hero_guid("soldier"))?;
-        let bot_max_hps: Vec<(u32, Option<f64>)> = query_actors(dbg)
+        let tracer_guid = crate::roster::hero_guid("tracer");
+        let reaper_guid = crate::roster::hero_guid("reaper");
+        let bot_heroes: Vec<(u32, Option<u64>)> = query_actors(dbg)
             .into_iter()
             .filter(|a| a["entity"].as_u64() != Some(u64::from(my_body)))
             .map(|a| {
-                (
-                    a["entity"].as_u64().unwrap_or(0) as u32,
-                    a["max_health"].as_f64(),
-                )
+                let guid = a["hero_guid"]
+                    .as_u64()
+                    .or_else(|| a["hero_guid"].as_str().and_then(orpheus_core::parse_guid));
+                (a["entity"].as_u64().unwrap_or(0) as u32, guid)
             })
             .collect();
-        // Practice Range hero-swap target spawns as Tracer (150 HP), NOT Reaper (250 HP).
-        // Training bots all have 200 HP.
-        let has_tracer_default = bot_max_hps
-            .iter()
-            .any(|(_, mh)| mh.is_some_and(|h| (h - 150.0).abs() < 1.0));
-        let has_reaper_default = bot_max_hps
-            .iter()
-            .any(|(_, mh)| mh.is_some_and(|h| (h - 250.0).abs() < 1.0));
+        // Verify the Practice Range hero-swap target spawns with Tracer's real CASC hero GUID,
+        // NOT Reaper's GUID (no 150HP/250HP guessing).
+        let has_tracer_default = bot_heroes.iter().any(|&(_, g)| g == Some(tracer_guid));
+        let has_reaper_default = bot_heroes.iter().any(|&(_, g)| g == Some(reaper_guid));
         let pass = has_tracer_default && !has_reaper_default;
         eprintln!(
-            "[Batch1] B1-PR-TARGET-SWAP-01: pass={pass} tracer_default={has_tracer_default} reaper_default={has_reaper_default} bot_count={} max_hps={:?}",
-            bot_max_hps.len(),
-            bot_max_hps.iter().map(|(_, mh)| *mh).collect::<Vec<_>>()
+            "[Batch1] B1-PR-TARGET-SWAP-01: pass={pass} tracer_default={has_tracer_default} reaper_default={has_reaper_default} bot_count={} hero_guids={:?}",
+            bot_heroes.len(),
+            bot_heroes.iter().map(|(_, g)| *g).collect::<Vec<_>>()
         );
         results.push(CaseResult {
             id: "B1-PR-TARGET-SWAP-01",
-            l1: format!("bot_count={}", bot_max_hps.len()),
+            l1: format!("bot_count={}", bot_heroes.len()),
             l2: format!("tracer_default={has_tracer_default} reaper_default={has_reaper_default}"),
             l3: "N/A (PR target contract)".to_owned(),
             l4: if pass { "PASS" } else { "FAIL" }.to_owned(),

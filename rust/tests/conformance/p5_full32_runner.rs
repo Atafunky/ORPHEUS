@@ -104,10 +104,11 @@ fn probe_single_hero_live(
         &PR_WAYPOINTS,
     )?;
 
-    // Slot 1: Walk + Jump (Hanzo includes second Space for Lunge)
-    let is_hanzo = hero
-        .hero_guid
-        .eq_ignore_ascii_case(&crate::roster::hero_guid_hex("hanzo"));
+    // Slot 1: Walk + Jump (double-jump only when hero V2 spec declares a lunge/double_jump slot)
+    let has_double_jump = hero
+        .slots
+        .iter()
+        .any(|s| s == "lunge" || s == "double_jump");
     let mut w_dn = false;
     let mut j1_dn = false;
     let mut j2_dn = false;
@@ -123,7 +124,7 @@ fn probe_single_hero_live(
             let _ = g.release_key(VK_SPACE, SC_SPACE);
             j1_dn = false;
         }
-        if is_hanzo {
+        if has_double_jump {
             if (340..420).contains(&ms) && !j2_dn {
                 let _ = g.press_key(VK_SPACE, SC_SPACE);
                 j2_dn = true;
@@ -186,12 +187,10 @@ fn probe_single_hero_live(
     );
     slots.push(summarize_slot("secondary_rmb", &rmb_sum));
 
-    // H4: Wrecking Ball RMB leaves him in Ball Roll form; exit back to Crab
-    // form via a brief LShift tap before measuring E (Adaptive Shield).
-    if hero
-        .hero_guid
-        .eq_ignore_ascii_case(&crate::roster::hero_guid_hex("wrecking_ball"))
-    {
+    // When a hero's V2 slots declare a form toggle on secondary, exit back to
+    // primary form via LShift before measuring E.
+    let secondary_toggles_form = hero.slots.iter().any(|s| s == "form_toggle_secondary");
+    if secondary_toggles_form {
         let mut exit_dn = false;
         let _ = record_closed_loop_trace(sess, &cands, OPEN_SPOT, 550, |ms, g| {
             if (60..180).contains(&ms) && !exit_dn {

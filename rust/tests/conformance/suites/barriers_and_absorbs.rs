@@ -314,10 +314,10 @@ fn spawn_duel(
     let g_body = active_body_id(&guest).ok_or("missing guest body")?;
     let (hp, gp, d_pair) =
         wait_for_duel_close(&mut host, &mut guest, dbg, h_body, g_body, dist_m + 4.0);
-    if d_pair > dist_m + 6.0 {
+    if d_pair > dist_m + 2.5 {
         return Err(format!(
             "spawn_duel {tag} failed to converge players: dist={d_pair:.2}m > {:.2}m (sa={sa:?}, sb={sb:?})",
-            dist_m + 6.0
+            dist_m + 2.5
         ));
     }
     Ok((server, dbg, (hl, gl), host, guest, h_body, g_body, hp, gp))
@@ -771,6 +771,28 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
         let (yaw_g, pitch_g) = aim_angles(gp, [hp[0], hp[1] + 1.2, hp[2]]);
+        // Phase 1: Deploy Experimental Barrier (RMB) and verify barrier entity spawns.
+        let barriers_before = query_barriers(dbg).len();
+        pump_ticks_pair(
+            &mut host,
+            &mut guest,
+            6,
+            (BTN_SECONDARY, 0, 0, yaw_h, 0),
+            (0, 0, 0, yaw_g, pitch_g),
+        )?;
+        pump_ticks_pair(
+            &mut host,
+            &mut guest,
+            8,
+            (0, 0, 0, yaw_h, 0),
+            (0, 0, 0, yaw_g, pitch_g),
+        )?;
+        let barrier_deployed = query_barriers(dbg).len() > barriers_before
+            || query_barriers(dbg)
+                .iter()
+                .any(|b| barrier_belongs_to_player(b, h_body, active_controller_id(&host)));
+
+        // Phase 2: Kinetic Grasp (LShift) absorbs incoming shots.
         pump_ticks_pair(
             &mut host,
             &mut guest,
@@ -803,9 +825,11 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             .into_iter()
             .skip(ev_before)
             .any(|e| e["kind"].as_str() == Some("absorbed"));
-        let pass = grasp_absorb && absorbed;
+        let pass = barrier_deployed && grasp_absorb && absorbed;
         let verdict = if pass { "PASS" } else { "LOGIC_FAIL" };
-        let note = format!("grasp_absorb={grasp_absorb} absorbed_event={absorbed}");
+        let note = format!(
+            "barrier_deployed={barrier_deployed} grasp_absorb={grasp_absorb} absorbed_event={absorbed}"
+        );
         eprintln!("[Batch2] B2-SIGMA-BARRIER-01: {verdict} {note}");
         results.push(CaseResult {
             id: "B2-SIGMA-BARRIER-01",

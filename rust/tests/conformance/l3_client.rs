@@ -900,7 +900,7 @@ impl L3SoloSession {
                 ),
             );
         }
-        if sum.aligned_o4.mean_err_cm > 35.0 || sum.aligned_o4.max_err_cm > 120.0 {
+        if sum.aligned_o4.mean_err_cm > 20.0 || sum.aligned_o4.max_err_cm > 20.0 {
             return L3Result::fail("VISUAL_SPATIAL_MISMATCH", summary);
         }
         if sum.server_xz < 0.8 {
@@ -1471,18 +1471,10 @@ impl L3DuelSession {
         while Instant::now() < sp_dl {
             let _ = self.wire_client.pump_ticks(2, 0, 0, 0, 0, 0);
         }
-        // Pick attacker hero via protocol (set_hero Lua despawns the headless client's body on Hybrid).
-        if let Err(e) = self.wire_client.send_pick_hero(attacker_hero) {
-            eprintln!(
-                "[L3Duel] send_pick_hero(0x{attacker_hero:X}) err={e}; falling back to Lua set_hero"
-            );
-            let lua = format!(
-                "local did = false\nreturn {{\n  abi = 2,\n  info = {{ name = \"L3 AtkHero\", version = \"1.0\" }},\n  on_tick = function(ctx, dt)\n    if did then return {{}} end\n    did = true\n    return {{\n      {{ kind = \"set_hero\", entity = {}, hero = \"0x{:016X}\" }},\n    }}\n  end\n}}\n",
-                self.wire_entity, attacker_hero,
-            );
-            fs::write(&self.lua_path, lua).map_err(|e| format!("write atk hero lua: {e}"))?;
-            reload_mods(self.debug_addr)?;
-        }
+        // Pick attacker hero via protocol only (no Lua set_hero fallback).
+        self.wire_client
+            .send_pick_hero(attacker_hero)
+            .map_err(|e| format!("[L3Duel] send_pick_hero(0x{attacker_hero:X}) failed: {e}"))?;
         let swap_deadline = Instant::now() + Duration::from_secs(6);
         while Instant::now() < swap_deadline {
             let _ = self.wire_client.pump_ticks(2, 0, 0, 0, 0, 0);
@@ -1891,7 +1883,7 @@ impl L3DuelSession {
                 ),
             );
         }
-        if mean_cm > 30.0 || max_err_cm > 100.0 {
+        if mean_cm > 20.0 || max_err_cm > 20.0 {
             if let Some(samples) = client_samples.get(best_ci) {
                 let mut worst: Vec<(f32, f64, [f32; 3], [f32; 3])> = Vec::new();
                 for &(ct_ms, cp) in samples {

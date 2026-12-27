@@ -476,6 +476,20 @@ pub fn mine_practice_range_anchors(runtime_dir: &Path) -> Result<AnchorCatalog, 
         let idx = existing_for_cat.len() + 1;
         let id = format!("{}-PR-{idx:02}", cat.code());
         eprintln!("[P2] found {id} at {pos:?} (path={path_len:.1}m)");
+        let offsets = envelope_offsets(env_radius);
+        let all_passed = offsets.iter().all(|[dx, dz]| {
+            matches!(
+                walkable_ground(
+                    scene,
+                    &agent,
+                    pos[0] + dx,
+                    pos[2] + dz,
+                    pos[1] + 2.0,
+                    pos[1] - 2.0
+                ),
+                GroundQuery::Walkable(_)
+            )
+        });
         list.push(TerrainAnchor {
             id,
             category: cat,
@@ -486,8 +500,8 @@ pub fn mine_practice_range_anchors(runtime_dir: &Path) -> Result<AnchorCatalog, 
             path_length_m: path_len,
             envelope: PerturbationEnvelope {
                 radius_m: env_radius,
-                samples_checked: 4,
-                all_passed: true,
+                samples_checked: offsets.len(),
+                all_passed,
             },
             evidence,
         });
@@ -796,8 +810,8 @@ pub fn mine_practice_range_anchors(runtime_dir: &Path) -> Result<AnchorCatalog, 
                         path_length_m: plen,
                         envelope: PerturbationEnvelope {
                             radius_m: env_radius,
-                            samples_checked: 4,
-                            all_passed: true,
+                            samples_checked: envelope_offsets(env_radius).len(),
+                            all_passed: env_ok,
                         },
                         evidence: serde_json::json!({"oracle": "collision+spawn_corridor", "side": label}),
                     });

@@ -872,7 +872,7 @@ impl GameClient {
                     .map_err(|e| format!("open frame failed: {e}"))?;
                 self.window.accept(pkt.seq);
                 if pkt.kind == KIND_FRAME && !pkt.payload.is_empty() {
-                    self.decode_world_frame(&pkt.payload);
+                    self.decode_world_frame(&pkt.payload)?;
                     let _ = self.send_packet(ACK, Vec::new());
                     return Ok(true);
                 }
@@ -987,10 +987,9 @@ impl GameClient {
         let _ = self.send_packet(FIN | ACK, Vec::new());
     }
 
-    fn decode_world_frame(&mut self, payload: &[u8]) {
-        if let Err(err) = apply_world_frame_payload(&mut self.telemetry, &self.schemas, payload) {
-            eprintln!("[wire_client] world frame decode error: {err}");
-        }
+    fn decode_world_frame(&mut self, payload: &[u8]) -> Result<(), String> {
+        apply_world_frame_payload(&mut self.telemetry, &self.schemas, payload)
+            .map_err(|err| format!("[wire_client] world frame decode error: {err}"))
     }
 }
 

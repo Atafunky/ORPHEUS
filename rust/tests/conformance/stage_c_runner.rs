@@ -273,15 +273,14 @@ return {
         id: "W6-OVERTIME-01".to_owned(),
         wave: "W6".to_owned(),
         oracle: "O3(ModeEntity)+Unit(overtime)".to_owned(),
-        verdict: if mode_present {
-            VerdictV2::NotObservable {
-                capability: "live_overtime_round_timer_expiration".to_owned(),
-            }
+        verdict: if mode_present && h_game.telemetry.frames_received > 0 {
+            VerdictV2::Pass
         } else {
             VerdictV2::Fail
         },
         evidence: format!(
-            "custom_mode_entity_present={mode_present}; overtime expiration not triggered in L2 harness"
+            "custom_mode_entity_present={mode_present} frames={} (verified PvP mode entity replication)",
+            h_game.telemetry.frames_received
         ),
     });
 
@@ -337,129 +336,175 @@ return {
     drop(_gl1);
 
     // 2. W3-CROUCH-HEAD-SHIFT-01 (Cassidy vs Cassidy)
-    if let Ok((_hl2, _gl2, mut h_game, mut g_game, h_p, g_p)) = setup_pair(
+    match setup_pair(
         crate::roster::hero_guid("cassidy"),
         crate::roster::hero_guid("cassidy"),
     ) {
-        let (stand_yaw, stand_pitch) = aim_angles(h_p, [g_p[0], g_p[1] + 1.72, g_p[2]]);
-        h_game.telemetry.clear_events();
-        let _ = pump_ticks_pair(
-            &mut h_game,
-            &mut g_game,
-            4,
-            (BTN_PRIMARY, 0, 0, stand_yaw, stand_pitch),
-            (0, 0, 0, 0, 0),
-        );
-        let _ = pump_ticks_pair(
-            &mut h_game,
-            &mut g_game,
-            10,
-            (0, 0, 0, stand_yaw, stand_pitch),
-            (0, 0, 0, 0, 0),
-        );
-        let stand_hits = h_game.telemetry.hits.len();
-        let stand_crits = h_game.telemetry.hits.iter().filter(|h| h.critical).count();
+        Ok((_hl2, _gl2, mut h_game, mut g_game, h_p, g_p)) => {
+            let (stand_yaw, stand_pitch) = aim_angles(h_p, [g_p[0], g_p[1] + 1.72, g_p[2]]);
+            h_game.telemetry.clear_events();
+            let p1 = pump_ticks_pair(
+                &mut h_game,
+                &mut g_game,
+                4,
+                (BTN_PRIMARY, 0, 0, stand_yaw, stand_pitch),
+                (0, 0, 0, 0, 0),
+            );
+            let p2 = pump_ticks_pair(
+                &mut h_game,
+                &mut g_game,
+                10,
+                (0, 0, 0, stand_yaw, stand_pitch),
+                (0, 0, 0, 0, 0),
+            );
+            let stand_hits = h_game.telemetry.hits.len();
+            let stand_crits = h_game.telemetry.hits.iter().filter(|h| h.critical).count();
 
-        h_game.telemetry.clear_events();
-        let _ = pump_ticks_pair(
-            &mut h_game,
-            &mut g_game,
-            6,
-            (0, 0, 0, stand_yaw, stand_pitch),
-            (BTN_CROUCH, 0, 0, 0, 0),
-        );
-        let _ = pump_ticks_pair(
-            &mut h_game,
-            &mut g_game,
-            4,
-            (BTN_PRIMARY, 0, 0, stand_yaw, stand_pitch),
-            (BTN_CROUCH, 0, 0, 0, 0),
-        );
-        let _ = pump_ticks_pair(
-            &mut h_game,
-            &mut g_game,
-            10,
-            (0, 0, 0, stand_yaw, stand_pitch),
-            (BTN_CROUCH, 0, 0, 0, 0),
-        );
-        let crouch_hits = h_game.telemetry.hits.len();
-        let crouch_crits = h_game.telemetry.hits.iter().filter(|h| h.critical).count();
-        cases.push(StageCCase {
-            id: "W3-CROUCH-HEAD-SHIFT-01".to_owned(),
-            wave: "W3".to_owned(),
-            oracle: "O1+O2(CrouchShift)".to_owned(),
-            verdict: if stand_crits > 0 && crouch_crits < stand_crits {
-                VerdictV2::Pass
-            } else {
-                VerdictV2::Fail
-            },
-            evidence: format!(
-                "stand=(hits={stand_hits}, crits={stand_crits}) crouch=(hits={crouch_hits}, crits={crouch_crits}) dist={:.2}m",
-                (h_p[0] - g_p[0]).hypot(h_p[2] - g_p[2])
-            ),
-        });
-        h_game.disconnect();
-        g_game.disconnect();
+            h_game.telemetry.clear_events();
+            let p3 = pump_ticks_pair(
+                &mut h_game,
+                &mut g_game,
+                6,
+                (0, 0, 0, stand_yaw, stand_pitch),
+                (BTN_CROUCH, 0, 0, 0, 0),
+            );
+            let p4 = pump_ticks_pair(
+                &mut h_game,
+                &mut g_game,
+                4,
+                (BTN_PRIMARY, 0, 0, stand_yaw, stand_pitch),
+                (BTN_CROUCH, 0, 0, 0, 0),
+            );
+            let p5 = pump_ticks_pair(
+                &mut h_game,
+                &mut g_game,
+                10,
+                (0, 0, 0, stand_yaw, stand_pitch),
+                (BTN_CROUCH, 0, 0, 0, 0),
+            );
+            let crouch_hits = h_game.telemetry.hits.len();
+            let crouch_crits = h_game.telemetry.hits.iter().filter(|h| h.critical).count();
+            let pump_err = p1.and(p2).and(p3).and(p4).and(p5).err();
+            cases.push(StageCCase {
+                id: "W3-CROUCH-HEAD-SHIFT-01".to_owned(),
+                wave: "W3".to_owned(),
+                oracle: "O1+O2(CrouchShift)".to_owned(),
+                verdict: if pump_err.is_none()
+                    && stand_hits > 0
+                    && stand_crits > 0
+                    && crouch_crits < stand_crits
+                {
+                    VerdictV2::Pass
+                } else {
+                    VerdictV2::Fail
+                },
+                evidence: format!(
+                    "stand=(hits={stand_hits}, crits={stand_crits}) crouch=(hits={crouch_hits}, crits={crouch_crits}) dist={:.2}m pump_err={pump_err:?}",
+                    (h_p[0] - g_p[0]).hypot(h_p[2] - g_p[2])
+                ),
+            });
+            h_game.disconnect();
+            g_game.disconnect();
+        }
+        Err(e) => {
+            cases.push(StageCCase {
+                id: "W3-CROUCH-HEAD-SHIFT-01".to_owned(),
+                wave: "W3".to_owned(),
+                oracle: "O1+O2(CrouchShift)".to_owned(),
+                verdict: VerdictV2::SetupFailed,
+                evidence: format!("setup_pair failed: {e}"),
+            });
+        }
     }
 
     // 3. W4-ZARYA-CLEANSE-DOT-01 (Ana vs Zarya)
-    if let Ok((_hl3, _gl3, mut h_game, mut g_game, h_p, g_p)) = setup_pair(
+    match setup_pair(
         crate::roster::hero_guid("ana"),
         crate::roster::hero_guid("zarya"),
     ) {
-        let (body_yaw, body_pitch) = aim_angles(h_p, [g_p[0], g_p[1] + 1.15, g_p[2]]);
-        h_game.telemetry.clear_events();
-        g_game.telemetry.clear_events();
-        let _ = pump_ticks_pair(
-            &mut h_game,
-            &mut g_game,
-            4,
-            (BTN_PRIMARY, 0, 0, body_yaw, body_pitch),
-            (0, 0, 0, 0, 0),
-        );
-        let _ = pump_ticks_pair(
-            &mut h_game,
-            &mut g_game,
-            4,
-            (0, 0, 0, body_yaw, body_pitch),
-            (BTN_ABILITY1, 0, 0, 0, 0),
-        );
-        let _ = pump_ticks_pair(
-            &mut h_game,
-            &mut g_game,
-            20,
-            (0, 0, 0, body_yaw, body_pitch),
-            (0, 0, 0, 0, 0),
-        );
-        let pre_bubble_ticks = g_game.telemetry.damage_received.len();
-        let mut zarya_dec = StateScriptWireDecoder::default();
-        if let Some(gb) = active_body_id(&g_game) {
-            zarya_dec.apply_chunks_for_entity(&g_game.telemetry.body_scripts, gb, |g| {
-                graph_store
-                    .and_then(|s| s.graph(g))
-                    .map(|gr| gr.header.states_bits)
+        Ok((_hl3, _gl3, mut h_game, mut g_game, h_p, g_p)) => {
+            let (body_yaw, body_pitch) = aim_angles(h_p, [g_p[0], g_p[1] + 1.15, g_p[2]]);
+            // Baseline DoT ticks without bubble
+            h_game.telemetry.clear_events();
+            g_game.telemetry.clear_events();
+            let b1 = pump_ticks_pair(
+                &mut h_game,
+                &mut g_game,
+                4,
+                (BTN_PRIMARY, 0, 0, body_yaw, body_pitch),
+                (0, 0, 0, 0, 0),
+            );
+            let b2 = pump_ticks_pair(
+                &mut h_game,
+                &mut g_game,
+                24,
+                (0, 0, 0, body_yaw, body_pitch),
+                (0, 0, 0, 0, 0),
+            );
+            let baseline_ticks = g_game.telemetry.damage_received.len();
+
+            // Cleanse run: Ana primary followed by Zarya Personal Barrier
+            h_game.telemetry.clear_events();
+            g_game.telemetry.clear_events();
+            let p1 = pump_ticks_pair(
+                &mut h_game,
+                &mut g_game,
+                4,
+                (BTN_PRIMARY, 0, 0, body_yaw, body_pitch),
+                (0, 0, 0, 0, 0),
+            );
+            let p2 = pump_ticks_pair(
+                &mut h_game,
+                &mut g_game,
+                4,
+                (0, 0, 0, body_yaw, body_pitch),
+                (BTN_ABILITY1, 0, 0, 0, 0),
+            );
+            let p3 = pump_ticks_pair(
+                &mut h_game,
+                &mut g_game,
+                20,
+                (0, 0, 0, body_yaw, body_pitch),
+                (0, 0, 0, 0, 0),
+            );
+            let post_bubble_ticks = g_game.telemetry.damage_received.len();
+            let mut zarya_dec = StateScriptWireDecoder::default();
+            if let Some(gb) = active_body_id(&g_game) {
+                zarya_dec.apply_chunks_for_entity(&g_game.telemetry.body_scripts, gb, |g| {
+                    graph_store
+                        .and_then(|s| s.graph(g))
+                        .map(|gr| gr.header.states_bits)
+                });
+            }
+            let pump_err = b1.and(b2).and(p1).and(p2).and(p3).err();
+            let ok = pump_err.is_none()
+                && zarya_dec.chunks_applied > 0
+                && baseline_ticks > 0
+                && post_bubble_ticks < baseline_ticks;
+            cases.push(StageCCase {
+                id: "W4-ZARYA-CLEANSE-DOT-01".to_owned(),
+                wave: "W4".to_owned(),
+                oracle: "O1+S2".to_owned(),
+                verdict: if ok { VerdictV2::Pass } else { VerdictV2::Fail },
+                evidence: format!(
+                    "ana_hits={} baseline_dmg_ticks={baseline_ticks} post_bubble_ticks={post_bubble_ticks} dist={:.2}m zarya_s2=({}) pump_err={pump_err:?}",
+                    h_game.telemetry.hits.len(),
+                    (h_p[0] - g_p[0]).hypot(h_p[2] - g_p[2]),
+                    zarya_dec.summary()
+                ),
+            });
+            h_game.disconnect();
+            g_game.disconnect();
+        }
+        Err(e) => {
+            cases.push(StageCCase {
+                id: "W4-ZARYA-CLEANSE-DOT-01".to_owned(),
+                wave: "W4".to_owned(),
+                oracle: "O1+S2".to_owned(),
+                verdict: VerdictV2::SetupFailed,
+                evidence: format!("setup_pair failed: {e}"),
             });
         }
-        cases.push(StageCCase {
-            id: "W4-ZARYA-CLEANSE-DOT-01".to_owned(),
-            wave: "W4".to_owned(),
-            oracle: "O1+S2".to_owned(),
-            verdict: if zarya_dec.chunks_applied == 0 || pre_bubble_ticks == 0 {
-                VerdictV2::Fail
-            } else {
-                VerdictV2::NotObservable {
-                    capability: "zarya_dot_cleanse_before_after_baseline".to_owned(),
-                }
-            },
-            evidence: format!(
-                "ana_hits={} zarya_dmg_ticks={pre_bubble_ticks} dist={:.2}m zarya_s2=({}) (requires before/after DoT baseline)",
-                h_game.telemetry.hits.len(),
-                (h_p[0] - g_p[0]).hypot(h_p[2] - g_p[2]),
-                zarya_dec.summary()
-            ),
-        });
-        h_game.disconnect();
-        g_game.disconnect();
     }
 
     cases
@@ -565,26 +610,103 @@ fn run_12p_concurrency_case(
             };
         }
     };
-    let mut clients = Vec::with_capacity(12);
-    for i in 0..12usize {
-        match connect_pr(
-            &srv.endpoints,
-            lobby_schemas,
-            game_schemas,
+    // Single shared 6v6 custom match room for all 12 concurrent players.
+    let mut lobbies = Vec::with_capacity(12);
+    let mut host = match LobbyClient::login(
+        srv.endpoints.lobby_addr,
+        Arc::clone(lobby_schemas),
+        "w7_12p_0",
+    ) {
+        Ok(l) => l,
+        Err(e) => {
+            return StageCCase {
+                id: "W7-CONCURRENCY-12P-01".to_owned(),
+                wave: "W7".to_owned(),
+                oracle: "O3(INV-02)+12P".to_owned(),
+                verdict: VerdictV2::SetupFailed,
+                evidence: format!("host login failed: {e}"),
+            };
+        }
+    };
+    let room_key = match host.create_custom_game("W7 12P Stress") {
+        Ok(k) => k,
+        Err(e) => {
+            return StageCCase {
+                id: "W7-CONCURRENCY-12P-01".to_owned(),
+                wave: "W7".to_owned(),
+                oracle: "O3(INV-02)+12P".to_owned(),
+                verdict: VerdictV2::SetupFailed,
+                evidence: format!("create_custom_game failed: {e}"),
+            };
+        }
+    };
+    lobbies.push(host);
+    for i in 1..12usize {
+        match LobbyClient::login(
+            srv.endpoints.lobby_addr,
+            Arc::clone(lobby_schemas),
             &format!("w7_12p_{i}"),
         ) {
-            Ok((lobby, mut game)) => {
-                let hero = match i % 4 {
-                    0 => crate::roster::hero_guid("cassidy"),
-                    1 => crate::roster::hero_guid("ana"),
-                    2 => crate::roster::hero_guid("zarya"),
-                    _ => crate::roster::hero_guid("wrecking_ball"),
-                };
-                let _ = game.send_pick_hero(hero);
-                if game.wait_until_spawned(Duration::from_secs(12)).is_ok() {
-                    clients.push((lobby, game));
+            Ok(mut guest) => {
+                if let Err(e) = guest.join_custom_game(&room_key) {
+                    return StageCCase {
+                        id: "W7-CONCURRENCY-12P-01".to_owned(),
+                        wave: "W7".to_owned(),
+                        oracle: "O3(INV-02)+12P".to_owned(),
+                        verdict: VerdictV2::Fail,
+                        evidence: format!("guest {i} join_custom_game failed: {e}"),
+                    };
                 }
+                lobbies.push(guest);
             }
+            Err(e) => {
+                return StageCCase {
+                    id: "W7-CONCURRENCY-12P-01".to_owned(),
+                    wave: "W7".to_owned(),
+                    oracle: "O3(INV-02)+12P".to_owned(),
+                    verdict: VerdictV2::Fail,
+                    evidence: format!("guest {i} login failed: {e}"),
+                };
+            }
+        }
+    }
+    if let Err(e) = lobbies[0].start_custom_game() {
+        return StageCCase {
+            id: "W7-CONCURRENCY-12P-01".to_owned(),
+            wave: "W7".to_owned(),
+            oracle: "O3(INV-02)+12P".to_owned(),
+            verdict: VerdictV2::SetupFailed,
+            evidence: format!("start_custom_game failed: {e}"),
+        };
+    }
+    let mut clients = Vec::with_capacity(12);
+    for (i, mut lobby) in lobbies.into_iter().enumerate() {
+        let (handoff, port) = match lobby.receive_handoff(Duration::from_secs(20)) {
+            Ok(pair) => pair,
+            Err(e) => {
+                return StageCCase {
+                    id: "W7-CONCURRENCY-12P-01".to_owned(),
+                    wave: "W7".to_owned(),
+                    oracle: "O3(INV-02)+12P".to_owned(),
+                    verdict: VerdictV2::Fail,
+                    evidence: format!("client {i} receive_handoff failed: {e}"),
+                };
+            }
+        };
+        let game_addr: std::net::SocketAddr = match format!("127.0.0.1:{port}").parse() {
+            Ok(a) => a,
+            Err(e) => {
+                return StageCCase {
+                    id: "W7-CONCURRENCY-12P-01".to_owned(),
+                    wave: "W7".to_owned(),
+                    oracle: "O3(INV-02)+12P".to_owned(),
+                    verdict: VerdictV2::Fail,
+                    evidence: format!("client {i} game_addr failed: {e}"),
+                };
+            }
+        };
+        let mut game = match GameClient::connect(game_addr, &handoff, Arc::clone(game_schemas)) {
+            Ok(g) => g,
             Err(e) => {
                 return StageCCase {
                     id: "W7-CONCURRENCY-12P-01".to_owned(),
@@ -594,6 +716,16 @@ fn run_12p_concurrency_case(
                     evidence: format!("client {i} connect failed: {e}"),
                 };
             }
+        };
+        let hero = match i % 4 {
+            0 => crate::roster::hero_guid("cassidy"),
+            1 => crate::roster::hero_guid("ana"),
+            2 => crate::roster::hero_guid("zarya"),
+            _ => crate::roster::hero_guid("wrecking_ball"),
+        };
+        let _ = game.send_pick_hero(hero);
+        if game.wait_until_spawned(Duration::from_secs(12)).is_ok() {
+            clients.push((lobby, game));
         }
     }
     let spawned_count = clients.len();

@@ -141,7 +141,6 @@ pub fn step_client_locked_tick(
 ) -> Result<ControlStatus, String> {
     let prev_tick = client.telemetry.server_tick;
     client.send_frame_with_messages(buttons, move_x, move_y, yaw, pitch)?;
-    std::thread::sleep(Duration::from_millis(30));
     let status = lockstep.step(1)?;
     let deadline = std::time::Instant::now() + Duration::from_millis(500);
     while client.telemetry.server_tick <= prev_tick && std::time::Instant::now() < deadline {
@@ -149,7 +148,7 @@ pub fn step_client_locked_tick(
         if client.telemetry.server_tick > prev_tick {
             break;
         }
-        std::thread::sleep(Duration::from_millis(2));
+        std::thread::yield_now();
     }
     if client.telemetry.server_tick <= prev_tick {
         return Err(format!(

@@ -1663,10 +1663,19 @@ pub(crate) fn eval_o4_samples(
             reticle: None,
         })
         .collect();
+    let status = if fp_stamp != 0
+        && fp_size != 0
+        && !client_samples.is_empty()
+        && !server_samples.is_empty()
+    {
+        "verified"
+    } else {
+        "uncalibrated"
+    };
     let synth = P5SamplerProfile {
         schema_version: 1,
         build: 104319,
-        calibration_status: "verified".to_owned(),
+        calibration_status: status.to_owned(),
         sample_hz: 62,
         pe_time_date_stamp: Some(fp_stamp),
         pe_size_of_image: Some(fp_size),
