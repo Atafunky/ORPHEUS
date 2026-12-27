@@ -39,22 +39,56 @@ struct MessageWorld {
 }
 
 impl World for MessageWorld {
-    fn related_entity(&mut self, _: Site, relation: EntityRelation, entity: u32) -> Option<u32> {
-        let (controller, body) = self.possession?;
-        (relation == EntityRelation::PossessedBody && controller == entity).then_some(body)
+    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
+        None
     }
-
+    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+        None
+    }
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
+    }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldMessaging for MessageWorld {
     fn queue_room_message(&mut self, site: Site, target: u32, message: RoomMessage) -> bool {
         self.requests.push((site, target, message));
         true
     }
-
-    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
-        None
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
     }
-
-    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
-        None
+    fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
+    }
+}
+impl WorldEntities for MessageWorld {
+    fn related_entity(&mut self, _: Site, relation: EntityRelation, entity: u32) -> Option<u32> {
+        let (controller, body) = self.possession?;
+        (relation == EntityRelation::PossessedBody && controller == entity).then_some(body)
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

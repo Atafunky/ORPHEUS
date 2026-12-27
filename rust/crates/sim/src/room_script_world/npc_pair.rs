@@ -489,7 +489,18 @@ impl RoomScriptWorld<'_> {
         filter: &Json,
     ) -> Option<Vec<u32>> {
         let sub = self.subject_comp()?;
-        if site.entity != sub.entity || origin != sub.entity {
+        if site.entity != sub.entity {
+            return None;
+        }
+        if origin == 0 {
+            let is_hostile_filter = filter.get("m_89831602").and_then(Json::as_u64) == Some(1)
+                || filter.get("m_66747E7D").and_then(Json::as_u64) == Some(2);
+            if !is_hostile_filter {
+                return self.npc_witch_staff_targets(site, radius);
+            }
+            return None;
+        }
+        if origin != sub.entity {
             return None;
         }
         if filter.get("m_84065FD1").and_then(Json::as_u64) == Some(0x80) {

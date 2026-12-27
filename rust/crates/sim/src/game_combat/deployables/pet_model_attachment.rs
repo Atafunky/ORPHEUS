@@ -1,5 +1,4 @@
 use super::*;
-use crate::script_init::World as _;
 
 pub(super) type PetScriptControls = (bool, Option<Movement>, Option<Vec3>, Option<i32>);
 
@@ -52,10 +51,11 @@ pub(super) fn evaluate_pet_script_controls(
                 if let (Ok(Value::Entity(reference)), Some(offset), Some(bone)) =
                     (eval_ref, offset, bone)
                 {
-                    if let Some(point) = host.body_bone_point(reference, bone, offset) {
+                    if let Some(point) = crate::script_init::WorldSpatial::body_bone_point(
+                        host, reference, bone, offset,
+                    ) {
                         position = Some(point);
-                        yaw = host
-                            .forward(reference)
+                        yaw = crate::script_init::WorldMovement::forward(host, reference)
                             .and_then(crate::facing::angles)
                             .map(|a| a[0]);
                         relative_model_pose = Some(Movement {

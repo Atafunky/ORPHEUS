@@ -51,54 +51,14 @@ pub(in crate::script_init) fn timed_health_spread(node: &Node) -> bool {
 
 impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     /// The authored spread period of a continuous ModifyHealth, in seconds.
-    pub(in crate::script_init) fn modify_health_period(&mut self, id: u16, node: &Node) -> f64 {
+    pub(in crate::script_init) fn modify_health_period(
+        &mut self,
+        id: u16,
+        node: &Node,
+    ) -> Option<f64> {
         self.evaluate(id, node, field(&node.fields, "m_95F1FB0B"), None)
             .and_then(pool_number)
             .filter(|period| period.is_finite() && *period > 0.0)
-            .unwrap_or(1.0)
-    }
-
-    pub(in crate::script_init) fn place_spray(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-        depth: usize,
-    ) -> Result<(), InitFault> {
-        let unlock = self.evaluate(key.instance, node, field(&node.fields, "m_E441DC25"), None);
-        let reach = self
-            .evaluate(key.instance, node, field(&node.fields, "m_7F47658A"), None)
-            .as_ref()
-            .map_or(0.0, script_expr::to_float);
-        let placement = match unlock {
-            Some(Value::Asset(asset))
-                if asset >> 48 == 0x0250
-                    && asset & 0x0000_ffff_ffff_ffff != 0
-                    && reach.is_finite()
-                    && reach > 0.0 =>
-            {
-                match self.world.spray_placement(reach, self.command_frame) {
-                    Some(hit) => hit.map(|hit| (asset, hit)),
-                    None => {
-                        self.report(self.site(key.instance, node), Issue::ObservationUnavailable);
-                        None
-                    }
-                }
-            }
-            _ => None,
-        };
-        if let Some(state) = self.state_mut(key) {
-            state.kind = StateKind::SprayPlacement(placement);
-        }
-        let plug = if placement.is_some() {
-            "m_A39D2005"
-        } else {
-            "m_9254FB21"
-        };
-        self.follow(key.instance, node, plug, Some(key), depth)?;
-        if placement.is_none() {
-            self.post(key.instance, Event::Abort(key.raw))?;
-        }
-        Ok(())
     }
 
     pub(in crate::script_init) fn begin_target_tag(
@@ -132,11 +92,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             tag,
             present,
         };
-        if !self.world.set_target_tag_effect(site, effect, true) {
+        if !self
+            .world
+            .entities_mut()
+            .is_some_and(|__w| __w.set_target_tag_effect(site, effect, true))
+        {
             self.report(site, Issue::UnsupportedField("target tag effect"));
             return Ok(());
         }
-        let target_generation = self.world.room_body_generation(entity);
+        let target_generation = self
+            .world
+            .entities()
+            .and_then(|__w| __w.room_body_generation(entity));
         self.state_mut(key).expect("active target tag").kind = StateKind::TargetTag {
             effect: Some(effect),
             target_generation,
@@ -293,7 +260,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             shared,
             inputs,
         };
-        match self.world.ai_behavior_request(site, record, true) {
+        match self
+            .world
+            .spawns_ai_mut()
+            .and_then(|__w| __w.ai_behavior_request(site, record, true))
+        {
             Some(true) => {
                 self.state_mut(key).expect("active AI behavior").kind = StateKind::AiBehavior {
                     record: Some(record),
@@ -346,7 +317,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let resource = node.field("m_contactSet.m_contactSet").and_then(asset_guid);
         if !resource.is_some_and(|resource| {
             self.world
-                .emit_contact_effect(site, site.entity, resource, &entities)
+                .combat_mut()
+                .is_some_and(|__w| __w.emit_contact_effect(site, site.entity, resource, &entities))
         }) {
             self.report(site, Issue::UnsupportedField("contact effect service"));
         }
@@ -359,7 +331,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        if self.world.modify_health(site, 0) {
+        if self
+            .world
+            .combat_mut()
+            .is_some_and(|__w| __w.modify_health(site, 0))
+        {
             self.register_tick(key, self.machine.now_ms);
             return Ok(());
         }
@@ -411,7 +387,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     let delta = if is_heal { amount } else { -amount };
                     let mut any_accepted = false;
                     for entity in &entities {
-                        any_accepted |= self.world.queue_health_change(site, *entity, delta);
+                        any_accepted |= self
+                            .world
+                            .combat_mut()
+                            .is_some_and(|__w| __w.queue_health_change(site, *entity, delta));
                     }
                     if any_accepted {
                         self.post(key.instance, Event::Finish(key.raw))?;
@@ -455,7 +434,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(());
         };
         let amount = f64::from(amount as f32);
-        if self.world.explosion_damage(site, target, amount) {
+        if self
+            .world
+            .combat_mut()
+            .is_some_and(|__w| __w.explosion_damage(site, target, amount))
+        {
             self.post(key.instance, Event::Finish(key.raw))?;
         } else {
             self.report(
@@ -471,7 +454,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         site: Site,
         amount: f64,
     ) -> Result<(), InitFault> {
-        if !self.world.self_damage(site, amount) {
+        if !self
+            .world
+            .combat_mut()
+            .is_some_and(|__w| __w.self_damage(site, amount))
+        {
             self.report(site, Issue::UnsupportedField("NPC self damage service"));
         }
         self.publish_health_totals(site)
@@ -500,7 +487,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(false);
         };
         let amount = rate * (elapsed_ms as f64 / 1_000.0);
-        let Some(remaining) = self.world.drain_temporary_shield(site, identifier, amount) else {
+        let Some(remaining) = self
+            .world
+            .combat_mut()
+            .and_then(|__w| __w.drain_temporary_shield(site, identifier, amount))
+        else {
             self.report(site, Issue::UnsupportedField("named shield decay service"));
             return Ok(false);
         };
@@ -520,7 +511,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        if !script_expr::valid_entity(site.entity) || !self.world.recharge_shields(site, 0.0) {
+        if !script_expr::valid_entity(site.entity)
+            || !self
+                .world
+                .combat_mut()
+                .is_some_and(|__w| __w.recharge_shields(site, 0.0))
+        {
             self.report(site, Issue::UnsupportedField("shield recharge service"));
             return Ok(());
         }
@@ -552,7 +548,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         if !self
             .world
-            .recharge_shields(site, rate * elapsed_ms as f64 / 1000.0)
+            .combat_mut()
+            .is_some_and(|__w| __w.recharge_shields(site, rate * elapsed_ms as f64 / 1000.0))
         {
             self.report(site, Issue::UnsupportedField("shield recharge service"));
         }
@@ -582,10 +579,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.report(site, Issue::UnsupportedField("ground ray segment"));
             return Ok(());
         }
-        let Some(hit) =
+        let Some(hit) = ({
+            let __arg1 = self.machine.frame;
             self.world
-                .ability_ground_ray(site, self.machine.frame, origin, direction, length)
-        else {
+                .spatial()
+                .and_then(|__w| __w.ability_ground_ray(site, __arg1, origin, direction, length))
+        }) else {
             self.report(site, Issue::UnsupportedField("ground ray collision scene"));
             return Ok(());
         };
@@ -626,10 +625,25 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
         };
         let origin = match (reference, offset) {
-            (Some(entity), Some(offset)) => self.world.body_bone_point(entity, 0, offset),
+            (Some(entity), Some(offset)) => self
+                .world
+                .spatial_mut()
+                .and_then(|__w| __w.body_bone_point(entity, 0, offset))
+                .or_else(|| {
+                    let forward = self
+                        .world
+                        .movement()
+                        .and_then(|__m| __m.authored_forward(entity));
+                    let position = self
+                        .world
+                        .movement()
+                        .and_then(|__m| __m.known_position(entity));
+                    script_expr::body_space_point(position?, forward, offset)
+                }),
             (Some(entity), None) => self
                 .world
-                .body_eye_position(entity)
+                .spatial()
+                .and_then(|__w| __w.body_eye_position(entity))
                 .or_else(|| self.world.position(entity)),
             (None, offset) => offset,
         };
@@ -681,9 +695,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             f if !f.is_null() => f,
             _ => field(&node.fields, "m_3D667CE3"),
         };
-        let generic = self
-            .world
-            .generic_beam_contact(site, origin, direction, length, radius, filter);
+        let generic = self.world.combat().and_then(|__w| {
+            __w.generic_beam_contact(site, origin, direction, length, radius, filter)
+        });
         let (entity, hit, point, normal, distance) = if let Some(contact) = generic {
             (
                 contact.entity,
@@ -692,7 +706,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 contact.normal,
                 contact.distance,
             )
-        } else if let Some(contact) = self.world.summoner_beam_contact(site) {
+        } else if let Some(contact) = self
+            .world
+            .combat()
+            .and_then(|__w| __w.summoner_beam_contact(site))
+        {
             (contact.entity, contact.hit, None, None, None)
         } else {
             self.report(site, Issue::UnsupportedField("Summoner beam ray service"));
@@ -875,7 +893,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         let instigator = match self.evaluate(id, node, field(effect, "m_instigator"), None) {
             Some(Value::Entity(entity)) if script_expr::valid_entity(entity) => Some(entity),
-            _ => None,
+            _ => match self
+                .machine
+                .value(VarKey::Instance(key.instance, SCRIPT_SOURCE), None)
+            {
+                Value::Entity(entity) if script_expr::valid_entity(entity) => Some(entity),
+                _ => None,
+            },
         };
         for &target in targets {
             if let Some(tk) = target_lvalue {
@@ -902,7 +926,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .filter(|amount| amount.is_finite() && *amount > 0.0)
                 .unwrap_or(0.0);
             if let Some(ms) = elapsed_ms {
-                let period = self.modify_health_period(id, node);
+                let Some(period) = self.modify_health_period(id, node) else {
+                    self.report(site, Issue::UnsupportedField("modify health period"));
+                    return Ok(());
+                };
                 amount = f64::from((amount / period * (ms as f64 / 1000.0)) as f32);
                 if !amount.is_finite() || amount <= 0.0 {
                     amount = 0.0;
@@ -924,7 +951,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         }
                     })
                 {
-                    let _ = hit_tags.push(guid);
+                    if !hit_tags.push(guid) {
+                        self.report(site, Issue::UnsupportedField("hit tag capacity"));
+                    }
                 }
             }
             if let Some(tk) = target_lvalue {
@@ -939,20 +968,32 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 let kb = knockback.as_ref()?;
                 let origin = kb_origin?;
                 let target_pos = self.world.position(target)?;
-                let target_scale = self.world.entity_knockback_scale(site, target) as f32;
+                let target_scale = self
+                    .world
+                    .combat()
+                    .map_or(0.0, |__w| __w.entity_knockback_scale(site, target))
+                    as f32;
                 let [dx, dy, dz] = std::array::from_fn(|axis| target_pos[axis] - origin[axis]);
                 let distance = dx.hypot(dy).hypot(dz);
                 if dx == 0.0 && dz == 0.0 {
-                    let forward = self.world.forward(site.entity).unwrap_or([0.0; 3]);
+                    let forward = self
+                        .world
+                        .movement()
+                        .and_then(|__w| __w.forward(site.entity))
+                        .unwrap_or([0.0; 3]);
                     kb.radial_delta([forward[0], forward[2]], distance, true, target_scale)
                 } else {
                     kb.radial_delta([dx, dz], distance, true, target_scale)
                 }
             });
-            if delta != 0.0 || impulse.is_some() {
-                let _ = self.world.queue_modify_health_with_instigator(
-                    site, instigator, target, delta, impulse, loadout, hit_tags,
-                );
+            if (delta != 0.0 || impulse.is_some())
+                && !self.world.combat_mut().is_some_and(|__w| {
+                    __w.queue_modify_health_with_instigator(
+                        site, instigator, target, delta, impulse, loadout, hit_tags,
+                    )
+                })
+            {
+                self.report(site, Issue::UnsupportedField("modify health service"));
             }
         }
         Ok(())
@@ -987,7 +1028,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             };
             let Some(mut targets) = self
                 .world
-                .tagged_placement_targets(site, tag, center, radius)
+                .spatial()
+                .and_then(|__w| __w.tagged_placement_targets(site, tag, center, radius))
             else {
                 self.report(site, Issue::UnsupportedField("tagged placement search"));
                 return Ok(());
@@ -995,18 +1037,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             targets.truncate(limit);
             return self.publish_tracked_targets(key, node, targets);
         }
-        if node.tracks_placed_actor_radius()
-            && self.world.placed_radius_sample(site, self.machine.now_ms) == Some(false)
+        if node.tracks_placed_actor_radius() && {
+            let __arg1 = self.machine.now_ms;
+            self.world
+                .spatial()
+                .and_then(|__w| __w.placed_radius_sample(site, __arg1))
+        } == Some(false)
         {
             // A timer may run between room frames. Keep the last measured list
             // until the host has a sample for this simulation time.
             self.register_tick(key, self.machine.now_ms);
             return Ok(());
         }
-        if let Some(profile) = node
-            .radius_sight_profile()
-            .filter(|_| self.world.has_profiled_radius_targets(site))
-        {
+        if let Some(profile) = node.radius_sight_profile().filter(|_| {
+            self.world
+                .spatial()
+                .is_some_and(|__w| __w.has_profiled_radius_targets(site))
+        }) {
             self.register_tick(key, self.machine.now_ms);
             let center = self.evaluate(id, node, field(&node.fields, "m_D59188D5"), None);
             let radius = self
@@ -1019,13 +1066,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if center.iter().any(|coordinate| !coordinate.is_finite()) {
                 return Ok(());
             }
-            let Some(candidates) = self.world.profiled_radius_targets(
-                site,
-                self.machine.now_ms,
-                center,
-                radius,
-                profile,
-            ) else {
+            let Some(candidates) = ({
+                let __arg1 = self.machine.now_ms;
+                self.world.spatial_mut().and_then(|__w| {
+                    __w.profiled_radius_targets(site, __arg1, center, radius, profile)
+                })
+            }) else {
                 return Ok(());
             };
             return self.filter_tracked_samples(
@@ -1109,10 +1155,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             let angle = if angle_field.is_null() {
                 0.0
             } else {
-                self.evaluate(id, node, angle_field, None)
+                let Some(angle) = self
+                    .evaluate(id, node, angle_field, None)
                     .and_then(pool_number)
                     .filter(|a| (0.0..=360.0).contains(a))
-                    .unwrap_or(360.0)
+                else {
+                    self.report(site, Issue::UnsupportedField("cone target angle"));
+                    return self.publish_tracked_targets(key, node, Vec::new());
+                };
+                angle
             };
             let yaw_deg = self
                 .evaluate(id, node, field(&node.fields, "m_D45E22FA"), None)
@@ -1122,34 +1173,38 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .evaluate(id, node, field(&node.fields, "m_E46A19A3"), None)
                 .and_then(pool_number)
                 .filter(|v| v.is_finite());
-            let Some(candidates) = self.world.cone_targets_with_sight_origin(
-                site,
-                origin,
-                offset,
-                radius,
-                angle,
-                cylinder_radius,
-                yaw_deg,
-                pitch_deg,
-                sight_origin,
-                visible,
-                filter,
-            ) else {
+            let Some(candidates) = self.world.spatial().and_then(|__w| {
+                __w.cone_targets_with_sight_origin(
+                    site,
+                    origin,
+                    offset,
+                    radius,
+                    angle,
+                    cylinder_radius,
+                    yaw_deg,
+                    pitch_deg,
+                    sight_origin,
+                    visible,
+                    filter,
+                )
+            }) else {
                 return self.publish_tracked_targets(key, node, Vec::new());
             };
             candidates
         } else {
-            let Some(candidates) = self.world.swept_tracked_targets(
-                site,
-                origin,
-                offset,
-                end_offset,
-                local_space,
-                radius,
-                sight_origin,
-                visible,
-                filter,
-            ) else {
+            let Some(candidates) = self.world.spatial_mut().and_then(|__w| {
+                __w.swept_tracked_targets(
+                    site,
+                    origin,
+                    offset,
+                    end_offset,
+                    local_space,
+                    radius,
+                    sight_origin,
+                    visible,
+                    filter,
+                )
+            }) else {
                 return self.publish_tracked_targets(key, node, Vec::new());
             };
             candidates
@@ -1189,7 +1244,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let masks = script_expr::entity_masks(filter);
         let team_mode = filter["m_27CF71D5"].as_u64().unwrap_or(0);
         let source_team = (team_mode == 1)
-            .then(|| self.world.entity_team(site, site.entity))
+            .then(|| {
+                self.world
+                    .entities()
+                    .and_then(|__w| __w.entity_team(site, site.entity))
+            })
             .flatten()
             .filter(|team| *team >= 0);
         for sample in candidates
@@ -1205,10 +1264,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             // a relationship-any clause can admit a class-any miss.
             let relationships = ["m_27CF71D5", "m_66747E7D", "m_89831602"]
                 .map(|field| filter[field].as_u64().unwrap_or(0));
-            let flags = self.world.entity_filter_flags(site, candidate);
+            let flags = self
+                .world
+                .entities()
+                .and_then(|__w| __w.entity_filter_flags(site, candidate));
             let hostile = (candidate == site.entity).then_some(false).or_else(|| {
                 self.world
-                    .entities_hostile(site, site.entity, candidate, false)
+                    .entities()
+                    .and_then(|__w| __w.entities_hostile(site, site.entity, candidate, false))
             });
             if let (true, Some(flags), Some(masks), Some(hostile)) = (
                 relationships.iter().any(|&mask| mask != 0),
@@ -1234,12 +1297,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     continue;
                 }
                 let eligible = match team_mode {
-                    1 => source_team
-                        .is_some_and(|team| self.world.entity_team(site, candidate) == Some(team)),
-                    2 => {
+                    1 => source_team.is_some_and(|team| {
                         self.world
-                            .entities_hostile(site, site.entity, candidate, false)
-                            == Some(true)
+                            .entities()
+                            .and_then(|__w| __w.entity_team(site, candidate))
+                            == Some(team)
+                    }),
+                    2 => {
+                        self.world.entities().and_then(|__w| {
+                            __w.entities_hostile(site, site.entity, candidate, false)
+                        }) == Some(true)
                     }
                     _ => true,
                 };
@@ -1248,7 +1315,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
             match script_expr::excluded_tags_admit(field(filter, "m_8B2A4DF3"), |tag| {
-                self.world.has_target_tag(site, candidate, tag)
+                self.world
+                    .entities()
+                    .and_then(|__w| __w.has_target_tag(site, candidate, tag))
             }) {
                 Ok(Some(true)) => (),
                 Ok(Some(false)) => continue,
@@ -1315,11 +1384,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .and_then(pool_number)
             .filter(|amount| amount.is_finite() && *amount >= 0.0);
         if !rate.is_some_and(|rate| {
-            self.world.summoner_beam_damage(
-                site,
-                target,
-                f64::from((rate * elapsed_ms as f64 / 1000.0) as f32),
-            )
+            self.world.combat_mut().is_some_and(|__w| {
+                __w.summoner_beam_damage(
+                    site,
+                    target,
+                    f64::from((rate * elapsed_ms as f64 / 1000.0) as f32),
+                )
+            })
         }) {
             self.report(
                 site,
@@ -1327,91 +1398,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             );
         }
         Ok(())
-    }
-
-    pub(in crate::script_init) fn refresh_witch_staff_effect(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-    ) -> Result<(), InitFault> {
-        let site = self.site(key.instance, node);
-        let params = array_field(&node.fields, "m_params");
-        if asset_guid(&node.fields["m_A76A8CF6"]["m_A76A8CF6"]) != Some(0x04a0_0000_0000_0019)
-            || params.len() != 1
-            || asset_guid(field(&params[0], "m_B5051BCE")) != Some(0x0a40_0000_0000_002a)
-        {
-            self.report(
-                site,
-                Issue::UnsupportedField("Witch staff effect resource or parameters"),
-            );
-            return Ok(());
-        }
-        let target = self.creation_scalar(
-            key.instance,
-            node,
-            field(&node.fields, "m_targets"),
-            Value::Null,
-        )?;
-        let effect =
-            if let Some(Value::Entity(target)) = target.filter(|_| !self.machine.owner_dead) {
-                let amount = self
-                    .creation_scalar(
-                        key.instance,
-                        node,
-                        field(&params[0], "m_value"),
-                        Value::Null,
-                    )?
-                    .and_then(pool_number)
-                    .filter(|amount| amount.is_finite() && *amount >= 0.0);
-                amount.map(|amount| (target, amount))
-            } else {
-                None
-            };
-        if !self.world.set_witch_staff_effect(site, effect) {
-            self.report(site, Issue::UnsupportedField("Witch staff effect service"));
-        }
-        Ok(())
-    }
-
-    pub(in crate::script_init) fn tick_witch_staff_healing(
-        &mut self,
-        key: StateKey,
-        elapsed_ms: u64,
-    ) -> Result<(), InitFault> {
-        if self.machine.owner_dead || elapsed_ms == 0 {
-            return Ok(());
-        }
-        let node = self
-            .graph(key.instance)
-            .state(usize::from(key.raw))
-            .expect("Witch staff healing");
-        let site = self.site(key.instance, node);
-        let Value::Entity(source) = self
-            .machine
-            .value(VarKey::Instance(key.instance, SCRIPT_SOURCE), None)
-        else {
-            self.report(site, Issue::UnsupportedField("Witch staff healing source"));
-            return Ok(());
-        };
-        let amount = self
-            .creation_scalar(
-                key.instance,
-                node,
-                &node.fields["m_modifyHealth"]["m_amount"],
-                Value::Null,
-            )?
-            .and_then(pool_number)
-            .filter(|amount| amount.is_finite() && *amount >= 0.0);
-        if !amount.is_some_and(|amount| {
-            self.world.heal_from_witch_staff(
-                site,
-                source,
-                f64::from((amount * elapsed_ms as f64 / 1000.0) as f32),
-            )
-        }) {
-            self.report(site, Issue::UnsupportedField("Witch staff healing service"));
-        }
-        self.publish_health_totals(site)
     }
 
     #[inline(never)]
@@ -1423,11 +1409,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let site = self.site(id, node);
         let reflect = field(&node.fields, "m_8B251D53").as_u64() != Some(1);
-        let half_angle_deg = self
+        let Some(half_angle_deg) = self
             .evaluate(id, node, field(&node.fields, "m_025D0C39"), None)
             .and_then(pool_number)
             .filter(|a| a.is_finite() && *a > 0.0 && *a <= 180.0)
-            .unwrap_or(90.0);
+        else {
+            self.report(site, Issue::UnsupportedField("deflect half angle"));
+            return Ok(());
+        };
         let (mut range, mut width) = (0.0_f64, 0.0_f64);
         if let Some(boxes) = node.field("m_boxes").and_then(|v| v.as_array()) {
             for b in boxes {
@@ -1464,15 +1453,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 width,
             };
         }
-        let _ = self.world.set_deflect_state(
-            site,
-            Some(crate::script_init::DeflectState {
-                reflect,
-                half_angle_deg,
-                range,
-                width,
-            }),
-        );
+        if !self.world.combat_mut().is_some_and(|__w| {
+            __w.set_deflect_state(
+                site,
+                Some(crate::script_init::DeflectState {
+                    reflect,
+                    half_angle_deg,
+                    range,
+                    width,
+                }),
+            )
+        }) {
+            self.report(site, Issue::UnsupportedField("deflect state service"));
+        }
         Ok(())
     }
 }

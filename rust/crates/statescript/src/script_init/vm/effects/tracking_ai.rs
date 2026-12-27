@@ -7,35 +7,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let initial_filter = {
-            let primary = field(&node.fields, "m_filter");
-            if !primary.is_null() {
-                primary
-            } else {
-                field(&node.fields, "m_3D667CE3")
-            }
-        };
-        let is_hostile_filter = initial_filter.get("m_89831602").and_then(Json::as_u64) == Some(1)
-            || initial_filter.get("m_66747E7D").and_then(Json::as_u64) == Some(2);
-        if field(&node.fields, "m_8DCA77B6").is_null()
-            && !field(&node.fields, "m_05BE62DD").is_null()
-            && !is_hostile_filter
-        {
-            let radius = self
-                .creation_scalar(
-                    key.instance,
-                    node,
-                    field(&node.fields, "m_radius"),
-                    Value::Null,
-                )?
-                .and_then(pool_number)
-                .filter(|radius| *radius > 0.0 && radius.is_finite());
-            if let Some(targets) =
-                radius.and_then(|radius| self.world.witch_staff_targets(site, radius))
-            {
-                return self.publish_tracked_targets(key, node, targets);
-            }
-        }
         let origin_field = field(&node.fields, "m_8DCA77B6");
         let offset_field = field(&node.fields, "m_05BE62DD");
         let origin = if origin_field.is_null() && !offset_field.is_null() {
@@ -88,10 +59,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.report(site, Issue::UnsupportedField("tracked target angle"));
                 return Ok(());
             };
-            let Some(targets) = self
-                .world
-                .cone_targets(site, origin, offset, radius, angle, visible, filter)
-            else {
+            let Some(targets) = self.world.spatial().and_then(|__w| {
+                __w.cone_targets(site, origin, offset, radius, angle, visible, filter)
+            }) else {
                 self.report(site, Issue::UnsupportedField("tracked target cone service"));
                 return Ok(());
             };
@@ -108,25 +78,30 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         let candidates: Option<Vec<crate::script_init::TrackedTarget>> = if visible {
             self.world
-                .swept_tracked_targets(
-                    site,
-                    origin,
-                    offset,
-                    None,
-                    false,
-                    radius,
-                    sight_origin,
-                    true,
-                    filter,
-                )
+                .spatial_mut()
+                .and_then(|__w| {
+                    __w.swept_tracked_targets(
+                        site,
+                        origin,
+                        offset,
+                        None,
+                        false,
+                        radius,
+                        sight_origin,
+                        true,
+                        filter,
+                    )
+                })
                 .or_else(|| {
                     self.world
-                        .tracked_targets(site, origin, offset, radius, filter)
+                        .spatial_mut()
+                        .and_then(|__w| __w.tracked_targets(site, origin, offset, radius, filter))
                         .map(|ids| ids.into_iter().map(Into::into).collect())
                 })
         } else {
             self.world
-                .tracked_targets(site, origin, offset, radius, filter)
+                .spatial_mut()
+                .and_then(|__w| __w.tracked_targets(site, origin, offset, radius, filter))
                 .map(|ids| ids.into_iter().map(Into::into).collect())
         };
         let Some(candidates) = candidates else {
@@ -215,7 +190,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         .tracked_targets
                         .iter()
                         .copied()
-                        .filter(|&entity| self.world.entity_alive(site, entity))
+                        .filter(|&entity| {
+                            self.world
+                                .entities()
+                                .is_some_and(|__w| __w.entity_alive(site, entity))
+                        })
                         .collect()
                 })
                 .unwrap_or_default()
@@ -290,7 +269,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         key: StateKey,
         node: &Node,
     ) -> Result<(), InitFault> {
-        let channel = field(&node.fields, "m_DC897C87").as_u64().unwrap_or(1) as usize;
+        let Some(channel) = field(&node.fields, "m_DC897C87")
+            .as_u64()
+            .map(|c| c as usize)
+        else {
+            self.report(
+                self.site(key.instance, node),
+                Issue::UnsupportedField("for_code channel"),
+            );
+            return Ok(());
+        };
         if channel > 1 {
             return Ok(());
         }
@@ -327,7 +315,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         }
         for token in selected {
             self.spend("native code notification")?;
-            if !self.world.code_changed(self.machine.snapshot.entity, token) {
+            if !{
+                let __arg0 = self.machine.snapshot.entity;
+                self.world
+                    .messaging_mut()
+                    .is_some_and(|__w| __w.code_changed(__arg0, token))
+            } {
                 self.report(
                     Site {
                         entity: self.machine.snapshot.entity,
@@ -440,7 +433,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             priority,
             prefer_later,
         };
-        match self.world.ai_control_override(site, record, true) {
+        match self
+            .world
+            .spawns_ai_mut()
+            .and_then(|__w| __w.ai_control_override(site, record, true))
+        {
             Some(true) => {
                 self.state_mut(key).expect("active AI control state").kind =
                     StateKind::AiControlOverride {
@@ -464,11 +461,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return;
         };
         let site = self.site(id, node);
-        if !self.world.set_ai_control_setting(
-            site,
-            (script_expr::to_float(&scalar) as f32).max(0.1),
-            truthy(&flag),
-        ) {
+        if !self.world.spawns_ai_mut().is_some_and(|__w| {
+            __w.set_ai_control_setting(
+                site,
+                (script_expr::to_float(&scalar) as f32).max(0.1),
+                truthy(&flag),
+            )
+        }) {
             self.report(
                 site,
                 Issue::UnsupportedField("AI control setting component"),
@@ -484,9 +483,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         active: bool,
     ) -> Option<bool> {
         if node.declares_facing_claim() {
-            self.world.set_facing_claim(site, record, active)
+            self.world
+                .movement_mut()
+                .and_then(|__w| __w.set_facing_claim(site, record, active))
         } else {
-            self.world.ai_facing(site, record, active)
+            self.world
+                .spawns_ai_mut()
+                .and_then(|__w| __w.ai_facing(site, record, active))
         }
     }
 
@@ -620,11 +623,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(());
         };
         if !script_expr::valid_entity(entity)
-            || self.world.entity_component92(site, entity) == Some(false)
+            || self
+                .world
+                .entities()
+                .and_then(|__w| __w.entity_component92(site, entity))
+                == Some(false)
         {
             return Ok(());
         }
-        if !self.world.set_display_name(site, entity, name, true) {
+        if !self
+            .world
+            .entities_mut()
+            .is_some_and(|__w| __w.set_display_name(site, entity, name, true))
+        {
             self.report(
                 site,
                 Issue::UnsupportedField("display name override target"),
@@ -702,7 +713,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             priority,
             prefer_later,
         };
-        match self.world.ai_weapon_override(site, record, true) {
+        match self
+            .world
+            .spawns_ai_mut()
+            .and_then(|__w| __w.ai_weapon_override(site, record, true))
+        {
             Some(true) => {
                 self.state_mut(key).expect("active AI weapon state").kind =
                     StateKind::AiWeaponOverride {
@@ -729,7 +744,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             || field(&node.fields, "m_7E8B666C").as_u64() != Some(0)
             || !amount.is_some_and(|amount| {
                 amount > 0.0
-                    && self.world.body_health(site, Some(PoolKind::Health), true) == Some(amount)
+                    && self
+                        .world
+                        .combat()
+                        .and_then(|__w| __w.body_health(site, Some(PoolKind::Health), true))
+                        == Some(amount)
             })
         {
             self.report(
@@ -780,10 +799,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return Ok(());
             }
             let pool_opt = if kind == PoolKind::Armour {
-                self.world.add_temporary_armour(site, identifier, maximum)
+                self.world
+                    .combat_mut()
+                    .and_then(|__w| __w.add_temporary_armour(site, identifier, maximum))
             } else {
                 self.world
-                    .add_temporary_shield(site, identifier, maximum, stacked)
+                    .combat_mut()
+                    .and_then(|__w| __w.add_temporary_shield(site, identifier, maximum, stacked))
             };
             let Some(pool) = pool_opt else {
                 self.report(
@@ -822,7 +844,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.report(site, Issue::UnsupportedField("health pool kind"));
             return Ok(());
         };
-        let Some(pool) = self.world.add_health_pool(site, kind, maximum, current) else {
+        let Some(pool) = self
+            .world
+            .combat_mut()
+            .and_then(|__w| __w.add_health_pool(site, kind, maximum, current))
+        else {
             self.report(site, Issue::UnsupportedField("health pool registration"));
             return Ok(());
         };
@@ -851,7 +877,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if Some(local) != actual
             || self
                 .world
-                .body_health(site, Some(PoolKind::Health), true)
+                .combat()
+                .and_then(|__w| __w.body_health(site, Some(PoolKind::Health), true))
                 .is_none_or(|health| health <= 0.0)
         {
             self.report(
@@ -875,7 +902,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.report(site, Issue::UnsupportedField("wave health amount"));
             return Ok(());
         }
-        let Some(pool) = self.world.add_wave_health(site, amount) else {
+        let Some(pool) = self
+            .world
+            .combat_mut()
+            .and_then(|__w| __w.add_wave_health(site, amount))
+        else {
             self.report(site, Issue::UnsupportedField("wave health registration"));
             return Ok(());
         };
@@ -912,7 +943,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             (HUD_HEALTH, false),
             (HUD_MAX_HEALTH, true),
         ] {
-            if let Some(amount) = self.world.body_health(site, None, maximum) {
+            if let Some(amount) = self
+                .world
+                .combat()
+                .and_then(|__w| __w.body_health(site, None, maximum))
+            {
                 let key = VarKey::Entity(variable);
                 let value = Value::Float(amount);
                 if !same(&self.machine.value(key, None), &value) {

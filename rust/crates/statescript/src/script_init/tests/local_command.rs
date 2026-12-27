@@ -46,14 +46,32 @@ impl World for ProcessWorld {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldEntities for ProcessWorld {
     fn local_command_present(&self, site: Site) -> Option<bool> {
         self.queries.borrow_mut().push(site);
         self.local_command_present
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

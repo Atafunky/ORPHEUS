@@ -2,6 +2,7 @@ use super::*;
 
 const INSTANCE: u16 = 1;
 const GRAPH: u32 = 931;
+const PROBE_GRAPH: u32 = 932;
 const POINT: u32 = 55;
 const VALID: u32 = 56;
 const BRANCH: u32 = 47;
@@ -16,25 +17,112 @@ impl World for PlacementWorld {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         Some([1.0, 0.0, 4.0])
     }
-
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
-    fn select_landing(&mut self, _: Site) -> LandingSelection {
-        self.landing
+    fn movement(&self) -> Option<&dyn WorldMovement> {
+        Some(self)
     }
-
-    fn on_placement_confirmed(
+    fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+        Some(self)
+    }
+    fn spawns_ai(&self) -> Option<&dyn WorldSpawnsAi> {
+        Some(self)
+    }
+    fn spawns_ai_mut(&mut self) -> Option<&mut dyn WorldSpawnsAi> {
+        Some(self)
+    }
+}
+impl WorldSpawnsAi for PlacementWorld {
+    fn spawn_placement_probe(
         &mut self,
         _: Site,
         point: [f64; 3],
         facing: [f64; 3],
-    ) -> Option<(u64, Variables)> {
-        let mut params = Variables::new();
-        params.insert(0x04e7, Value::Vector(point));
-        params.insert(0x006f, Value::Vector(facing));
-        Some((0x0240_0000_0000_0bfe, params))
+    ) -> Option<PlacementProbeSpawn> {
+        let mut variables = Variables::new();
+        variables.insert(0x04e7, Value::Vector(point));
+        variables.insert(0x006f, Value::Vector(facing));
+        Some(PlacementProbeSpawn {
+            graph: PROBE_GRAPH,
+            variables,
+        })
+    }
+    fn spawn_pet(&mut self, _: Site, _: PetSpawn) -> Option<u32> {
+        None
+    }
+    fn despawn_pet(&mut self, _: Site, _: u32) -> bool {
+        false
+    }
+    fn request_possess_entity(&mut self, _: Site, _: u32) -> bool {
+        false
+    }
+    fn duplicate_target_entity(&mut self, _: Site, _: u32) -> bool {
+        false
+    }
+    fn create_entity(&mut self, _: Site, _: &EntityCreation) -> Result<Option<u32>, String> {
+        Err("unsupported".into())
+    }
+}
+impl WorldMovement for PlacementWorld {
+    fn select_landing(&mut self, _: Site) -> LandingSelection {
+        self.landing
+    }
+    fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+        false
+    }
+    fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+        false
+    }
+    fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+        false
+    }
+    fn execute_recall(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _lookback: f64,
+        _dur: f64,
+    ) -> Option<[f64; 3]> {
+        None
+    }
+    fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+        false
+    }
+    fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+        false
+    }
+    fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn queue_scripted_motion(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _motion: ScriptedMotion,
+    ) -> Option<bool> {
+        None
+    }
+    fn set_surface_target_mode(&mut self, _site: Site, _mode: Option<SurfaceTargetMode>) -> bool {
+        false
+    }
+    fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn set_wall_contact_state(&mut self, _site: Site, _contact: bool) -> Option<WallContactState> {
+        None
+    }
+    fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+        false
     }
 }
 
@@ -100,7 +188,35 @@ fn fixture() -> GraphStore {
             json!({"m_out_Var": var(PROBE, false), "m_value": true}),
         ),
     ];
-    store(vec![graph(GRAPH, nodes, json!([0, 3]), json!([5]))])
+    let probe_nodes = vec![
+        node(
+            0,
+            "STUStatescriptEntry",
+            None,
+            json!({"m_outPlug": plug(&[(1, "m_inPlug")], &[])}),
+        ),
+        node(
+            1,
+            "STUStatescriptActionSendGameMessage",
+            None,
+            json!({
+                "m_gameMessage": {
+                    "$": "STUConfigVarGameMessage",
+                    "m_EE729DCB": 0,
+                    "m_gameMessage": "0x0240000000000BFE"
+                },
+                "m_target": null,
+                "m_params": [
+                    {"m_0D09D2D9": 0x04e7, "m_value": {"$": "STUConfigVarDynamic", "m_60DB8F99": 1, "m_EE729DCB": 0, "m_identifier": 0x04e7}},
+                    {"m_0D09D2D9": 0x006f, "m_value": {"$": "STUConfigVarDynamic", "m_60DB8F99": 1, "m_EE729DCB": 0, "m_identifier": 0x006f}}
+                ]
+            }),
+        ),
+    ];
+    store(vec![
+        graph(GRAPH, nodes, json!([0, 3]), json!([5])),
+        graph(PROBE_GRAPH, probe_nodes, json!([]), json!([0])),
+    ])
 }
 
 fn confirm_with(landing: LandingSelection) -> crate::script_init::Snapshot {

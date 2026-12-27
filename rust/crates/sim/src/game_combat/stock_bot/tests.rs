@@ -1,3 +1,4 @@
+use crate::script_init::{WorldEntities as _, WorldSpawnsAi as _};
 use serde_json::json;
 
 use super::*;
@@ -1787,7 +1788,7 @@ fn recipient_scripts_resolve_foreign_instigators_from_the_frozen_controller_map(
         mover_settings::MoverSettings,
         script_expr::EntityRelation,
         script_graph::RoomSpatialNeeds,
-        script_init::{Site, World as _},
+        script_init::Site,
     };
     let fixture: Json = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/foreign-controller-body-v1.json"
@@ -1946,7 +1947,7 @@ fn recipient_scripts_resolve_foreign_instigators_from_the_frozen_controller_map(
 
 #[test]
 fn stock_recipient_hostility_uses_the_applying_actor_and_captured_room_rules() {
-    use crate::script_init::{Site, World as _};
+    use crate::script_init::Site;
     let contract: Json = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/support-status-hostility-v1.json"
     ))
@@ -2168,15 +2169,25 @@ fn npc_recipient_move_to_uses_native_scale_and_finishes_under_stun() {
             let mut host =
                 crate::room_script_world::RoomScriptWorld::new(&mut script.ecs, script.subject);
             assert_eq!(
-                crate::script_init::World::body_scale(&mut host, site, wire, &Value::Null),
+                crate::script_init::WorldEntities::body_scale(&mut host, site, wire, &Value::Null),
                 Some(1.0)
             );
             assert_eq!(
-                crate::script_init::World::body_scale(&mut host, site, wire, &Value::Float(2.0)),
+                crate::script_init::WorldEntities::body_scale(
+                    &mut host,
+                    site,
+                    wire,
+                    &Value::Float(2.0)
+                ),
                 None
             );
             assert_eq!(
-                crate::script_init::World::body_scale(&mut host, site, wire + 7, &Value::Null),
+                crate::script_init::WorldEntities::body_scale(
+                    &mut host,
+                    site,
+                    wire + 7,
+                    &Value::Null
+                ),
                 None
             );
         }

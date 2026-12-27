@@ -8,22 +8,53 @@ struct BodyHost {
 }
 
 impl World for BodyHost {
-    fn has_loaded_players(&self) -> Option<bool> {
-        self.reads.set(self.reads.get() + 1);
-        Some(self.loaded)
+    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
+        None
     }
-
+    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+        None
+    }
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
+    }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldMessaging for BodyHost {
     fn observe_local_game_message(&mut self, site: Site, _: u64) -> bool {
         self.outputs.push((site.instance, site.node.unwrap()));
         true
     }
-
-    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
-        None
+    fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
+        false
     }
-
-    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
-        None
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
+    }
+}
+impl WorldEntities for BodyHost {
+    fn has_loaded_players(&self) -> Option<bool> {
+        self.reads.set(self.reads.get() + 1);
+        Some(self.loaded)
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

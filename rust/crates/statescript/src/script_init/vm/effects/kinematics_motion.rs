@@ -108,7 +108,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         else {
             return Ok(());
         };
-        let _ = self.world.record_recall_sample(site, window_secs);
+        if !self
+            .world
+            .movement_mut()
+            .is_some_and(|__w| __w.record_recall_sample(site, window_secs))
+        {
+            self.report(site, Issue::UnsupportedField("recall sample service"));
+        }
         Ok(())
     }
 
@@ -135,9 +141,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         else {
             return Ok(());
         };
-        let _ = self
+        if self
             .world
-            .execute_recall(site, frame, lookback_secs, duration_secs);
+            .movement_mut()
+            .and_then(|__w| __w.execute_recall(site, frame, lookback_secs, duration_secs))
+            .is_none()
+        {
+            self.report(site, Issue::UnsupportedField("recall rewind service"));
+        }
         let duration_ms = (duration_secs * 1000.0).round().max(16.0) as u64;
         self.post_after(id, duration_ms, Event::Timer(key.raw, 1))?;
         Ok(())

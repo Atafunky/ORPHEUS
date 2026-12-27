@@ -41,6 +41,11 @@ struct HookPromotion {
     face: [f64; 3],
 }
 
+enum HookCandidateOutcome {
+    Promoted(HookPromotion),
+    Rejected,
+}
+
 /// The support grid's probe offsets (contour, inward) in capsule radii:
 /// the centre, its four neighbours, and the diagonals (grapple.py `_GRID`).
 const GRID: [(f64, f64); 9] = [
@@ -99,7 +104,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         self.trace_write(key, node, "m_1FFD7AC0", Value::Entity(0))?;
         self.trace_write(key, node, "m_9169D109", Value::Bool(false))?;
         self.trace_write(key, node, "m_86CF0002", Value::Asset(0))?;
-        let Some(aim) = self.world.authored_forward(site.entity) else {
+        let Some(aim) = self
+            .world
+            .movement()
+            .and_then(|__w| __w.authored_forward(site.entity))
+        else {
             return self.post(key.instance, Event::Finish(key.raw));
         };
         let magnitude = aim[0].hypot(aim[1]).hypot(aim[2]);
@@ -109,12 +118,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let direction = aim.map(|axis| axis / magnitude);
         let attachment = field(&node.fields, "m_F745334E");
         let origin = if attachment.is_null() {
-            self.world.body_eye_position(site.entity)
+            self.world
+                .spatial()
+                .and_then(|__w| __w.body_eye_position(site.entity))
         } else {
             match self.evaluate(key.instance, node, attachment, Some(key)) {
-                Some(Value::Asset(id)) if id >> 48 == 0x0dc0 && id as u32 != 0 => {
-                    self.world.body_hardpoint_position(site.entity, id)
-                }
+                Some(Value::Asset(id)) if id >> 48 == 0x0dc0 && id as u32 != 0 => self
+                    .world
+                    .spatial()
+                    .and_then(|__w| __w.body_hardpoint_position(site.entity, id)),
                 _ => None,
             }
         };
@@ -142,12 +154,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if !(speed.is_finite() && speed > 0.0 && length.is_finite() && length > 0.0) {
             return self.post(key.instance, Event::Finish(key.raw));
         }
-        let Some(category) = self.world.owner_collision_category(site) else {
+        let Some(category) = self
+            .world
+            .movement()
+            .and_then(|__w| __w.owner_collision_category(site))
+        else {
             return self.post(key.instance, Event::Finish(key.raw));
         };
         let Some(hit) = self
             .world
-            .profiled_static_ray(site, origin, direction, length, category)
+            .spatial()
+            .and_then(|__w| __w.profiled_static_ray(site, origin, direction, length, category))
         else {
             return self.post(key.instance, Event::Finish(key.raw));
         };
@@ -190,7 +207,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .ok()
                 .flatten()
                 .is_some())
-        .then(|| self.world.hook_pull_geometry(site))
+        .then(|| {
+            self.world
+                .movement()
+                .and_then(|__w| __w.hook_pull_geometry(site))
+        })
         .flatten();
         let (anchor, feet, face, promoted) = match (geometry, hit) {
             // A direct hit on a walkable surface does not need edge assist.
@@ -322,13 +343,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 (Some(_), Some(_), false, _) => {
                     if let Some(hit) = self
                         .world
-                        .profiled_static_ray(
-                            self.site(key.instance, node),
-                            origin,
-                            direction,
-                            length,
-                            category,
-                        )
+                        .spatial()
+                        .and_then(|__w| {
+                            __w.profiled_static_ray(
+                                self.site(key.instance, node),
+                                origin,
+                                direction,
+                                length,
+                                category,
+                            )
+                        })
                         .flatten()
                     {
                         self.trace_write(key, node, "m_5ED803CF", Value::Vector(hit.point))?;
@@ -377,7 +401,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         category: u16,
     ) -> Option<SpatialRayHit> {
         self.world
-            .profiled_static_ray(site, origin, direction, length, category)
+            .spatial()
+            .and_then(|__w| __w.profiled_static_ray(site, origin, direction, length, category))
             .flatten()
     }
 
@@ -429,11 +454,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     // one bounded edge crossing under the ray end.
                     match self.assist_candidate(site, category, geometry, origin, direction, length)
                     {
-                        Ok(promotion) => {
+                        HookCandidateOutcome::Promoted(promotion) => {
                             best = Some((0.0, index, promotion));
                             break;
                         }
-                        Err(_) => continue,
+                        HookCandidateOutcome::Rejected => continue,
                     }
                 };
                 if hit.normal[1].abs() > 0.5 {
@@ -442,8 +467,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 match self.ledge_candidate(
                     site, category, geometry, origin, hit.point, hit.normal, length, step_down,
                 ) {
-                    Ok(promotion) => promotion,
-                    Err(_) => continue,
+                    HookCandidateOutcome::Promoted(promotion) => promotion,
+                    HookCandidateOutcome::Rejected => continue,
                 }
             } else {
                 if flat_len(direction) < 0.25 {
@@ -468,8 +493,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     length,
                     step_down,
                 ) {
-                    Ok(promotion) => promotion,
-                    Err(_) => continue,
+                    HookCandidateOutcome::Promoted(promotion) => promotion,
+                    HookCandidateOutcome::Rejected => continue,
                 }
             };
             // Capsule tolerance at the ACTUAL edge distance, componentwise:
@@ -518,12 +543,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         face: Vec3,
         length: f64,
         step_down: f64,
-    ) -> Result<HookPromotion, &'static str> {
+    ) -> HookCandidateOutcome {
         let radius = geometry.radius;
         let slope = geometry.slope_cos;
         let scale = flat_len(face);
         if scale < 0.5 {
-            return Err("flat-top"); // a floor/ceiling answer, not a wall or a slope
+            return HookCandidateOutcome::Rejected; // a floor/ceiling answer, not a wall or a slope
         }
         let contour = [-face[2] / scale, 0.0, face[0] / scale];
         let mut uphill = [
@@ -533,11 +558,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         ];
         let norm = gap(uphill, [0.0; 3]);
         if norm < 1e-6 {
-            return Err("flat-top");
+            return HookCandidateOutcome::Rejected;
         }
         uphill = scaled(uphill, 1.0 / norm);
         if uphill[1] < 0.05 {
-            return Err("flat-top"); // too flat a plane to carry a rim
+            return HookCandidateOutcome::Rejected; // too flat a plane to carry a rim
         }
         let sloped = face[1].abs() >= 0.05;
         let (centre, inward) = if sloped {
@@ -583,7 +608,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             patches.push(((probe.point[1] - hit[1]).abs(), order, feet));
         }
         if patches.is_empty() {
-            return Err("no-top");
+            return HookCandidateOutcome::Rejected;
         }
         // The nearest top plane to the impact wins; the grid order breaks ties.
         patches.sort_by(|a, b| {
@@ -595,7 +620,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 a.1.cmp(&b.1)
             }
         });
-        let mut reason = "window";
+        let mut _reason = "window";
         for (_delta, _order, feet) in patches {
             if !(floor_y <= feet[1] && feet[1] <= top_y) {
                 continue; // below the step or above the lip reach: not a lip
@@ -610,11 +635,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             };
             let line = gap(origin, anchor);
             if line > length {
-                reason = "range"; // beyond the authored rope: fallback, never a jump
+                _reason = "range"; // beyond the authored rope: fallback, never a jump
                 continue;
             }
             if !self.sight_clear(site, category, origin, anchor, line, face, hit, feet) {
-                reason = if self
+                _reason = if self
                     .sight_answer(site, category, origin, anchor, line)
                     .is_some()
                 {
@@ -642,12 +667,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     contour,
                     inward,
                 ) {
-                    return Ok(HookPromotion { anchor, feet, face });
+                    return HookCandidateOutcome::Promoted(HookPromotion { anchor, feet, face });
                 }
             }
-            reason = "footprint";
+            _reason = "footprint";
         }
-        Err(reason)
+        HookCandidateOutcome::Rejected
     }
 
     /// Aim assist for a centre miss (grapple.py `_assist_candidate`): ONE
@@ -663,7 +688,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         origin: Vec3,
         direction: Vec3,
         length: f64,
-    ) -> Result<HookPromotion, &'static str> {
+    ) -> HookCandidateOutcome {
         let HookPullGeometry {
             radius,
             step_down,
@@ -678,22 +703,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             radius + step_down,
             category,
         ) else {
-            return Err("assist-miss");
+            return HookCandidateOutcome::Rejected;
         };
         if probe.normal[1] <= slope_cos {
-            return Err("assist-face");
+            return HookCandidateOutcome::Rejected;
         }
         let feet = probe.point;
         let reach = 2.0 * radius;
         let crossing = (feet[1] - origin[1]) / direction[1];
         if crossing <= 0.0 {
-            return Err("no-edge"); // the plane was left behind at the feet
+            return HookCandidateOutcome::Rejected; // the plane was left behind at the feet
         }
         if crossing > length {
-            return Err("range"); // the edge sits beyond the authored rope
+            return HookCandidateOutcome::Rejected; // the edge sits beyond the authored rope
         }
         if crossing < length - reach {
-            return Err("no-edge"); // the ray sank in far before the end: the
+            return HookCandidateOutcome::Rejected; // the ray sank in far before the end: the
             // aim sailed over this edge — measure it, do not widen for it
         }
         let anchor = add(origin, scaled(direction, crossing));
@@ -701,11 +726,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .ray(site, origin, direction, crossing + 0.05, category)
             .is_some_and(|sight| gap(sight.point, anchor) > 0.05)
         {
-            return Err("sight-blocked"); // unrelated geometry between eye and edge
+            return HookCandidateOutcome::Rejected; // unrelated geometry between eye and edge
         }
         let flat = flat_len(direction);
         if flat < 1e-6 {
-            return Err("no-edge"); // straight up: no horizontal frame to stand on
+            return HookCandidateOutcome::Rejected; // straight up: no horizontal frame to stand on
         }
         let contour = [-direction[2] / flat, 0.0, direction[0] / flat];
         let inward = [direction[0] / flat, 0.0, direction[2] / flat];
@@ -717,14 +742,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         ];
         for spot in spots {
             if self.standable(site, category, geometry, spot, None, contour, inward) {
-                return Ok(HookPromotion {
+                return HookCandidateOutcome::Promoted(HookPromotion {
                     anchor,
                     feet,
                     face: probe.normal,
                 });
             }
         }
-        Err("footprint")
+        HookCandidateOutcome::Rejected
     }
 
     /// Footprint, support and headroom for a standing point, probed in the
@@ -827,7 +852,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         {
             return false; // a real roof within the lift
         }
-        let _ = 2.0 * radius;
         let clearance = self.ray(site, over, [0.0, 1.0, 0.0], 2.0 * radius, category);
         let Some(clearance) = clearance else {
             return true; // open sky over the ring

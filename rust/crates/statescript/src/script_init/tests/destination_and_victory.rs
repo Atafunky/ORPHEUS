@@ -59,6 +59,14 @@ pub(super) fn shared_voice_lifecycle_contract() {
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
+        fn presentation(&self) -> Option<&dyn WorldPresentation> {
+            Some(self)
+        }
+        fn presentation_mut(&mut self) -> Option<&mut dyn WorldPresentation> {
+            Some(self)
+        }
+    }
+    impl WorldPresentation for Host {
         fn voice_context(&mut self, _: Site) -> Option<bool> {
             self.events.push(json!(["context"]));
             self.availability("context")
@@ -119,6 +127,15 @@ pub(super) fn shared_voice_lifecycle_contract() {
                 .cloned()
                 .unwrap_or(json!([0.0]));
             float(&self.selected(&format!("part-{number}"), sequence))
+        }
+        fn record_player_stat(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _stat: u64,
+            _amount: f64,
+        ) -> bool {
+            false
         }
     }
     fn observation(component: &Component, host: &mut Host, outcome: Json) -> Json {
@@ -1209,8 +1226,50 @@ pub(super) fn shared_spatial_owner_absence_contract() {
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+    }
+    impl WorldSpatial for Host {
         fn spatial_binding_owner_available(&self, _site: Site) -> Option<bool> {
             self.0
+        }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
         }
     }
     let contract: Json = serde_json::from_str(include_str!(
@@ -1303,15 +1362,74 @@ fn auxiliary_presentation_absence_preserves_lifecycle_at_unrelated_placement() {
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+        fn presentation(&self) -> Option<&dyn WorldPresentation> {
+            Some(self)
+        }
+        fn presentation_mut(&mut self) -> Option<&mut dyn WorldPresentation> {
+            Some(self)
+        }
+    }
+    impl WorldSpatial for Host {
         fn spatial_binding_owner_available(&self, _site: Site) -> Option<bool> {
             assert!(!self.outline);
             self.reads.set(self.reads.get() + 1);
             self.available
         }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
+        }
+    }
+    impl WorldPresentation for Host {
         fn outline_context_available(&self, _site: Site) -> Option<bool> {
             assert!(self.outline);
             self.reads.set(self.reads.get() + 1);
             self.available
+        }
+        fn record_player_stat(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _stat: u64,
+            _amount: f64,
+        ) -> bool {
+            false
         }
     }
 

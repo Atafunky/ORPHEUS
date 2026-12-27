@@ -9,7 +9,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         use crate::script_init::{RoomPublication, shapes::sampled_room_publication};
 
-        if !self.world.samples_room_publications() {
+        if !self
+            .world
+            .messaging()
+            .is_some_and(|__w| __w.samples_room_publications())
+        {
             return Ok(());
         }
         let mut active = Vec::new();
@@ -33,7 +37,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 continue;
             };
             if sampled_room_publication(node, |topic| {
-                self.world.samples_synchronized_room_publication(topic)
+                self.world
+                    .messaging()
+                    .is_some_and(|__w| __w.samples_synchronized_room_publication(topic))
             }) != Some(topic)
                 || !self.observed_server_path(key.instance, node)
                 || self.graphs.is_projected_message_topic(topic)
@@ -317,8 +323,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 };
                 if target == site.entity {
                     self.start_loaded_script(site, &request)?;
-                    let _ = self.world.play_script(site, target, request);
-                } else if !self.world.play_script(site, target, request) {
+                    if let Some(__w) = self.world.messaging_mut() {
+                        if !__w.play_script(site, target, request) {
+                            self.report(site, Issue::UnsupportedField("PlayScript self component"));
+                        }
+                    }
+                } else if !self
+                    .world
+                    .messaging_mut()
+                    .is_some_and(|__w| __w.play_script(site, target, request))
+                {
                     self.report(site, Issue::UnsupportedField("PlayScript target component"));
                     return Ok(false);
                 }
@@ -349,8 +363,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         };
                         if target == site.entity {
                             self.start_loaded_script(site, &request)?;
-                            let _ = self.world.play_script(site, target, request);
-                        } else if !self.world.play_script(site, target, request) {
+                            if let Some(__w) = self.world.messaging_mut() {
+                                if !__w.play_script(site, target, request) {
+                                    self.report(
+                                        site,
+                                        Issue::UnsupportedField("PlayScript self component"),
+                                    );
+                                }
+                            }
+                        } else if !self
+                            .world
+                            .messaging_mut()
+                            .is_some_and(|__w| __w.play_script(site, target, request))
+                        {
                             self.report(
                                 site,
                                 Issue::UnsupportedField("PlayScript target component"),
@@ -727,11 +752,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             else {
                 return Ok(());
             };
-            let owner = self.world.related_entity(
-                site,
-                crate::script_expr::EntityRelation::OwningController,
-                site.entity,
-            );
+            let owner = self.world.entities_mut().and_then(|__w| {
+                __w.related_entity(
+                    site,
+                    crate::script_expr::EntityRelation::OwningController,
+                    site.entity,
+                )
+            });
             let targets_self = match target {
                 Value::Null | Value::Entity(0) => return Ok(()),
                 Value::Array(items) if items.is_empty() => return Ok(()),
@@ -844,7 +871,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         .into_iter()
         .flatten()
         .any(|body| {
-            body.wire == wire && self.world.room_body_generation(wire) != Some(body.generation)
+            body.wire == wire
+                && self
+                    .world
+                    .entities()
+                    .and_then(|__w| __w.room_body_generation(wire))
+                    != Some(body.generation)
         })
     }
 
@@ -889,7 +921,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let session_actors =
             (script_expr::native_shape(target, "STU_BD2D717B", Some("m_B257A3A4"))
                 && target.get("m_B257A3A4").and_then(Json::as_u64) == Some(0))
-            .then(|| self.world.placement_session_actors(site))
+            .then(|| {
+                self.world
+                    .entities()
+                    .and_then(|__w| __w.placement_session_actors(site))
+            })
             .flatten();
         let value = if let Some(actors) = session_actors {
             Value::Array(actors.into_iter().map(Value::Entity).collect())
@@ -934,10 +970,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         for entity in entities {
             self.spend("game message routing")?;
             if entity == site.entity {
-                let _observed = self.world.observe_local_game_message(site, message);
+                let _observed = self
+                    .world
+                    .messaging_mut()
+                    .is_some_and(|__w| __w.observe_local_game_message(site, message));
                 if self
                     .world
-                    .route_local_game_message(site, message, &parameters)
+                    .messaging_mut()
+                    .is_some_and(|__w| __w.route_local_game_message(site, message, &parameters))
                 {
                     continue;
                 }
@@ -955,16 +995,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     script_expr::valid_entity(entity)
                         && directed_numeric_payload(slot, &parameters)
                         && (self.expired_health_event_body(entity)
-                            || self.world.queue_room_message(
-                                site,
-                                entity,
-                                RoomMessage {
-                                    id: message,
-                                    parameters: parameters.clone(),
-                                },
-                            ))
+                            || self.world.messaging_mut().is_some_and(|__w| {
+                                __w.queue_room_message(
+                                    site,
+                                    entity,
+                                    RoomMessage {
+                                        id: message,
+                                        parameters: parameters.clone(),
+                                    },
+                                )
+                            }))
                 } else {
-                    self.world.send_message(site, entity, message, &parameters)
+                    self.world
+                        .messaging_mut()
+                        .is_some_and(|__w| __w.send_message(site, entity, message, &parameters))
                 };
                 if !delivered {
                     self.report(
@@ -1027,7 +1071,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         }
         self.spend("room message admission")?;
         if !self.expired_health_event_body(target)
-            && !self.world.queue_room_message(site, target, message)
+            && !self
+                .world
+                .messaging_mut()
+                .is_some_and(|__w| __w.queue_room_message(site, target, message))
         {
             self.report(site, Issue::UnsupportedField("room message request"));
             return Ok(false);
@@ -1096,7 +1143,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             _ if self.machine.owner_dead => return,
             _ => false,
         };
-        if !from_death && !self.world.actor_voice_available(site) {
+        if !from_death
+            && !self
+                .world
+                .presentation()
+                .is_some_and(|__w| __w.actor_voice_available(site))
+        {
             return;
         }
         // Criteria may belong to other services. An unavailable voice operand
@@ -1182,23 +1234,27 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 |count| ((u128::from(self.machine.random_u64()) * count as u128) >> 64) as usize;
             if from_death && self.machine.owner_dead {
                 if speaker == site.entity {
-                    self.world.queue_owner_death_voice(
+                    if let Some(__w) = self.world.presentation_mut() {
+                        __w.queue_owner_death_voice(
+                            site,
+                            criterion,
+                            subject,
+                            explicit_audience.as_deref(),
+                            &mut choose,
+                        );
+                    };
+                }
+            } else {
+                if let Some(__w) = self.world.presentation_mut() {
+                    __w.queue_actor_voice_with_audience(
                         site,
                         criterion,
+                        speaker,
                         subject,
                         explicit_audience.as_deref(),
                         &mut choose,
                     );
-                }
-            } else {
-                self.world.queue_actor_voice_with_audience(
-                    site,
-                    criterion,
-                    speaker,
-                    subject,
-                    explicit_audience.as_deref(),
-                    &mut choose,
-                );
+                };
             }
         }
     }
@@ -1252,7 +1308,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(true);
         }
         self.spend("room cue admission")?;
-        if !self.world.queue_room_cue(site, &targets, cue) {
+        if !self
+            .world
+            .messaging_mut()
+            .is_some_and(|__w| __w.queue_room_cue(site, &targets, cue))
+        {
             self.report(site, Issue::UnsupportedField("room cue request"));
             return Ok(false);
         }
@@ -1281,7 +1341,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return false;
             }
         };
-        if changes.is_empty() || self.world.queue_health_changes(site, &changes) {
+        if changes.is_empty()
+            || self
+                .world
+                .combat_mut()
+                .is_some_and(|__w| __w.queue_health_changes(site, &changes))
+        {
             true
         } else {
             self.report(site, Issue::UnsupportedField("radial health request"));

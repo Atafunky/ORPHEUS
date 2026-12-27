@@ -203,7 +203,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         // Both endpoints of the interpolation must use the same world frame.
         // An unobserved bone leaves the last sample in place until the next tick.
         self.world
-            .body_bone_point(entity, bone, local)
+            .spatial_mut()
+            .and_then(|__w| __w.body_bone_point(entity, bone, local))
             .map(Value::Vector)
     }
 
@@ -922,9 +923,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 );
                 return Ok(None);
             };
+            let owner_site = self.site(id, node);
             let Some(owner) = self
                 .world
-                .creation_primary_possessor(self.site(id, node), *entity)
+                .spawns_ai_mut()
+                .and_then(|__w| __w.creation_primary_possessor(owner_site, *entity))
             else {
                 self.report(
                     self.site(id, node),
@@ -1004,20 +1007,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let Some(pet_owner) = self.authored_pet_owner(id, node)? else {
             return Ok(());
         };
-        let Some(pet_id) = self.world.spawn_pet(
-            site,
-            PetSpawn {
-                definition,
-                pet_owner,
-                attach,
-                position,
-                direction,
-                up,
-                bone,
-                bone_attached,
-                possessable,
-            },
-        ) else {
+        let Some(pet_id) = self.world.spawns_ai_mut().and_then(|__w| {
+            __w.spawn_pet(
+                site,
+                PetSpawn {
+                    definition,
+                    pet_owner,
+                    attach,
+                    position,
+                    direction,
+                    up,
+                    bone,
+                    bone_attached,
+                    possessable,
+                },
+            )
+        }) else {
             return Ok(());
         };
         if let Some(state) = self.state_mut(key) {
@@ -1040,7 +1045,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        self.world.despawn_pet(site, entity);
+        if let Some(__w) = self.world.spawns_ai_mut() {
+            if !__w.despawn_pet(site, entity) {
+                self.report(site, Issue::UnsupportedField("despawn_pet"));
+            }
+        }
         if let Ok(Some(target)) = script_expr::lvalue(field(&node.fields, "m_B3019338")) {
             let var_key = source_key(id, target);
             if same(&self.machine.value(var_key, None), &Value::Entity(entity)) {

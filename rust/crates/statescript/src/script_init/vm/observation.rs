@@ -21,6 +21,37 @@ pub(in crate::script_init) enum ObservationResult {
 }
 
 impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
+    #[inline]
+    #[cfg_attr(
+        not(feature = "node-observations"),
+        allow(
+            clippy::needless_pass_by_ref_mut,
+            reason = "Inspector builds record the target"
+        )
+    )]
+    pub(in crate::script_init) fn observed_server_path(&mut self, id: u16, node: &Node) -> bool {
+        if self
+            .machine
+            .node_scopes
+            .get(&id)
+            .is_some_and(|nodes| !nodes.contains(&node.pos))
+        {
+            return false;
+        }
+        let runs_on_server = node.runs_on_server();
+        #[cfg(feature = "node-observations")]
+        {
+            let graph = self.graph(id).index;
+            self.machine
+                .snapshot
+                .node_observations
+                .record(graph, node.pos, !runs_on_server);
+        }
+        #[cfg(not(feature = "node-observations"))]
+        let _observed_instance = id;
+        runs_on_server
+    }
+
     pub(in crate::script_init) fn sample_observed_value(
         &mut self,
         key: StateKey,

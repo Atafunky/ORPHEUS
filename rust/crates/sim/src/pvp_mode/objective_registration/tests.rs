@@ -357,6 +357,7 @@ fn registration_graphs(mode: u64) -> Arc<GraphStore> {
         "STU_6A926B21",
         json!({
             "m_2BBEEAB8": 1,
+            "m_DC897C87": 1,
             "m_values": [{
                 "$": "STUStatescriptForCodeValue",
                 "m_identifier": format!("{HUD_PROGRESS_IDENTIFIER:#018X}"),

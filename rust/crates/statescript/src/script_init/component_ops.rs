@@ -834,30 +834,6 @@ impl Component {
         self.commit_status_change(candidate, graph)
     }
 
-    pub fn attach_witch_staff(
-        &mut self,
-        graph: u32,
-        source: u32,
-        amount: f64,
-        world: &mut impl World,
-    ) -> Result<u16, InitFault> {
-        self.attach_status_script(
-            graph,
-            source,
-            Variables::from([(42, Value::Float(amount))]),
-            world,
-        )
-    }
-
-    pub fn detach_witch_staff(
-        &mut self,
-        id: u16,
-        graph: u32,
-        world: &mut impl World,
-    ) -> Result<(), InitFault> {
-        self.detach_status_script(id, graph, world)
-    }
-
     /// Submit the common body death event with its authored parameter types.
     pub fn queue_body_death(
         &mut self,

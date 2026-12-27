@@ -1298,7 +1298,7 @@ fn queue_deployable_volley_hits(
         });
         let origin = hp_guid
             .and_then(|hp| {
-                <crate::room_script_world::RoomScriptWorld<'_> as crate::script_init::World>::body_bone_point(
+                <crate::room_script_world::RoomScriptWorld<'_> as crate::script_init::WorldSpatial>::body_bone_point(
                     host,
                     wire_entity,
                     hp,

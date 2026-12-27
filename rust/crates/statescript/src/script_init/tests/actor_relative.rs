@@ -21,6 +21,20 @@ impl World for Host {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
+    fn combat(&self) -> Option<&dyn WorldCombat> {
+        Some(self)
+    }
+    fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+        Some(self)
+    }
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
+    }
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+}
+impl WorldCombat for Host {
     fn generic_beam_contact(
         &self,
         _: Site,
@@ -37,6 +51,55 @@ impl World for Host {
             ..Default::default()
         })
     }
+    fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+        false
+    }
+    fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+        false
+    }
+    fn set_target_status(
+        &mut self,
+        _site: Site,
+        _effect: u64,
+        _targets: &[u32],
+        _params: Variables,
+    ) -> bool {
+        false
+    }
+    fn set_target_aura(
+        &mut self,
+        _site: Site,
+        _targets: &[u32],
+        _effect: u64,
+        _param: Option<f64>,
+        _parameters: &Variables,
+        _elapsed_ms: u64,
+    ) -> bool {
+        false
+    }
+    fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool {
+        false
+    }
+    fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+        false
+    }
+    fn queue_modify_health_with_instigator(
+        &mut self,
+        _site: Site,
+        _instigator: Option<u32>,
+        _target: u32,
+        _delta: f64,
+        _impulse: Option<[f64; 3]>,
+        _loadout: Option<u64>,
+        _tags: HitTags,
+    ) -> bool {
+        false
+    }
+    fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+        None
+    }
+}
+impl WorldSpatial for Host {
     fn body_bone_point(&mut self, entity: u32, bone: u64, local: [f64; 3]) -> Option<[f64; 3]> {
         if u64::from(entity) != self.0["actor"].as_u64()? || bone != 0 {
             return None;
@@ -46,6 +109,28 @@ impl World for Host {
             Some(vector(&self.0["forward"])),
             local,
         )
+    }
+    fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
     }
 }
 

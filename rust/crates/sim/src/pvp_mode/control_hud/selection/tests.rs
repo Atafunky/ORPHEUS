@@ -1,3 +1,4 @@
+use crate::script_init::*;
 use std::{path::PathBuf, sync::Arc};
 
 use super::*;
@@ -18,22 +19,39 @@ struct Samples {
 }
 
 impl World for Samples {
+    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+        None
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldEntities for Samples {
     fn fixed_random_index(&mut self, _: Site) -> Option<i64> {
         self.reads += 1;
         Some(self.base)
     }
-
     fn fixed_random(&mut self, _: Site, index: i64, low: i32, high: i32) -> Option<i32> {
         self.draws.push((index, low, high));
         self.sample.take()
     }
-
-    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
-        None
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
     }
-
-    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
-        None
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

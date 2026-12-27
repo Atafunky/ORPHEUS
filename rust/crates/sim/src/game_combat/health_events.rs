@@ -541,6 +541,7 @@ mod tests {
                 {"pos":0,"rid":0,"uid":0,"remote":-1,"state":0,"client_only":false,
                     "server_only":false,"class":"STUStatescriptStateModifyHealth",
                     "fields":{"m_2BBEEAB8":1,"m_ADEB6E05":0,"m_7B2B3F5C":1,
+                        "m_95F1FB0B":{"$":"STUConfigVarInt","m_EE729DCB":0,"m_value":1},
                         "m_modifyHealth":{"m_93CDFD2F":0,"m_loadout":1,"m_amount":input["requested_per_second"]}}},
                 {"pos":1,"rid":1,"uid":1,"remote":-1,"state":null,"client_only":false,
                     "server_only":true,"class":"STUStatescriptEntry",

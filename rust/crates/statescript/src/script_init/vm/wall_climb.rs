@@ -2,7 +2,7 @@
 use super::super::{
     machine::{StateKey, VarKey},
     shapes::{field, pool_number, same, source_key},
-    types::{InitFault, StateKind},
+    types::{InitFault, Issue, StateKind},
     world::{VelocityAxis, VelocityOp},
 };
 use super::Vm;
@@ -17,7 +17,11 @@ impl Vm<'_, '_, '_> {
             .machine
             .wall_climb
             .sample_site
-            .and_then(|site| self.world.movement_sample(site))
+            .and_then(|site| {
+                self.world
+                    .movement()
+                    .and_then(|__w| __w.movement_sample(site))
+            })
             .is_some_and(|sample| sample.flags < 1 << 13 && sample.flags & 3 == 2);
         if grounded || self.machine.wall_climb.life_generation != generation {
             self.machine.wall_climb = super::super::machine::WallClimbBudget {
@@ -46,14 +50,19 @@ impl Vm<'_, '_, '_> {
         normal: Option<[f64; 3]>,
     ) -> Result<(), InitFault> {
         if node.class != "STU_92ED01D0" {
-            let contact = self
+            let site = self.site(key.instance, node);
+            if let Some(state) = self
                 .world
-                .set_wall_contact_state(self.site(key.instance, node), normal.is_some())
-                .unwrap_or(normal.is_some());
-            let body = VarKey::Entity(1204);
-            let value = Value::Bool(contact);
-            if !same(&self.machine.value(body, None), &value) {
-                self.write(body, value)?;
+                .movement_mut()
+                .and_then(|movement| movement.set_wall_contact_state(site, normal.is_some()))
+            {
+                if let Some(contact_var) = state.contact_var {
+                    let body = VarKey::Entity(contact_var);
+                    let value = Value::Bool(state.active);
+                    if !same(&self.machine.value(body, None), &value) {
+                        self.write(body, value)?;
+                    }
+                }
             }
         }
         let vector = Value::Vector(normal.unwrap_or([0.; 3]));
@@ -134,12 +143,16 @@ impl Vm<'_, '_, '_> {
             return self.publish_climb_contact(key, node, None);
         }
         let site = self.site(key.instance, node);
-        let sample = self.world.movement_sample(site);
+        let sample = self
+            .world
+            .movement()
+            .and_then(|__w| __w.movement_sample(site));
         self.observe_wall_climb_lifetime();
         // The native physical record enters spent mode6 at expiry. C4B449
         // rejects that mode before another wall probe, and C50DB0 rearms it
         // only after IN_AIR (0x80000C) clears. A missing sample is not ground.
-        let held = !self.machine.owner_dead && self.effective_button_held(11);
+        let held = !self.machine.owner_dead
+            && self.effective_button_held(crate::script_runtime::LOGICAL_BUTTON_JUMP);
         let airborne = sample.is_some_and(|value| value.flags & 1 != 0);
         if !held || !airborne || self.machine.wall_climb.spent {
             return self.publish_climb_contact(key, node, None);
@@ -147,7 +160,11 @@ impl Vm<'_, '_, '_> {
         let Some(position) = self.world.position(site.entity) else {
             return self.publish_climb_contact(key, node, None);
         };
-        let Some(forward) = self.world.forward(site.entity) else {
+        let Some(forward) = self
+            .world
+            .movement()
+            .and_then(|__w| __w.forward(site.entity))
+        else {
             return self.publish_climb_contact(key, node, None);
         };
         let length = forward[0].hypot(forward[2]);
@@ -156,16 +173,22 @@ impl Vm<'_, '_, '_> {
         }
         let forward = [forward[0] / length, 0., forward[2] / length];
         let right = [forward[2], 0., -forward[0]];
-        let reach = self
+        let Some(reach) = self
             .evaluate(key.instance, node, field(&node.fields, "m_BC8CFAF7"), None)
             .and_then(pool_number)
             .filter(|v| v.is_finite() && (0.05..=4.).contains(v))
-            .unwrap_or(0.8);
-        let angle = self
+        else {
+            self.report(site, Issue::UnsupportedField("wall climb reach"));
+            return self.publish_climb_contact(key, node, None);
+        };
+        let Some(angle) = self
             .evaluate(key.instance, node, field(&node.fields, "m_0495F9E1"), None)
             .and_then(pool_number)
             .filter(|v| v.is_finite() && (0.1..=90.).contains(v))
-            .unwrap_or(45.);
+        else {
+            self.report(site, Issue::UnsupportedField("wall climb angle"));
+            return self.publish_climb_contact(key, node, None);
+        };
         let origin = [position[0], position[1] + 1., position[2]];
         let mut contact = None;
         for degrees in [0_f64, 30., -30.] {
@@ -175,10 +198,12 @@ impl Vm<'_, '_, '_> {
                 0.,
                 forward[2] * cos + right[2] * sin,
             ];
-            let Some(Some(hit)) =
+            let Some(Some(hit)) = ({
+                let __arg1 = self.machine.frame;
                 self.world
-                    .spatial_ray_cast(site, self.machine.frame, origin, direction, reach)
-            else {
+                    .spatial()
+                    .and_then(|__w| __w.spatial_ray_cast(site, __arg1, origin, direction, reach))
+            }) else {
                 continue;
             };
             let length = hit.normal.into_iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -229,14 +254,19 @@ impl Vm<'_, '_, '_> {
                 .and_then(pool_number)
                 .filter(|s| s.is_finite() && *s > 0. && *s <= 20.)
             {
-                self.world.apply_velocity_ops(
-                    site,
-                    self.machine.frame,
-                    &[VelocityOp::SetSpeed {
-                        axis: VelocityAxis::Vertical,
-                        value: speed,
-                    }],
-                );
+                let __arg1 = self.machine.frame;
+                if let Some(__w) = self.world.movement_mut() {
+                    if !__w.apply_velocity_ops(
+                        site,
+                        __arg1,
+                        &[VelocityOp::SetSpeed {
+                            axis: VelocityAxis::Vertical,
+                            value: speed,
+                        }],
+                    ) {
+                        self.report(site, Issue::UnsupportedField("apply_velocity_ops"));
+                    }
+                }
             }
         }
         Ok(())

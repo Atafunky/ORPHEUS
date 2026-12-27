@@ -392,7 +392,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 suppresses_model: false,
             },
         );
-        if entry.suppresses_model && !self.world.set_encounter_model_enabled(site, false) {
+        if entry.suppresses_model
+            && !self
+                .world
+                .spawns_ai_mut()
+                .is_some_and(|__w| __w.set_encounter_model_enabled(site, false))
+        {
             self.report(site, Issue::UnsupportedField("encounter model control"));
             return Ok(());
         }
@@ -428,7 +433,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         }
                     };
                 }
-                self.world.set_captured_aim_lock(site, Some(degrees))
+                self.world
+                    .movement_mut()
+                    .is_some_and(|__w| __w.set_captured_aim_lock(site, Some(degrees)))
             } else if pitch_only_lock {
                 let deg = match self.evaluate_at_with_initial(
                     site,
@@ -440,7 +447,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     Some(Value::Float(v)) if v.is_finite() => v,
                     _ => 0.0,
                 };
-                self.world.set_pitch_lock(site, Some(deg));
+                if let Some(__w) = self.world.movement_mut() {
+                    if !__w.set_pitch_lock(site, Some(deg)) {
+                        self.report(site, Issue::UnsupportedField("set_pitch_lock"));
+                    }
+                }
                 self.register_tick(key, self.machine.now_ms);
                 true
             } else if !locks_aim || is_cone_clamp {
@@ -448,7 +459,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 // aim states link in `CinematicAim` without hard-locking server `mover.cinematic_aim`.
                 true
             } else {
-                self.world.set_cinematic_aim_lock(site, true)
+                self.world
+                    .movement_mut()
+                    .is_some_and(|__w| __w.set_cinematic_aim_lock(site, true))
             };
             if !accepted {
                 self.report(site, Issue::UnsupportedField("cinematic aim lock pose"));
@@ -481,11 +494,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 && field(&node.fields, "m_A53161C8").is_null()
                 && !field(&node.fields, "m_AB37A892").is_null();
             if captured_aim_lock_shape(node) {
-                self.world.set_captured_aim_lock(site, None);
+                if let Some(__w) = self.world.movement_mut() {
+                    if !__w.set_captured_aim_lock(site, None) {
+                        self.report(site, Issue::UnsupportedField("set_captured_aim_lock"));
+                    }
+                }
             } else if pitch_only_lock {
-                self.world.set_pitch_lock(site, None);
+                if let Some(__w) = self.world.movement_mut() {
+                    if !__w.set_pitch_lock(site, None) {
+                        self.report(site, Issue::UnsupportedField("set_pitch_lock"));
+                    }
+                }
             } else if locks_aim && !is_cone_clamp {
-                self.world.set_cinematic_aim_lock(site, false);
+                if let Some(__w) = self.world.movement_mut() {
+                    if !__w.set_cinematic_aim_lock(site, false) {
+                        self.report(site, Issue::UnsupportedField("set_cinematic_aim_lock"));
+                    }
+                }
             }
         }
         if entry.suppresses_model
@@ -496,7 +521,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .any(|state| state.suppresses_model)
         {
             let site = self.site(key.instance, node);
-            if !self.world.set_encounter_model_enabled(site, true) {
+            if !self
+                .world
+                .spawns_ai_mut()
+                .is_some_and(|__w| __w.set_encounter_model_enabled(site, true))
+            {
                 self.report(site, Issue::UnsupportedField("encounter model control"));
             }
         }
@@ -573,7 +602,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         match kind {
             StateKind::RailDrive => self.publish_rail_speed(key, node, None),
             StateKind::VoiceStimulus => {
-                self.world.voice_context(self.site(id, node));
+                {
+                    let __arg0 = self.site(id, node);
+                    self.world
+                        .presentation_mut()
+                        .and_then(|__w| __w.voice_context(__arg0))
+                };
             }
             StateKind::ForCode => {
                 self.unregister_for_code(key);
@@ -582,28 +616,54 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             StateKind::Registered { .. } => self.unregister_state(key, node)?,
             StateKind::CinematicTimeScale { .. } => self.stamp_cinematic_time_scale(key, node),
             StateKind::SameTeamContact { registered: true } => {
-                self.world
-                    .set_same_team_contact_suppressed(self.site(id, node), false);
+                let __arg0 = self.site(id, node);
+                if let Some(__w) = self.world.combat_mut() {
+                    if !__w.set_same_team_contact_suppressed(__arg0, false) {
+                        self.report(
+                            __arg0,
+                            Issue::UnsupportedField("set_same_team_contact_suppressed"),
+                        );
+                    }
+                }
             }
             StateKind::OutgoingDamageFilter { registered: true } => {
-                self.world
-                    .set_outgoing_damage_filter(self.site(id, node), None);
+                let __arg0 = self.site(id, node);
+                if let Some(__w) = self.world.combat_mut() {
+                    if !__w.set_outgoing_damage_filter(__arg0, None) {
+                        self.report(
+                            __arg0,
+                            Issue::UnsupportedField("set_outgoing_damage_filter"),
+                        );
+                    }
+                }
             }
             StateKind::AiBehavior {
                 record: Some(record),
             } => {
-                self.world
-                    .ai_behavior_request(self.site(id, node), record, false);
+                {
+                    let __arg0 = self.site(id, node);
+                    self.world
+                        .spawns_ai_mut()
+                        .and_then(|__w| __w.ai_behavior_request(__arg0, record, false))
+                };
             }
             StateKind::AiControlSetting => {
-                self.world
-                    .set_ai_control_setting(self.site(id, node), 5.0, false);
+                let __arg0 = self.site(id, node);
+                if let Some(__w) = self.world.spawns_ai_mut() {
+                    if !__w.set_ai_control_setting(__arg0, 5.0, false) {
+                        self.report(__arg0, Issue::UnsupportedField("set_ai_control_setting"));
+                    }
+                }
             }
             StateKind::AiControlOverride {
                 record: Some(record),
             } => {
-                self.world
-                    .ai_control_override(self.site(id, node), record, false);
+                {
+                    let __arg0 = self.site(id, node);
+                    self.world
+                        .spawns_ai_mut()
+                        .and_then(|__w| __w.ai_control_override(__arg0, record, false))
+                };
             }
             StateKind::AiFacing(Some(record)) => {
                 self.publish_facing_record(node, self.site(id, node), record, false);
@@ -611,14 +671,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             StateKind::AiWeaponOverride {
                 record: Some(record),
             } => {
-                self.world
-                    .ai_weapon_override(self.site(id, node), record, false);
+                {
+                    let __arg0 = self.site(id, node);
+                    self.world
+                        .spawns_ai_mut()
+                        .and_then(|__w| __w.ai_weapon_override(__arg0, record, false))
+                };
             }
             StateKind::DisplayName {
                 binding: Some((entity, name)),
             } => {
-                self.world
-                    .set_display_name(self.site(id, node), entity, name, false);
+                let __arg0 = self.site(id, node);
+                if let Some(__w) = self.world.entities_mut() {
+                    if !__w.set_display_name(__arg0, entity, name, false) {
+                        self.report(__arg0, Issue::UnsupportedField("set_display_name"));
+                    }
+                }
             }
             StateKind::Defer => {
                 if let Some(pending) = self.machine.deferred.get_mut(&id) {
@@ -664,11 +732,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 effect: Some(effect),
                 ..
             } => {
-                self.world
-                    .set_target_tag_effect(self.site(id, node), effect, false);
+                let __arg0 = self.site(id, node);
+                if let Some(__w) = self.world.entities_mut() {
+                    if !__w.set_target_tag_effect(__arg0, effect, false) {
+                        self.report(__arg0, Issue::UnsupportedField("set_target_tag_effect"));
+                    }
+                }
             }
             StateKind::HealthPool { pool: Some(pool) } => {
-                if let Some(current) = self.world.remove_health_pool(self.site(id, node), pool) {
+                if let Some(current) = {
+                    let __arg0 = self.site(id, node);
+                    self.world
+                        .combat_mut()
+                        .and_then(|__w| __w.remove_health_pool(__arg0, pool))
+                } {
                     self.publish_health_pool(key, node, current)?;
                 }
             }
@@ -678,10 +755,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.end_pet(key, node, pet_id)?;
             }
             StateKind::CombatModFilter { registered: true } => {
-                self.world.set_combat_mod(self.site(id, node), None);
+                let __arg0 = self.site(id, node);
+                if let Some(__w) = self.world.combat_mut() {
+                    if !__w.set_combat_mod(__arg0, None) {
+                        self.report(__arg0, Issue::UnsupportedField("set_combat_mod"));
+                    }
+                }
             }
             StateKind::DeflectProjectiles { .. } => {
-                self.world.set_deflect_state(self.site(id, node), None);
+                let __arg0 = self.site(id, node);
+                if let Some(__w) = self.world.combat_mut() {
+                    if !__w.set_deflect_state(__arg0, None) {
+                        self.report(__arg0, Issue::UnsupportedField("set_deflect_state"));
+                    }
+                }
             }
             StateKind::TargetAura { effect } => {
                 if self
@@ -719,18 +806,32 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     .retain(|entry, _| entry.instance != key.instance || entry.state != key.raw);
             }
             StateKind::SurfaceTargetControl => {
-                self.world
-                    .set_surface_target_mode(self.site(id, node), None);
+                let __arg0 = self.site(id, node);
+                if let Some(__w) = self.world.movement_mut() {
+                    if !__w.set_surface_target_mode(__arg0, None) {
+                        self.report(__arg0, Issue::UnsupportedField("set_surface_target_mode"));
+                    }
+                }
             }
             StateKind::WallCollisionDetector
             | StateKind::DirectionalDash
             | StateKind::MotionCurveControl => {}
             StateKind::CameraOrbit(_) => {}
-            StateKind::ModifierControl { blocks_input: true } => {
+            StateKind::InputControlLock { blocks_input: true } => {
                 self.machine.control_blocked = false;
             }
-            StateKind::EntityStatus { mode: 1 } => {
-                self.world.set_combat_mod(self.site(id, node), None);
+            StateKind::CombatStatusMod => {
+                if !{
+                    let __arg0 = self.site(id, node);
+                    self.world
+                        .combat_mut()
+                        .is_some_and(|__w| __w.set_combat_mod(__arg0, None))
+                } {
+                    self.report(
+                        self.site(id, node),
+                        Issue::UnsupportedField("combat status mod service"),
+                    );
+                }
             }
             StateKind::BooleanSwitch(branch) => {
                 self.exit_subgraph(id, node, branch_path(branch), depth + 1)?
@@ -746,9 +847,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 for child in self.scoped_children(key) {
                     self.destroy(child)?;
                 }
-            }
-            StateKind::WitchStaffEffect => {
-                self.world.set_witch_staff_effect(self.site(id, node), None);
             }
             StateKind::TrackEntities { .. } => {
                 self.retain_target_children(key, &[])?;
@@ -1027,8 +1125,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                 | StateKind::DeflectProjectiles { .. }
                                 | StateKind::TargetAura { .. }
                                 | StateKind::BallRoll { .. }
-                                | StateKind::ModifierControl { blocks_input: true }
-                                | StateKind::EntityStatus { mode: 1 }
+                                | StateKind::InputControlLock { blocks_input: true }
+                                | StateKind::CombatStatusMod
                                 | StateKind::DisplayName { binding: Some(_) }
                                 | StateKind::TargetTag {
                                     effect: Some(_),
@@ -1061,23 +1159,51 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 } else if kind == StateKind::VoiceStimulus {
                     let node = self.graph(id).state(usize::from(raw)).expect("voice state");
                     if self.state(key).is_some_and(|state| state.active) {
-                        self.world.voice_context(self.site(id, node));
+                        {
+                            let __arg0 = self.site(id, node);
+                            self.world
+                                .presentation_mut()
+                                .and_then(|__w| __w.voice_context(__arg0))
+                        };
                     }
-                    self.world.voice_context(self.site(id, node));
+                    {
+                        let __arg0 = self.site(id, node);
+                        self.world
+                            .presentation_mut()
+                            .and_then(|__w| __w.voice_context(__arg0))
+                    };
                 } else if let StateKind::SameTeamContact { registered: true } = kind {
                     let node = self
                         .graph(id)
                         .state(usize::from(raw))
                         .expect("team contact state");
-                    self.world
-                        .set_same_team_contact_suppressed(self.site(id, node), false);
+                    {
+                        let __arg0 = self.site(id, node);
+                        if let Some(__w) = self.world.combat_mut() {
+                            if !__w.set_same_team_contact_suppressed(__arg0, false) {
+                                self.report(
+                                    __arg0,
+                                    Issue::UnsupportedField("set_same_team_contact_suppressed"),
+                                );
+                            }
+                        }
+                    }
                 } else if let StateKind::OutgoingDamageFilter { registered: true } = kind {
                     let node = self
                         .graph(id)
                         .state(usize::from(raw))
                         .expect("outgoing damage filter state");
-                    self.world
-                        .set_outgoing_damage_filter(self.site(id, node), None);
+                    {
+                        let __arg0 = self.site(id, node);
+                        if let Some(__w) = self.world.combat_mut() {
+                            if !__w.set_outgoing_damage_filter(__arg0, None) {
+                                self.report(
+                                    __arg0,
+                                    Issue::UnsupportedField("set_outgoing_damage_filter"),
+                                );
+                            }
+                        }
+                    }
                 } else if let StateKind::AiBehavior {
                     record: Some(record),
                 } = kind
@@ -1086,15 +1212,28 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         .graph(id)
                         .state(usize::from(raw))
                         .expect("AI behavior state");
-                    self.world
-                        .ai_behavior_request(self.site(id, node), record, false);
+                    {
+                        let __arg0 = self.site(id, node);
+                        self.world
+                            .spawns_ai_mut()
+                            .and_then(|__w| __w.ai_behavior_request(__arg0, record, false))
+                    };
                 } else if kind == StateKind::AiControlSetting {
                     let node = self
                         .graph(id)
                         .state(usize::from(raw))
                         .expect("AI control setting state");
-                    self.world
-                        .set_ai_control_setting(self.site(id, node), 5.0, false);
+                    {
+                        let __arg0 = self.site(id, node);
+                        if let Some(__w) = self.world.spawns_ai_mut() {
+                            if !__w.set_ai_control_setting(__arg0, 5.0, false) {
+                                self.report(
+                                    __arg0,
+                                    Issue::UnsupportedField("set_ai_control_setting"),
+                                );
+                            }
+                        }
+                    }
                 } else if let StateKind::AiControlOverride {
                     record: Some(record),
                 } = kind
@@ -1103,8 +1242,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         .graph(id)
                         .state(usize::from(raw))
                         .expect("AI control state");
-                    self.world
-                        .ai_control_override(self.site(id, node), record, false);
+                    {
+                        let __arg0 = self.site(id, node);
+                        self.world
+                            .spawns_ai_mut()
+                            .and_then(|__w| __w.ai_control_override(__arg0, record, false))
+                    };
                 } else if let StateKind::AiFacing(Some(record)) = kind {
                     let node = self
                         .graph(id)
@@ -1119,8 +1262,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         .graph(id)
                         .state(usize::from(raw))
                         .expect("AI weapon state");
-                    self.world
-                        .ai_weapon_override(self.site(id, node), record, false);
+                    {
+                        let __arg0 = self.site(id, node);
+                        self.world
+                            .spawns_ai_mut()
+                            .and_then(|__w| __w.ai_weapon_override(__arg0, record, false))
+                    };
                 } else if let StateKind::DisplayName {
                     binding: Some((entity, name)),
                 } = kind
@@ -1129,41 +1276,79 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         .graph(id)
                         .state(usize::from(raw))
                         .expect("display name");
-                    self.world
-                        .set_display_name(self.site(id, node), entity, name, false);
+                    {
+                        let __arg0 = self.site(id, node);
+                        if let Some(__w) = self.world.entities_mut() {
+                            if !__w.set_display_name(__arg0, entity, name, false) {
+                                self.report(__arg0, Issue::UnsupportedField("set_display_name"));
+                            }
+                        }
+                    }
                 } else if let StateKind::TargetTag {
                     effect: Some(effect),
                     ..
                 } = kind
                 {
                     let node = self.graph(id).state(usize::from(raw)).expect("target tag");
-                    self.world
-                        .set_target_tag_effect(self.site(id, node), effect, false);
+                    {
+                        let __arg0 = self.site(id, node);
+                        if let Some(__w) = self.world.entities_mut() {
+                            if !__w.set_target_tag_effect(__arg0, effect, false) {
+                                self.report(
+                                    __arg0,
+                                    Issue::UnsupportedField("set_target_tag_effect"),
+                                );
+                            }
+                        }
+                    }
                 } else if matches!(kind, StateKind::ButtonBlock(Some(_))) {
                     self.release_button_block(key, 0)?;
                 } else if let StateKind::HealthPool { pool: Some(pool) } = kind {
                     let node = self.graph(id).state(usize::from(raw)).expect("health pool");
                     let site = self.site(id, node);
-                    self.world.remove_health_pool(site, pool);
+                    self.world
+                        .combat_mut()
+                        .and_then(|__w| __w.remove_health_pool(site, pool));
                     self.publish_health_totals(site)?;
                 } else if let StateKind::Pet {
                     entity: Some(pet_id),
                 } = kind
                 {
                     let node = self.graph(id).state(usize::from(raw)).expect("pet state");
-                    self.world.despawn_pet(self.site(id, node), pet_id);
+                    {
+                        let __arg0 = self.site(id, node);
+                        if let Some(__w) = self.world.spawns_ai_mut() {
+                            if !__w.despawn_pet(__arg0, pet_id) {
+                                self.report(__arg0, Issue::UnsupportedField("despawn_pet"));
+                            }
+                        }
+                    }
                 } else if let StateKind::CombatModFilter { registered: true } = kind {
                     let node = self
                         .graph(id)
                         .state(usize::from(raw))
                         .expect("combat mod state");
-                    self.world.set_combat_mod(self.site(id, node), None);
+                    {
+                        let __arg0 = self.site(id, node);
+                        if let Some(__w) = self.world.combat_mut() {
+                            if !__w.set_combat_mod(__arg0, None) {
+                                self.report(__arg0, Issue::UnsupportedField("set_combat_mod"));
+                            }
+                        }
+                    }
                 } else if matches!(kind, StateKind::DeflectProjectiles { .. }) {
                     let node = self
                         .graph(id)
                         .state(usize::from(raw))
                         .expect("deflect state");
-                    self.world.set_deflect_state(self.site(id, node), None);
+                    {
+                        let __arg0 = self.site(id, node);
+                        if let Some(__w) = self.world.combat_mut() {
+                            if !__w.set_deflect_state(__arg0, None) {
+                                self.report(__arg0, Issue::UnsupportedField("set_deflect_state"));
+                            }
+                        }
+                    }
                 } else if let StateKind::TargetAura { effect } = kind {
                     if self
                         .state(key)
@@ -1178,14 +1363,24 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.clear_target_aura(self.site(id, node), effect);
                 } else if matches!(kind, StateKind::BallRoll { .. }) {
                     // BallRoll state is dropped from self.machine.states; no external flag needed.
-                } else if matches!(kind, StateKind::ModifierControl { blocks_input: true }) {
+                } else if matches!(kind, StateKind::InputControlLock { blocks_input: true }) {
                     self.machine.control_blocked = false;
-                } else if matches!(kind, StateKind::EntityStatus { mode: 1 }) {
+                } else if matches!(kind, StateKind::CombatStatusMod) {
                     let node = self
                         .graph(id)
                         .state(usize::from(raw))
-                        .expect("entity status state");
-                    self.world.set_combat_mod(self.site(id, node), None);
+                        .expect("combat status mod state");
+                    if !{
+                        let __arg0 = self.site(id, node);
+                        self.world
+                            .combat_mut()
+                            .is_some_and(|__w| __w.set_combat_mod(__arg0, None))
+                    } {
+                        self.report(
+                            self.site(id, node),
+                            Issue::UnsupportedField("combat status mod service"),
+                        );
+                    }
                 } else if matches!(kind, StateKind::WeaponVolley { .. }) {
                     self.finish_volley(key, 0)?;
                 } else if kind == StateKind::ChaseVar {

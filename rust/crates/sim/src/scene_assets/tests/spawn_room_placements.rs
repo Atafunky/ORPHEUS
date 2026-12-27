@@ -1,4 +1,5 @@
 use super::*;
+use crate::script_init::WorldSpatial as _;
 use crate::{
     game_content::{AreaScriptPlacement, MapCatalog, PRACTICE_RANGE_MAP},
     pvp_mode::{MODE_ASSAULT, MODE_CONTROL, MODE_ESCORT, MODE_HYBRID, START_IMMEDIATELY},
@@ -8,7 +9,7 @@ use crate::{
         components::{PlacementAreas, RoomPublicationSubject, RoomSpawnTags, ScriptEnvResource},
     },
     script_expr::{EvalError, Scope, Variable},
-    script_init::{Component, Issue, MAX_INIT_WORK, Root, Site, World},
+    script_init::{Component, Issue, MAX_INIT_WORK, Root, Site},
     script_wire::{Value, Variables},
     world::GAME_MODE_ENTITY,
 };

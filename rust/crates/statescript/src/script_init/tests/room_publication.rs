@@ -67,17 +67,31 @@ impl World for PublicationWorld {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
+    }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+}
+impl WorldMessaging for PublicationWorld {
     fn samples_room_publications(&self) -> bool {
         true
     }
-
     fn send_message(&mut self, _: Site, _: u32, _: u64, _: &Variables) -> bool {
         panic!("a publication must use the sampling path");
+    }
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
+    fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
     }
 }
 
@@ -701,7 +715,6 @@ fn authored_cart_activation_filters_the_section_and_withdraws_its_stack() {
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
         fn entity_variable(&mut self, entity: u32, variable: u32) -> Option<Value> {
             match (entity == self.0, variable) {
                 (true, 7583) => Some(Value::Float(100.0)),
@@ -709,9 +722,30 @@ fn authored_cart_activation_filters_the_section_and_withdraws_its_stack() {
                 _ => None,
             }
         }
-
+        fn messaging(&self) -> Option<&dyn WorldMessaging> {
+            Some(self)
+        }
+        fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+            Some(self)
+        }
+    }
+    impl WorldMessaging for RailWorld {
         fn samples_room_publications(&self) -> bool {
             true
+        }
+        fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+            false
+        }
+        fn route_game_message(
+            &mut self,
+            _site: Site,
+            _message: u64,
+            _parameters: &Variables,
+        ) -> bool {
+            false
+        }
+        fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+            false
         }
     }
 

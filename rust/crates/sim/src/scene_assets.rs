@@ -67,7 +67,7 @@ use crate::{
     game_instance::RETAIL_QUANTA,
     match_scene::team_bit,
     pve_encounter::messages::DefenderMessage,
-    script_init::{Site, World},
+    script_init::Site,
     script_snapshot_wire::{CountdownFrame, ProjectedSnapshot},
     world::GAME_MODE_ENTITY,
     world::player_entity,

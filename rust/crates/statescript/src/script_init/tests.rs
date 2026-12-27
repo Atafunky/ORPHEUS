@@ -140,6 +140,26 @@ pub(super) fn parent_var(id: u32) -> Json {
 pub(super) struct ReferenceWorld;
 
 impl World for ReferenceWorld {
+    fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+        None
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+    fn spawns_ai(&self) -> Option<&dyn WorldSpawnsAi> {
+        Some(self)
+    }
+    fn spawns_ai_mut(&mut self) -> Option<&mut dyn WorldSpawnsAi> {
+        Some(self)
+    }
+}
+impl WorldEntities for ReferenceWorld {
     fn native(&mut self, site: Site, config: &Json) -> Option<Value> {
         // Values observed in the Python fixtures, for this test only.
         match (site.graph, config.get("$")?.as_str()?) {
@@ -152,14 +172,48 @@ impl World for ReferenceWorld {
             _ => None,
         }
     }
-
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
+    }
+}
+impl WorldSpawnsAi for ReferenceWorld {
     fn selects_ai_behavior(&mut self, site: Site) -> Option<bool> {
         (site.graph == 0x0b92 && site.node == Some(1)).then_some(false)
     }
-    fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+    fn spawn_pet(&mut self, _site: Site, _spawn: PetSpawn) -> Option<u32> {
         None
     }
-    fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+    fn despawn_pet(&mut self, _site: Site, _entity: u32) -> bool {
+        false
+    }
+    fn request_possess_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn duplicate_target_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn create_entity(
+        &mut self,
+        _site: Site,
+        _request: &EntityCreation,
+    ) -> Result<Option<u32>, String> {
+        Err("unsupported".into())
+    }
+    fn spawn_placement_probe(
+        &mut self,
+        _site: Site,
+        _point: [f64; 3],
+        _facing: [f64; 3],
+    ) -> Option<PlacementProbeSpawn> {
         None
     }
 }

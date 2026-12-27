@@ -107,17 +107,25 @@ impl World for ChainWorld {
     fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
         Some([0.0, 0.0, 0.0])
     }
-    fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
-        Some([0.0, 0.0, 0.0])
-    }
     fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
         None
     }
-    fn body_hardpoint_position(&self, entity: u32, hardpoint: u64) -> Option<[f64; 3]> {
-        (entity == 123 && hardpoint == 0x0dc0_0000_0000_0055).then_some([0.0, 1.55, 0.0])
+    fn movement(&self) -> Option<&dyn WorldMovement> {
+        Some(self)
     }
-    fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
-        Some([0.0, 1.55, 0.0])
+    fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+        Some(self)
+    }
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
+    }
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+}
+impl WorldMovement for ChainWorld {
+    fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        Some([0.0, 0.0, 0.0])
     }
     fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
         Some(self.forward)
@@ -152,6 +160,61 @@ impl World for ChainWorld {
     fn hook_pull_geometry(&self, _site: Site) -> Option<HookPullGeometry> {
         self.geometry
     }
+    fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+        false
+    }
+    fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+        false
+    }
+    fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+        false
+    }
+    fn execute_recall(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _lookback: f64,
+        _dur: f64,
+    ) -> Option<[f64; 3]> {
+        None
+    }
+    fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+        false
+    }
+    fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+        false
+    }
+    fn queue_scripted_motion(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _motion: ScriptedMotion,
+    ) -> Option<bool> {
+        None
+    }
+    fn set_surface_target_mode(&mut self, _site: Site, _mode: Option<SurfaceTargetMode>) -> bool {
+        false
+    }
+    fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn set_wall_contact_state(&mut self, _site: Site, _contact: bool) -> Option<WallContactState> {
+        None
+    }
+    fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+        true
+    }
+}
+impl WorldSpatial for ChainWorld {
+    fn body_hardpoint_position(&self, entity: u32, hardpoint: u64) -> Option<[f64; 3]> {
+        (entity == 123 && hardpoint == 0x0dc0_0000_0000_0055).then_some([0.0, 1.55, 0.0])
+    }
+    fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        Some([0.0, 1.55, 0.0])
+    }
     fn profiled_static_ray(
         &self,
         _site: Site,
@@ -161,6 +224,25 @@ impl World for ChainWorld {
         _category: u16,
     ) -> Option<Option<SpatialRayHit>> {
         self.cast(origin, direction, max_distance)
+    }
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_bone_point(&mut self, _entity: u32, _bone: u64, _local: [f64; 3]) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
     }
 }
 

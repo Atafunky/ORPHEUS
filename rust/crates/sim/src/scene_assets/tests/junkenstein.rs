@@ -1,6 +1,7 @@
 //! Junkenstein encounter, gate, boss damage, and hero replay regressions.
 
 use super::*;
+use crate::script_init::WorldEntities as _;
 
 #[test]
 fn junkenstein_participant_queries_use_live_room_bodies_and_reject_unknown_filters() {

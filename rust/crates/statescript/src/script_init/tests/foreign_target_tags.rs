@@ -9,17 +9,34 @@ impl World for TagWorld {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldEntities for TagWorld {
     fn room_body_generation(&self, wire: u32) -> Option<u64> {
         (wire == self.target).then_some(self.generation)
     }
-
     fn set_target_tag_effect(&mut self, _: Site, effect: TargetTagEffect, _: bool) -> bool {
         effect.entity == self.target
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

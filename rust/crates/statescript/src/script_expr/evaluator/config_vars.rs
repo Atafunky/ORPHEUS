@@ -394,7 +394,7 @@ impl Evaluator {
                 Value::Vector(fwd.map(rounded))
             }
             "STU_EE66D6C3" => {
-                let _ = self.config_with_initial(
+                let _entity = self.config_with_initial(
                     child(config, "m_entity"),
                     context,
                     nested,
@@ -463,8 +463,8 @@ impl Evaluator {
             // Target stealth/invisibility check against observer (`IsStealthedFrom(entity, observer)`).
             // Used by Zenyatta Discord Orb (0176) and targeted abilities to ignore invisible enemies.
             "STU_7C005F8F" if native_fields(config, &["m_entity", "m_82B6345B"]) => {
-                let _ = self.config(child(config, "m_entity"), context, nested)?;
-                let _ = self.config(child(config, "m_82B6345B"), context, nested)?;
+                let _target = self.config(child(config, "m_entity"), context, nested)?;
+                let _observer = self.config(child(config, "m_82B6345B"), context, nested)?;
                 Value::Bool(false)
             }
             "STU_1A3FA5B0" if native_shape(config, class, Some("m_entity")) => {
@@ -699,14 +699,6 @@ impl Evaluator {
                     Value::Entity(entity) if valid_entity(entity) => {
                         match context.has_target_tag(entity, tag) {
                             Some(present) => Value::Bool(present),
-                            // scene.py `_has_target_tag` answers NotImplemented for an
-                            // entity whose tag component never arrived; the reference
-                            // then falls through to `default_native`, which warns and
-                            // writes null under the normal policy.
-                            None if !context.strict() => {
-                                context.note_tolerated_config(class);
-                                Value::Null
-                            }
                             None => return Err(unsupported()),
                         }
                     }
@@ -732,20 +724,13 @@ impl Evaluator {
                 return match self.entity_filter(config, context, nested) {
                     Err(error @ EvalError::UnsupportedConfig(_)) => match context.native(config) {
                         Some(value @ Value::Bool(_)) => Ok(value),
-                        // Every fall-through the reference `_filter_entity` reports as
-                        // NotImplemented lands on the same `default_native` null
-                        // (scene.py:2700..2706) under the normal policy.
-                        _ if !context.strict() => {
-                            context.note_tolerated_config(class);
-                            Ok(Value::Null)
-                        }
                         _ => Err(error),
                     },
                     result => result,
                 };
             }
             "STU_383710EE" if native_shape(config, class, Some("m_entity")) => {
-                let _ = self.config(child(config, "m_entity"), context, nested)?;
+                let _entity = self.config(child(config, "m_entity"), context, nested)?;
                 Value::Float(0.0)
             }
             "STU_1ED4F039" if native_shape(config, class, Some("m_entity")) => {
@@ -1090,7 +1075,7 @@ impl Evaluator {
                 Value::Float(health)
             }
             "STU_9D240539" => {
-                let _ = self.config(child(config, "m_entity"), context, nested)?;
+                let _entity = self.config(child(config, "m_entity"), context, nested)?;
                 Value::Null
             }
             "STU_C1F83245" => {
@@ -1274,7 +1259,7 @@ impl Evaluator {
                 context.native(config).unwrap_or_else(|| context.owner())
             }
             "STU_108E49CC" if native_shape(config, class, Some("m_entity")) => {
-                let _ = self.config(child(config, "m_entity"), context, nested)?;
+                let _entity = self.config(child(config, "m_entity"), context, nested)?;
                 context.native(config).unwrap_or(Value::Bool(false))
             }
             "STU_BD82DDBE" if native_shape(config, class, None) => {
@@ -1381,14 +1366,6 @@ impl Evaluator {
                     "STU_F9F1DB8A" => Value::Bool(false), // Spectator/team-color flag
                     "STU_5E75FF05" => Value::Integer(0),  // ReticleType
                     "STU_C76C63AF" => Value::Float(0.0),  // ReticleNumericSetting
-                    // Every other unhandled native is a world the context cannot
-                    // answer. The reference `default_native` (expr.py:349) warns
-                    // and writes a typed null under the normal policy; only a
-                    // strict component turns it into a report.
-                    _ if !context.strict() => {
-                        context.note_tolerated_config(class);
-                        Value::Null
-                    }
                     _ => return Err(EvalError::UnsupportedConfig(class.into())),
                 }
             }

@@ -77,11 +77,23 @@ fn native_contact_parameters_feed_the_authored_touch_receiver() {
                 _ => Value::Null,
             })
         }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             Some([0.0; 3])
         }
-
+        fn messaging(&self) -> Option<&dyn WorldMessaging> {
+            Some(self)
+        }
+        fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+            Some(self)
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldMessaging for TouchWorld {
         fn nested_graph_scope(&self, _graph: u32) -> Option<Arc<BTreeSet<u16>>> {
             // Stop after the touch identity writes. Presentation and stat
             // effects use room services outside this contact test.
@@ -89,17 +101,42 @@ fn native_contact_parameters_feed_the_authored_touch_receiver() {
                 4, 5, 17, 33, 35, 112, 113, 122, 124, 125, 127,
             ])))
         }
-
+        fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+            false
+        }
+        fn route_game_message(
+            &mut self,
+            _site: Site,
+            _message: u64,
+            _parameters: &Variables,
+        ) -> bool {
+            false
+        }
+        fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+            false
+        }
+    }
+    impl WorldEntities for TouchWorld {
         fn entity_filter_flags(&self, _: Site, entity: u32) -> Option<u64> {
             Some(if entity == PLAYER { 0x40000 } else { 0 })
         }
-
         fn entity_team(&self, _: Site, entity: u32) -> Option<i8> {
             matches!(entity, PLAYER | OTHER_PLAYER).then_some(0)
         }
-
         fn has_target_tag(&self, _: Site, entity: u32, tag: u64) -> Option<bool> {
             Some(entity == OTHER_BALL && tag == REQUIRED)
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 

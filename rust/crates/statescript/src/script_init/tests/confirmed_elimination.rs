@@ -5,15 +5,35 @@ struct RetiredTargetWorld {
     existence_reads: Cell<u32>,
 }
 impl World for RetiredTargetWorld {
-    fn entity_exists(&self, _: u32) -> Option<bool> {
-        self.existence_reads.set(self.existence_reads.get() + 1);
-        Some(false)
-    }
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldEntities for RetiredTargetWorld {
+    fn entity_exists(&self, _: u32) -> Option<bool> {
+        self.existence_reads.set(self.existence_reads.get() + 1);
+        Some(false)
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

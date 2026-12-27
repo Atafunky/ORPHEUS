@@ -35,6 +35,88 @@ struct StatWorld {
 }
 
 impl World for StatWorld {
+    fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn entity_variable(&mut self, _entity: u32, id: u32) -> Option<Value> {
+        assert!(
+            ![172, 273, 901].contains(&id),
+            "an absent stats sink must leave the target dormant"
+        );
+        None
+    }
+    fn combat(&self) -> Option<&dyn WorldCombat> {
+        Some(self)
+    }
+    fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+    fn presentation(&self) -> Option<&dyn WorldPresentation> {
+        Some(self)
+    }
+    fn presentation_mut(&mut self) -> Option<&mut dyn WorldPresentation> {
+        Some(self)
+    }
+}
+impl WorldCombat for StatWorld {
+    fn local_combat_context_available(&self, _: Site) -> Option<bool> {
+        self.local_combat_available
+    }
+    fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+        false
+    }
+    fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+        false
+    }
+    fn set_target_status(
+        &mut self,
+        _site: Site,
+        _effect: u64,
+        _targets: &[u32],
+        _params: Variables,
+    ) -> bool {
+        false
+    }
+    fn set_target_aura(
+        &mut self,
+        _site: Site,
+        _targets: &[u32],
+        _effect: u64,
+        _param: Option<f64>,
+        _parameters: &Variables,
+        _elapsed_ms: u64,
+    ) -> bool {
+        false
+    }
+    fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool {
+        false
+    }
+    fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+        false
+    }
+    fn queue_modify_health_with_instigator(
+        &mut self,
+        _site: Site,
+        _instigator: Option<u32>,
+        _target: u32,
+        _delta: f64,
+        _impulse: Option<[f64; 3]>,
+        _loadout: Option<u64>,
+        _tags: HitTags,
+    ) -> bool {
+        false
+    }
+    fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+        None
+    }
+}
+impl WorldEntities for StatWorld {
     fn native(&mut self, _site: Site, config: &Json) -> Option<Value> {
         assert_ne!(
             config.get("$").and_then(Json::as_str),
@@ -43,39 +125,6 @@ impl World for StatWorld {
         );
         None
     }
-
-    fn player_stats_available(&self, site: Site) -> Option<bool> {
-        assert_eq!(
-            (site.entity, site.graph, site.node),
-            (ENTITY, self.graph, Some(self.node))
-        );
-        self.player_stats_available
-    }
-
-    fn player_stats_service_available(&self, site: Site) -> Option<bool> {
-        assert_eq!(
-            (site.entity, site.graph, site.node),
-            (ENTITY, self.graph, Some(self.node))
-        );
-        self.player_stats_service_available
-    }
-
-    fn local_combat_context_available(&self, _: Site) -> Option<bool> {
-        self.local_combat_available
-    }
-
-    fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
-        None
-    }
-
-    fn entity_variable(&mut self, _entity: u32, id: u32) -> Option<Value> {
-        assert!(
-            ![172, 273, 901].contains(&id),
-            "an absent stats sink must leave the target dormant"
-        );
-        None
-    }
-
     fn related_entity(
         &mut self,
         _: Site,
@@ -88,6 +137,37 @@ impl World for StatWorld {
             "an absent stats sink must leave the participant query dormant"
         );
         None
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
+    }
+}
+impl WorldPresentation for StatWorld {
+    fn player_stats_available(&self, site: Site) -> Option<bool> {
+        assert_eq!(
+            (site.entity, site.graph, site.node),
+            (ENTITY, self.graph, Some(self.node))
+        );
+        self.player_stats_available
+    }
+    fn player_stats_service_available(&self, site: Site) -> Option<bool> {
+        assert_eq!(
+            (site.entity, site.graph, site.node),
+            (ENTITY, self.graph, Some(self.node))
+        );
+        self.player_stats_service_available
+    }
+    fn record_player_stat(&mut self, _site: Site, _target: u32, _stat: u64, _amount: f64) -> bool {
+        false
     }
 }
 

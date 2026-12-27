@@ -44,6 +44,20 @@ pub struct Site {
     pub node: Option<u16>,
 }
 
+/// Aggregated physical wall-contact result and optional host-bound contact variable.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WallContactState {
+    pub active: bool,
+    pub contact_var: Option<u32>,
+}
+
+/// Authored placement-probe graph and initial variables instantiated on confirmation.
+#[derive(Clone, Debug)]
+pub struct PlacementProbeSpawn {
+    pub graph: u32,
+    pub variables: Variables,
+}
+
 /// Physical rail feedback sampled by the host at the component's current time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RailArrival {
@@ -659,12 +673,14 @@ impl PetSpawn {
         let point = self.position?;
         let direction = self.direction?;
         let up = self.up?;
-        let origin = world.body_bone_point(parent, bone, [0.0; 3])?;
+        let origin = world
+            .spatial_mut()?
+            .body_bone_point(parent, bone, [0.0; 3])?;
         let mut axes = [[0.0; 3]; 3];
         for column in 0..3 {
             let mut unit = [0.0; 3];
             unit[column] = 1.0;
-            let end = world.body_bone_point(parent, bone, unit)?;
+            let end = world.spatial_mut()?.body_bone_point(parent, bone, unit)?;
             axes[column] = std::array::from_fn(|axis| end[axis] - origin[axis]);
         }
         if !origin

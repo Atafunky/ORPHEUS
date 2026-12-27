@@ -12,16 +12,27 @@ impl World for Inventory<'_> {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
+    }
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldSpatial for Inventory<'_> {
     fn static_target(&self, tag: u64) -> Option<u32> {
         assert_eq!(tag, self.tag);
         self.case["static"].as_u64().map(|n| n as u32)
     }
-
     fn live_tag_targets(&self, site: Site, tag: u64) -> Option<Vec<u32>> {
         assert_eq!(site.entity, 31);
         assert_eq!(tag, self.tag);
@@ -30,7 +41,33 @@ impl World for Inventory<'_> {
             .as_array()
             .map(|rows| rows.iter().map(|n| n.as_u64().unwrap() as u32).collect())
     }
-
+    fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_bone_point(&mut self, _entity: u32, _bone: u64, _local: [f64; 3]) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
+    }
+}
+impl WorldEntities for Inventory<'_> {
     fn has_target_tag(&self, _: Site, entity: u32, tag: u64) -> Option<bool> {
         assert_eq!(tag, self.required);
         Some(
@@ -39,6 +76,18 @@ impl World for Inventory<'_> {
                 .iter()
                 .any(|id| id == entity),
         )
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 
@@ -152,16 +201,56 @@ fn live_stack_refreshes_only_on_new_samples_until_abort() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+    }
+    impl WorldSpatial for Bodies {
         fn live_tag_targets(&self, site: Site, tag: u64) -> Option<Vec<u32>> {
             assert_eq!(site.entity, 31);
             assert_eq!(tag, self.tag);
             self.queries.set(self.queries.get() + 1);
             Some(self.live.clone())
+        }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
         }
     }
 

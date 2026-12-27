@@ -224,7 +224,11 @@ impl RoomScriptWorld<'_> {
             return if delta < 0.0 {
                 self.npc_explosion_damage(site, target, -delta)
             } else if delta > 0.0 {
-                self.npc_queue_health_change(site, target, delta)
+                if let Some(source) = instigator.filter(|&s| s != site.entity) {
+                    self.npc_heal_from_witch_staff(site, source, delta)
+                } else {
+                    self.npc_queue_health_change(site, target, delta)
+                }
             } else {
                 false
             };

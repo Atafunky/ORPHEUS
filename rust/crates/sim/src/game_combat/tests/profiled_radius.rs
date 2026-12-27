@@ -1,4 +1,5 @@
 use super::{placed_radius::tracker_bundle, *};
+use crate::script_init::WorldSpatial as _;
 use crate::{
     collision_cache::{CollisionCache, Mesh, Placement, Shape, Triangle},
     collision_scene::BreakableState,
@@ -11,7 +12,7 @@ use crate::{
         components::{RoomPublicationSubject, ScriptEnvResource},
     },
     script_graph::GraphStore,
-    script_init::{Component, MAX_INIT_WORK, Root, Site, World as ScriptWorld},
+    script_init::{Component, MAX_INIT_WORK, Root, Site},
     script_runtime::FRAME_MS,
     script_wire::{Value, Variables},
 };

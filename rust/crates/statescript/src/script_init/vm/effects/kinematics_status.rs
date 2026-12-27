@@ -29,13 +29,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             std::sync::LazyLock::new(|| serde_json::json!({ "m_66747E7D": 0, "m_89831602": 0 }));
         let targets = self
             .world
-            .tracked_targets(site, 0, center, radius, &ANY_FILTER)
+            .spatial_mut()
+            .and_then(|__w| __w.tracked_targets(site, 0, center, radius, &ANY_FILTER))
             .unwrap_or_default();
         // `STU_B5C87F3D` (shared Quick Melee `0043:24` breakable cone) uses `m_C33731A1`
         // as an INPUT variable (damage = var[476] = 30), NOT an output array! Overwriting
         // `m_C33731A1` with `Value::Array` corrupted `var[476]` and crashed `0043:10`.
         if node.class == "STU_B5C87F3D" {
-            let _broken = self.world.break_breakables_in_sphere(site, center, radius);
+            let _broken = self
+                .world
+                .combat_mut()
+                .is_some_and(|__w| __w.break_breakables_in_sphere(site, center, radius));
         } else if let Ok(Some(out_var)) = script_expr::lvalue(field(&node.fields, "m_C33731A1")) {
             let val = Value::Array(targets.into_iter().map(Value::Entity).collect());
             self.write(source_key(id, out_var), val)?;
@@ -63,16 +67,27 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 _ => self.world.position(site.entity),
             },
         ) {
-            let _broken = self.world.break_breakables_in_sphere(site, c, radius_hint);
+            let _broken = self
+                .world
+                .combat_mut()
+                .is_some_and(|__w| __w.break_breakables_in_sphere(site, c, radius_hint));
         }
         // Static room geometry has no dynamic rigid bodies. Actor knockback is
         // authored separately through ModifyHealth on the same landing.
-        if self.world.has_dynamic_map_rigid_bodies(site) == Some(false) {
+        if self
+            .world
+            .spatial()
+            .and_then(|__w| __w.has_dynamic_map_rigid_bodies(site))
+            == Some(false)
+        {
             return Ok(());
         }
         // A missing dynamic operand must not turn into a hit at the origin
         // or a radial push in place of a directed one.
-        let dynamic = self.world.can_simulate_physics_explosion(site);
+        let dynamic = self
+            .world
+            .movement()
+            .is_some_and(|__w| __w.can_simulate_physics_explosion(site));
         let center = match self.evaluate(id, node, field(&node.fields, "m_position"), None) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
             Some(Value::Entity(e)) if script_expr::valid_entity(e) => self.world.position(e),
@@ -102,16 +117,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             _ if dynamic && !field(&node.fields, "m_direction").is_null() => return Ok(()),
             _ => None,
         };
-        let _ = self.world.apply_physics_explosion(
-            site,
-            PhysicsExplosion {
-                center,
-                radius,
-                direction,
-                strength,
-                impulse,
-            },
-        );
+        if !self.world.movement_mut().is_some_and(|__w| {
+            __w.apply_physics_explosion(
+                site,
+                PhysicsExplosion {
+                    center,
+                    radius,
+                    direction,
+                    strength,
+                    impulse,
+                },
+            )
+        }) {
+            self.report(site, Issue::UnsupportedField("physics explosion service"));
+        }
         Ok(())
     }
 
@@ -184,12 +203,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => v,
             Some(Value::Entity(e)) if script_expr::valid_entity(e) => self
                 .world
-                .body_eye_position(e)
+                .spatial()
+                .and_then(|__w| __w.body_eye_position(e))
                 .or_else(|| self.world.position(e))
                 .unwrap_or([0.0; 3]),
             _ => self
                 .world
-                .body_eye_position(site.entity)
+                .spatial()
+                .and_then(|__w| __w.body_eye_position(site.entity))
                 .or_else(|| self.world.position(site.entity))
                 .unwrap_or([0.0; 3]),
         };
@@ -200,14 +221,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     [v[0] / len, v[1] / len, v[2] / len]
                 } else {
                     self.world
-                        .authored_forward(site.entity)
+                        .movement()
+                        .and_then(|__w| __w.authored_forward(site.entity))
                         .unwrap_or([0.0, 0.0, 1.0])
                 }
             }
             _ => self
                 .world
-                .authored_forward(site.entity)
-                .or_else(|| self.world.forward(site.entity))
+                .movement()
+                .and_then(|__w| __w.authored_forward(site.entity))
+                .or_else(|| {
+                    self.world
+                        .movement()
+                        .and_then(|__w| __w.forward(site.entity))
+                })
                 .unwrap_or([0.0, 0.0, 1.0]),
         };
         let Some(range) = ["m_range", "m_distance", "m_maxDistance", "m_244723D6"]
@@ -222,7 +249,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         let hit = self
             .world
-            .spatial_ray_cast(site, self.machine.frame, origin, direction, range)
+            .spatial()
+            .and_then(|__w| {
+                __w.spatial_ray_cast(site, self.machine.frame, origin, direction, range)
+            })
             .flatten();
         let (hit_bool, hit_pos, hit_norm, hit_dist) = if let Some(h) = hit {
             let pt = [
@@ -313,20 +343,21 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             );
             let origin = self
                 .world
-                .body_eye_position(site.entity)
+                .spatial()
+                .and_then(|__w| __w.body_eye_position(site.entity))
                 .or_else(|| self.world.position(site.entity));
             let dir = self
                 .world
-                .authored_forward(site.entity)
-                .or_else(|| self.world.forward(site.entity));
-            if let Some(contact) = self.world.generic_beam_contact(
-                site,
-                origin,
-                dir,
-                Some(20.0),
-                0.45,
-                &ANY_BEAM_FILTER,
-            ) {
+                .movement()
+                .and_then(|__w| __w.authored_forward(site.entity))
+                .or_else(|| {
+                    self.world
+                        .movement()
+                        .and_then(|__w| __w.forward(site.entity))
+                });
+            if let Some(contact) = self.world.combat().and_then(|__w| {
+                __w.generic_beam_contact(site, origin, dir, Some(20.0), 0.45, &ANY_BEAM_FILTER)
+            }) {
                 if let Some(e) = contact.entity {
                     target = e;
                     if let Ok(Some(out_var)) =
@@ -362,46 +393,37 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        if target != 0 && target != site.entity && self.world.entity_exists(target) == Some(false) {
+        if target != 0
+            && target != site.entity
+            && self
+                .world
+                .entities()
+                .and_then(|__w| __w.entity_exists(target))
+                == Some(false)
+        {
             self.post(id, Event::Finish(key.raw))?;
         }
         Ok(())
     }
 
     #[inline(never)]
-    pub(in crate::script_init) fn begin_modifier_control(
+    pub(in crate::script_init) fn begin_input_control_lock(
         &mut self,
         key: StateKey,
         node: &Node,
     ) -> Result<(), InitFault> {
         let id = key.instance;
-        // Evaluate authored scale/parameter fields so watched dependencies stay live.
-        for fname in [
-            "m_69A20070",
-            "m_10705336",
-            "m_9A86AC74",
-            "m_865D75D0",
-            "m_90C89D90",
-            "m_1A18950A",
-        ] {
-            let f = field(&node.fields, fname);
-            if !f.is_null() {
-                let _ = self.evaluate(id, node, f, None);
+        let block_a = self
+            .evaluate(id, node, field(&node.fields, "m_8A043AB4"), None)
+            .is_some_and(|v| truthy(&v));
+        let block_b = self
+            .evaluate(id, node, field(&node.fields, "m_C0D9CA3F"), None)
+            .is_some_and(|v| truthy(&v));
+        if block_a || block_b {
+            if let Some(state) = self.state_mut(key) {
+                state.kind = StateKind::InputControlLock { blocks_input: true };
             }
-        }
-        if node.class == "STU_E3C424E1" {
-            let block_a = self
-                .evaluate(id, node, field(&node.fields, "m_8A043AB4"), None)
-                .is_some_and(|v| truthy(&v));
-            let block_b = self
-                .evaluate(id, node, field(&node.fields, "m_C0D9CA3F"), None)
-                .is_some_and(|v| truthy(&v));
-            if block_a || block_b {
-                if let Some(state) = self.state_mut(key) {
-                    state.kind = StateKind::ModifierControl { blocks_input: true };
-                }
-                self.machine.control_blocked = true;
-            }
+            self.machine.control_blocked = true;
         }
         Ok(())
     }
@@ -487,11 +509,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     crate::script_init::Relocation::new(dest),
                     self.machine.frame.checked_add(1),
                 ) {
-                    let _ = self.world.queue_scripted_motion(
-                        site,
-                        frame,
-                        crate::script_init::ScriptedMotion::Teleport(reloc),
-                    );
+                    if self.world.movement_mut().and_then(|__w| {
+                        __w.queue_scripted_motion(
+                            site,
+                            frame,
+                            crate::script_init::ScriptedMotion::Teleport(reloc),
+                        )
+                    }) != Some(true)
+                    {
+                        self.report(site, Issue::UnsupportedField("teleport motion service"));
+                    }
                     // root teleports schedule Finish at their authored duration (104319 CA34CA).
                     if field(&node.fields, "m_0B1AA8CA").is_null() {
                         let duration = self
@@ -515,12 +542,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             for fname in ["m_3024B8FC", "m_FCA24F07"] {
                 let desc = field(&node.fields, fname);
                 let eff = field(desc, "m_58D56DD4");
-                if !eff.is_null() {
-                    let _ = self.evaluate(id, node, eff, None);
+                if !eff.is_null() && self.evaluate(id, node, eff, None).is_none() {
+                    self.report(site, Issue::UnsupportedField("blink effect descriptor"));
                 }
                 let ent = field(desc, "m_3E3E203A");
-                if !ent.is_null() {
-                    let _ = self.evaluate(id, node, ent, None);
+                if !ent.is_null() && self.evaluate(id, node, ent, None).is_none() {
+                    self.report(site, Issue::UnsupportedField("blink effect entity"));
                 }
             }
         }
@@ -555,7 +582,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             std::sync::LazyLock::new(|| serde_json::json!({ "m_66747E7D": 2, "m_89831602": 1 }));
         let hits = self
             .world
-            .tracked_targets(site, origin_entity, offset, radius, &HOSTILE_PROX_FILTER)
+            .spatial_mut()
+            .and_then(|__w| {
+                __w.tracked_targets(site, origin_entity, offset, radius, &HOSTILE_PROX_FILTER)
+            })
             .unwrap_or_default();
         let was_triggered = matches!(
             self.state(key).map(|s| s.kind),
@@ -580,69 +610,67 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     }
 
     #[inline(never)]
-    pub(in crate::script_init) fn begin_entity_status(
+    pub(in crate::script_init) fn begin_combat_status_mod(
         &mut self,
         key: StateKey,
         node: &Node,
-        mode: u8,
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        match mode {
-            1 => {
-                // `STU_C5D842D8`: Fortify / CC-immunity / `.03B` crit override status
-                let enabled = field(&node.fields, "m_B3FF693E").is_null()
-                    || self
-                        .evaluate(id, node, field(&node.fields, "m_B3FF693E"), None)
-                        .is_none_or(|v| truthy(&v));
-                let critical_profile = enabled
-                    .then(|| asset_guid(field(&node.fields, "m_D3F2EBDE")))
-                    .flatten();
-                let _ = self.world.set_combat_mod(
-                    site,
-                    Some(crate::script_init::CombatModEntry {
-                        stat: 0,
-                        multiplicative: true,
-                        value: 1.0,
-                        cc_immune: enabled,
-                        critical_profile,
-                    }),
-                );
-            }
-            2 => {
-                // `STU_B63ECEB8`: Contact-set entity link (Moira Biotic Grasp)
-                let _ = self.evaluate(id, node, field(&node.fields, "m_CA7AB946"), None);
-                self.register_tick(key, self.machine.now_ms);
-            }
-            3 => {
-                // `STU_75C1D62C`: Dynamic value sync
-                let val = self
-                    .evaluate(id, node, field(&node.fields, "m_value"), None)
-                    .or_else(|| self.evaluate(id, node, field(&node.fields, "m_814F8EC3"), None));
-                if let (Some(v), Ok(Some(out_var))) =
-                    (val, script_expr::lvalue(field(&node.fields, "m_D6968981")))
-                {
-                    self.write(source_key(id, out_var), v)?;
-                }
-            }
-            _ => {
-                // Evaluate authored target / scalar / dynamic inputs so watched links stay current.
-                for fname in [
-                    "m_target",
-                    "m_BBBF2499",
-                    "m_00D49978",
-                    "m_D7AC2990",
-                    "m_F2E6B51C",
-                    "m_BD2A95EE",
-                    "m_15C19570",
-                    "m_F35B6FEA",
-                ] {
-                    let f = field(&node.fields, fname);
-                    if !f.is_null() {
-                        let _ = self.evaluate(id, node, f, None);
-                    }
-                }
-            }
+        let enabled = field(&node.fields, "m_B3FF693E").is_null()
+            || self
+                .evaluate(id, node, field(&node.fields, "m_B3FF693E"), None)
+                .is_none_or(|v| truthy(&v));
+        let critical_profile = enabled
+            .then(|| asset_guid(field(&node.fields, "m_D3F2EBDE")))
+            .flatten();
+        if !self.world.combat_mut().is_some_and(|__w| {
+            __w.set_combat_mod(
+                site,
+                Some(crate::script_init::CombatModEntry {
+                    stat: 0,
+                    multiplicative: true,
+                    value: 1.0,
+                    cc_immune: enabled,
+                    critical_profile,
+                }),
+            )
+        }) {
+            self.report(site, Issue::UnsupportedField("combat status mod service"));
+        }
+        Ok(())
+    }
+
+    #[inline(never)]
+    pub(in crate::script_init) fn begin_contact_entity_link(
+        &mut self,
+        key: StateKey,
+        node: &Node,
+    ) -> Result<(), InitFault> {
+        let id = key.instance;
+        if self
+            .evaluate(id, node, field(&node.fields, "m_CA7AB946"), None)
+            .is_some()
+        {
+            self.register_tick(key, self.machine.now_ms);
+        }
+        Ok(())
+    }
+
+    #[inline(never)]
+    pub(in crate::script_init) fn begin_dynamic_value_sync(
+        &mut self,
+        key: StateKey,
+        node: &Node,
+    ) -> Result<(), InitFault> {
+        let id = key.instance;
+        let val = self
+            .evaluate(id, node, field(&node.fields, "m_value"), None)
+            .or_else(|| self.evaluate(id, node, field(&node.fields, "m_814F8EC3"), None));
+        if let (Some(v), Ok(Some(out_var))) =
+            (val, script_expr::lvalue(field(&node.fields, "m_D6968981")))
+        {
+            self.write(source_key(id, out_var), v)?;
         }
         Ok(())
     }

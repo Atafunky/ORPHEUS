@@ -46,7 +46,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         else {
             return Ok(());
         };
-        let rise = self.effective_button_held(11);
+        let rise = self.effective_button_held(crate::script_runtime::LOGICAL_BUTTON_JUMP);
         let descend = self.effective_button_held(12);
         let vy = if rise && !descend {
             vertical_speed
@@ -55,14 +55,21 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         } else {
             0.0
         };
-        let _ = self.world.apply_velocity_ops(
-            site,
-            self.machine.frame,
-            &[crate::script_init::VelocityOp::SetSpeed {
-                axis: crate::script_init::VelocityAxis::Vertical,
-                value: vy,
-            }],
-        );
+        if !{
+            let __arg1 = self.machine.frame;
+            self.world.movement_mut().is_some_and(|__w| {
+                __w.apply_velocity_ops(
+                    site,
+                    __arg1,
+                    &[crate::script_init::VelocityOp::SetSpeed {
+                        axis: crate::script_init::VelocityAxis::Vertical,
+                        value: vy,
+                    }],
+                )
+            })
+        } {
+            self.report(site, Issue::UnsupportedField("velocity ops service"));
+        }
         Ok(())
     }
 
@@ -111,24 +118,33 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             _ => self
                 .world
-                .forward(site.entity)
-                .or_else(|| self.world.authored_forward(site.entity)),
+                .movement()
+                .and_then(|__w| __w.forward(site.entity))
+                .or_else(|| {
+                    self.world
+                        .movement()
+                        .and_then(|__w| __w.authored_forward(site.entity))
+                }),
         };
         let mut wall_hit = false;
         if let (Some(pos), Some(fwd), Some(geom)) = (
             self.world.position(site.entity),
             dir,
-            self.world.hook_pull_geometry(site),
+            self.world
+                .movement()
+                .and_then(|__w| __w.hook_pull_geometry(site)),
         ) {
             let hlen = fwd[0].hypot(fwd[2]);
             if hlen > 1e-4 {
                 let unit = [fwd[0] / hlen, 0.0, fwd[2] / hlen];
                 let eff_dist = probe_dist.max(geom.radius);
                 let origin = [pos[0], pos[1] + geom.step_down.max(0.0) + 0.1, pos[2]];
-                if let Some(Some(hit)) =
+                if let Some(Some(hit)) = {
+                    let __arg1 = self.machine.frame;
                     self.world
-                        .spatial_ray_cast(site, self.machine.frame, origin, unit, eff_dist)
-                {
+                        .spatial()
+                        .and_then(|__w| __w.spatial_ray_cast(site, __arg1, origin, unit, eff_dist))
+                } {
                     let nhlen = hit.normal[0].hypot(hit.normal[2]);
                     if nhlen > 1e-4 {
                         let cos_inc = -(unit[0] * hit.normal[0] + unit[2] * hit.normal[2]) / nhlen;
@@ -173,7 +189,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         let Some(dir) = (match self.evaluate(id, node, field(&node.fields, "m_direction"), None) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
-            _ => self.world.authored_forward(site.entity),
+            _ => self
+                .world
+                .movement()
+                .and_then(|__w| __w.authored_forward(site.entity)),
         }) else {
             return Ok(());
         };
@@ -191,9 +210,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         } else {
             crate::script_init::VelocityOp::SetVector(vel)
         };
-        let _ = self
-            .world
-            .apply_velocity_ops(site, self.machine.frame, &[op]);
+        if !{
+            let __arg1 = self.machine.frame;
+            self.world
+                .movement_mut()
+                .is_some_and(|__w| __w.apply_velocity_ops(site, __arg1, &[op]))
+        } {
+            self.report(site, Issue::UnsupportedField("velocity ops service"));
+        }
         Ok(())
     }
 
@@ -224,14 +248,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .and_then(pool_number)
             .filter(|v| v.is_finite() && *v >= 0.0)
             .unwrap_or(0.0);
-        let _ = self.world.set_surface_target_mode(
-            site,
-            Some(crate::script_init::SurfaceTargetMode {
-                min_y,
-                stay_under_roof,
-                max_climb_height,
-            }),
-        );
+        if !self.world.movement_mut().is_some_and(|__w| {
+            __w.set_surface_target_mode(
+                site,
+                Some(crate::script_init::SurfaceTargetMode {
+                    min_y,
+                    stay_under_roof,
+                    max_climb_height,
+                }),
+            )
+        }) {
+            self.report(site, Issue::UnsupportedField("surface target mode service"));
+        }
         self.register_tick(key, self.machine.now_ms);
         Ok(())
     }
@@ -246,7 +274,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(id, node);
         let grounded_now = self
             .world
-            .movement_sample(site)
+            .movement()
+            .and_then(|__w| __w.movement_sample(site))
             .is_some_and(|sample| sample.air_ticks == 0);
         if grounded_now {
             self.post(id, Event::Finish(key.raw))?;
@@ -267,14 +296,21 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             let dz = dst[2] - src[2];
             let hlen = dx.hypot(dz);
             if hlen > 1e-3 {
-                let _ = self.world.apply_velocity_ops(
-                    site,
-                    self.machine.frame,
-                    &[crate::script_init::VelocityOp::SetHorizontalVector([
-                        dx / hlen * speed,
-                        dz / hlen * speed,
-                    ])],
-                );
+                if !{
+                    let __arg1 = self.machine.frame;
+                    self.world.movement_mut().is_some_and(|__w| {
+                        __w.apply_velocity_ops(
+                            site,
+                            __arg1,
+                            &[crate::script_init::VelocityOp::SetHorizontalVector([
+                                dx / hlen * speed,
+                                dz / hlen * speed,
+                            ])],
+                        )
+                    })
+                } {
+                    self.report(site, Issue::UnsupportedField("velocity ops service"));
+                }
             } else {
                 self.post(id, Event::Finish(key.raw))?;
             }

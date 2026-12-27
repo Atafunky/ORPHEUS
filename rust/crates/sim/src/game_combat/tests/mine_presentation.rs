@@ -2,6 +2,7 @@
 //! message and the frozen idle baseline, exercised through the room's own
 //! deploy path against a synthetic entity record.
 
+use crate::script_init::WorldEntities as _;
 use std::{
     io,
     sync::{Arc, Mutex},
@@ -695,7 +696,7 @@ fn unvalidated_presentation_message_does_not_enter_room_settlement() {
 #[test]
 fn mine_subject_does_not_treat_creator_body_as_controller() {
     use crate::script_expr::EntityRelation;
-    use crate::script_init::{Site, World};
+    use crate::script_init::Site;
 
     let pack = presentation_pack();
     let mut lane = MineLane::open(&pack);
@@ -745,7 +746,7 @@ fn hero_bodies(declarations: &[(&str, &str)]) -> Json {
 /// rather than silently picking the first record.
 #[test]
 fn hero_definition_resolves_only_an_unambiguous_body_declaration() {
-    use crate::script_init::{Site, World};
+    use crate::script_init::Site;
 
     let hero = "0x02E000000000000A";
     let mut pack = presentation_pack();

@@ -1,4 +1,5 @@
 use super::*;
+use crate::script_init::{WorldEntities as _, WorldMovement as _, WorldSpatial as _};
 use crate::{
     game_content::{MapCatalog, TaggedPlacementPosition},
     pvp_mode::START_IMMEDIATELY,

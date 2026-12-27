@@ -233,8 +233,7 @@ mod tests {
     use crate::{
         game_clock::FIRST_TICK, game_combat::PlayerBodyState, game_content::MapCatalog,
         game_heroes::SOLDIER, game_replication::BodyId, pvp_mode::START_IMMEDIATELY,
-        scene_assets::SceneAssets, script_init::World as _, script_wire::Value,
-        world::GAME_MODE_ENTITY,
+        scene_assets::SceneAssets, script_wire::Value, world::GAME_MODE_ENTITY,
     };
     use serde_json::Value as Json;
 
@@ -361,7 +360,12 @@ mod tests {
                 let params =
                     Variables::from([(0x8d, Value::Integer(side)), (0x8e, Value::Integer(weight))]);
                 let mut host = RoomScriptWorld::new(&mut room.world, publisher);
-                assert!(!host.route_game_message(site, topic + 1, &params));
+                assert!(!crate::script_init::WorldMessaging::route_game_message(
+                    &mut host,
+                    site,
+                    topic + 1,
+                    &params
+                ));
                 // Only the two upstream instance inputs are supplied by the test.
                 // The original broadcast reads them and binds the message slots.
                 mode_vm

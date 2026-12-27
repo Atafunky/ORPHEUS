@@ -444,13 +444,72 @@ fn control_block_interrupts_authored_channels_releases_buttons_and_recovers() {
         json!([0]),
     );
     fixture["fields"]["m_680A2CB2"] = json!([0, 1]);
+    struct CooldownWorld;
+    impl World for CooldownWorld {
+        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+            None
+        }
+        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn combat(&self) -> Option<&dyn WorldCombat> {
+            Some(self)
+        }
+        fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+            Some(self)
+        }
+    }
+    impl WorldCombat for CooldownWorld {
+        fn set_target_status(&mut self, _: Site, _: u64, _: &[u32], _: Variables) -> bool {
+            false
+        }
+        fn set_target_aura(
+            &mut self,
+            _: Site,
+            _: &[u32],
+            _: u64,
+            _: Option<f64>,
+            _: &Variables,
+            _: u64,
+        ) -> bool {
+            false
+        }
+        fn set_combat_mod(&mut self, _: Site, _: Option<CombatModEntry>) -> bool {
+            false
+        }
+        fn set_deflect_state(&mut self, _: Site, _: Option<DeflectState>) -> bool {
+            false
+        }
+        fn queue_health_change(&mut self, _: Site, _: u32, _: f64) -> bool {
+            false
+        }
+        fn queue_modify_health_with_instigator(
+            &mut self,
+            _: Site,
+            _: Option<u32>,
+            _: u32,
+            _: f64,
+            _: Option<[f64; 3]>,
+            _: Option<u64>,
+            _: HitTags,
+        ) -> bool {
+            false
+        }
+        fn break_breakables_in_sphere(&mut self, _: Site, _: [f64; 3], _: f64) -> bool {
+            false
+        }
+        fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+            Some(1.0)
+        }
+    }
+    let mut world = CooldownWorld;
     let mut component = Component::start(
         Arc::new(store(vec![fixture])),
         42,
-        Variables::from([(3652, Value::Float(1.0)), (60, Value::Float(0.0))]),
+        Variables::from([(60, Value::Float(0.0))]),
         vec![Root::new(1, 42)],
         0,
-        &mut EmptyWorld,
+        &mut world,
         MAX_INIT_WORK,
     )
     .unwrap();
@@ -562,13 +621,72 @@ fn ability_cooldown_restarts_and_stack_displacement_stops_the_running_ability() 
         json!([0, 3, 4]),
     );
     fixture["fields"]["m_680A2CB2"] = json!([0]);
+    struct CooldownWorld;
+    impl World for CooldownWorld {
+        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+            None
+        }
+        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn combat(&self) -> Option<&dyn WorldCombat> {
+            Some(self)
+        }
+        fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+            Some(self)
+        }
+    }
+    impl WorldCombat for CooldownWorld {
+        fn set_target_status(&mut self, _: Site, _: u64, _: &[u32], _: Variables) -> bool {
+            false
+        }
+        fn set_target_aura(
+            &mut self,
+            _: Site,
+            _: &[u32],
+            _: u64,
+            _: Option<f64>,
+            _: &Variables,
+            _: u64,
+        ) -> bool {
+            false
+        }
+        fn set_combat_mod(&mut self, _: Site, _: Option<CombatModEntry>) -> bool {
+            false
+        }
+        fn set_deflect_state(&mut self, _: Site, _: Option<DeflectState>) -> bool {
+            false
+        }
+        fn queue_health_change(&mut self, _: Site, _: u32, _: f64) -> bool {
+            false
+        }
+        fn queue_modify_health_with_instigator(
+            &mut self,
+            _: Site,
+            _: Option<u32>,
+            _: u32,
+            _: f64,
+            _: Option<[f64; 3]>,
+            _: Option<u64>,
+            _: HitTags,
+        ) -> bool {
+            false
+        }
+        fn break_breakables_in_sphere(&mut self, _: Site, _: [f64; 3], _: f64) -> bool {
+            false
+        }
+        fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+            Some(1.0)
+        }
+    }
+    let mut world = CooldownWorld;
     let mut component = Component::start(
         Arc::new(store(vec![fixture])),
         42,
-        Variables::from([(3652, Value::Float(1.0)), (60, Value::Float(0.032))]),
+        Variables::from([(60, Value::Float(0.032))]),
         vec![Root::new(1, 42)],
         0,
-        &mut EmptyWorld,
+        &mut world,
         MAX_INIT_WORK,
     )
     .unwrap();
@@ -597,7 +715,7 @@ fn ability_cooldown_restarts_and_stack_displacement_stops_the_running_ability() 
                     buttons: 8,
                     ..Command::default()
                 },
-                &mut EmptyWorld,
+                &mut world,
             )
             .unwrap();
     }
@@ -615,7 +733,7 @@ fn ability_cooldown_restarts_and_stack_displacement_stops_the_running_ability() 
         component
             .queue_message(1, 0x0240_0000_0000_0000 | message, Variables::new())
             .unwrap();
-        component.run_now(&mut EmptyWorld).unwrap();
+        component.run_now(&mut world).unwrap();
     }
     let snapshot = component.snapshot().unwrap();
     assert_eq!(snapshot.variables[&62], Value::Bool(false));
@@ -755,6 +873,20 @@ struct SprintWorld {
 }
 
 impl World for SprintWorld {
+    fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+        None
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldEntities for SprintWorld {
     fn native(&mut self, site: Site, config: &Json) -> Option<Value> {
         if site.graph != 0x0255 {
             return None;
@@ -769,11 +901,17 @@ impl World for SprintWorld {
             _ => None,
         }
     }
-    fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
-        None
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
     }
-    fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
-        None
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 
@@ -2218,6 +2356,20 @@ fn ai_control_state_finishes_at_begin_time_only_for_an_absent_owner_relation() {
     const FRAME: u32 = 100;
     struct AiWorld(Option<u32>);
     impl World for AiWorld {
+        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+            None
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for AiWorld {
         fn related_entity(
             &mut self,
             site: Site,
@@ -2229,11 +2381,17 @@ fn ai_control_state_finishes_at_begin_time_only_for_an_absent_owner_relation() {
             assert_eq!(entity, OWNER);
             self.0
         }
-        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
-            None
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
         }
-        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
-            None
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 
@@ -3383,6 +3541,14 @@ fn remote_set_var_routes_cross_entity_writes_to_world() {
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for RecordingWorld {
         fn write_foreign_entity_variable(
             &mut self,
             _site: Site,
@@ -3392,6 +3558,9 @@ fn remote_set_var_routes_cross_entity_writes_to_world() {
         ) -> bool {
             self.writes.push((target, variable, value));
             true
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
         }
     }
 

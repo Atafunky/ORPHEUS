@@ -1,3 +1,4 @@
+use crate::script_init::*;
 use std::{fs::File, path::PathBuf, sync::Arc};
 
 use flate2::read::GzDecoder;
@@ -30,25 +31,69 @@ struct ChargeReceiverHost {
 }
 
 impl World for ChargeReceiverHost {
-    fn player_stats_service_available(&self, site: Site) -> Option<bool> {
-        (site.entity == OWNER).then_some(false)
-    }
-
-    fn ruleset(&mut self, id: u32) -> Option<Value> {
-        (id == RULESET_GATE).then_some(Value::Bool(self.ruleset_blocks))
-    }
-
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
+    }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+    fn presentation(&self) -> Option<&dyn WorldPresentation> {
+        Some(self)
+    }
+    fn presentation_mut(&mut self) -> Option<&mut dyn WorldPresentation> {
+        Some(self)
+    }
+}
+impl WorldMessaging for ChargeReceiverHost {
     fn queue_room_message(&mut self, _: Site, target: u32, message: RoomMessage) -> bool {
         self.outgoing.push((target, message));
         true
+    }
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
+    fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
+    }
+}
+impl WorldEntities for ChargeReceiverHost {
+    fn ruleset(&mut self, id: u32) -> Option<Value> {
+        (id == RULESET_GATE).then_some(Value::Bool(self.ruleset_blocks))
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
+    }
+}
+impl WorldPresentation for ChargeReceiverHost {
+    fn player_stats_service_available(&self, site: Site) -> Option<bool> {
+        (site.entity == OWNER).then_some(false)
+    }
+    fn record_player_stat(&mut self, _site: Site, _target: u32, _stat: u64, _amount: f64) -> bool {
+        false
     }
 }
 

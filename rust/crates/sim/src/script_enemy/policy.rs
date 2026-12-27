@@ -326,11 +326,19 @@ impl EnemyScripts {
         attach: Option<(u32, f64)>,
     ) -> Result<Option<u16>, String> {
         let staff_graph = graphs
-            .witch_staff_status_graph()
-            .ok_or_else(|| "missing witch staff status graph".to_string())?;
+            .find_graph(|graph| {
+                graph.sync_vars.iter().any(|var| var.0 == Some(1606))
+                    && graph.sync_vars.iter().any(|var| var.0 == Some(1900))
+                    && graph
+                        .nodes
+                        .iter()
+                        .any(|node| node.class == "STUStatescriptStateModifyHealth")
+            })
+            .map(|graph| graph.index)
+            .ok_or_else(|| "missing status aura healing graph".to_string())?;
         self.with_body_world(graphs, binding, vitals, |body, world| {
             if let Some((source, instance)) = detach {
-                body.detach_witch_staff(instance, staff_graph, world)?;
+                body.detach_status_script(instance, staff_graph, world)?;
                 if let Some(mut npc) = world.world.get_mut::<ScriptNpcPairComponent>(world.subject)
                 {
                     npc.control_records
@@ -339,7 +347,14 @@ impl EnemyScripts {
                 }
             }
             attach
-                .map(|(source, amount)| body.attach_witch_staff(staff_graph, source, amount, world))
+                .map(|(source, amount)| {
+                    body.attach_status_script(
+                        staff_graph,
+                        source,
+                        Variables::from([(42, Value::Float(amount))]),
+                        world,
+                    )
+                })
                 .transpose()
         })
     }

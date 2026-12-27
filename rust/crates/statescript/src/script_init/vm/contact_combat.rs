@@ -66,7 +66,11 @@ impl<'graph> Vm<'graph, '_, '_> {
         };
         let sample_site = self.site(key.instance, tracker);
         if self.graphs.static_ray_category(profile).is_none()
-            || self.world.room_actor_identity(sample_site.entity).is_none()
+            || self
+                .world
+                .entities()
+                .and_then(|__w| __w.room_actor_identity(sample_site.entity))
+                .is_none()
         {
             // Loading and projection-only callers have no posed room body.
             return Ok(());
@@ -100,7 +104,11 @@ impl<'graph> Vm<'graph, '_, '_> {
                 return Ok(());
             }
         };
-        let Some(targets) = self.world.contact_volume_targets(sample_site, sample) else {
+        let Some(targets) = self
+            .world
+            .spatial()
+            .and_then(|__w| __w.contact_volume_targets(sample_site, sample))
+        else {
             // No authored profile or no posed sample. The animation has its own lifecycle.
             return Ok(());
         };
@@ -135,7 +143,10 @@ impl<'graph> Vm<'graph, '_, '_> {
                     return Ok(());
                 }
             };
-            let forward = self.world.authored_forward(site.entity);
+            let forward = self
+                .world
+                .movement()
+                .and_then(|__w| __w.authored_forward(site.entity));
             let mut changes = Vec::with_capacity(targets.len());
             for target in &targets {
                 self.spend("contact damage target")?;
@@ -155,9 +166,9 @@ impl<'graph> Vm<'graph, '_, '_> {
                 }
             }
             if !changes.is_empty()
-                && !self
-                    .world
-                    .queue_contact_damage(site, source_frame, amount, &changes)
+                && !self.world.combat_mut().is_some_and(|__w| {
+                    __w.queue_contact_damage(site, source_frame, amount, &changes)
+                })
             {
                 self.report(site, Issue::UnsupportedField("contact damage request"));
                 return Ok(());

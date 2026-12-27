@@ -62,8 +62,28 @@ fn hero_resources_follow_authored_primary_bodies_and_preserve_caller_values() {
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for Subject {
         fn entity_hero(&self, site: Site, entity: u32) -> Option<u64> {
             (entity == site.entity).then_some(self.hero)
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
     for pair in case["pairs"].as_array().unwrap() {

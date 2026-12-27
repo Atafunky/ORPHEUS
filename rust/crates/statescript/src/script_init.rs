@@ -321,10 +321,12 @@ pub use world::{
     CapsulePlacement, CombatModEntry, ContactTarget, ContactVolume, CreationKind, DeflectState,
     EmptyWorld, EntityCreation, GenericBeamContact, GroundWave, HealthTargetFacts, HitTags,
     HookPullGeometry, HostEvent, HostHealthContext, LandingSelection, MovementSample,
-    NamedPoolLoss, PetSpawn, PhysicsExplosion, PlayScript, Relocation, RoomBodyIdentity, RoomCue,
-    RoomCueSpeaker, RoomEntityStatus, RoomMessage, RoomPublication, ScriptedMotion, Site,
-    SweptDisplacement, TargetTagEffect, TargetTagEffects, TargetTagSnapshot, TrackedTarget,
-    VelocityAxis, VelocityOp, ViewSightProfile, ViewTargetQuery, World, named_pool_records,
+    NamedPoolLoss, PetSpawn, PhysicsExplosion, PlacementProbeSpawn, PlayScript, Relocation,
+    RoomBodyIdentity, RoomCue, RoomCueSpeaker, RoomEntityStatus, RoomMessage, RoomPublication,
+    ScriptedMotion, Site, SweptDisplacement, TargetTagEffect, TargetTagEffects, TargetTagSnapshot,
+    TrackedTarget, VelocityAxis, VelocityOp, ViewSightProfile, ViewTargetQuery, WallContactState,
+    World, WorldCombat, WorldEntities, WorldMessaging, WorldMovement, WorldPresentation,
+    WorldSpatial, WorldSpawnsAi, named_pool_records,
 };
 pub use world_types::RailArrival;
 

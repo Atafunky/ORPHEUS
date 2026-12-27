@@ -1,4 +1,5 @@
 use super::*;
+use crate::script_init::*;
 use crate::{
     collision_cache::{CollisionCache, Mesh, Triangle},
     game_bots::{BotCatalog, BotWalk},
@@ -174,9 +175,162 @@ fn prepared_earthshatter_wave_settles_authored_damage_as_it_reaches_each_bot() {
         fn position(&mut self, entity: u32) -> Option<Vec3> {
             Some(self.frame.actor_pose(entity)?.0)
         }
+        fn combat(&self) -> Option<&dyn WorldCombat> {
+            Some(self)
+        }
+        fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+            Some(self)
+        }
+        fn movement(&self) -> Option<&dyn WorldMovement> {
+            Some(self)
+        }
+        fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+            Some(self)
+        }
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldCombat for Host {
+        fn ground_wave_targets(&self, site: Site, w: &GroundWave, reach: f64) -> Option<Vec<u32>> {
+            assert_eq!(
+                (w.speed, w.distance),
+                (40.0 * self.scale, 20.0 * self.scale)
+            );
+            self.frame.ground_wave_targets(site.entity, w, reach)
+        }
+        fn queue_health_changes(&mut self, _: Site, changes: &[(u32, f64)]) -> bool {
+            self.requests.queue_health_changes(&self.frame, changes)
+        }
+        fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+            false
+        }
+        fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+            false
+        }
+        fn set_target_status(
+            &mut self,
+            _site: Site,
+            _effect: u64,
+            _targets: &[u32],
+            _params: Variables,
+        ) -> bool {
+            false
+        }
+        fn set_target_aura(
+            &mut self,
+            _site: Site,
+            _targets: &[u32],
+            _effect: u64,
+            _param: Option<f64>,
+            _parameters: &Variables,
+            _elapsed_ms: u64,
+        ) -> bool {
+            false
+        }
+        fn break_breakables_in_sphere(
+            &mut self,
+            _site: Site,
+            _center: [f64; 3],
+            _radius: f64,
+        ) -> bool {
+            false
+        }
+        fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+            false
+        }
+        fn queue_modify_health_with_instigator(
+            &mut self,
+            _site: Site,
+            _instigator: Option<u32>,
+            _target: u32,
+            _delta: f64,
+            _impulse: Option<[f64; 3]>,
+            _loadout: Option<u64>,
+            _tags: HitTags,
+        ) -> bool {
+            false
+        }
+        fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+            None
+        }
+    }
+    impl WorldMovement for Host {
         fn authored_position(&mut self, _: u32) -> Option<Vec3> {
             Some(self.ray_origin)
         }
+        fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+            false
+        }
+        fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+            false
+        }
+        fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+            false
+        }
+        fn execute_recall(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _lookback: f64,
+            _dur: f64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+            false
+        }
+        fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+            false
+        }
+        fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn queue_scripted_motion(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _motion: ScriptedMotion,
+        ) -> Option<bool> {
+            None
+        }
+        fn set_surface_target_mode(
+            &mut self,
+            _site: Site,
+            _mode: Option<SurfaceTargetMode>,
+        ) -> bool {
+            false
+        }
+        fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn set_wall_contact_state(
+            &mut self,
+            _site: Site,
+            _contact: bool,
+        ) -> Option<WallContactState> {
+            None
+        }
+        fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
+        }
+    }
+    impl WorldSpatial for Host {
         fn ability_ground_ray(
             &self,
             site: Site,
@@ -189,18 +343,56 @@ fn prepared_earthshatter_wave_settles_authored_damage_as_it_reaches_each_bot() {
             self.frame
                 .profile_ray_cast(site, frame, origin, direction, length, 0x1fdf)
         }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
+        }
+    }
+    impl WorldEntities for Host {
         fn body_scale(&mut self, _: Site, _: u32, _: &Value) -> Option<f64> {
             Some(self.scale)
         }
-        fn ground_wave_targets(&self, site: Site, w: &GroundWave, reach: f64) -> Option<Vec<u32>> {
-            assert_eq!(
-                (w.speed, w.distance),
-                (40.0 * self.scale, 20.0 * self.scale)
-            );
-            self.frame.ground_wave_targets(site.entity, w, reach)
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
         }
-        fn queue_health_changes(&mut self, _: Site, changes: &[(u32, f64)]) -> bool {
-            self.requests.queue_health_changes(&self.frame, changes)
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
     let path = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap())
@@ -431,8 +623,68 @@ fn shockwave_wire_projection_emits_traveled_distance_and_networked_action_effect
         fn position(&mut self, _: u32) -> Option<Vec3> {
             None
         }
+        fn combat(&self) -> Option<&dyn crate::script_init::WorldCombat> {
+            Some(self)
+        }
+        fn combat_mut(&mut self) -> Option<&mut dyn crate::script_init::WorldCombat> {
+            Some(self)
+        }
+    }
+    impl crate::script_init::WorldCombat for GenericWorld {
         fn shockwave_targets(&mut self, _: crate::script_init::Site, _: f64) -> Option<Vec<u32>> {
             Some(Vec::new())
+        }
+        fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+            false
+        }
+        fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+            false
+        }
+        fn set_target_status(
+            &mut self,
+            _site: Site,
+            _effect: u64,
+            _targets: &[u32],
+            _params: Variables,
+        ) -> bool {
+            false
+        }
+        fn set_target_aura(
+            &mut self,
+            _site: Site,
+            _targets: &[u32],
+            _effect: u64,
+            _param: Option<f64>,
+            _parameters: &Variables,
+            _elapsed_ms: u64,
+        ) -> bool {
+            false
+        }
+        fn break_breakables_in_sphere(
+            &mut self,
+            _site: Site,
+            _center: [f64; 3],
+            _radius: f64,
+        ) -> bool {
+            false
+        }
+        fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+            false
+        }
+        fn queue_modify_health_with_instigator(
+            &mut self,
+            _site: Site,
+            _instigator: Option<u32>,
+            _target: u32,
+            _delta: f64,
+            _impulse: Option<[f64; 3]>,
+            _loadout: Option<u64>,
+            _tags: HitTags,
+        ) -> bool {
+            false
+        }
+        fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+            None
         }
     }
     let mut world = GenericWorld;

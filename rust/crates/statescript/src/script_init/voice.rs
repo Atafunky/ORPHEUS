@@ -86,21 +86,24 @@ impl crate::script_voice::Host for VoiceHost<'_, '_, '_, '_> {
         let site = self.check()?;
         self.vm
             .world
-            .voice_context(site)
+            .presentation_mut()
+            .and_then(|__w| __w.voice_context(site))
             .ok_or(VoiceFault::Service("voice stimulus context"))
     }
     fn manager(&mut self) -> Result<bool, VoiceFault> {
         let site = self.check()?;
         self.vm
             .world
-            .voice_manager(site)
+            .presentation_mut()
+            .and_then(|__w| __w.voice_manager(site))
             .ok_or(VoiceFault::Service("voice manager lookup"))
     }
     fn clock(&mut self) -> Result<f64, VoiceFault> {
         let site = self.check()?;
         self.vm
             .world
-            .voice_clock(site, self.vm.machine.now_ms)
+            .presentation_mut()
+            .and_then(|__w| __w.voice_clock(site, self.vm.machine.now_ms))
             .ok_or(VoiceFault::Service("voice global clock"))
     }
     fn scalar(&mut self, field_name: &'static str, initial: Value) -> Result<Value, VoiceFault> {
@@ -120,7 +123,8 @@ impl crate::script_voice::Host for VoiceHost<'_, '_, '_, '_> {
         let stimulus = self
             .vm
             .world
-            .voice_stimulus(site, guid)
+            .presentation_mut()
+            .and_then(|__w| __w.voice_stimulus(site, guid))
             .ok_or(VoiceFault::Service("voice stimulus resource"))?;
         if stimulus.is_some_and(|stimulus| stimulus.guid != guid) {
             return Err(VoiceFault::Service("voice stimulus resource"));
@@ -131,7 +135,8 @@ impl crate::script_voice::Host for VoiceHost<'_, '_, '_, '_> {
         let site = self.check()?;
         self.vm
             .world
-            .voice_allow(site, stimulus)
+            .presentation_mut()
+            .and_then(|__w| __w.voice_allow(site, stimulus))
             .ok_or(VoiceFault::Service("voice stimulus permission"))
     }
     fn targets(&mut self) -> Result<Vec<u32>, VoiceFault> {
@@ -167,7 +172,12 @@ impl crate::script_voice::Host for VoiceHost<'_, '_, '_, '_> {
         targets: &[u32],
     ) -> Result<u32, VoiceFault> {
         let site = self.check()?;
-        let actor = if self.vm.world.voice_actor_required(site, stimulus) {
+        let actor = if self
+            .vm
+            .world
+            .presentation()
+            .is_some_and(|__w| __w.voice_actor_required(site, stimulus))
+        {
             Some(
                 self.vm
                     .evaluate(
@@ -183,7 +193,10 @@ impl crate::script_voice::Host for VoiceHost<'_, '_, '_, '_> {
         };
         self.vm
             .world
-            .voice_submit(site, stimulus, targets, actor.as_ref())
+            .presentation_mut()
+            .map_or(Err("capability unavailable"), |__w| {
+                __w.voice_submit(site, stimulus, targets, actor.as_ref())
+            })
             .map_err(VoiceFault::Service)?
             .ok_or(VoiceFault::Service("voice stimulus submission"))
     }
@@ -191,14 +204,16 @@ impl crate::script_voice::Host for VoiceHost<'_, '_, '_, '_> {
         let site = self.check()?;
         self.vm
             .world
-            .voice_duration(site, handle, guid, mode)
+            .presentation_mut()
+            .and_then(|__w| __w.voice_duration(site, handle, guid, mode))
             .ok_or(VoiceFault::Service("voice duration status"))
     }
     fn part(&mut self, number: u16) -> Result<f64, VoiceFault> {
         let site = self.check()?;
         self.vm
             .world
-            .voice_part(site, number)
+            .presentation_mut()
+            .and_then(|__w| __w.voice_part(site, number))
             .ok_or(VoiceFault::Service("voice next part"))
     }
 }
@@ -221,7 +236,12 @@ impl Vm<'_, '_, '_> {
                 .graph(key.instance)
                 .state(usize::from(key.raw))
                 .expect("voice state");
-            self.world.voice_context(self.site(key.instance, node));
+            {
+                let __arg0 = self.site(key.instance, node);
+                self.world
+                    .presentation_mut()
+                    .and_then(|__w| __w.voice_context(__arg0))
+            };
             self.machine
                 .queues
                 .retain(key.instance, |_, event| event.state() != Some(key.raw));
@@ -467,7 +487,12 @@ impl InstanceContext<'_> {
 impl Context for InstanceContext<'_> {
     fn viewer_team(&mut self) -> Option<i8> {
         self.read_native = true;
-        self.world.viewer_team(self.site)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .and_then(|__w| __w.viewer_team(__arg0))
+        }
     }
 
     fn strict(&self) -> bool {
@@ -490,7 +515,9 @@ impl Context for InstanceContext<'_> {
         slot: usize,
         cosmetic: crate::script_expr::EquippedCosmetic,
     ) -> Option<u64> {
-        self.world.equipped_cosmetic(entity, slot, cosmetic)
+        self.world
+            .presentation()
+            .and_then(|__w| __w.equipped_cosmetic(entity, slot, cosmetic))
     }
 
     fn asset_texture(&mut self, action: u64) -> Option<u64> {
@@ -547,14 +574,22 @@ impl Context for InstanceContext<'_> {
 
     fn ruleset(&mut self, id: u32) -> Value {
         match self.read(VarKey::Entity(id)) {
-            Value::Null => self.world.ruleset(id).unwrap_or(Value::Integer(0)),
+            Value::Null => self
+                .world
+                .entities_mut()
+                .and_then(|__w| __w.ruleset(id))
+                .unwrap_or(Value::Integer(0)),
             value => value,
         }
     }
 
     fn optional_ruleset(&mut self, id: u32) -> Option<Value> {
         match self.read(VarKey::Entity(id)) {
-            Value::Null => self.world.ruleset(id).filter(|value| *value != Value::Null),
+            Value::Null => self
+                .world
+                .entities_mut()
+                .and_then(|__w| __w.ruleset(id))
+                .filter(|value| *value != Value::Null),
             value => Some(value),
         }
     }
@@ -564,11 +599,15 @@ impl Context for InstanceContext<'_> {
             return Some(true);
         }
         self.read_native = true;
-        self.world.ruleset_present(id)
+        self.world
+            .entities()
+            .and_then(|__w| __w.ruleset_present(id))
     }
 
     fn entity_ruleset(&mut self, entity: u32, id: u32) -> Option<Value> {
-        self.world.entity_ruleset(entity, id)
+        self.world
+            .entities_mut()
+            .and_then(|__w| __w.entity_ruleset(entity, id))
     }
 
     fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
@@ -576,11 +615,19 @@ impl Context for InstanceContext<'_> {
     }
     fn entity_velocity(&mut self, entity: u32) -> script_expr::VelocityQuery {
         self.read_native = true;
-        self.world.entity_velocity(entity)
+        self.world
+            .movement()
+            .map_or(script_expr::VelocityQuery::Unavailable, |__w| {
+                __w.entity_velocity(entity)
+            })
     }
     fn body_angle(&mut self, entity: u32, axis: script_expr::BodyAngle) -> script_expr::AngleQuery {
         self.read_native = true;
-        self.world.body_angle(entity, axis)
+        self.world
+            .movement()
+            .map_or(script_expr::AngleQuery::Unavailable, |__w| {
+                __w.body_angle(entity, axis)
+            })
     }
 
     fn entity_exists(&mut self, entity: u32) -> Option<bool> {
@@ -588,50 +635,67 @@ impl Context for InstanceContext<'_> {
             return Some(true);
         }
         self.read_native = true;
-        self.world.entity_exists(entity)
+        self.world
+            .entities()
+            .and_then(|__w| __w.entity_exists(entity))
     }
 
     fn known_position(&mut self, entity: u32) -> Option<[f64; 3]> {
         self.read_native = true;
-        self.world.known_position(entity)
+        self.world
+            .movement()
+            .and_then(|__w| __w.known_position(entity))
     }
 
     fn forward(&mut self, entity: u32) -> Option<[f64; 3]> {
-        self.world.forward(entity)
+        self.world.movement().and_then(|__w| __w.forward(entity))
     }
 
     fn pitch(&mut self, entity: u32) -> Option<f64> {
-        self.world.pitch(entity)
+        self.world.movement().and_then(|__w| __w.pitch(entity))
     }
 
     fn authored_position(&mut self, entity: u32) -> Option<[f64; 3]> {
         self.read_native = true;
-        self.world.authored_position(entity)
+        self.world
+            .movement_mut()
+            .and_then(|__w| __w.authored_position(entity))
+            .or_else(|| self.world.position(entity))
     }
 
     fn body_hardpoint_position(&mut self, entity: u32, hardpoint: u64) -> Option<[f64; 3]> {
         self.read_native = true;
-        self.world.placement_hardpoint_position(entity, hardpoint)
+        self.world
+            .spatial()
+            .and_then(|__w| __w.placement_hardpoint_position(entity, hardpoint))
     }
 
     fn point_in_placement_area(&mut self, area: u32, point: [f64; 3]) -> Option<bool> {
         self.read_native = true;
-        self.world.point_in_placement_area(area, point)
+        self.world
+            .spatial()
+            .and_then(|__w| __w.point_in_placement_area(area, point))
     }
 
     fn authored_forward(&mut self, entity: u32) -> Option<[f64; 3]> {
         self.read_native = true;
-        self.world.authored_forward(entity)
+        self.world
+            .movement()
+            .and_then(|__w| __w.authored_forward(entity))
     }
 
     fn body_eye_position(&mut self, entity: u32) -> Option<[f64; 3]> {
         self.read_native = true;
-        self.world.body_eye_position(entity)
+        self.world
+            .spatial()
+            .and_then(|__w| __w.body_eye_position(entity))
     }
 
     fn body_hardpoint_frame(&mut self, entity: u32, hardpoint: u64) -> Option<[f64; 16]> {
         self.read_native = true;
-        self.world.body_hardpoint_frame(entity, hardpoint)
+        self.world
+            .spatial()
+            .and_then(|__w| __w.body_hardpoint_frame(entity, hardpoint))
     }
 
     fn body_hardpoint_fallback_position(
@@ -641,32 +705,47 @@ impl Context for InstanceContext<'_> {
     ) -> Option<[f64; 3]> {
         self.read_native = true;
         self.world
-            .body_hardpoint_fallback_position(entity, hardpoint)
+            .spatial()
+            .and_then(|__w| __w.body_hardpoint_fallback_position(entity, hardpoint))
     }
 
     fn body_bone_point(&mut self, entity: u32, bone: u64, local: [f64; 3]) -> Option<[f64; 3]> {
         self.read_native = true;
-        self.world.body_bone_point(entity, bone, local)
+        self.world
+            .spatial_mut()
+            .and_then(|__w| __w.body_bone_point(entity, bone, local))
     }
 
     fn body_has_hardpoint(&mut self, entity: u32, hardpoint: u64) -> Option<bool> {
         self.read_native = true;
-        self.world.body_has_hardpoint(self.site, entity, hardpoint)
+        {
+            let __arg0 = self.site;
+            self.world
+                .spatial()
+                .and_then(|__w| __w.body_has_hardpoint(__arg0, entity, hardpoint))
+        }
     }
 
     fn body_active(&mut self) -> Option<bool> {
         self.read_native = true;
-        self.world.body_active(self.site)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .and_then(|__w| __w.body_active(__arg0))
+        }
     }
 
     fn spatial_candidates(&mut self) -> Option<&[script_expr::SpatialCandidate]> {
         self.read_native = true;
-        self.world.spatial_candidates()
+        self.world
+            .spatial()
+            .and_then(|__w| __w.spatial_candidates())
     }
 
     fn room_entities(&mut self) -> Option<&BTreeMap<u32, script_expr::RoomEntityFacts>> {
         self.read_native = true;
-        self.world.room_entities()
+        self.world.entities().and_then(|__w| __w.room_entities())
     }
 
     fn settled_health_target(&self, entity: u32) -> Option<&HealthTargetFacts> {
@@ -675,7 +754,9 @@ impl Context for InstanceContext<'_> {
 
     fn spatial_line_clear(&mut self, origin: [f64; 3], target: [f64; 3]) -> Option<bool> {
         self.read_native = true;
-        self.world.spatial_line_clear(origin, target)
+        self.world
+            .spatial()
+            .and_then(|__w| __w.spatial_line_clear(origin, target))
     }
 
     fn spatial_ray_cast(
@@ -685,13 +766,13 @@ impl Context for InstanceContext<'_> {
         max_distance: f64,
     ) -> Option<Option<script_expr::SpatialRayHit>> {
         self.read_native = true;
-        self.world.spatial_ray_cast(
-            self.site,
-            self.machine.frame,
-            origin,
-            direction,
-            max_distance,
-        )
+        {
+            let __arg0 = self.site;
+            let __arg1 = self.machine.frame;
+            self.world.spatial().and_then(|__w| {
+                __w.spatial_ray_cast(__arg0, __arg1, origin, direction, max_distance)
+            })
+        }
     }
 
     fn spatial_actor_ray_cast(
@@ -702,28 +783,37 @@ impl Context for InstanceContext<'_> {
         targets: &[u32],
     ) -> Option<Option<script_expr::SpatialActorRayHit>> {
         self.read_native = true;
-        self.world.spatial_actor_ray_cast(
-            self.site,
-            self.machine.frame,
-            origin,
-            direction,
-            max_distance,
-            targets,
-        )
+        {
+            let __arg0 = self.site;
+            let __arg1 = self.machine.frame;
+            self.world.spatial().and_then(|__w| {
+                __w.spatial_actor_ray_cast(__arg0, __arg1, origin, direction, max_distance, targets)
+            })
+        }
     }
 
     fn combat_targets(&mut self, config: &Json) -> Option<Vec<u32>> {
         self.read_native = true;
-        self.world.combat_targets(self.site, config)
+        {
+            let __arg0 = self.site;
+            self.world
+                .combat()
+                .and_then(|__w| __w.combat_targets(__arg0, config))
+        }
     }
     fn live_tag_targets(&mut self, tag: u64) -> Option<Vec<u32>> {
-        let targets = self.world.live_tag_targets(self.site, tag)?;
+        let targets = {
+            let __arg0 = self.site;
+            self.world
+                .spatial()
+                .and_then(|__w| __w.live_tag_targets(__arg0, tag))
+        }?;
         self.read_native = true;
         Some(targets)
     }
 
     fn static_target(&mut self, tag: u64) -> Option<u32> {
-        self.world.static_target(tag)
+        self.world.spatial().and_then(|__w| __w.static_target(tag))
     }
 
     fn random_u64(&mut self) -> Option<u64> {
@@ -732,12 +822,22 @@ impl Context for InstanceContext<'_> {
 
     fn fixed_random_index(&mut self) -> Option<i64> {
         self.read_native = true;
-        self.world.fixed_random_index(self.site)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities_mut()
+                .and_then(|__w| __w.fixed_random_index(__arg0))
+        }
     }
 
     fn fixed_random(&mut self, index: i64, low: i32, high: i32) -> Option<i32> {
         self.read_native = true;
-        self.world.fixed_random(self.site, index, low, high)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities_mut()
+                .and_then(|__w| __w.fixed_random(__arg0, index, low, high))
+        }
     }
 
     fn body_scale(&mut self, entity: u32) -> Option<f64> {
@@ -747,41 +847,83 @@ impl Context for InstanceContext<'_> {
         } else {
             Value::Null
         };
-        self.world.body_scale(self.site, entity, &scale_override)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities_mut()
+                .and_then(|__w| __w.body_scale(__arg0, entity, &scale_override))
+        }
     }
 
     fn body_health(&mut self, entity: u32, kind: Option<PoolKind>, maximum: bool) -> Option<f64> {
         self.read_native = true;
-        self.world.entity_health(self.site, entity, kind, maximum)
+        {
+            let __arg0 = self.site;
+            self.world
+                .combat()
+                .and_then(|__w| __w.entity_health(__arg0, entity, kind, maximum))
+        }
     }
 
     fn temporary_shield_current(&mut self, identifier: u64) -> Option<f64> {
         self.read_native = true;
-        self.world.temporary_shield_current(self.site, identifier)
+        {
+            let __arg0 = self.site;
+            self.world
+                .combat()
+                .and_then(|__w| __w.temporary_shield_current(__arg0, identifier))
+        }
     }
 
     fn temporary_armour_current(&mut self, identifier: u64) -> Option<f64> {
         self.read_native = true;
-        self.world.temporary_armour_current(self.site, identifier)
+        {
+            let __arg0 = self.site;
+            self.world
+                .combat()
+                .and_then(|__w| __w.temporary_armour_current(__arg0, identifier))
+        }
     }
 
     fn total_health(&mut self, entity: u32) -> script_expr::HealthQuery {
         self.read_native = true;
-        self.world.total_health(self.site, entity)
+        {
+            let __arg0 = self.site;
+            self.world
+                .combat()
+                .map_or(script_expr::HealthQuery::Unavailable, |__w| {
+                    __w.total_health(__arg0, entity)
+                })
+        }
     }
     fn body_display_name(&mut self, entity: u32) -> Option<String> {
         self.read_native = true;
-        self.world.body_display_name(self.site, entity)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .and_then(|__w| __w.body_display_name(__arg0, entity))
+        }
     }
 
     fn entity_team(&mut self, entity: u32) -> Option<i8> {
         self.read_native = true;
-        self.world.entity_team(self.site, entity)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .and_then(|__w| __w.entity_team(__arg0, entity))
+        }
     }
 
     fn entity_hero(&mut self, entity: u32) -> Option<u64> {
         self.read_native = true;
-        self.world.entity_hero(self.site, entity)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .and_then(|__w| __w.entity_hero(__arg0, entity))
+        }
     }
 
     fn hero_gameplay_entity(&mut self, hero: u64) -> Option<u64> {
@@ -790,9 +932,13 @@ impl Context for InstanceContext<'_> {
 
     fn hero_definition(&mut self, hero: u64) -> Option<u64> {
         self.read_native = true;
-        self.world
-            .hero_definition(self.site, hero)
-            .or_else(|| self.graphs.hero_gameplay_entity(hero))
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .and_then(|__w| __w.hero_definition(__arg0, hero))
+        }
+        .or_else(|| self.graphs.hero_gameplay_entity(hero))
     }
 
     fn entity_knockback_scale(&mut self, entity: u32) -> f64 {
@@ -802,31 +948,62 @@ impl Context for InstanceContext<'_> {
                 return scale;
             }
         }
-        self.world.entity_knockback_scale(self.site, entity)
+        {
+            let __arg0 = self.site;
+            self.world
+                .combat()
+                .map_or(0.0, |__w| __w.entity_knockback_scale(__arg0, entity))
+        }
     }
     fn entity_definition(&mut self, entity: u32) -> Option<u64> {
         self.read_native = true;
-        self.world.entity_definition(self.site, entity)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .and_then(|__w| __w.entity_definition(__arg0, entity))
+        }
     }
 
     fn engine_setting(&mut self, key: u32) -> script_expr::EngineSetting {
         self.read_native = true;
-        self.world.engine_setting(self.site, key)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .map_or(script_expr::EngineSetting::Unavailable, |__w| {
+                    __w.engine_setting(__arg0, key)
+                })
+        }
     }
 
     fn native(&mut self, config: &Json) -> Option<Value> {
         self.read_native = true;
-        if script_expr::native_shape(config, "STU_D3685C04", None)
-            && self.world.local_command_present(self.site) == Some(false)
+        if script_expr::native_shape(config, "STU_D3685C04", None) && {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .and_then(|__w| __w.local_command_present(__arg0))
+        } == Some(false)
         {
             return Some(Value::Bool(false));
         }
-        self.world.native(self.site, config)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities_mut()
+                .and_then(|__w| __w.native(__arg0, config))
+        }
     }
 
     fn native_uses_initial(&mut self, config: &Json) -> bool {
         self.read_native = true;
-        self.world.native_uses_initial(self.site, config)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .is_some_and(|__w| __w.native_uses_initial(__arg0, config))
+        }
     }
 
     fn watches_natives(&self) -> bool {
@@ -843,7 +1020,12 @@ impl Context for InstanceContext<'_> {
         self.read_native = true;
         match self.settled_target(entity) {
             Some(facts) => facts.tags.presence(tag),
-            None => self.world.has_target_tag(self.site, entity, tag),
+            None => {
+                let __arg0 = self.site;
+                self.world
+                    .entities()
+                    .and_then(|__w| __w.has_target_tag(__arg0, entity, tag))
+            }
         }
     }
 
@@ -855,15 +1037,26 @@ impl Context for InstanceContext<'_> {
         {
             Some(facts) => self
                 .world
-                .settled_scene_filter_policy(self.site, filter, facts),
-            None => self.world.scene_filter_policy(self.site, filter),
+                .entities()
+                .and_then(|__w| __w.settled_scene_filter_policy(self.site, filter, facts)),
+            None => {
+                let __arg0 = self.site;
+                self.world
+                    .entities()
+                    .and_then(|__w| __w.scene_filter_policy(__arg0, filter))
+            }
         }
     }
     fn entity_filter_flags(&mut self, entity: u32) -> Option<u64> {
         self.read_native = true;
         match self.settled_target(entity) {
             Some(facts) => facts.filter_flags,
-            None => self.world.entity_filter_flags(self.site, entity),
+            None => {
+                let __arg0 = self.site;
+                self.world
+                    .entities()
+                    .and_then(|__w| __w.entity_filter_flags(__arg0, entity))
+            }
         }
     }
     fn entities_hostile(&mut self, source: u32, target: u32, option: bool) -> Option<bool> {
@@ -874,10 +1067,12 @@ impl Context for InstanceContext<'_> {
         {
             Some(facts) => self
                 .world
-                .settled_entities_hostile(self.site, source, facts, option),
+                .entities()
+                .and_then(|__w| __w.settled_entities_hostile(self.site, source, facts, option)),
             None => self
                 .world
-                .entities_hostile(self.site, source, target, option),
+                .entities()
+                .and_then(|__w| __w.entities_hostile(self.site, source, target, option)),
         }
     }
 
@@ -889,36 +1084,50 @@ impl Context for InstanceContext<'_> {
         {
             Some(facts) => self
                 .world
-                .settled_entities_friendly(self.site, source, facts, option),
+                .entities()
+                .and_then(|__w| __w.settled_entities_friendly(self.site, source, facts, option)),
             None => self
                 .world
-                .entities_friendly(self.site, source, target, option),
+                .entities()
+                .and_then(|__w| __w.entities_friendly(self.site, source, target, option)),
         }
     }
 
     fn body_on_fire(&mut self, entity: u32) -> Option<OnFire> {
         self.read_native = true;
-        self.world.body_on_fire(self.site, entity)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities_mut()
+                .and_then(|__w| __w.body_on_fire(__arg0, entity))
+        }
     }
 
     fn has_loaded_players(&mut self) -> Option<bool> {
         self.read_native = true;
-        self.world.has_loaded_players()
+        self.world
+            .entities()
+            .and_then(|__w| __w.has_loaded_players())
     }
 
     fn team_slots(&mut self, team: u8) -> Option<(usize, usize)> {
         self.read_native = true;
-        self.world.team_slots(team)
+        self.world.entities().and_then(|__w| __w.team_slots(team))
     }
 
     fn team_members(&mut self, team: u8) -> Option<u32> {
         self.read_native = true;
-        self.world.team_members(team)
+        self.world.entities().and_then(|__w| __w.team_members(team))
     }
 
     fn entity_component92(&mut self, entity: u32) -> Option<bool> {
         self.read_native = true;
-        self.world.entity_component92(self.site, entity)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities()
+                .and_then(|__w| __w.entity_component92(__arg0, entity))
+        }
     }
 
     fn button_held(&mut self, entity: u32, button: u8) -> Option<bool> {
@@ -936,12 +1145,22 @@ impl Context for InstanceContext<'_> {
 
     fn related_entity(&mut self, relation: EntityRelation, entity: u32) -> Option<u32> {
         self.read_native = true;
-        self.world.related_entity(self.site, relation, entity)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities_mut()
+                .and_then(|__w| __w.related_entity(__arg0, relation, entity))
+        }
     }
 
     fn linked_entity(&mut self, entity: u32, slot: u32) -> Option<u32> {
         self.read_native = true;
-        self.world.linked_entity(self.site, entity, slot)
+        {
+            let __arg0 = self.site;
+            self.world
+                .entities_mut()
+                .and_then(|__w| __w.linked_entity(__arg0, entity, slot))
+        }
     }
 
     fn would_stack_to_top(&mut self, variable: Variable, priority: StackPriority) -> Option<bool> {

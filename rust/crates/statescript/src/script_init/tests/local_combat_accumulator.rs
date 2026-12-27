@@ -32,25 +32,126 @@ struct AccumulatorWorld {
 }
 
 impl World for AccumulatorWorld {
+    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+        None
+    }
+    fn combat(&self) -> Option<&dyn WorldCombat> {
+        Some(self)
+    }
+    fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+        Some(self)
+    }
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
+    }
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldCombat for AccumulatorWorld {
     fn local_combat_context_available(&self, site: Site) -> Option<bool> {
         assert_eq!(site, self.site);
         self.available
     }
-
+    fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+        false
+    }
+    fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+        false
+    }
+    fn set_target_status(
+        &mut self,
+        _site: Site,
+        _effect: u64,
+        _targets: &[u32],
+        _params: Variables,
+    ) -> bool {
+        false
+    }
+    fn set_target_aura(
+        &mut self,
+        _site: Site,
+        _targets: &[u32],
+        _effect: u64,
+        _param: Option<f64>,
+        _parameters: &Variables,
+        _elapsed_ms: u64,
+    ) -> bool {
+        false
+    }
+    fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool {
+        false
+    }
+    fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+        false
+    }
+    fn queue_modify_health_with_instigator(
+        &mut self,
+        _site: Site,
+        _instigator: Option<u32>,
+        _target: u32,
+        _delta: f64,
+        _impulse: Option<[f64; 3]>,
+        _loadout: Option<u64>,
+        _tags: HitTags,
+    ) -> bool {
+        false
+    }
+    fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+        None
+    }
+}
+impl WorldSpatial for AccumulatorWorld {
     fn body_eye_position(&self, _: u32) -> Option<[f64; 3]> {
         panic!("an unimplemented accumulator must not evaluate its position")
     }
-
+    fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_bone_point(&mut self, _entity: u32, _bone: u64, _local: [f64; 3]) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
+    }
+}
+impl WorldEntities for AccumulatorWorld {
     fn native(&mut self, _: Site, _: &Json) -> Option<Value> {
         panic!("an unimplemented accumulator must not evaluate its spatial inputs")
     }
-
-    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
-        None
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
     }
-
-    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
-        None
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

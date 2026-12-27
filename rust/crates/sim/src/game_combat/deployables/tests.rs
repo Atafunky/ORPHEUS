@@ -1,3 +1,4 @@
+use crate::script_init::*;
 const WRECKING_BALL_MINE_DEF: u64 = 0x0400_0000_0000_2578;
 const MINE_ARM_TICKS: u32 = 94;
 use super::*;
@@ -19,11 +20,85 @@ impl crate::script_init::World for StubWorld {
     fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
         None
     }
-
     fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
         (entity == self.owner).then_some([1.0, 2.0, 3.0])
     }
-
+    fn movement(&self) -> Option<&dyn crate::script_init::WorldMovement> {
+        Some(self)
+    }
+    fn movement_mut(&mut self) -> Option<&mut dyn crate::script_init::WorldMovement> {
+        Some(self)
+    }
+    fn spawns_ai(&self) -> Option<&dyn crate::script_init::WorldSpawnsAi> {
+        Some(self)
+    }
+    fn spawns_ai_mut(&mut self) -> Option<&mut dyn crate::script_init::WorldSpawnsAi> {
+        Some(self)
+    }
+}
+impl crate::script_init::WorldMovement for StubWorld {
+    fn apply_velocity_ops(&mut self, site: Site, frame: u32, ops: &[VelocityOp]) -> bool {
+        if site.entity != self.owner {
+            return false;
+        }
+        self.velocity_ops.push((frame, ops.to_vec()));
+        true
+    }
+    fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+        false
+    }
+    fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+        false
+    }
+    fn execute_recall(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _lookback: f64,
+        _dur: f64,
+    ) -> Option<[f64; 3]> {
+        None
+    }
+    fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+        false
+    }
+    fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+        false
+    }
+    fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn queue_scripted_motion(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _motion: ScriptedMotion,
+    ) -> Option<bool> {
+        None
+    }
+    fn set_surface_target_mode(&mut self, _site: Site, _mode: Option<SurfaceTargetMode>) -> bool {
+        false
+    }
+    fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn set_wall_contact_state(&mut self, _site: Site, _contact: bool) -> Option<WallContactState> {
+        None
+    }
+    fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+        false
+    }
+}
+impl crate::script_init::WorldSpawnsAi for StubWorld {
     fn spawn_pet(&mut self, site: Site, spawn: PetSpawn) -> Option<u32> {
         if site.entity != self.owner {
             return None;
@@ -32,7 +107,6 @@ impl crate::script_init::World for StubWorld {
         self.spawned.push((id, spawn));
         Some(id)
     }
-
     fn despawn_pet(&mut self, site: Site, entity: u32) -> bool {
         if site.entity != self.owner {
             return false;
@@ -40,13 +114,26 @@ impl crate::script_init::World for StubWorld {
         self.despawned.push(entity);
         true
     }
-
-    fn apply_velocity_ops(&mut self, site: Site, frame: u32, ops: &[VelocityOp]) -> bool {
-        if site.entity != self.owner {
-            return false;
-        }
-        self.velocity_ops.push((frame, ops.to_vec()));
-        true
+    fn request_possess_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn duplicate_target_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn create_entity(
+        &mut self,
+        _site: Site,
+        _request: &EntityCreation,
+    ) -> Result<Option<u32>, String> {
+        Err("unsupported".into())
+    }
+    fn spawn_placement_probe(
+        &mut self,
+        _site: Site,
+        _point: [f64; 3],
+        _facing: [f64; 3],
+    ) -> Option<PlacementProbeSpawn> {
+        None
     }
 }
 
@@ -324,7 +411,7 @@ fn summoned_character_projections_expose_scripted_room_pets() {
     };
     {
         let mut host = crate::room_script_world::RoomScriptWorld::new(&mut sim.world, ecs_entity);
-        assert!(crate::script_init::World::set_combat_mod(
+        assert!(crate::script_init::WorldCombat::set_combat_mod(
             &mut host,
             site,
             Some(entry)
@@ -347,7 +434,7 @@ fn summoned_character_projections_expose_scripted_room_pets() {
     );
     {
         let mut host = crate::room_script_world::RoomScriptWorld::new(&mut sim.world, ecs_entity);
-        assert!(crate::script_init::World::set_combat_mod(
+        assert!(crate::script_init::WorldCombat::set_combat_mod(
             &mut host, site, None
         ));
     }
@@ -1184,7 +1271,6 @@ fn retail_104319_entities_and_statescript_mechanics_verify_without_static_rules(
 
 #[test]
 fn summoned_entity_hostility_uses_its_team_and_captured_free_for_all_rules() {
-    use crate::script_init::World as _;
     let fixture: Json = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/pet-hostility-filter-v1.json"
     ))
@@ -1266,7 +1352,6 @@ fn summoned_entity_hostility_uses_its_team_and_captured_free_for_all_rules() {
 
 #[test]
 fn summoned_entity_retirement_preserves_its_final_authored_effects() {
-    use crate::script_init::World as _;
     let contract: Json = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/pet-script-retirement-v1.json"
     ))
@@ -1944,7 +2029,7 @@ fn summoned_entity_acknowledgement_keeps_its_sender_and_rejects_retired_generati
             node: Some(1),
         };
         let mut world = crate::room_script_world::RoomScriptWorld::new(&mut room.world, ecs);
-        assert!(crate::script_init::World::send_message(
+        assert!(crate::script_init::WorldMessaging::send_message(
             &mut world,
             site,
             owner,
@@ -2250,8 +2335,6 @@ fn spawn_impact_deployable_with_normal_aligns_sloped_rotation() {
 
 #[test]
 fn foreign_entity_variable_sync_works_from_deployable_to_owner() {
-    use crate::script_init::World as _;
-
     let contract: Json = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/pet-authored-message-sender-v1.json"
     ))

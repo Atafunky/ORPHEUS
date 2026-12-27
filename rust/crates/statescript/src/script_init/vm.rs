@@ -39,8 +39,6 @@ use super::{
     world::{HostHealthContext, PlayScript, RoomCue, RoomMessage, Site, World},
 };
 
-/// STU entity var `0x0D80000000000E44` (`3652`): additive cooldown rate modifier.
-const ENTITY_COOLDOWN_RATE_MODIFIER_VAR: u32 = 3652;
 mod contact_combat;
 mod effects;
 mod eval_routing;
@@ -184,7 +182,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let apply_schema =
             self.machine.public_schemas && !matches!(startup, Startup::Played { .. });
         self.machine.claim_instance_id(id, scope.is_isolated())?;
-        if let Some(nodes) = self.world.nested_graph_scope(graph) {
+        if let Some(nodes) = self
+            .world
+            .messaging()
+            .and_then(|__w| __w.nested_graph_scope(graph))
+        {
             self.machine.node_scopes.insert(id, nodes);
         }
         let source_entity = if parent.is_none() {
@@ -863,15 +865,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .wrapping_add(u16::from(!active));
         let now = self.machine.now_ms;
         let retain_ms = match field(&node.fields, "m_246438AD") {
-            early if early.is_null() => 2000,
+            early if early.is_null() => None,
             early => self
                 .evaluate(key.instance, node, early, None)
                 .map(|v| (script_expr::to_float(&v) * 1000.0).round())
-                .filter(|ms| ms.is_finite() && *ms > 0.0)
-                .map_or(2000, |ms| (ms as u64).max(2000)),
+                .filter(|ms| ms.is_finite() && *ms >= 0.0)
+                .map(|ms| ms as u64),
         };
         let presses = self.machine.ability_presses.entry(key).or_default();
-        presses.retain(|press| now.saturating_sub(press.time_ms) <= retain_ms);
+        if let Some(window_ms) = retain_ms {
+            presses.retain(|press| now.saturating_sub(press.time_ms) <= window_ms);
+        }
         presses.push(AbilityPress {
             button: edge.button,
             time_ms: now,
@@ -1220,10 +1224,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return Ok(());
             }
         };
+        let site = self.site(id, node);
         let modifier = self
-            .machine
-            .value(VarKey::Entity(ENTITY_COOLDOWN_RATE_MODIFIER_VAR), None);
-        let mut rate = (script_expr::to_float(&modifier) + 1.0) as f32;
+            .world
+            .combat()
+            .and_then(|c| c.cooldown_rate_modifier(site))
+            .unwrap_or(0.0);
+        let mut rate = (modifier + 1.0) as f32;
         if (self.machine.cooldown_scale - 1.0).abs() > 1e-9 && self.machine.cooldown_scale > 0.0 {
             rate = (f64::from(rate) / self.machine.cooldown_scale) as f32;
         }
@@ -1463,36 +1470,5 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             graph: self.machine.snapshot.instances[&instance].graph,
             node: Some(node.pos),
         }
-    }
-
-    #[inline]
-    #[cfg_attr(
-        not(feature = "node-observations"),
-        allow(
-            clippy::needless_pass_by_ref_mut,
-            reason = "Inspector builds record the target"
-        )
-    )]
-    pub(in crate::script_init) fn observed_server_path(&mut self, id: u16, node: &Node) -> bool {
-        if self
-            .machine
-            .node_scopes
-            .get(&id)
-            .is_some_and(|nodes| !nodes.contains(&node.pos))
-        {
-            return false;
-        }
-        let runs_on_server = node.runs_on_server();
-        #[cfg(feature = "node-observations")]
-        {
-            let graph = self.graph(id).index;
-            self.machine
-                .snapshot
-                .node_observations
-                .record(graph, node.pos, !runs_on_server);
-        }
-        #[cfg(not(feature = "node-observations"))]
-        let _ = id;
-        runs_on_server
     }
 }

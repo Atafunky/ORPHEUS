@@ -99,8 +99,14 @@ impl Vm<'_, '_, '_> {
         if let Some(token) = token {
             // A retired generation may reject this intent; authoritative pruning
             // still removes it without executing a callback on a replaced actor.
-            self.world
-                .clear_persistent_message(self.site(key.instance, node), token);
+            {
+                let __arg0 = self.site(key.instance, node);
+                if let Some(__w) = self.world.messaging_mut() {
+                    if !__w.clear_persistent_message(__arg0, token) {
+                        self.report(__arg0, Issue::UnsupportedField("clear_persistent_message"));
+                    }
+                }
+            }
         }
     }
 
@@ -132,8 +138,10 @@ impl Vm<'_, '_, '_> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let Some(PersistentMessagePolicy::DedicatedServer) =
-            self.world.persistent_message_policy(site)
+        let Some(PersistentMessagePolicy::DedicatedServer) = self
+            .world
+            .messaging()
+            .and_then(|__w| __w.persistent_message_policy(site))
         else {
             self.report(
                 site,
@@ -174,7 +182,11 @@ impl Vm<'_, '_, '_> {
             if resource == 0 {
                 PersistentMessagePriority::default()
             } else {
-                let Some(priority) = self.world.persistent_message_priority(site, resource) else {
+                let Some(priority) = self
+                    .world
+                    .messaging()
+                    .and_then(|__w| __w.persistent_message_priority(site, resource))
+                else {
                     self.report(
                         site,
                         Issue::UnsupportedField("persistent message priority resource"),
@@ -192,7 +204,16 @@ impl Vm<'_, '_, '_> {
             let state = self.state_mut(key).expect("active sender");
             *state.message_frame.get_or_insert(current_frame)
         };
-        let Some(generation) = self.world.persistent_message_identity(site.entity) else {
+        let Some(generation) = self
+            .world
+            .messaging()
+            .and_then(|__w| __w.persistent_message_identity(site.entity))
+            .or_else(|| {
+                self.world
+                    .entities()
+                    .and_then(|__e| __e.room_actor_identity(site.entity))
+            })
+        else {
             return Ok(());
         };
         let target = field(&node.fields, "m_target");
@@ -224,7 +245,16 @@ impl Vm<'_, '_, '_> {
                     self.spend("persistent message target")?;
                     let target = entity(&value);
                     if script_expr::valid_entity(target) {
-                        if let Some(identity) = self.world.persistent_message_identity(target) {
+                        if let Some(identity) = self
+                            .world
+                            .messaging()
+                            .and_then(|__w| __w.persistent_message_identity(target))
+                            .or_else(|| {
+                                self.world
+                                    .entities()
+                                    .and_then(|__e| __e.room_actor_identity(target))
+                            })
+                        {
                             targets.push((target, identity));
                         }
                     }
@@ -328,7 +358,10 @@ impl Vm<'_, '_, '_> {
         if script_expr::valid_entity(source) {
             self.state_mut(key).expect("active sender").message_source = Some(source);
         }
-        let subject = self.world.persistent_message_subject(site, source);
+        let subject = self
+            .world
+            .messaging()
+            .and_then(|__w| __w.persistent_message_subject(site, source));
         let sender = PersistentMessageSender {
             token,
             topic,
@@ -342,7 +375,11 @@ impl Vm<'_, '_, '_> {
             subject,
             parameters,
         };
-        if self.world.publish_persistent_message(site, sender) {
+        if self
+            .world
+            .messaging_mut()
+            .is_some_and(|__w| __w.publish_persistent_message(site, sender))
+        {
             self.state_mut(key)
                 .expect("active sender")
                 .message_registration = Some(token);
@@ -363,7 +400,11 @@ impl Vm<'_, '_, '_> {
         depth: usize,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let Some(policy) = self.world.persistent_message_policy(site) else {
+        let Some(policy) = self
+            .world
+            .messaging()
+            .and_then(|__w| __w.persistent_message_policy(site))
+        else {
             self.report(
                 site,
                 Issue::UnsupportedField("persistent message receiver policy"),
@@ -395,21 +436,21 @@ impl Vm<'_, '_, '_> {
         let Some(topic) = self.persistent_topic(key, node) else {
             return Ok(());
         };
-        let mut candidates = if topic == 0 {
-            Vec::new()
-        } else {
-            let Some(candidates) =
-                self.world
-                    .persistent_message_candidates(site, topic, policy.channel())
-            else {
-                self.report(
-                    site,
-                    Issue::UnsupportedField("persistent message receiver selection"),
-                );
-                return Ok(());
+        let mut candidates =
+            if topic == 0 {
+                Vec::new()
+            } else {
+                let Some(candidates) = self.world.messaging().and_then(|__w| {
+                    __w.persistent_message_candidates(site, topic, policy.channel())
+                }) else {
+                    self.report(
+                        site,
+                        Issue::UnsupportedField("persistent message receiver selection"),
+                    );
+                    return Ok(());
+                };
+                candidates
             };
-            candidates
-        };
         if candidates.len() > 1024 {
             self.report(
                 site,
@@ -417,13 +458,27 @@ impl Vm<'_, '_, '_> {
             );
             return Ok(());
         }
-        let own_identity = self.world.persistent_message_identity(site.entity);
+        let own_identity = self
+            .world
+            .messaging()
+            .and_then(|__w| __w.persistent_message_identity(site.entity))
+            .or_else(|| {
+                self.world
+                    .entities()
+                    .and_then(|__e| __e.room_actor_identity(site.entity))
+            });
         candidates.retain(|sender| {
             sender.topic == topic
                 && sender.flags == policy.channel()
                 && self
                     .world
-                    .persistent_message_identity(sender.token.site.entity)
+                    .messaging()
+                    .and_then(|__w| __w.persistent_message_identity(sender.token.site.entity))
+                    .or_else(|| {
+                        self.world
+                            .entities()
+                            .and_then(|__e| __e.room_actor_identity(sender.token.site.entity))
+                    })
                     == Some(sender.token.generation)
                 && sender.targets.iter().any(|&(target, generation)| {
                     target == 0 || target == site.entity && Some(generation) == own_identity

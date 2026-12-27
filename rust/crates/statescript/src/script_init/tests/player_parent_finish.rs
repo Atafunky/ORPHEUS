@@ -6,7 +6,6 @@ impl World for GenericPlayerWorld {
     fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
         None
     }
-
     fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
         None
     }

@@ -50,8 +50,6 @@ pub enum StateKind {
     ViewTargets {
         next_sample: u32,
     },
-    WitchStaffEffect,
-    WitchStaffHealing,
     SummonerBeamRay,
     GroundRay,
     SummonerBeamDamage,
@@ -253,7 +251,7 @@ pub enum StateKind {
     EntityAttach {
         target: u32,
     },
-    ModifierControl {
+    InputControlLock {
         blocks_input: bool,
     },
     FreeFlight,
@@ -261,6 +259,8 @@ pub enum StateKind {
     DirectionalDash,
     SurfaceTargetControl,
     MotionCurveControl,
+    ZeroMotionCurve,
+    ModelPoseRecord,
     YawSteer(YawSteerConfig),
     CameraOrbit(CameraOrbitSettings),
     PlacementCast {
@@ -270,9 +270,9 @@ pub enum StateKind {
     ProximityTrigger {
         triggered: bool,
     },
-    EntityStatus {
-        mode: u8,
-    },
+    CombatStatusMod,
+    ContactEntityLink,
+    DynamicValueSync,
     SyncVars,
     FilterArray,
     WeaponVolley {

@@ -24,11 +24,17 @@ impl World for LocalOnlyWorld {
     fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
         None
     }
-
     fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
         None
     }
-
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
+    }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+}
+impl WorldMessaging for LocalOnlyWorld {
     fn send_message(
         &mut self,
         _site: Site,
@@ -38,9 +44,14 @@ impl World for LocalOnlyWorld {
     ) -> bool {
         panic!("local messages must not send through the World")
     }
-
     fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
         panic!("local messages must not route through the World")
+    }
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
     }
 }
 
@@ -136,20 +147,36 @@ fn local_message_handoff_observes_before_routing_and_queues_only_on_decline() {
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
-
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
             None
         }
-
+        fn messaging(&self) -> Option<&dyn WorldMessaging> {
+            Some(self)
+        }
+        fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+            Some(self)
+        }
+    }
+    impl WorldMessaging for Host {
         fn observe_local_game_message(&mut self, site: Site, topic: u64) -> bool {
             assert!(self.observed.replace((site, topic)).is_none());
             true
         }
-
         fn route_local_game_message(&mut self, site: Site, topic: u64, params: &Variables) -> bool {
             assert_eq!(self.observed, Some((site, topic)));
             assert!(self.routed.replace(params.clone()).is_none());
             self.accept
+        }
+        fn route_game_message(
+            &mut self,
+            _site: Site,
+            _message: u64,
+            _parameters: &Variables,
+        ) -> bool {
+            false
+        }
+        fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+            false
         }
     }
 
@@ -698,11 +725,17 @@ fn local_handoff_reaches_only_the_selected_instance_on_another_component() {
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
-
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
             None
         }
-
+        fn messaging(&self) -> Option<&dyn WorldMessaging> {
+            Some(self)
+        }
+        fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+            Some(self)
+        }
+    }
+    impl WorldMessaging for Relay {
         fn route_local_game_message(&mut self, site: Site, id: u64, params: &Variables) -> bool {
             if self.accept {
                 let message = RoomMessage {
@@ -712,6 +745,20 @@ fn local_handoff_reaches_only_the_selected_instance_on_another_component() {
                 assert!(self.pending.replace((site, message)).is_none());
             }
             self.accept
+        }
+        fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+            false
+        }
+        fn route_game_message(
+            &mut self,
+            _site: Site,
+            _message: u64,
+            _parameters: &Variables,
+        ) -> bool {
+            false
+        }
+        fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+            false
         }
     }
 

@@ -365,6 +365,8 @@ impl RoomSimulation {
 
 #[cfg(test)]
 mod tests {
+    use crate::script_init::WorldEntities as _;
+
     use super::*;
     use crate::{
         game_clock::FIRST_TICK,
@@ -374,7 +376,7 @@ mod tests {
         mover_settings::SOLDIER_BODY,
         pvp_mode::{PvpObjectiveRuntime, START_IMMEDIATELY},
         scene_assets::{PreparedScene, SceneAssets},
-        script_init::{Site, World as ScriptWorld},
+        script_init::Site,
         script_wire::Value,
         world::GAME_MODE_ENTITY,
     };

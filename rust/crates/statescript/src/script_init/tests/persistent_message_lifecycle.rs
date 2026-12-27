@@ -52,18 +52,26 @@ impl MessageWorld {
     }
 }
 impl World for MessageWorld {
-    fn native(&mut self, _: Site, config: &Json) -> Option<Value> {
-        (config["$"] == "STU_A3DEF368").then_some(Value::Entity(7000))
-    }
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-    fn room_actor_identity(&self, entity: u32) -> Option<u64> {
-        self.identity(entity)
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
     }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldMessaging for MessageWorld {
     fn persistent_message_identity(&self, entity: u32) -> Option<u64> {
         self.identity(entity)
     }
@@ -114,6 +122,35 @@ impl World for MessageWorld {
         self.ordinary_calls += 1;
         self.published.push((target, message));
         true
+    }
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
+    fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
+    }
+}
+impl WorldEntities for MessageWorld {
+    fn native(&mut self, _: Site, config: &Json) -> Option<Value> {
+        (config["$"] == "STU_A3DEF368").then_some(Value::Entity(7000))
+    }
+    fn room_actor_identity(&self, entity: u32) -> Option<u64> {
+        self.identity(entity)
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

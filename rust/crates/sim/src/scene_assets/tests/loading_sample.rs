@@ -1,4 +1,5 @@
 use super::*;
+use crate::script_init::WorldEntities as _;
 use crate::{
     game_content::MapCatalog,
     pvp_mode::START_MANUALLY,

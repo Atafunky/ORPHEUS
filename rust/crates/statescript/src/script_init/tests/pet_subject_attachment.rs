@@ -16,9 +16,41 @@ fn create_subject_is_independent_of_authored_hardpoint_and_support_attachment() 
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
             None
         }
+        fn spawns_ai(&self) -> Option<&dyn WorldSpawnsAi> {
+            Some(self)
+        }
+        fn spawns_ai_mut(&mut self) -> Option<&mut dyn WorldSpawnsAi> {
+            Some(self)
+        }
+    }
+    impl WorldSpawnsAi for Pets {
         fn spawn_pet(&mut self, _site: Site, spawn: PetSpawn) -> Option<u32> {
             self.0.push(spawn);
             Some(500)
+        }
+        fn despawn_pet(&mut self, _site: Site, _entity: u32) -> bool {
+            false
+        }
+        fn request_possess_entity(&mut self, _site: Site, _target: u32) -> bool {
+            false
+        }
+        fn duplicate_target_entity(&mut self, _site: Site, _target: u32) -> bool {
+            false
+        }
+        fn create_entity(
+            &mut self,
+            _site: Site,
+            _request: &EntityCreation,
+        ) -> Result<Option<u32>, String> {
+            Err("unsupported".into())
+        }
+        fn spawn_placement_probe(
+            &mut self,
+            _site: Site,
+            _point: [f64; 3],
+            _facing: [f64; 3],
+        ) -> Option<PlacementProbeSpawn> {
+            None
         }
     }
     for placement in case["input"]["placements"].as_array().unwrap() {

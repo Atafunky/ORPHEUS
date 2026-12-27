@@ -1,5 +1,9 @@
 use crate::deadeye::target_delta;
 use crate::script_init::World;
+use crate::script_init::{
+    WorldCombat as _, WorldEntities as _, WorldMovement as _, WorldPresentation as _,
+    WorldSpatial as _, WorldSpawnsAi as _,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
@@ -176,7 +180,7 @@ fn legacy_engine_table_is_available_only_in_encounter_modes() {
         node: Some(0),
     };
     assert_eq!(
-        crate::script_init::World::engine_setting(
+        crate::script_init::WorldEntities::engine_setting(
             &crate::room_script_world::RoomScriptWorld::new(&mut runtime.ecs, runtime.subject),
             site,
             0xe1c1_e402
@@ -198,7 +202,7 @@ fn legacy_engine_table_is_available_only_in_encounter_modes() {
             Arc::new(GraphStore::from_json(&serde_json::to_vec(&bundle).unwrap()).unwrap());
         runtime.env_mut().mode = mode;
         assert_eq!(
-            crate::script_init::World::engine_setting(
+            crate::script_init::WorldEntities::engine_setting(
                 &crate::room_script_world::RoomScriptWorld::new(&mut runtime.ecs, runtime.subject),
                 site,
                 0xe1c1_e402
@@ -206,7 +210,7 @@ fn legacy_engine_table_is_available_only_in_encounter_modes() {
             EngineSetting::Present(Value::Integer(128))
         );
         assert_eq!(
-            crate::script_init::World::engine_setting(
+            crate::script_init::WorldEntities::engine_setting(
                 &crate::room_script_world::RoomScriptWorld::new(&mut runtime.ecs, runtime.subject),
                 site,
                 0
@@ -216,7 +220,7 @@ fn legacy_engine_table_is_available_only_in_encounter_modes() {
     }
     runtime.env_mut().mode = TUTORIAL_MODE;
     assert_eq!(
-        crate::script_init::World::engine_setting(
+        crate::script_init::WorldEntities::engine_setting(
             &crate::room_script_world::RoomScriptWorld::new(&mut runtime.ecs, runtime.subject),
             site,
             0xe1c1_e402
@@ -249,7 +253,7 @@ fn owner_engine_settings_follow_the_authored_mode_table() {
     for hero in [SOLDIER, CASSIDY] {
         runtime.subject_comp_mut().hero = hero;
         assert_eq!(
-            crate::script_init::World::engine_setting(
+            crate::script_init::WorldEntities::engine_setting(
                 &crate::room_script_world::RoomScriptWorld::new(&mut runtime.ecs, runtime.subject),
                 site,
                 101
@@ -257,7 +261,7 @@ fn owner_engine_settings_follow_the_authored_mode_table() {
             EngineSetting::Present(Value::Bool(false))
         );
         assert_eq!(
-            crate::script_init::World::engine_setting(
+            crate::script_init::WorldEntities::engine_setting(
                 &crate::room_script_world::RoomScriptWorld::new(&mut runtime.ecs, runtime.subject),
                 site,
                 104
@@ -266,7 +270,7 @@ fn owner_engine_settings_follow_the_authored_mode_table() {
         );
     }
     assert_eq!(
-        crate::script_init::World::engine_setting(
+        crate::script_init::WorldEntities::engine_setting(
             &crate::room_script_world::RoomScriptWorld::new(&mut runtime.ecs, runtime.subject),
             site,
             105
@@ -281,7 +285,7 @@ fn owner_engine_settings_follow_the_authored_mode_table() {
     ] {
         runtime.env_mut().mode = mode;
         assert_eq!(
-            crate::script_init::World::engine_setting(
+            crate::script_init::WorldEntities::engine_setting(
                 &crate::room_script_world::RoomScriptWorld::new(&mut runtime.ecs, runtime.subject),
                 site,
                 101
@@ -1195,7 +1199,7 @@ fn swept_displacement_requests_belong_to_the_live_player_body() {
         ..site
     };
     assert_eq!(
-        crate::script_init::World::queue_swept_displacement(
+        crate::script_init::WorldMovement::queue_swept_displacement(
             &mut crate::room_script_world::RoomScriptWorld::new(&mut body.ecs, body.subject),
             foreign,
             31,
@@ -1204,7 +1208,7 @@ fn swept_displacement_requests_belong_to_the_live_player_body() {
         None
     );
     assert_eq!(
-        crate::script_init::World::queue_swept_displacement(
+        crate::script_init::WorldMovement::queue_swept_displacement(
             &mut crate::room_script_world::RoomScriptWorld::new(&mut body.ecs, body.subject),
             site,
             31,

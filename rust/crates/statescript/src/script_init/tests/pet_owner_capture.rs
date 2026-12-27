@@ -14,6 +14,14 @@ impl World for Capture {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
+    fn spawns_ai(&self) -> Option<&dyn WorldSpawnsAi> {
+        Some(self)
+    }
+    fn spawns_ai_mut(&mut self) -> Option<&mut dyn WorldSpawnsAi> {
+        Some(self)
+    }
+}
+impl WorldSpawnsAi for Capture {
     fn creation_primary_possessor(&mut self, site: Site, entity: u32) -> Option<u32> {
         (!self.unavailable && site.entity == self.creator && entity == self.creator)
             .then_some(self.controller)
@@ -21,6 +29,30 @@ impl World for Capture {
     fn spawn_pet(&mut self, _: Site, spawn: PetSpawn) -> Option<u32> {
         self.spawns.push(spawn);
         Some(0xa001_8102)
+    }
+    fn despawn_pet(&mut self, _site: Site, _entity: u32) -> bool {
+        false
+    }
+    fn request_possess_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn duplicate_target_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn create_entity(
+        &mut self,
+        _site: Site,
+        _request: &EntityCreation,
+    ) -> Result<Option<u32>, String> {
+        Err("unsupported".into())
+    }
+    fn spawn_placement_probe(
+        &mut self,
+        _site: Site,
+        _point: [f64; 3],
+        _facing: [f64; 3],
+    ) -> Option<PlacementProbeSpawn> {
+        None
     }
 }
 

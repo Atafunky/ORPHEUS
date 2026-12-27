@@ -43,6 +43,20 @@ struct ShieldWorld<'a> {
 }
 
 impl World for ShieldWorld<'_> {
+    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+        None
+    }
+    fn combat(&self) -> Option<&dyn WorldCombat> {
+        Some(self)
+    }
+    fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+        Some(self)
+    }
+}
+impl WorldCombat for ShieldWorld<'_> {
     fn recharge_shields(&mut self, site: Site, amount: f64) -> bool {
         assert_eq!(
             (site.entity, site.graph, site.node),
@@ -51,12 +65,51 @@ impl World for ShieldWorld<'_> {
         self.calls.push(amount);
         self.scenario.supports_shields
     }
-
-    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
-        None
+    fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+        false
     }
-
-    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+    fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+        false
+    }
+    fn set_target_status(
+        &mut self,
+        _site: Site,
+        _effect: u64,
+        _targets: &[u32],
+        _params: Variables,
+    ) -> bool {
+        false
+    }
+    fn set_target_aura(
+        &mut self,
+        _site: Site,
+        _targets: &[u32],
+        _effect: u64,
+        _param: Option<f64>,
+        _parameters: &Variables,
+        _elapsed_ms: u64,
+    ) -> bool {
+        false
+    }
+    fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool {
+        false
+    }
+    fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+        false
+    }
+    fn queue_modify_health_with_instigator(
+        &mut self,
+        _site: Site,
+        _instigator: Option<u32>,
+        _target: u32,
+        _delta: f64,
+        _impulse: Option<[f64; 3]>,
+        _loadout: Option<u64>,
+        _tags: HitTags,
+    ) -> bool {
+        false
+    }
+    fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
         None
     }
 }

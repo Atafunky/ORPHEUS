@@ -1,3 +1,4 @@
+use orpheus_statescript::script_init::*;
 use std::sync::Arc;
 
 use orpheus_statescript::{
@@ -28,19 +29,33 @@ impl World for Room {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
+    }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+}
+impl WorldMessaging for Room {
     fn send_message(&mut self, _: Site, _: u32, _: u64, _: &Variables) -> bool {
         self.legacy_attempts += 1;
         false
     }
-
     fn queue_room_message(&mut self, _: Site, entity: u32, message: RoomMessage) -> bool {
         self.requests.push((entity, message));
         true
+    }
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
+    fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
     }
 }
 

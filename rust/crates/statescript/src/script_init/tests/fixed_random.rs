@@ -9,22 +9,39 @@ struct FixedRandom {
 }
 
 impl World for FixedRandom {
+    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+        None
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldEntities for FixedRandom {
     fn fixed_random_index(&mut self, site: Site) -> Option<i64> {
         self.index_sites.push(site);
         self.base
     }
-
     fn fixed_random(&mut self, site: Site, index: i64, low: i32, high: i32) -> Option<i32> {
         self.draws.push((site, index, low, high));
         self.sample
     }
-
-    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
-        None
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
     }
-
-    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
-        None
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

@@ -10,9 +10,41 @@ fn pet_named_bone_creation_keeps_guid_and_up_axes() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
+        fn spawns_ai(&self) -> Option<&dyn WorldSpawnsAi> {
+            Some(self)
+        }
+        fn spawns_ai_mut(&mut self) -> Option<&mut dyn WorldSpawnsAi> {
+            Some(self)
+        }
+    }
+    impl WorldSpawnsAi for Pets {
         fn spawn_pet(&mut self, _: Site, spawn: PetSpawn) -> Option<u32> {
             self.0.push(spawn);
             Some(0xc008_7101)
+        }
+        fn despawn_pet(&mut self, _site: Site, _entity: u32) -> bool {
+            false
+        }
+        fn request_possess_entity(&mut self, _site: Site, _target: u32) -> bool {
+            false
+        }
+        fn duplicate_target_entity(&mut self, _site: Site, _target: u32) -> bool {
+            false
+        }
+        fn create_entity(
+            &mut self,
+            _site: Site,
+            _request: &EntityCreation,
+        ) -> Result<Option<u32>, String> {
+            Err("unsupported".into())
+        }
+        fn spawn_placement_probe(
+            &mut self,
+            _site: Site,
+            _point: [f64; 3],
+            _facing: [f64; 3],
+        ) -> Option<PlacementProbeSpawn> {
+            None
         }
     }
     for stateful in [false, true] {
@@ -91,6 +123,14 @@ fn pet_named_bone_inverse_frame_requires_authored_identity_local_orientation() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+    }
+    impl WorldSpatial for BoneFrame {
         fn body_bone_point(&mut self, entity: u32, bone: u64, point: [f64; 3]) -> Option<[f64; 3]> {
             if entity != 42 || bone != 0x0880_0000_0000_0011 {
                 return None;
@@ -102,6 +142,32 @@ fn pet_named_bone_inverse_frame_requires_authored_identity_local_orientation() {
                         .map(|column| matrix[column * 4 + axis] * point[column])
                         .sum::<f64>()
             }))
+        }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
         }
     }
     let spawn = PetSpawn {

@@ -365,53 +365,7 @@ impl GraphStore {
         let critical_profiles = keyed_by_guid(bundle.critical_profiles)?;
         let tuning_floats = keyed_by_guid(bundle.tuning_floats)?;
         let bodies = keyed_by_guid(bundle.bodies)?;
-        let mut entities = keyed_by_guid(bundle.entities)?;
-        let references_multikill_exclusion_tag = graphs.values().any(|graph| {
-            graph
-                .nodes
-                .iter()
-                .any(|node| node.fields.to_string().contains("0x0D6000000000031D"))
-        });
-        if references_multikill_exclusion_tag
-            && !entities.contains_key(&0x0400_0000_0000_14a9)
-            && !bodies.contains_key(&0x0400_0000_0000_14a9)
-        {
-            // Retail 104319 Practice Range excluded body (`0x04000000000014A9`) carries
-            // multikill exclusion target tag `0x0D6000000000031D`.
-            let mut target_tags = BTreeSet::new();
-            target_tags.insert(0x0d60_0000_0000_031d);
-            entities.insert(
-                0x0400_0000_0000_14a9,
-                Body {
-                    hero: None,
-                    name: "entity 14A9".into(),
-                    graphs: Vec::new(),
-                    server_graphs: Vec::new(),
-                    authored_charge_graph: None,
-                    charge_compatibility: None,
-                    manager: None,
-                    weapons: Vec::new(),
-                    ai_weapon_buttons: Map::new(),
-                    ai_association: None,
-                    ai_weapon_identifiers: Map::new(),
-                    component92_present: Some(false),
-                    target_tags: Some(target_tags),
-                    components: BTreeSet::new(),
-                    character_mover: false,
-                    raycast_receiver: None,
-                    rigid_sphere: None,
-                    model_hardpoints: BTreeMap::new(),
-                    critical_profile: None,
-                    boolean_settings: BTreeMap::new(),
-                    numeric_settings: BTreeMap::new(),
-                    default_scale: None,
-                    skin_override_supported: false,
-                    mover_capsule: None,
-                    model_flags: 0,
-                    pet_component_absent: None,
-                },
-            );
-        }
+        let entities = keyed_by_guid(bundle.entities)?;
         let persistent_projectiles = keyed_by_guid(bundle.persistent_projectiles)?;
         let projectile_fields = keyed_by_guid(bundle.projectile_fields)?;
         for (&definition, profile) in &projectile_fields {
@@ -596,21 +550,6 @@ impl GraphStore {
                         .nodes
                         .iter()
                         .any(|node| node.class == "STUStatescriptStateChaseVar")
-            })
-            .map(|graph| graph.index)
-    }
-
-    /// Discover the Witch staff healing status graph structurally when present in the bundle.
-    pub fn witch_staff_status_graph(&self) -> Option<u32> {
-        self.graphs
-            .values()
-            .find(|graph| {
-                graph.sync_vars.iter().any(|var| var.0 == Some(1606))
-                    && graph.sync_vars.iter().any(|var| var.0 == Some(1900))
-                    && graph
-                        .nodes
-                        .iter()
-                        .any(|node| node.class == "STUStatescriptStateModifyHealth")
             })
             .map(|graph| graph.index)
     }

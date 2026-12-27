@@ -1,3 +1,4 @@
+use orpheus_statescript::script_init::*;
 use std::{collections::BTreeMap, fs::File, path::PathBuf, sync::Arc};
 
 use flate2::read::GzDecoder;
@@ -38,17 +39,6 @@ impl World for ChargeHost<'_> {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
-    fn related_entity(&mut self, site: Site, relation: EntityRelation, entity: u32) -> Option<u32> {
-        (site.entity == OWNER && entity == OWNER && relation == EntityRelation::CurrentPossessor)
-            .then_some(CONTROLLER)
-    }
-
-    fn native(&mut self, site: Site, config: &Json) -> Option<Value> {
-        (site.entity == OWNER && native_shape(config, "STU_A3DEF368", None))
-            .then_some(Value::Entity(GAME_MODE_ENTITY))
-    }
-
     fn entity_variable(&mut self, entity: u32, id: u32) -> Option<Value> {
         if self.target == Some(entity) {
             return Some(if id == TARGET_EXCLUSION {
@@ -64,28 +54,79 @@ impl World for ChargeHost<'_> {
                 .map_or(Value::Null, Value::from)
         })
     }
-
-    fn entity_filter_flags(&self, site: Site, entity: u32) -> Option<u64> {
-        (site.entity == OWNER && self.target == Some(entity)).then_some(1)
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
     }
-
-    fn entities_hostile(&self, site: Site, source: u32, target: u32, option: bool) -> Option<bool> {
-        (site.entity == OWNER && source == OWNER && self.target == Some(target) && !option)
-            .then_some(true)
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
     }
-
-    fn has_target_tag(&self, site: Site, entity: u32, _: u64) -> Option<bool> {
-        (site.entity == OWNER && self.target == Some(entity)).then_some(false)
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
     }
-
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+    fn presentation(&self) -> Option<&dyn WorldPresentation> {
+        Some(self)
+    }
+    fn presentation_mut(&mut self) -> Option<&mut dyn WorldPresentation> {
+        Some(self)
+    }
+}
+impl WorldMessaging for ChargeHost<'_> {
     fn queue_room_message(&mut self, _: Site, target: u32, message: RoomMessage) -> bool {
         self.outgoing.push((target, message));
         true
     }
-
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
+    fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
+    }
+}
+impl WorldEntities for ChargeHost<'_> {
+    fn related_entity(&mut self, site: Site, relation: EntityRelation, entity: u32) -> Option<u32> {
+        (site.entity == OWNER && entity == OWNER && relation == EntityRelation::CurrentPossessor)
+            .then_some(CONTROLLER)
+    }
+    fn native(&mut self, site: Site, config: &Json) -> Option<Value> {
+        (site.entity == OWNER && native_shape(config, "STU_A3DEF368", None))
+            .then_some(Value::Entity(GAME_MODE_ENTITY))
+    }
+    fn entity_filter_flags(&self, site: Site, entity: u32) -> Option<u64> {
+        (site.entity == OWNER && self.target == Some(entity)).then_some(1)
+    }
+    fn entities_hostile(&self, site: Site, source: u32, target: u32, option: bool) -> Option<bool> {
+        (site.entity == OWNER && source == OWNER && self.target == Some(target) && !option)
+            .then_some(true)
+    }
+    fn has_target_tag(&self, site: Site, entity: u32, _: u64) -> Option<bool> {
+        (site.entity == OWNER && self.target == Some(entity)).then_some(false)
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
+    }
+}
+impl WorldPresentation for ChargeHost<'_> {
     fn player_stats_service_available(&self, site: Site) -> Option<bool> {
         // This detached graph harness does not mount a player stats record.
         (site.entity == OWNER).then_some(false)
+    }
+    fn record_player_stat(&mut self, _site: Site, _target: u32, _stat: u64, _amount: f64) -> bool {
+        false
     }
 }
 
@@ -528,23 +569,30 @@ fn prepared_stock_damage_credit_consumes_typed_pool_records() {
     struct DamageHost;
 
     impl World for DamageHost {
-        fn player_stats_service_available(&self, site: Site) -> Option<bool> {
-            (site.entity == OWNER).then_some(false)
-        }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
         fn entity_variable(&mut self, entity: u32, _: u32) -> Option<Value> {
             (entity == TARGET).then_some(Value::Null)
         }
-
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+        fn presentation(&self) -> Option<&dyn WorldPresentation> {
+            Some(self)
+        }
+        fn presentation_mut(&mut self) -> Option<&mut dyn WorldPresentation> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for DamageHost {
         fn entity_filter_flags(&self, site: Site, entity: u32) -> Option<u64> {
             // Admit the known target by the receiver's ordinary mask branch.
             (site.entity == OWNER && entity == TARGET).then_some(1)
         }
-
         fn entities_hostile(
             &self,
             site: Site,
@@ -554,10 +602,35 @@ fn prepared_stock_damage_credit_consumes_typed_pool_records() {
         ) -> Option<bool> {
             (site.entity == OWNER && source == OWNER && target == TARGET && !option).then_some(true)
         }
-
         fn has_target_tag(&self, site: Site, entity: u32, _: u64) -> Option<bool> {
             // The same target has neither damage-credit scaling tag in any case.
             (site.entity == OWNER && entity == TARGET).then_some(false)
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
+        }
+    }
+    impl WorldPresentation for DamageHost {
+        fn player_stats_service_available(&self, site: Site) -> Option<bool> {
+            (site.entity == OWNER).then_some(false)
+        }
+        fn record_player_stat(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _stat: u64,
+            _amount: f64,
+        ) -> bool {
+            false
         }
     }
 
@@ -642,17 +715,32 @@ fn prepared_stock_0044_charge_applies_receiver_gates_and_scales() {
     }
 
     impl World for BonusHost {
-        fn player_stats_service_available(&self, site: Site) -> Option<bool> {
-            (site.entity == OWNER).then_some(false)
-        }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
         fn entity_variable(&mut self, entity: u32, id: u32) -> Option<Value> {
             (entity == TARGET && id == TARGET_EXCLUSION)
                 .then_some(Value::Bool(self.target_excluded))
+        }
+        fn presentation(&self) -> Option<&dyn WorldPresentation> {
+            Some(self)
+        }
+        fn presentation_mut(&mut self) -> Option<&mut dyn WorldPresentation> {
+            Some(self)
+        }
+    }
+    impl WorldPresentation for BonusHost {
+        fn player_stats_service_available(&self, site: Site) -> Option<bool> {
+            (site.entity == OWNER).then_some(false)
+        }
+        fn record_player_stat(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _stat: u64,
+            _amount: f64,
+        ) -> bool {
+            false
         }
     }
 

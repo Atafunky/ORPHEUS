@@ -464,6 +464,8 @@ impl PlayerBodyRuntime {
 
 #[cfg(test)]
 mod tests {
+    use crate::script_init::WorldEntities as _;
+
     use super::*;
     use crate::vitals::{Death, Vitals};
 
@@ -617,7 +619,7 @@ mod tests {
         use crate::{
             game_content::PRACTICE_RANGE_MODE,
             script_expr::{FilterPredicate, FilterRelation, SceneFilterPolicy},
-            script_init::{HealthTargetFacts, Site, World},
+            script_init::{HealthTargetFacts, Site},
             script_player::fixture_body_factory,
         };
         use serde_json::json;

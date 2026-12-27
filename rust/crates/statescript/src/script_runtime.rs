@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 pub const FRAME_MS: u64 = 16;
 pub const GAME_MODE_ENTITY: u32 = 0xd000_0010;
+pub const LOGICAL_BUTTON_JUMP: u8 = 11;
 pub const HEALTH_POOL: usize = 0;
 pub const ARMOUR_POOL: usize = 1;
 pub const SHIELDS_POOL: usize = 2;

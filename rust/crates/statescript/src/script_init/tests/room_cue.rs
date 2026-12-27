@@ -88,23 +88,59 @@ impl World for CueWorld {
     fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
         (entity == self.speaker).then_some(self.center)
     }
-
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
+    }
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
+    }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldSpatial for CueWorld {
     fn spatial_candidates(&self) -> Option<&[SpatialCandidate]> {
         Some(&self.candidates)
     }
-
-    fn room_entities(&self) -> Option<&BTreeMap<u32, RoomEntityFacts>> {
-        self.facts.as_ref()
+    fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
     }
-
-    fn room_body_generation(&self, entity: u32) -> Option<u64> {
-        self.generations.get(&entity).copied()
+    fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
     }
-
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_bone_point(&mut self, _entity: u32, _bone: u64, _local: [f64; 3]) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
+    }
+}
+impl WorldMessaging for CueWorld {
     fn queue_room_cue(&mut self, site: Site, targets: &[u32], cue: RoomCue) -> bool {
         let submission = (site, targets.to_vec(), cue);
         if !self.reject {
@@ -112,6 +148,35 @@ impl World for CueWorld {
         }
         self.attempts.push(submission);
         !self.reject
+    }
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
+    fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
+    }
+}
+impl WorldEntities for CueWorld {
+    fn room_entities(&self) -> Option<&BTreeMap<u32, RoomEntityFacts>> {
+        self.facts.as_ref()
+    }
+    fn room_body_generation(&self, entity: u32) -> Option<u64> {
+        self.generations.get(&entity).copied()
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

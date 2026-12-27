@@ -14,32 +14,137 @@ impl World for AimedWorld {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
-    fn body_eye_position(&self, _: u32) -> Option<[f64; 3]> {
-        Some([0., 1.5, 0.])
-    }
-
-    fn forward(&self, _: u32) -> Option<[f64; 3]> {
-        Some([0., 0., 1.])
-    }
-
     fn entity_variable(&mut self, entity: u32, id: u32) -> Option<Value> {
         (id == self.candidate_variable).then_some(Value::Bool(entity == self.immune))
     }
-
-    fn entities_hostile(&self, _: Site, _: u32, target: u32, _: bool) -> Option<bool> {
-        Some(target == self.enemy)
+    fn movement(&self) -> Option<&dyn WorldMovement> {
+        Some(self)
     }
-
-    fn entity_team(&self, _: Site, entity: u32) -> Option<i8> {
-        Some(i8::from(entity == self.enemy))
+    fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+        Some(self)
     }
-
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
+    }
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldMovement for AimedWorld {
+    fn forward(&self, _: u32) -> Option<[f64; 3]> {
+        Some([0., 0., 1.])
+    }
+    fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+        false
+    }
+    fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+        false
+    }
+    fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+        false
+    }
+    fn execute_recall(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _lookback: f64,
+        _dur: f64,
+    ) -> Option<[f64; 3]> {
+        None
+    }
+    fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+        false
+    }
+    fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+        false
+    }
+    fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn queue_scripted_motion(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _motion: ScriptedMotion,
+    ) -> Option<bool> {
+        None
+    }
+    fn set_surface_target_mode(&mut self, _site: Site, _mode: Option<SurfaceTargetMode>) -> bool {
+        false
+    }
+    fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn set_wall_contact_state(&mut self, _site: Site, _contact: bool) -> Option<WallContactState> {
+        None
+    }
+    fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+        false
+    }
+}
+impl WorldSpatial for AimedWorld {
+    fn body_eye_position(&self, _: u32) -> Option<[f64; 3]> {
+        Some([0., 1.5, 0.])
+    }
     fn view_targets(&self, _: Site, query: &ViewTargetQuery<'_>) -> Option<Vec<u32>> {
         assert_eq!(query.eye_heading, Some(0.));
         assert_eq!(query.offset, [0., 1.5, 0.]);
         assert!(query.sight.is_some());
         Some(self.ranked.iter().take(query.limit).copied().collect())
+    }
+    fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_bone_point(&mut self, _entity: u32, _bone: u64, _local: [f64; 3]) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
+    }
+}
+impl WorldEntities for AimedWorld {
+    fn entities_hostile(&self, _: Site, _: u32, target: u32, _: bool) -> Option<bool> {
+        Some(target == self.enemy)
+    }
+    fn entity_team(&self, _: Site, entity: u32) -> Option<i8> {
+        Some(i8::from(entity == self.enemy))
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 
@@ -54,11 +159,17 @@ impl World for ViewWorld {
     fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
         None
     }
-
     fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
         None
     }
-
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
+    }
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+}
+impl WorldSpatial for ViewWorld {
     fn view_targets(&self, site: Site, query: &ViewTargetQuery<'_>) -> Option<Vec<u32>> {
         let value = |key| self.expected[key].as_f64().unwrap();
         assert_eq!((site.entity, query.source), (self.owner, self.owner));
@@ -81,6 +192,31 @@ impl World for ViewWorld {
         assert_eq!(sight.samples, [0.5]);
         self.calls.set(self.calls.get() + 1);
         self.responses.clone()
+    }
+    fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_bone_point(&mut self, _entity: u32, _bone: u64, _local: [f64; 3]) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
     }
 }
 
@@ -252,27 +388,89 @@ impl World for DynamicSightWorld {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         Some([0.; 3])
     }
-    fn body_eye_position(&self, _: u32) -> Option<[f64; 3]> {
-        Some([0., 1.5, 0.])
-    }
-    fn forward(&self, _: u32) -> Option<[f64; 3]> {
-        Some([0., 0., 1.])
-    }
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-    fn entity_team(&self, _: Site, entity: u32) -> Option<i8> {
-        Some(i8::from(entity != self.owner))
+    fn movement(&self) -> Option<&dyn WorldMovement> {
+        Some(self)
     }
-    fn entities_hostile(&self, _: Site, _: u32, entity: u32, _: bool) -> Option<bool> {
-        Some(entity != self.owner)
+    fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+        Some(self)
     }
-    fn entity_filter_flags(&self, _: Site, _: u32) -> Option<u64> {
-        Some(1)
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
     }
-    fn has_target_tag(&self, _: Site, entity: u32, tag: u64) -> Option<bool> {
-        assert_eq!(tag, self.excluded_tag);
-        Some(self.blocked.contains(&entity))
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldMovement for DynamicSightWorld {
+    fn forward(&self, _: u32) -> Option<[f64; 3]> {
+        Some([0., 0., 1.])
+    }
+    fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+        false
+    }
+    fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+        false
+    }
+    fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+        false
+    }
+    fn execute_recall(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _lookback: f64,
+        _dur: f64,
+    ) -> Option<[f64; 3]> {
+        None
+    }
+    fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+        false
+    }
+    fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+        false
+    }
+    fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn queue_scripted_motion(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _motion: ScriptedMotion,
+    ) -> Option<bool> {
+        None
+    }
+    fn set_surface_target_mode(&mut self, _site: Site, _mode: Option<SurfaceTargetMode>) -> bool {
+        false
+    }
+    fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn set_wall_contact_state(&mut self, _site: Site, _contact: bool) -> Option<WallContactState> {
+        None
+    }
+    fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+        false
+    }
+}
+impl WorldSpatial for DynamicSightWorld {
+    fn body_eye_position(&self, _: u32) -> Option<[f64; 3]> {
+        Some([0., 1.5, 0.])
     }
     fn view_targets(&self, _: Site, query: &ViewTargetQuery<'_>) -> Option<Vec<u32>> {
         assert_eq!(query.profile, self.expected_profile);
@@ -297,6 +495,55 @@ impl World for DynamicSightWorld {
         _: &Json,
     ) -> Option<Vec<crate::script_init::TrackedTarget>> {
         Some(self.ranked.iter().copied().map(Into::into).collect())
+    }
+    fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_bone_point(&mut self, _entity: u32, _bone: u64, _local: [f64; 3]) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
+    }
+}
+impl WorldEntities for DynamicSightWorld {
+    fn entity_team(&self, _: Site, entity: u32) -> Option<i8> {
+        Some(i8::from(entity != self.owner))
+    }
+    fn entities_hostile(&self, _: Site, _: u32, entity: u32, _: bool) -> Option<bool> {
+        Some(entity != self.owner)
+    }
+    fn entity_filter_flags(&self, _: Site, _: u32) -> Option<u64> {
+        Some(1)
+    }
+    fn has_target_tag(&self, _: Site, entity: u32, tag: u64) -> Option<bool> {
+        assert_eq!(tag, self.excluded_tag);
+        Some(self.blocked.contains(&entity))
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 
@@ -479,22 +726,95 @@ fn generic_trackers_preserve_native_relationship_or_after_spatial_candidates() {
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             Some([0.; 3])
         }
-        fn forward(&self, _: u32) -> Option<[f64; 3]> {
-            Some([0., 0., 1.])
-        }
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-        fn entity_filter_flags(&self, _: Site, entity: u32) -> Option<u64> {
-            if entity == self.fixture["source"].as_u64().unwrap() as u32 {
-                self.fixture["source_flags"].as_u64()
-            } else {
-                self.case["target_flags"].as_u64()
-            }
+        fn movement(&self) -> Option<&dyn WorldMovement> {
+            Some(self)
         }
-        fn entities_hostile(&self, _: Site, _: u32, _: u32, _: bool) -> Option<bool> {
-            self.case["hostile"].as_bool()
+        fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+            Some(self)
         }
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldMovement for NativeFilterWorld<'_> {
+        fn forward(&self, _: u32) -> Option<[f64; 3]> {
+            Some([0., 0., 1.])
+        }
+        fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+            false
+        }
+        fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+            false
+        }
+        fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+            false
+        }
+        fn execute_recall(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _lookback: f64,
+            _dur: f64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+            false
+        }
+        fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+            false
+        }
+        fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn queue_scripted_motion(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _motion: ScriptedMotion,
+        ) -> Option<bool> {
+            None
+        }
+        fn set_surface_target_mode(
+            &mut self,
+            _site: Site,
+            _mode: Option<SurfaceTargetMode>,
+        ) -> bool {
+            false
+        }
+        fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn set_wall_contact_state(
+            &mut self,
+            _site: Site,
+            _contact: bool,
+        ) -> Option<WallContactState> {
+            None
+        }
+        fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
+        }
+    }
+    impl WorldSpatial for NativeFilterWorld<'_> {
         fn cone_targets_directed(
             &self,
             _: Site,
@@ -509,6 +829,64 @@ fn generic_trackers_preserve_native_relationship_or_after_spatial_candidates() {
             _: &Json,
         ) -> Option<Vec<crate::script_init::TrackedTarget>> {
             Some(vec![(self.case["target"].as_u64().unwrap() as u32).into()])
+        }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
+        }
+    }
+    impl WorldEntities for NativeFilterWorld<'_> {
+        fn entity_filter_flags(&self, _: Site, entity: u32) -> Option<u64> {
+            if entity == self.fixture["source"].as_u64().unwrap() as u32 {
+                self.fixture["source_flags"].as_u64()
+            } else {
+                self.case["target_flags"].as_u64()
+            }
+        }
+        fn entities_hostile(&self, _: Site, _: u32, _: u32, _: bool) -> Option<bool> {
+            self.case["hostile"].as_bool()
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
     let fixture: Json = serde_json::from_str(include_str!(

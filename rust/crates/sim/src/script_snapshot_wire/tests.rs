@@ -1,4 +1,8 @@
 use super::encode::write_mask;
+use crate::script_init::{
+    CapsulePlacement, PhysicsExplosion, Relocation, ScriptedMotion, SurfaceTargetMode, VelocityOp,
+    WallContactState, WorldPresentation,
+};
 mod actor_rekey;
 mod animation_elapsed;
 mod arming;
@@ -989,7 +993,6 @@ fn unavailable_authored_observation_does_not_block_snapshot_projection() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
             assert_eq!(entity, TARGET);
             self.0
@@ -1840,17 +1843,87 @@ fn movement_sample_uses_the_owner_flags_codec() {
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
-
+        fn movement(&self) -> Option<&dyn crate::script_init::WorldMovement> {
+            Some(self)
+        }
+        fn movement_mut(&mut self) -> Option<&mut dyn crate::script_init::WorldMovement> {
+            Some(self)
+        }
+    }
+    impl crate::script_init::WorldMovement for Sample {
         fn movement_sample(&self, _: Site) -> Option<MovementSample> {
             Some(MovementSample {
                 flags: 0x842,
                 air_ticks: 1,
                 pose_frame: None,
             })
+        }
+        fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+            false
+        }
+        fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+            false
+        }
+        fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+            false
+        }
+        fn execute_recall(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _lookback: f64,
+            _dur: f64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+            false
+        }
+        fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+            false
+        }
+        fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn queue_scripted_motion(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _motion: ScriptedMotion,
+        ) -> Option<bool> {
+            None
+        }
+        fn set_surface_target_mode(
+            &mut self,
+            _site: Site,
+            _mode: Option<SurfaceTargetMode>,
+        ) -> bool {
+            false
+        }
+        fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn set_wall_contact_state(
+            &mut self,
+            _site: Site,
+            _contact: bool,
+        ) -> Option<WallContactState> {
+            None
+        }
+        fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
         }
     }
 
@@ -2867,13 +2940,53 @@ fn view_tracker_encodes_the_current_owner_target_list() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
+        fn spatial(&self) -> Option<&dyn crate::script_init::WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn crate::script_init::WorldSpatial> {
+            Some(self)
+        }
+    }
+    impl crate::script_init::WorldSpatial for Targets {
         fn view_targets(&self, _: Site, _: &ViewTargetQuery<'_>) -> Option<Vec<u32>> {
             Some(self.0.clone())
+        }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
         }
     }
 
@@ -3028,13 +3141,28 @@ fn quick_melee_hit_list_projects_empty_hits_payload() {
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<crate::script_wire::Value> {
             None
         }
-
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
-
+        fn presentation(&self) -> Option<&dyn crate::script_init::WorldPresentation> {
+            Some(self)
+        }
+        fn presentation_mut(&mut self) -> Option<&mut dyn crate::script_init::WorldPresentation> {
+            Some(self)
+        }
+    }
+    impl crate::script_init::WorldPresentation for NoStatsWorld {
         fn player_stats_available(&self, _site: Site) -> Option<bool> {
             Some(false)
+        }
+        fn record_player_stat(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _stat: u64,
+            _amount: f64,
+        ) -> bool {
+            false
         }
     }
     let snapshot = initialize(

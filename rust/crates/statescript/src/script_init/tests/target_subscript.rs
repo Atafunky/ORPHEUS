@@ -10,6 +10,14 @@ fn target_subscripts_follow_recipient_arrays_and_end_with_parent() {
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
+        fn combat(&self) -> Option<&dyn WorldCombat> {
+            Some(self)
+        }
+        fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+            Some(self)
+        }
+    }
+    impl WorldCombat for Host {
         fn set_target_aura(
             &mut self,
             _: Site,
@@ -21,6 +29,47 @@ fn target_subscripts_follow_recipient_arrays_and_end_with_parent() {
         ) -> bool {
             self.0.push((targets.to_vec(), effect));
             true
+        }
+        fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+            false
+        }
+        fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+            false
+        }
+        fn set_target_status(
+            &mut self,
+            _site: Site,
+            _effect: u64,
+            _targets: &[u32],
+            _params: Variables,
+        ) -> bool {
+            false
+        }
+        fn break_breakables_in_sphere(
+            &mut self,
+            _site: Site,
+            _center: [f64; 3],
+            _radius: f64,
+        ) -> bool {
+            false
+        }
+        fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+            false
+        }
+        fn queue_modify_health_with_instigator(
+            &mut self,
+            _site: Site,
+            _instigator: Option<u32>,
+            _target: u32,
+            _delta: f64,
+            _impulse: Option<[f64; 3]>,
+            _loadout: Option<u64>,
+            _tags: HitTags,
+        ) -> bool {
+            false
+        }
+        fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+            None
         }
     }
     let fixture: Json = serde_json::from_str(include_str!(concat!(

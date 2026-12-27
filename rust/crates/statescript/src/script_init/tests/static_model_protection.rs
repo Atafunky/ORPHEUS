@@ -38,20 +38,52 @@ struct ProtectedModel {
 }
 
 impl World for ProtectedModel {
+    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+        None
+    }
+    fn spawns_ai(&self) -> Option<&dyn WorldSpawnsAi> {
+        Some(self)
+    }
+    fn spawns_ai_mut(&mut self) -> Option<&mut dyn WorldSpawnsAi> {
+        Some(self)
+    }
+}
+impl WorldSpawnsAi for ProtectedModel {
     fn supports_static_model_protection(&self, site: Site) -> bool {
         site.entity == self.allowed_body
     }
-
     fn set_encounter_model_enabled(&mut self, site: Site, enabled: bool) -> bool {
         self.writes.push((site, enabled));
         true
     }
-
-    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
+    fn spawn_pet(&mut self, _site: Site, _spawn: PetSpawn) -> Option<u32> {
         None
     }
-
-    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+    fn despawn_pet(&mut self, _site: Site, _entity: u32) -> bool {
+        false
+    }
+    fn request_possess_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn duplicate_target_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn create_entity(
+        &mut self,
+        _site: Site,
+        _request: &EntityCreation,
+    ) -> Result<Option<u32>, String> {
+        Err("unsupported".into())
+    }
+    fn spawn_placement_probe(
+        &mut self,
+        _site: Site,
+        _point: [f64; 3],
+        _facing: [f64; 3],
+    ) -> Option<PlacementProbeSpawn> {
         None
     }
 }

@@ -1,3 +1,4 @@
+use orpheus_statescript::script_init::*;
 use std::{collections::BTreeMap, sync::Arc};
 
 use orpheus_statescript::{
@@ -78,17 +79,34 @@ impl World for MeterWorld {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldEntities for MeterWorld {
     fn room_entities(&self) -> Option<&BTreeMap<u32, RoomEntityFacts>> {
         Some(&self.facts)
     }
-
     fn body_active(&self, site: Site) -> Option<bool> {
         Some(*self.activity.get(&site.entity)? && self.facts.get(&site.entity)?.alive)
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

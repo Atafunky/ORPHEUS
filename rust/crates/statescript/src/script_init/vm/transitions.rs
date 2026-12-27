@@ -65,9 +65,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     }
                     Some(StateKind::HealthPool { pool: Some(pool) }) => {
                         let node = self.graph(id).state(usize::from(raw)).expect("health pool");
-                        if let Some(current) =
-                            self.world.health_pool_current(self.site(id, node), pool)
-                        {
+                        if let Some(current) = {
+                            let __arg0 = self.site(id, node);
+                            self.world
+                                .combat()
+                                .and_then(|__w| __w.health_pool_current(__arg0, pool))
+                        } {
                             if current == 0.0 && !field(&node.fields, "m_7BE02F89").is_null() {
                                 self.post(id, Event::Finish(raw))?;
                             } else {
@@ -85,9 +88,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             .expect("named shield decay");
                         self.update_named_shield_decay(key, node, elapsed_ms)?;
                     }
-                    Some(StateKind::WitchStaffHealing) => {
-                        self.tick_witch_staff_healing(key, elapsed_ms)?
-                    }
                     Some(StateKind::SummonerBeamRay) => {
                         let node = self
                             .graph(id)
@@ -101,13 +101,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     }
                     Some(StateKind::SummonerBeamDamage) => {
                         self.tick_summoner_beam_damage(key, elapsed_ms)?
-                    }
-                    Some(StateKind::WitchStaffEffect) => {
-                        let node = self
-                            .graph(id)
-                            .state(usize::from(raw))
-                            .expect("Witch staff effect");
-                        self.refresh_witch_staff_effect(key, node)?;
                     }
                     Some(StateKind::MovementMod) => {
                         let node = self
@@ -142,7 +135,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             .graph(id)
                             .state(usize::from(raw))
                             .expect("modify health state");
-                        self.world.modify_health(self.site(id, node), elapsed_ms);
+                        {
+                            let __arg0 = self.site(id, node);
+                            if let Some(__w) = self.world.combat_mut() {
+                                if !__w.modify_health(__arg0, elapsed_ms) {
+                                    self.report(__arg0, Issue::UnsupportedField("modify_health"));
+                                }
+                            }
+                        }
                     }
                     Some(StateKind::GenericModifyHealth {
                         continuous: true, ..
@@ -151,13 +151,24 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             .graph(id)
                             .state(usize::from(raw))
                             .expect("generic modify health state");
+                        let is_damage = field(field(&node.fields, "m_modifyHealth"), "m_93CDFD2F")
+                            .as_u64()
+                            == Some(1);
                         if super::effects::timed_health_spread(node) {
                             // over-time effects stop applying when their period
                             // elapses, then finish so `m_onFinishedPlug` runs.
-                            let period_ms = (self.modify_health_period(id, node) * 1000.0) as u64;
+                            let Some(period) = self.modify_health_period(id, node) else {
+                                self.report(
+                                    self.site(id, node),
+                                    Issue::UnsupportedField("modify health period"),
+                                );
+                                self.post(id, Event::Finish(raw))?;
+                                continue;
+                            };
+                            let period_ms = (period * 1000.0) as u64;
                             let start = self.state(key).map_or(now, |state| state.start_ms);
                             let end = start.saturating_add(period_ms);
-                            if now >= end || elapsed_ms >= 48 {
+                            if now >= end || !is_damage || elapsed_ms >= 48 {
                                 let from = now.saturating_sub(elapsed_ms).max(start);
                                 let span = end.min(now).saturating_sub(from);
                                 if span > 0 {
@@ -169,9 +180,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                 continue;
                             }
                         }
-                        // Retail continuous beams (Winston Tesla, Zarya, Symmetra, Moira)
+                        // Retail continuous damage beams (Winston Tesla, Zarya, Symmetra, Moira)
                         // settle at 20 Hz (~48 ms) rather than flooding 62.5 Hz hit notices.
-                        if elapsed_ms < 48 {
+                        if is_damage && elapsed_ms < 48 {
                             if let Some(last) = self
                                 .machine
                                 .ticking
@@ -266,9 +277,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             });
                         let touching = self
                             .world
-                            .movement_sample(site)
+                            .movement()
+                            .and_then(|__w| __w.movement_sample(site))
                             .is_some_and(|sample| (sample.flags & 0x100) != 0);
-                        let speed = match self.world.entity_velocity(site.entity) {
+                        let speed = match self
+                            .world
+                            .movement()
+                            .map_or(script_expr::VelocityQuery::Unavailable, |__w| {
+                                __w.entity_velocity(site.entity)
+                            }) {
                             script_expr::VelocityQuery::Present(v) => v[0].hypot(v[2]),
                             _ => 0.0,
                         };
@@ -341,12 +358,26 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             .expect("motion curve control state");
                         self.tick_motion_curve_control(key, node)?;
                     }
-                    Some(StateKind::EntityStatus { mode }) => {
+                    Some(StateKind::CombatStatusMod) => {
                         let node = self
                             .graph(id)
                             .state(usize::from(raw))
-                            .expect("entity status state");
-                        self.begin_entity_status(key, node, mode)?;
+                            .expect("combat status mod state");
+                        self.begin_combat_status_mod(key, node)?;
+                    }
+                    Some(StateKind::ContactEntityLink) => {
+                        let node = self
+                            .graph(id)
+                            .state(usize::from(raw))
+                            .expect("contact entity link state");
+                        self.begin_contact_entity_link(key, node)?;
+                    }
+                    Some(StateKind::DynamicValueSync) => {
+                        let node = self
+                            .graph(id)
+                            .state(usize::from(raw))
+                            .expect("dynamic value sync state");
+                        self.begin_dynamic_value_sync(key, node)?;
                     }
                     Some(StateKind::PlacementCast { .. }) => {
                         let node = self
@@ -479,7 +510,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                     Some(Value::Float(v)) if v.is_finite() => v,
                                     _ => 0.0,
                                 };
-                                self.world.set_pitch_lock(site, Some(deg));
+                                if let Some(__w) = self.world.movement_mut() {
+                                    if !__w.set_pitch_lock(site, Some(deg)) {
+                                        self.report(
+                                            site,
+                                            Issue::UnsupportedField("set_pitch_lock"),
+                                        );
+                                    }
+                                }
                             }
                         }
                     }
@@ -679,7 +717,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 let site = self.site(id, node);
                 if let Some(resolved) = self
                     .world
-                    .animation_duration(site, blend_tree, alias, category)
+                    .presentation_mut()
+                    .and_then(|__w| __w.animation_duration(site, blend_tree, alias, category))
                 {
                     let speed_field = field(&node.fields, "m_speedScalar");
                     let scalar = if speed_field.is_null() {
@@ -741,7 +780,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         self.post_after(id, delay_ms, Event::Timer(key.raw, 1))?;
         if self
             .world
-            .native_model_animation_lifecycle(self.site(id, node))
+            .presentation()
+            .is_some_and(|__w| __w.native_model_animation_lifecycle(self.site(id, node)))
         {
             let hold = field(&node.fields, "m_2DEAE6A9");
             if !hold.is_null()
@@ -852,7 +892,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 || (matches!(
                     kind,
                     StateKind::Plain
-                        | StateKind::EntityStatus { .. }
+                        | StateKind::CombatStatusMod
+                        | StateKind::ContactEntityLink
+                        | StateKind::DynamicValueSync
                         | StateKind::SyncVars
                         | StateKind::SpatialQuery
                 ) && (parent_owned_graph_duration(node).is_some()
@@ -885,7 +927,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if let StateKind::BossIntroVoice(cue) = kind {
             if parameter == 1 {
                 let site = self.site(key.instance, node);
-                if let Some(duration_ms) = self.world.play_boss_intro_voice(site, cue) {
+                if let Some(duration_ms) = self
+                    .world
+                    .presentation_mut()
+                    .and_then(|__w| __w.play_boss_intro_voice(site, cue))
+                {
                     self.post_after(key.instance, duration_ms, Event::Finish(key.raw))?;
                 } else {
                     self.report(site, Issue::UnsupportedField("Boss intro voice service"));
@@ -897,7 +943,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if let Some(actor) =
                 self.evaluate(key.instance, node, field(&node.fields, "m_8C8C5285"), None)
             {
-                if let Some(duration_ms) = self.world.play_victory_voice(site, &actor) {
+                if let Some(duration_ms) = self
+                    .world
+                    .presentation_mut()
+                    .and_then(|__w| __w.play_victory_voice(site, &actor))
+                {
                     self.post_after(key.instance, duration_ms, Event::Finish(key.raw))?;
                 } else {
                     self.report(site, Issue::UnsupportedField("victory voice service"));
@@ -916,7 +966,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     }
                 };
                 let site = self.site(key.instance, node);
-                if let Some(duration_ms) = self.world.play_gate_voice(site, stimulus, attacker) {
+                if let Some(duration_ms) = self
+                    .world
+                    .presentation_mut()
+                    .and_then(|__w| __w.play_gate_voice(site, stimulus, attacker))
+                {
                     self.post_after(key.instance, duration_ms, Event::Finish(key.raw))?;
                 } else {
                     self.report(site, Issue::UnsupportedField("gate voice service"));
@@ -1153,10 +1207,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     .graph(key.instance)
                     .state(usize::from(key.raw))
                     .expect("active filter array");
-                if self
-                    .world
-                    .entity_array_sample(self.site(key.instance, node), self.machine.now_ms)
-                    == Some(true)
+                if self.world.spatial().and_then(|__w| {
+                    __w.entity_array_sample(self.site(key.instance, node), self.machine.now_ms)
+                }) == Some(true)
                 {
                     self.refresh_filter_array(key, node)?;
                 }

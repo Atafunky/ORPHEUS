@@ -28,7 +28,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.spend("encounter body array candidate")?;
             match value {
                 Value::Array(values) => pending.extend(values.into_iter().rev()),
-                Value::Entity(entity) => match self.world.encounter_body_alive(entity) {
+                Value::Entity(entity) => match self
+                    .world
+                    .entities()
+                    .and_then(|__w| __w.encounter_body_alive(entity))
+                {
                     Some(true) => living.push(value),
                     Some(false) => (),
                     None => {
@@ -502,7 +506,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         let position = match position {
             Value::Vector(position) => Some(position),
-            Value::Entity(entity) => self.world.creation_position(entity),
+            Value::Entity(entity) => self
+                .world
+                .movement_mut()
+                .and_then(|__w| __w.creation_position(entity)),
             _ => None,
         };
         let Some(position) = position.filter(|point| point.iter().all(|axis| axis.is_finite()))
@@ -611,10 +618,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 skin: resources[1],
             }
         };
-        match self
-            .world
-            .create_entity(site, &EntityCreation { position, kind })
-        {
+        match self.world.spawns_ai_mut().map_or_else(
+            || Err("capability unavailable".into()),
+            |__w| __w.create_entity(site, &EntityCreation { position, kind }),
+        ) {
             Ok(Some(entity)) if script_expr::valid_entity(entity) && entity != site.entity => {
                 if let Some(target) = target {
                     self.write(source_key(id, target), Value::Entity(entity))?;
@@ -798,7 +805,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
         };
         if let Some((tag, excluded)) = excluded_target_tags(node) {
-            let Some(entities) = self.world.targets_with_tag(site, tag, excluded) else {
+            let Some(entities) = self
+                .world
+                .spatial()
+                .and_then(|__w| __w.targets_with_tag(site, tag, excluded))
+            else {
                 self.report(
                     site,
                     Issue::UnsupportedField("tagged targets with exclusions"),
@@ -822,8 +833,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     if primary >> 48 == 0x0d60 && required >> 48 == 0x0d60 =>
                 {
                     self.world
-                        .tagged_collection_placements(site, primary)
-                        .zip(self.world.tagged_collection_placements(site, required))
+                        .spatial()
+                        .and_then(|__w| __w.tagged_collection_placements(site, primary))
+                        .zip(
+                            self.world
+                                .spatial()
+                                .and_then(|__w| __w.tagged_collection_placements(site, required)),
+                        )
                         .map(|(primary, required)| {
                             primary
                                 .into_iter()
@@ -834,7 +850,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 (Value::Asset(primary), Value::Null) if primary >> 48 == 0x0d60 => self
                     .world
-                    .tagged_collection_placements(site, primary)
+                    .spatial()
+                    .and_then(|__w| __w.tagged_collection_placements(site, primary))
                     .map(|entities| entities.into_iter().map(Value::Entity).collect()),
                 (Value::Null, _) => Some(Vec::new()),
                 _ => None,
@@ -851,7 +868,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(false);
         };
         let entity = match value {
-            Value::Asset(tag) if tag >> 48 == 0x0d60 => self.world.static_target(tag),
+            Value::Asset(tag) if tag >> 48 == 0x0d60 => {
+                self.world.spatial().and_then(|__w| __w.static_target(tag))
+            }
             _ => None,
         };
         let Some(entity) = entity.filter(|&id| script_expr::valid_entity(id)) else {
@@ -877,28 +896,36 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         let (entities, issue) = if let Some(filter) = participant_filter(node) {
             (
-                self.world.participant_targets(site, filter),
+                self.world
+                    .entities()
+                    .and_then(|__w| __w.participant_targets(site, filter)),
                 "scene participant filter",
             )
         } else if let Some(tag) = placement_collection_tag(node) {
             (
-                self.world.tagged_placements(site, tag).map(<[u32]>::to_vec),
+                self.world
+                    .spatial()
+                    .and_then(|__w| __w.tagged_placements(site, tag))
+                    .map(<[u32]>::to_vec),
                 "scene target collection",
             )
         } else if let Some(operand) = scene_placement_collection(node) {
             let targets = match self.evaluate(id, node, operand, None) {
-                Some(Value::Asset(tag)) if tag >> 48 == 0x0d60 => {
-                    self.world.tagged_scene_placements(site, tag)
-                }
+                Some(Value::Asset(tag)) if tag >> 48 == 0x0d60 => self
+                    .world
+                    .spatial()
+                    .and_then(|__w| __w.tagged_scene_placements(site, tag)),
                 Some(Value::Null | Value::Asset(0)) => Some(Vec::new()),
                 _ => None,
             };
             (targets, "scene placement tag")
         } else if let Some(operand) = dynamic_placement_collection(node) {
             let targets = match self.evaluate(id, node, operand, None) {
-                Some(Value::Asset(tag)) if tag >> 48 == 0x0d60 => {
-                    self.world.tagged_placements(site, tag).map(<[u32]>::to_vec)
-                }
+                Some(Value::Asset(tag)) if tag >> 48 == 0x0d60 => self
+                    .world
+                    .spatial()
+                    .and_then(|__w| __w.tagged_placements(site, tag))
+                    .map(<[u32]>::to_vec),
                 Some(Value::Null) => Some(Vec::new()),
                 _ => None,
             };
@@ -926,10 +953,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node.is_networked()
             && node.remote == -1
             && script_expr::native_shape(field(&node.fields, "m_00D49978"), "STU_B5A0CAF0", None)
-            && self
-                .world
-                .related_entity(site, EntityRelation::AiControlEntity, site.entity)
-                == Some(0)
+            && self.world.entities_mut().and_then(|__w| {
+                __w.related_entity(site, EntityRelation::AiControlEntity, site.entity)
+            }) == Some(0)
     }
 
     pub(in crate::script_init) fn update_movement_sample(
@@ -958,7 +984,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(key.instance, node);
         let Some(sample) = self
             .world
-            .movement_sample(site)
+            .movement()
+            .and_then(|__w| __w.movement_sample(site))
             .filter(|sample| sample.flags < 1 << 13)
         else {
             self.report(site, Issue::UnsupportedField("owner movement sample"));
@@ -1048,18 +1075,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let hit = match (origin, direction) {
             (Some(origin), Some(direction)) if length > 0.0 => {
                 let cast_one = |start: [f64; 3]| {
-                    self.world
-                        .ability_ground_ray(site, self.machine.frame, start, direction, length)
-                        .or_else(|| {
-                            self.world.spatial_ray_cast(
-                                site,
-                                self.machine.frame,
-                                start,
-                                direction,
-                                length,
-                            )
+                    {
+                        let __arg1 = self.machine.frame;
+                        self.world.spatial().and_then(|__w| {
+                            __w.ability_ground_ray(site, __arg1, start, direction, length)
                         })
-                        .flatten()
+                    }
+                    .or_else(|| {
+                        let __arg1 = self.machine.frame;
+                        self.world.spatial().and_then(|__w| {
+                            __w.spatial_ray_cast(site, __arg1, start, direction, length)
+                        })
+                    })
+                    .flatten()
                 };
                 let mut best = cast_one(origin);
                 if radius > 0.0 {

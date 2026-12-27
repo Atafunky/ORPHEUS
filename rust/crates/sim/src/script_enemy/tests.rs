@@ -3,6 +3,7 @@ use crate::game_content::TUTORIAL_MODE;
 use crate::pve_encounter::messages::BOSS_INTRO_ENDED;
 use crate::pve_encounter::navigation::{JUNKRAT, REAPER, ROADHOG, SUMMONER, WITCH};
 use crate::script_graph::asset_guid;
+use crate::script_init::*;
 use crate::script_init::{TargetTagEffect, World};
 use crate::vitals::PoolKind;
 
@@ -2374,7 +2375,10 @@ fn enemy_registries_validate_owners_and_preserve_priority_order() {
     );
     let mut updated = record(0.0, false);
     updated.inputs[0] = 3.0;
-    world.ai_behavior_request(site(1), updated, true);
+    assert_eq!(
+        world.ai_behavior_request(site(1), updated, true),
+        Some(true)
+    );
     assert_eq!(
         npc_ref(&world)
             .behavior_records
@@ -2387,7 +2391,10 @@ fn enemy_registries_validate_owners_and_preserve_priority_order() {
         npc_ref(&world).behavior_records[&(binding.controller, 1, 1)].inputs[0],
         3.0
     );
-    world.ai_behavior_request(site(2), record(10.0, false), false);
+    assert_eq!(
+        world.ai_behavior_request(site(2), record(10.0, false), false),
+        Some(true)
+    );
     assert_eq!(
         npc_ref(&world)
             .behavior_records

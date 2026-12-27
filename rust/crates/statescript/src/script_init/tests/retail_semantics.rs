@@ -40,29 +40,95 @@ impl World for SemanticProbeWorld {
             _ => None,
         }
     }
-
-    fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
-        Some([0.0, 0.0, 1.0])
-    }
-
-    fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
-        Some([0.0, 0.0, 1.0])
-    }
-
     fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
         None
     }
-
+    fn combat(&self) -> Option<&dyn WorldCombat> {
+        Some(self)
+    }
+    fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+        Some(self)
+    }
+    fn movement(&self) -> Option<&dyn WorldMovement> {
+        Some(self)
+    }
+    fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+        Some(self)
+    }
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
+    }
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
+    }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+}
+impl WorldCombat for SemanticProbeWorld {
     fn set_combat_mod(&mut self, site: Site, entry: Option<CombatModEntry>) -> bool {
         self.combat_mods.push((site, entry));
         true
     }
-
+    fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+        false
+    }
+    fn set_target_status(
+        &mut self,
+        _site: Site,
+        _effect: u64,
+        _targets: &[u32],
+        _params: Variables,
+    ) -> bool {
+        false
+    }
+    fn set_target_aura(
+        &mut self,
+        _site: Site,
+        _targets: &[u32],
+        _effect: u64,
+        _param: Option<f64>,
+        _parameters: &Variables,
+        _elapsed_ms: u64,
+    ) -> bool {
+        false
+    }
+    fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool {
+        false
+    }
+    fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+        false
+    }
+    fn queue_modify_health_with_instigator(
+        &mut self,
+        _site: Site,
+        _instigator: Option<u32>,
+        _target: u32,
+        _delta: f64,
+        _impulse: Option<[f64; 3]>,
+        _loadout: Option<u64>,
+        _tags: HitTags,
+    ) -> bool {
+        false
+    }
+    fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+        None
+    }
+}
+impl WorldMovement for SemanticProbeWorld {
+    fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
+        Some([0.0, 0.0, 1.0])
+    }
+    fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+        Some([0.0, 0.0, 1.0])
+    }
     fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, ops: &[VelocityOp]) -> bool {
         self.velocity_ops.extend_from_slice(ops);
         true
     }
-
     fn queue_scripted_motion(
         &mut self,
         _site: Site,
@@ -76,16 +142,51 @@ impl World for SemanticProbeWorld {
         }
         Some(true)
     }
-
     fn apply_physics_explosion(&mut self, site: Site, request: PhysicsExplosion) -> bool {
         self.explosions.push((site, request));
         true
     }
-
     fn can_simulate_physics_explosion(&self, _site: Site) -> bool {
         true
     }
-
+    fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+        false
+    }
+    fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+        false
+    }
+    fn execute_recall(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _lookback: f64,
+        _dur: f64,
+    ) -> Option<[f64; 3]> {
+        None
+    }
+    fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+        false
+    }
+    fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn set_surface_target_mode(&mut self, _site: Site, _mode: Option<SurfaceTargetMode>) -> bool {
+        false
+    }
+    fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn set_wall_contact_state(&mut self, _site: Site, _contact: bool) -> Option<WallContactState> {
+        None
+    }
+    fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+        false
+    }
+}
+impl WorldSpatial for SemanticProbeWorld {
     fn spatial_ray_cast(
         &self,
         _site: Site,
@@ -96,7 +197,6 @@ impl World for SemanticProbeWorld {
     ) -> Option<Option<SpatialRayHit>> {
         Some(self.ray_hit)
     }
-
     fn tracked_targets(
         &mut self,
         _site: Site,
@@ -107,10 +207,42 @@ impl World for SemanticProbeWorld {
     ) -> Option<Vec<u32>> {
         Some(self.tracked.clone())
     }
-
+    fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_bone_point(&mut self, _entity: u32, _bone: u64, _local: [f64; 3]) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
+    }
+}
+impl WorldMessaging for SemanticProbeWorld {
     fn route_game_message(&mut self, _site: Site, message: u64, parameters: &Variables) -> bool {
         self.routed_messages.push((message, parameters.clone()));
         true
+    }
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
     }
 }
 

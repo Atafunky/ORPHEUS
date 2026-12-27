@@ -10,12 +10,47 @@ impl World for Definitions {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
+    fn spawns_ai(&self) -> Option<&dyn WorldSpawnsAi> {
+        Some(self)
+    }
+    fn spawns_ai_mut(&mut self) -> Option<&mut dyn WorldSpawnsAi> {
+        Some(self)
+    }
+}
+impl WorldSpawnsAi for Definitions {
     fn retire_definitions(&mut self, _: Site, entities: &[u32]) -> bool {
         self.0.extend_from_slice(entities);
         true
     }
     fn request_corpse_retirement(&mut self, _: Site, _: u32, _: bool) -> bool {
         panic!("definition retirement reached the corpse service")
+    }
+    fn spawn_pet(&mut self, _site: Site, _spawn: PetSpawn) -> Option<u32> {
+        None
+    }
+    fn despawn_pet(&mut self, _site: Site, _entity: u32) -> bool {
+        false
+    }
+    fn request_possess_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn duplicate_target_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn create_entity(
+        &mut self,
+        _site: Site,
+        _request: &EntityCreation,
+    ) -> Result<Option<u32>, String> {
+        Err("unsupported".into())
+    }
+    fn spawn_placement_probe(
+        &mut self,
+        _site: Site,
+        _point: [f64; 3],
+        _facing: [f64; 3],
+    ) -> Option<PlacementProbeSpawn> {
+        None
     }
 }
 

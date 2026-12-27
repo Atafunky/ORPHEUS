@@ -2,6 +2,7 @@ use super::{
     ADMITTED, ChargeHost, INHIBITED, MAX_INIT_WORK, METER, METER_CAP, OWNER, PRACTICE_MODE, ROOT,
     meter,
 };
+use orpheus_statescript::script_init::*;
 use orpheus_statescript::{
     script_expr::{FilterPredicate, FilterRelation, SceneFilterPolicy},
     script_graph::GraphStore,
@@ -33,14 +34,46 @@ impl World for MercyHost<'_> {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
     fn entity_variable(&mut self, entity: u32, id: u32) -> Option<Value> {
         if entity == TARGET && id == TARGET_MEMBER {
             return Some(Value::Bool(self.excluded_member));
         }
         self.common.entity_variable(entity, id)
     }
-
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
+    }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+    fn presentation(&self) -> Option<&dyn WorldPresentation> {
+        Some(self)
+    }
+    fn presentation_mut(&mut self) -> Option<&mut dyn WorldPresentation> {
+        Some(self)
+    }
+}
+impl WorldMessaging for MercyHost<'_> {
+    fn queue_room_message(&mut self, site: Site, target: u32, message: RoomMessage) -> bool {
+        self.common.queue_room_message(site, target, message)
+    }
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
+    fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
+    }
+}
+impl WorldEntities for MercyHost<'_> {
     fn entity_filter_flags(&self, site: Site, entity: u32) -> Option<u64> {
         if site.entity != OWNER {
             return None;
@@ -51,12 +84,10 @@ impl World for MercyHost<'_> {
             _ => None,
         }
     }
-
     fn has_target_tag(&self, site: Site, entity: u32, tag: u64) -> Option<bool> {
         (site.entity == OWNER && entity == TARGET)
             .then_some(tag == EXCLUDED_TAG && self.excluded_tag)
     }
-
     fn scene_filter_policy(&self, site: Site, filter: &Json) -> Option<SceneFilterPolicy> {
         // The player host does not yet supply a policy for this weapon predicate.
         // Supply it only here to exercise the authored branch with typed facts.
@@ -72,17 +103,28 @@ impl World for MercyHost<'_> {
             predicate: FilterPredicate::Scalar,
         })
     }
-
     fn native(&mut self, site: Site, config: &Json) -> Option<Value> {
         self.common.native(site, config)
     }
-
-    fn queue_room_message(&mut self, site: Site, target: u32, message: RoomMessage) -> bool {
-        self.common.queue_room_message(site, target, message)
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
     }
-
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
+    }
+}
+impl WorldPresentation for MercyHost<'_> {
     fn player_stats_service_available(&self, site: Site) -> Option<bool> {
         self.common.player_stats_service_available(site)
+    }
+    fn record_player_stat(&mut self, _site: Site, _target: u32, _stat: u64, _amount: f64) -> bool {
+        false
     }
 }
 

@@ -12,6 +12,20 @@ struct TagWorld {
 }
 
 impl World for TagWorld {
+    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+        None
+    }
+    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldEntities for TagWorld {
     fn add_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> Option<bool> {
         if !self.admitted {
             return None;
@@ -26,7 +40,6 @@ impl World for TagWorld {
         tags.insert(tag);
         Some(true)
     }
-
     fn remove_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> Option<bool> {
         if !self.admitted {
             return None;
@@ -41,17 +54,20 @@ impl World for TagWorld {
         tags.remove(&tag);
         Some(true)
     }
-
     fn has_target_tag(&self, _: Site, entity: u32, tag: u64) -> Option<bool> {
         Some(self.live_tags.get(&entity)?.contains(&tag))
     }
-
-    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
-        None
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
     }
-
-    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
-        None
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
     }
 }
 

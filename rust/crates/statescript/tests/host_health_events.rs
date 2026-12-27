@@ -1,3 +1,4 @@
+use orpheus_statescript::script_init::*;
 use std::{
     cell::Cell,
     collections::{BTreeMap, BTreeSet},
@@ -301,21 +302,37 @@ fn settled_target_facts_are_scoped_to_immediate_host_delivery() {
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             Some(Value::Integer(11))
         }
-
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for LiveWorld {
         fn has_target_tag(&self, _: Site, entity: u32, _: u64) -> Option<bool> {
             Some(entity == OTHER)
         }
-
         fn entity_filter_flags(&self, _: Site, _: u32) -> Option<u64> {
             Some(2)
         }
-
         fn room_entities(&self) -> Option<&BTreeMap<u32, RoomEntityFacts>> {
             Some(&self.0)
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 
@@ -534,19 +551,23 @@ fn settled_damage_facts_are_scoped_to_the_targeted_ordinary_message() {
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
         fn entity_variable(&mut self, entity: u32, _: u32) -> Option<Value> {
             (entity == TARGET).then_some(Value::Integer(11))
         }
-
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for LiveWorld {
         fn has_target_tag(&self, _: Site, entity: u32, tag: u64) -> Option<bool> {
             (entity == TARGET && tag == TAG).then_some(true)
         }
-
         fn entity_filter_flags(&self, _: Site, entity: u32) -> Option<u64> {
             (entity == TARGET).then_some(2)
         }
-
         fn settled_scene_filter_policy(
             &self,
             site: Site,
@@ -561,7 +582,6 @@ fn settled_damage_facts_are_scoped_to_the_targeted_ordinary_message() {
             self.settled_filters.set(self.settled_filters.get() + 1);
             None
         }
-
         fn entities_hostile(
             &self,
             _: Site,
@@ -572,7 +592,6 @@ fn settled_damage_facts_are_scoped_to_the_targeted_ordinary_message() {
             assert_eq!((source, target, option), (SOURCE, TARGET, false));
             Some(false)
         }
-
         fn settled_entities_hostile(
             &self,
             site: Site,
@@ -586,6 +605,18 @@ fn settled_damage_facts_are_scoped_to_the_targeted_ordinary_message() {
             );
             self.settled_relations.set(self.settled_relations.get() + 1);
             target.filter_flags.map(|flags| flags == 1)
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 
@@ -829,23 +860,118 @@ fn check_health_delivery_generation(endpoint: HealthEndpoint) {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
-        fn room_body_generation(&self, wire: u32) -> Option<u64> {
-            self.generations.get(&wire).copied()
+        fn combat(&self) -> Option<&dyn WorldCombat> {
+            Some(self)
         }
-
+        fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+            Some(self)
+        }
+        fn messaging(&self) -> Option<&dyn WorldMessaging> {
+            Some(self)
+        }
+        fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+            Some(self)
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldCombat for Room {
+        fn queue_health_change(&mut self, _: Site, target: u32, delta: f64) -> bool {
+            self.health.push((target, delta));
+            true
+        }
+        fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+            false
+        }
+        fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+            false
+        }
+        fn set_target_status(
+            &mut self,
+            _site: Site,
+            _effect: u64,
+            _targets: &[u32],
+            _params: Variables,
+        ) -> bool {
+            false
+        }
+        fn set_target_aura(
+            &mut self,
+            _site: Site,
+            _targets: &[u32],
+            _effect: u64,
+            _param: Option<f64>,
+            _parameters: &Variables,
+            _elapsed_ms: u64,
+        ) -> bool {
+            false
+        }
+        fn break_breakables_in_sphere(
+            &mut self,
+            _site: Site,
+            _center: [f64; 3],
+            _radius: f64,
+        ) -> bool {
+            false
+        }
+        fn queue_modify_health_with_instigator(
+            &mut self,
+            _site: Site,
+            _instigator: Option<u32>,
+            _target: u32,
+            _delta: f64,
+            _impulse: Option<[f64; 3]>,
+            _loadout: Option<u64>,
+            _tags: HitTags,
+        ) -> bool {
+            false
+        }
+        fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+            None
+        }
+    }
+    impl WorldMessaging for Room {
         fn queue_room_message(&mut self, _: Site, target: u32, message: RoomMessage) -> bool {
             self.messages.push((target, message));
             true
         }
-
-        fn queue_health_change(&mut self, _: Site, target: u32, delta: f64) -> bool {
-            self.health.push((target, delta));
-            true
+        fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+            false
+        }
+        fn route_game_message(
+            &mut self,
+            _site: Site,
+            _message: u64,
+            _parameters: &Variables,
+        ) -> bool {
+            false
+        }
+        fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+            false
+        }
+    }
+    impl WorldEntities for Room {
+        fn room_body_generation(&self, wire: u32) -> Option<u64> {
+            self.generations.get(&wire).copied()
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 

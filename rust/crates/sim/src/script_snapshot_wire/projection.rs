@@ -1089,7 +1089,7 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::HitTracker { .. }
             | StateKind::RayCast
             | StateKind::EntityAttach { .. }
-            | StateKind::ModifierControl { .. }
+            | StateKind::InputControlLock { .. }
             | StateKind::FreeFlight
             | StateKind::WallCollisionDetector
             | StateKind::DirectionalDash
@@ -1100,7 +1100,11 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::PlacementCast { .. }
             | StateKind::TeleportEffect
             | StateKind::ProximityTrigger { .. }
-            | StateKind::EntityStatus { .. }
+            | StateKind::CombatStatusMod
+            | StateKind::ContactEntityLink
+            | StateKind::DynamicValueSync
+            | StateKind::ZeroMotionCurve
+            | StateKind::ModelPoseRecord
             | StateKind::SyncVars
             | StateKind::FilterArray
             | StateKind::Shockwave { .. }
@@ -1110,8 +1114,6 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::NamedShieldDecay
             | StateKind::ExplosionContact
             | StateKind::GroundRay
-            | StateKind::WitchStaffEffect
-            | StateKind::WitchStaffHealing
             | StateKind::SummonerBeamRay
             | StateKind::SummonerBeamDamage
             | StateKind::HealthPool { .. }
@@ -1180,7 +1182,7 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::ButtonBlock(_)
             | StateKind::CombatModFilter { .. }
             | StateKind::OutgoingDamageFilter { .. }
-            | StateKind::ModifierControl { .. }
+            | StateKind::InputControlLock { .. }
             | StateKind::RollMovementParameter,
             Some("link" | "linked_target"),
         )

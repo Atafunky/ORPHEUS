@@ -161,7 +161,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 };
                 match self
                     .world
-                    .queue_swept_displacement(site, frame, displacement)
+                    .movement_mut()
+                    .and_then(|__w| __w.queue_swept_displacement(site, frame, displacement))
                 {
                     Some(true) => {
                         self.follow(id, node, "m_outPlug", caller, depth)?;
@@ -202,11 +203,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.report(site, Issue::UnsupportedField("relocation frame"));
                     return Ok(false);
                 };
-                match self.world.queue_scripted_motion(
-                    site,
-                    frame,
-                    ScriptedMotion::Relocate(relocation),
-                ) {
+                match self.world.movement_mut().and_then(|__w| {
+                    __w.queue_scripted_motion(site, frame, ScriptedMotion::Relocate(relocation))
+                }) {
                     Some(true) => {
                         self.follow(id, node, "m_outPlug", caller, depth)?;
                         Ok(true)
@@ -254,7 +253,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     }
                 };
                 if !self.expired_health_event_body(entity)
-                    && !self.world.queue_health_change(site, entity, delta)
+                    && !self
+                        .world
+                        .combat_mut()
+                        .is_some_and(|__w| __w.queue_health_change(site, entity, delta))
                 {
                     self.report(site, Issue::UnsupportedField("health change request"));
                     return Ok(false);
@@ -295,7 +297,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         _ => None,
                     })
                     .collect();
-                if self.world.retire_definitions(site, &entities) {
+                if self
+                    .world
+                    .spawns_ai_mut()
+                    .is_some_and(|__w| __w.retire_definitions(site, &entities))
+                {
                     self.follow(id, node, "m_outPlug", caller, depth)?;
                     return Ok(true);
                 }
@@ -303,7 +309,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.report(site, Issue::UnsupportedField("corpse retirement target"));
                     return Ok(false);
                 };
-                if !self.world.request_corpse_retirement(site, entity, true) {
+                if !self
+                    .world
+                    .spawns_ai_mut()
+                    .is_some_and(|__w| __w.request_corpse_retirement(site, entity, true))
+                {
                     self.report(site, Issue::UnsupportedField("corpse retirement service"));
                     return Ok(false);
                 }
@@ -336,17 +346,29 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         for item in targets {
                             if let Value::Entity(entity) = item {
                                 if entity == site.entity {
-                                    let _ = self.world.apply_velocity_ops(
+                                    if !{
+                                        let __arg1 = self.machine.frame;
+                                        self.world.movement_mut().is_some_and(|__w| {
+                                            __w.apply_velocity_ops(
+                                                site,
+                                                __arg1,
+                                                &[VelocityOp::AddVector(delta)],
+                                            )
+                                        })
+                                    } {
+                                        self.report(
+                                            site,
+                                            Issue::UnsupportedField("velocity ops service"),
+                                        );
+                                    }
+                                } else if script_expr::valid_entity(entity)
+                                    && !self.world.combat_mut().is_some_and(|__w| {
+                                        __w.queue_modify_health(site, entity, 0.0, Some(delta))
+                                    })
+                                {
+                                    self.report(
                                         site,
-                                        self.machine.frame,
-                                        &[VelocityOp::AddVector(delta)],
-                                    );
-                                } else if script_expr::valid_entity(entity) {
-                                    let _ = self.world.queue_modify_health(
-                                        site,
-                                        entity,
-                                        0.0,
-                                        Some(delta),
+                                        Issue::UnsupportedField("modify health service"),
                                     );
                                 }
                             }
@@ -369,7 +391,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             .and_then(pool_number)
                             .filter(|d| d.is_finite() && *d > 0.0 && *d <= 1.0)
                             .unwrap_or(0.0);
-                        let _ = self.world.queue_blink(site, frame, distance, duration);
+                        if !self
+                            .world
+                            .movement_mut()
+                            .is_some_and(|__w| __w.queue_blink(site, frame, distance, duration))
+                        {
+                            self.report(site, Issue::UnsupportedField("blink service"));
+                        }
                     }
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)?;
@@ -388,14 +416,35 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         self.evaluate(id, node, field(&node.fields, "m_AF774F7D"), caller)
                     {
                         if let Some(relocation) = Relocation::new(dest) {
-                            if self.world.is_live_rigid_subject(site) {
-                                let _ = self.world.apply_rigid_teleport(site, relocation);
+                            if self
+                                .world
+                                .movement()
+                                .is_some_and(|__w| __w.is_live_rigid_subject(site))
+                            {
+                                if !self
+                                    .world
+                                    .movement_mut()
+                                    .is_some_and(|__w| __w.apply_rigid_teleport(site, relocation))
+                                {
+                                    self.report(
+                                        site,
+                                        Issue::UnsupportedField("rigid teleport service"),
+                                    );
+                                }
                             } else if let Some(frame) = self.machine.frame.checked_add(1) {
-                                let _ = self.world.queue_scripted_motion(
-                                    site,
-                                    frame,
-                                    ScriptedMotion::Teleport(relocation),
-                                );
+                                if self.world.movement_mut().and_then(|__w| {
+                                    __w.queue_scripted_motion(
+                                        site,
+                                        frame,
+                                        ScriptedMotion::Teleport(relocation),
+                                    )
+                                }) != Some(true)
+                                {
+                                    self.report(
+                                        site,
+                                        Issue::UnsupportedField("teleport motion service"),
+                                    );
+                                }
                             }
                         }
                     }
@@ -410,19 +459,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             "STU_08D6BA6E" => {
                 self.run_authored_raycast(id, node, caller)?;
-                if node.remote >= 0 && node.is_networked() {
-                    let _ = self.capture_frame_action(id, node);
+                if node.remote >= 0 && node.is_networked() && !self.capture_frame_action(id, node) {
+                    self.report(self.site(id, node), Issue::UnsupportedField("frame action"));
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)?;
-                Ok(true)
-            }
-            "STU_147B34C6" => {
-                self.follow(id, node, "m_outPlug", None, depth)?;
-                Ok(true)
-            }
-            "STU_88DE7AD3" => {
-                // In 104319 this base action forwards the authored phase handoff.
-                self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
             "STU_0F647E55" => {
@@ -447,7 +487,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 for target in targets {
                     if let Value::Entity(entity) = target {
                         if script_expr::valid_entity(entity)
-                            && !self.world.assign_team(site, entity, team as i8)
+                            && !self
+                                .world
+                                .entities_mut()
+                                .is_some_and(|__w| __w.assign_team(site, entity, team as i8))
                         {
                             self.report(site, Issue::UnsupportedField("entity team assignment"));
                             return Ok(false);
@@ -551,7 +594,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 if node.is_action()
                     && (participant_filter(node).is_some()
                         || placement_collection_tag(node).is_some()
-                        || (self.world.samples_room_publications()
+                        || (self
+                            .world
+                            .messaging()
+                            .is_some_and(|__w| __w.samples_room_publications())
                             && (dynamic_placement_collection(node).is_some()
                                 || scene_placement_collection(node).is_some()))) =>
             {
@@ -682,9 +728,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     _ => 0,
                 };
                 let applied = if node.class == "STU_3E5D9838" {
-                    self.world.add_target_tag(site, entity, tag)
+                    self.world
+                        .entities_mut()
+                        .and_then(|__w| __w.add_target_tag(site, entity, tag))
                 } else {
-                    self.world.remove_target_tag(site, entity, tag)
+                    self.world
+                        .entities_mut()
+                        .and_then(|__w| __w.remove_target_tag(site, entity, tag))
                 };
                 match applied {
                     None => {
@@ -716,7 +766,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.report(site, Issue::UnsupportedField("routed game message targets"));
                     return Ok(false);
                 };
-                let routed = self.world.route_game_message(site, message, &parameters);
+                let routed = self
+                    .world
+                    .messaging_mut()
+                    .is_some_and(|__w| __w.route_game_message(site, message, &parameters));
                 let local = self.machine.queue_entries_from(
                     self.graphs,
                     None,
@@ -748,10 +801,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 let Some(parameters) = self.game_message_parameters(id, node)? else {
                     return Ok(false);
                 };
-                if !self
-                    .world
-                    .route_game_message(site, POST_MATCH_COMPLETE, &parameters)
-                {
+                if !self.world.messaging_mut().is_some_and(|__w| {
+                    __w.route_game_message(site, POST_MATCH_COMPLETE, &parameters)
+                }) {
                     self.report(site, Issue::UnsupportedField("post-match completion"));
                     return Ok(false);
                 }
@@ -786,7 +838,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         Some(0x0240_0000_0000_06e0 | 0x0240_0000_0000_06e1)
                     ) =>
             {
-                if !self.world.queue_mode_action(self.site(id, node)) {
+                if !{
+                    let __arg0 = self.site(id, node);
+                    self.world
+                        .messaging_mut()
+                        .is_some_and(|__w| __w.queue_mode_action(__arg0))
+                } {
                     self.report(
                         self.site(id, node),
                         Issue::UnsupportedField("mode action delivery"),
@@ -889,19 +946,30 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             "STU_CEBDAF17"
                 if registration.shape(
                     is_stat_action(node)
-                        || (node.runs_on_server()
-                            && node.is_action()
-                            && !node.is_state()
-                            && self.world.player_stats_sink_ready(self.site(id, node))),
+                        || (node.runs_on_server() && node.is_action() && !node.is_state() && {
+                            let __arg0 = self.site(id, node);
+                            self.world
+                                .presentation()
+                                .is_some_and(|__w| __w.player_stats_sink_ready(__arg0))
+                        }),
                 ) =>
             {
                 let site = self.site(id, node);
                 let stats_available = if is_self_target(node, "m_targets") {
-                    self.world.player_stats_available(site)
+                    self.world
+                        .presentation()
+                        .and_then(|__w| __w.player_stats_available(site))
                 } else {
-                    self.world.player_stats_service_available(site)
+                    self.world
+                        .presentation()
+                        .and_then(|__w| __w.player_stats_service_available(site))
                 };
-                if stats_available == Some(true) && self.world.player_stats_sink_ready(site) {
+                if stats_available == Some(true)
+                    && self
+                        .world
+                        .presentation()
+                        .is_some_and(|__w| __w.player_stats_sink_ready(site))
+                {
                     let targets: Vec<u32> = if is_self_target(node, "m_targets") {
                         vec![site.entity]
                     } else {
@@ -938,7 +1006,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         }
                         for target in targets {
                             for &guid in &guids {
-                                let _ = self.world.record_player_stat(site, target, guid, amount);
+                                if !self.world.presentation_mut().is_some_and(|__w| {
+                                    __w.record_player_stat(site, target, guid, amount)
+                                }) {
+                                    self.report(
+                                        site,
+                                        Issue::UnsupportedField("player stat service"),
+                                    );
+                                }
                             }
                         }
                     }
@@ -982,11 +1057,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 if low != 0.0
                     || !(high as f32).is_finite()
                     || high < 0.0
-                    || !self.world.cap_horizontal_velocity(
-                        self.site(id, node),
-                        self.machine.frame,
-                        high,
-                    )
+                    || !{
+                        let __arg0 = self.site(id, node);
+                        let __arg1 = self.machine.frame;
+                        self.world
+                            .movement_mut()
+                            .is_some_and(|__w| __w.cap_horizontal_velocity(__arg0, __arg1, high))
+                    }
                 {
                     return Ok(false);
                 }
@@ -1020,10 +1097,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     );
                     return Ok(false);
                 }
-                if !self
-                    .world
-                    .apply_velocity_impulse(site, self.machine.frame, vertical, delta)
-                {
+                if !self.world.movement_mut().is_some_and(|__w| {
+                    __w.apply_velocity_impulse(site, self.machine.frame, vertical, delta)
+                }) {
                     self.report(site, Issue::UnsupportedField("velocity impulse service"));
                     return Ok(false);
                 }
@@ -1054,10 +1130,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return Ok(false);
                 };
                 let site = self.site(id, node);
-                if !self
-                    .world
-                    .edit_velocity(site, self.machine.frame, value.clone(), cap)
-                {
+                if !self.world.movement_mut().is_some_and(|__w| {
+                    __w.edit_velocity(site, self.machine.frame, value.clone(), cap)
+                }) {
                     let op = match (value, cap) {
                         (Value::Vector(v), false) if v.iter().all(|a| (*a as f32).is_finite()) => {
                             Some(VelocityOp::SetVector(v))
@@ -1075,10 +1150,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         _ => None,
                     };
                     if let Some(op) = op {
-                        if !self
-                            .world
-                            .apply_velocity_ops(site, self.machine.frame, &[op])
-                        {
+                        if !self.world.movement_mut().is_some_and(|__w| {
+                            __w.apply_velocity_ops(site, self.machine.frame, &[op])
+                        }) {
                             return Ok(false);
                         }
                     } else {
@@ -1096,34 +1170,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return Ok(false);
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)
-            }
-            "STU_064A9E0D"
-                if is_self_target(node, "m_targets")
-                    && !field(&node.fields, "m_priority").is_null() =>
-            {
-                self.follow(id, node, "m_outPlug", caller, depth)?;
-                Ok(true)
-            }
-            "STU_D087B558"
-                if registration.shape(
-                    is_self_target(node, "m_target")
-                        && field(&node.fields, "m_instigator").is_null()
-                        && !field(&node.fields, "m_D7DDEEAD").is_null(),
-                ) =>
-            {
-                // Continue through this authored action as the reference fallback does.
-                self.follow(id, node, "m_outPlug", None, depth)?;
-                Ok(true)
-            }
-            "STU_6FEE499E"
-                if registration.shape(matches!(
-                    field(&node.fields, "m_93CDFD2F").as_u64(),
-                    Some(0 | 1)
-                )) =>
-            {
-                // Movement ability state-reset action (used on Blink, Jump Jet, Grapple, GA, Uppercut).
-                self.follow(id, node, "m_outPlug", caller, depth)?;
-                Ok(true)
             }
             "STUStatescriptActionCriteria" => {
                 self.play_actor_criterion(id, node);
@@ -1145,17 +1191,42 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_D38D0035" | "STU_6E5C5F66" | "STU_545AB3B8" if node.remote == -1 => {
-                // Retail 104319 base Action handlers pinned by contract tests.
-                self.follow(id, node, "m_outPlug", None, depth)?;
+            "STU_6FEE499E"
+                if registration.shape(matches!(
+                    field(&node.fields, "m_93CDFD2F").as_u64(),
+                    Some(0 | 1)
+                )) =>
+            {
+                let mode = field(&node.fields, "m_93CDFD2F")
+                    .as_u64()
+                    .expect("validated movement reset mode") as u8;
+                let site = self.site(id, node);
+                let frame = self.machine.frame;
+                if (mode == 0 || mode == 1)
+                    && !self
+                        .world
+                        .movement_mut()
+                        .is_some_and(|movement| movement.reset_movement_state(site, frame, mode))
+                {
+                    self.report(
+                        site,
+                        Issue::UnsupportedField("movement state reset service"),
+                    );
+                }
+                self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
             "STU_631D36C3" | "STU_71FE9852" | "STU_94771561"
                 if node.is_action() && node.remote == -1 =>
             {
-                // These classes inherit the native Action handler. Its prediction
-                // notification does not read their cosmetic payload.
+                // Pinned by fixtures/behavior/wheel-base-actions-v1.json: these three
+                // classes inherit the native base Action handler in build 104319.
                 self.follow(id, node, "m_outPlug", caller, depth)?;
+                Ok(true)
+            }
+            "STU_D38D0035" | "STU_6E5C5F66" | "STU_545AB3B8" if node.remote == -1 => {
+                // Retail 104319 base Action handlers pinned by contract tests.
+                self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
             // The reference has no model for this action: its fallback only
@@ -1182,10 +1253,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                 .field("m_category")
                                 .and_then(asset_guid)
                                 .is_some_and(|category| category >> 48 == 0x01e0))
-                        && self
-                            .world
-                            .voice_category_service_available(self.site(id, node))
-                            == Some(false),
+                        && self.world.presentation().and_then(|__w| {
+                            __w.voice_category_service_available(self.site(id, node))
+                        }) == Some(false),
                 ) =>
             {
                 // This operand is a voice category. With no native voice service,
@@ -1265,7 +1335,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             }
                         })
                 } else {
-                    let active = self.world.objective_route_active(self.site(id, node));
+                    let active = {
+                        let __arg0 = self.site(id, node);
+                        self.world
+                            .entities()
+                            .and_then(|__w| __w.objective_route_active(__arg0))
+                    };
                     if let Some(active) = active {
                         active
                     } else {

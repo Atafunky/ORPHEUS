@@ -218,61 +218,6 @@ impl RoomScriptWorld<'_> {
         false
     }
 
-    pub(super) fn ecs_witch_staff_targets(&self, site: Site, radius: f64) -> Option<Vec<u32>> {
-        if self.npc_pair().is_some() {
-            return self.npc_witch_staff_targets(site, radius);
-        }
-        if self.is_owner_site(site) {
-            let Some(frame) = self.spatial_frame() else {
-                return Some(Vec::new());
-            };
-            let sub = self.subject_comp()?;
-            let pos = self.pose()?.position;
-            let own_team = crate::match_scene::team_from_spawn_filter(sub.body_filter);
-            let max_sq = radius * radius;
-            let targets = frame
-                .candidates()
-                .iter()
-                .filter(|c| c.entity != sub.entity && own_team.is_some() && c.team == own_team)
-                .filter(|c| {
-                    let dx = c.position[0] - pos[0];
-                    let dy = c.position[1] - pos[1];
-                    let dz = c.position[2] - pos[2];
-                    dx * dx + dy * dy + dz * dz <= max_sq
-                })
-                .map(|c| c.entity)
-                .collect();
-            return Some(targets);
-        }
-        None
-    }
-
-    pub(super) fn ecs_set_witch_staff_effect(
-        &mut self,
-        site: Site,
-        effect: Option<(u32, f64)>,
-    ) -> bool {
-        if self.npc_pair().is_some() {
-            return self.npc_set_witch_staff_effect(site, effect);
-        }
-        if self.owner_input().is_some() {
-            return self.is_owner_site(site);
-        }
-        false
-    }
-
-    pub(super) fn ecs_heal_from_witch_staff(
-        &mut self,
-        site: Site,
-        source: u32,
-        amount: f64,
-    ) -> bool {
-        if self.npc_pair().is_some() {
-            return self.npc_heal_from_witch_staff(site, source, amount);
-        }
-        false
-    }
-
     pub(super) fn ecs_objective_route_active(&self, site: Site) -> Option<bool> {
         if self.npc_pair().is_some() {
             return self.npc_objective_route_active(site);

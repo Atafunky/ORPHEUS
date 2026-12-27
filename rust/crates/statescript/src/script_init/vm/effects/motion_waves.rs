@@ -1,5 +1,5 @@
 use super::*;
-use crate::script_init::RailArrival;
+use crate::script_init::{LandingSelection, RailArrival};
 
 impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     pub(in crate::script_init) fn rail_arrival(
@@ -74,7 +74,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         speed: Option<f64>,
     ) {
         let site = self.site(key.instance, node);
-        if !self.world.set_rail_speed(site, self.machine.now_ms, speed) {
+        if !{
+            let __arg1 = self.machine.now_ms;
+            self.world
+                .movement_mut()
+                .is_some_and(|__w| __w.set_rail_speed(site, __arg1, speed))
+        } {
             self.report(site, Issue::UnsupportedField("rail speed command"));
         }
     }
@@ -192,11 +197,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             _ => None,
                         };
                         if let Some(op) = op {
-                            self.world.apply_velocity_ops(
-                                self.site(id, node),
-                                self.machine.frame,
-                                &[op],
-                            );
+                            let __arg0 = self.site(id, node);
+                            let __arg1 = self.machine.frame;
+                            if let Some(__w) = self.world.movement_mut() {
+                                if !__w.apply_velocity_ops(__arg0, __arg1, &[op]) {
+                                    self.report(
+                                        __arg0,
+                                        Issue::UnsupportedField("apply_velocity_ops"),
+                                    );
+                                }
+                            }
                         }
                     }
                     continue;
@@ -463,7 +473,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .and_then(|state| state.ground_wave.as_deref())
             .copied();
         let bodies = if let Some(wave) = wave {
-            let Some(candidates) = self.world.ground_wave_targets(site, &wave, reach) else {
+            let Some(candidates) = self
+                .world
+                .combat()
+                .and_then(|__w| __w.ground_wave_targets(site, &wave, reach))
+            else {
                 return Ok(false);
             };
             let mut accepted = Vec::new();
@@ -488,7 +502,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             accepted
         } else {
-            let Some(candidates) = self.world.shockwave_targets(site, reach) else {
+            let Some(candidates) = self
+                .world
+                .combat_mut()
+                .and_then(|__w| __w.shockwave_targets(site, reach))
+            else {
                 return Ok(false);
             };
             candidates
@@ -621,7 +639,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 {
                     *sampled = true;
                 }
-                let _ = self.sample_placement_selector(key, node, site)?;
+                if self.sample_placement_selector(key, node, site)?.is_none() {
+                    return Ok(());
+                }
             }
             self.register_tick(key, self.machine.now_ms);
         }
@@ -668,7 +688,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
         site: Site,
     ) -> Result<Option<bool>, InitFault> {
-        let point = match self.world.select_landing(site) {
+        let point = match self
+            .world
+            .movement_mut()
+            .map_or(LandingSelection::Unhandled, |__w| __w.select_landing(site))
+        {
             crate::script_init::LandingSelection::Unhandled => {
                 self.report(site, Issue::UnsupportedField("landing selection"));
                 return Ok(None);
@@ -734,54 +758,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             depth,
         )?;
         if valid {
-            self.confirm_placement_probe(key, node, site)?;
-        }
-        Ok(())
-    }
-
-    /// In 104319 a confirmed placement is reported by the shared placement probe
-    /// (`0x1DD3`, graph `0x185D` node 52), which sends `0x0BFE` to its creator with
-    /// the placement point (`0x4E7`) and facing (`0x6F`). The probe entity is not
-    /// created here, so deliver its confirmation to graphs that listen for it.
-    fn confirm_placement_probe(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-        site: Site,
-    ) -> Result<(), InitFault> {
-        let Some(Value::Vector(point)) = script_expr::lvalue(field(&node.fields, "m_30710B76"))
-            .ok()
-            .flatten()
-            .map(|target| self.machine.value(source_key(key.instance, target), None))
-        else {
-            return Ok(());
-        };
-        let origin = self.world.position(site.entity).unwrap_or(point);
-        let (dx, dz) = (point[0] - origin[0], point[2] - origin[2]);
-        let length = dx.hypot(dz);
-        let facing = if length > 1e-6 {
-            [dx / length, 0.0, dz / length]
-        } else {
-            self.world
-                .forward(site.entity)
-                .map(|f| {
-                    let l = f[0].hypot(f[2]);
-                    if l > 1e-6 {
-                        [f[0] / l, 0.0, f[2] / l]
-                    } else {
-                        [0.0, 0.0, 1.0]
-                    }
-                })
-                .unwrap_or([0.0, 0.0, 1.0])
-        };
-        if let Some((message, parameters)) = self.world.on_placement_confirmed(site, point, facing)
-        {
-            self.machine.queue_local_game_message(
-                self.graphs,
-                message,
-                parameters,
-                Default::default(),
-            )?;
+            self.run_placement_probe(key, node, site)?;
         }
         Ok(())
     }
@@ -795,9 +772,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             let site = self.site(key.instance, node);
             let destination =
                 self.evaluate(key.instance, node, field(&node.fields, "m_BD2A95EE"), None);
-            if let (Some(Value::Vector(destination)), Some(speed)) =
-                (destination, self.world.ai_walk_speed(site))
-            {
+            if let (Some(Value::Vector(destination)), Some(speed)) = (
+                destination,
+                self.world
+                    .spawns_ai()
+                    .and_then(|__w| __w.ai_walk_speed(site)),
+            ) {
                 self.set_move_request(key, destination, speed);
             }
             return Ok(());
@@ -877,7 +857,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         let destination = match entity {
             Some(actor) => {
-                let Some(point) = self.world.body_bone_point(actor, bone, point) else {
+                let Some(point) = self
+                    .world
+                    .spatial_mut()
+                    .and_then(|__w| __w.body_bone_point(actor, bone, point))
+                else {
                     return Ok(());
                 };
                 point
@@ -945,20 +929,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.evaluate(id, node, field(&node.fields, "m_E5312022"), caller),
                     Some(Value::Bool(true)) | Some(Value::Integer(1))
                 );
-                if let Some(pet_id) = self.world.spawn_pet(
-                    site,
-                    crate::script_init::PetSpawn {
-                        pet_owner,
-                        definition,
-                        attach,
-                        position,
-                        direction,
-                        up,
-                        bone,
-                        bone_attached,
-                        possessable,
-                    },
-                ) {
+                if let Some(pet_id) = self.world.spawns_ai_mut().and_then(|__w| {
+                    __w.spawn_pet(
+                        site,
+                        crate::script_init::PetSpawn {
+                            pet_owner,
+                            definition,
+                            attach,
+                            position,
+                            direction,
+                            up,
+                            bone,
+                            bone_attached,
+                            possessable,
+                        },
+                    )
+                }) {
                     spawned = Value::Entity(pet_id);
                 }
             }
@@ -980,7 +966,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        let entity_sample = self.world.entity_array_sample(site, self.machine.now_ms);
+        let entity_sample = {
+            let __arg1 = self.machine.now_ms;
+            self.world
+                .spatial()
+                .and_then(|__w| __w.entity_array_sample(site, __arg1))
+        };
         if entity_sample == Some(false) {
             return Ok(());
         }
@@ -988,7 +979,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(());
         };
         let input = field(&node.fields, "m_814F8EC3");
-        let placement_collection = self.world.samples_room_publications()
+        let placement_collection = self
+            .world
+            .messaging()
+            .is_some_and(|__w| __w.samples_room_publications())
             && script_expr::native_fields(
                 input,
                 &["m_filter", "m_9C7BD8B8", "m_B486603E", "m_8B2A4DF3"],
@@ -1004,7 +998,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 let mut seen = std::collections::BTreeSet::new();
                 for tag in tags {
                     if let Value::Asset(tag) = tag {
-                        if let Some(targets) = self.world.tagged_placements(site, tag) {
+                        if let Some(targets) = self
+                            .world
+                            .spatial()
+                            .and_then(|__w| __w.tagged_placements(site, tag))
+                        {
                             entities.extend(
                                 targets
                                     .iter()
@@ -1037,7 +1035,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
         let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
         let required = field(filter, "m_9C7BD8B8");
-        let placement_filter = self.world.samples_room_publications() && !required.is_null();
+        let placement_filter = self
+            .world
+            .messaging()
+            .is_some_and(|__w| __w.samples_room_publications())
+            && !required.is_null();
         let tag = if placement_filter {
             match self.evaluate(id, node, required, Some(key)) {
                 Some(Value::Asset(tag)) if tag >> 48 == 0x0d60 => Some(tag),
@@ -1046,7 +1048,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         } else {
             None
         };
-        let own_team = self.world.entity_team(site, site.entity);
+        let own_team = self
+            .world
+            .entities()
+            .and_then(|__w| __w.entity_team(site, site.entity));
         let masks = script_expr::entity_masks(filter);
         let condition = field(filter, "m_condition");
         let mut filtered = Vec::with_capacity(items.len());
@@ -1057,13 +1062,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         true
                     } else if placement_filter {
                         tag.is_some_and(|tag| {
-                            self.world.has_target_tag(site, entity, tag) == Some(true)
+                            self.world
+                                .entities()
+                                .and_then(|__w| __w.has_target_tag(site, entity, tag))
+                                == Some(true)
                         })
                     } else if entity_sample == Some(true) {
                         self.spend("entity array candidate")?;
                         let matches_masks = self
                             .world
-                            .entity_filter_flags(site, entity)
+                            .entities()
+                            .and_then(|__w| __w.entity_filter_flags(site, entity))
                             .is_some_and(|flags| {
                                 masks.is_some_and(|masks| {
                                     script_expr::matches_entity_masks(masks, flags)
@@ -1078,10 +1087,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                 self.parameters = previous;
                                 result.is_some_and(|value| truthy(&value))
                             })
-                    } else if !self.world.entity_alive(site, entity) {
+                    } else if !self
+                        .world
+                        .entities()
+                        .is_some_and(|__w| __w.entity_alive(site, entity))
+                    {
                         false
                     } else {
-                        let target_team = self.world.entity_team(site, entity);
+                        let target_team = self
+                            .world
+                            .entities()
+                            .and_then(|__w| __w.entity_team(site, entity));
                         let team_ok = match (team_mode, hostile_flag) {
                             (1, 0) => own_team.is_some() && target_team == own_team,
                             (2, _) | (_, 1) => own_team.is_none() || target_team != own_team,
@@ -1123,24 +1139,29 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(id, node);
         let stat = asset_guid(field(&node.fields, "m_60703B1E")).unwrap_or(0);
         let multiplicative = field(&node.fields, "m_41B10FF2").as_u64() == Some(1);
-        let value = self
+        let Some(value) = self
             .evaluate(id, node, field(&node.fields, "m_50530EAB"), None)
             .and_then(pool_number)
             .filter(|v| v.is_finite())
-            .unwrap_or(if multiplicative { 1.0 } else { 0.0 });
+        else {
+            self.report(site, Issue::UnsupportedField("combat mod value"));
+            return Ok(());
+        };
         // `m_941C56C2` marks 50%-capped DR filters (Nano Boost, Take a Breather, Ironclad,
         // Fortify), not CC immunity. True CC immunity comes from `STU_C5D842D8`.
         let cc_immune = false;
-        if self.world.set_combat_mod(
-            site,
-            Some(crate::script_init::CombatModEntry {
-                stat,
-                multiplicative,
-                value,
-                cc_immune,
-                critical_profile: None,
-            }),
-        ) {
+        if self.world.combat_mut().is_some_and(|__w| {
+            __w.set_combat_mod(
+                site,
+                Some(crate::script_init::CombatModEntry {
+                    stat,
+                    multiplicative,
+                    value,
+                    cc_immune,
+                    critical_profile: None,
+                }),
+            )
+        }) {
             if let Some(state) = self.state_mut(key) {
                 state.kind = StateKind::CombatModFilter { registered: true };
             }
@@ -1167,7 +1188,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
             _ => self
                 .world
-                .body_eye_position(site.entity)
+                .spatial()
+                .and_then(|__w| __w.body_eye_position(site.entity))
                 .or_else(|| self.world.position(site.entity)),
         };
         let direction = match self.evaluate(id, node, field(&node.fields, "m_04732804"), None) {
@@ -1176,26 +1198,38 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 if len > 1e-4 {
                     Some([v[0] / len, v[1] / len, v[2] / len])
                 } else {
-                    self.world.forward(site.entity)
+                    self.world
+                        .movement()
+                        .and_then(|__w| __w.forward(site.entity))
                 }
             }
-            _ => self.world.forward(site.entity),
+            _ => self
+                .world
+                .movement()
+                .and_then(|__w| __w.forward(site.entity)),
         };
         // `m_53FCEDBF` is the input subject entity/array (e.g. `STU_B5A0CAF0` in `0x0D06:20`,
         // `var 375` punched-target array in `0x0D06:70`) — evaluate for watch registration
         // without overwriting it!
-        let _ = self.evaluate(id, node, field(&node.fields, "m_53FCEDBF"), Some(key));
+        if self
+            .evaluate(id, node, field(&node.fields, "m_53FCEDBF"), Some(key))
+            .is_none()
+        {
+            // No live subject bound; still proceed with beam query using origin/direction.
+        }
         static HOSTILE_FILTER: std::sync::LazyLock<Json> =
             std::sync::LazyLock::new(|| serde_json::json!({ "m_66747E7D": 2, "m_89831602": 1 }));
         if let Ok(Some(pt_var)) = script_expr::lvalue(field(&node.fields, "m_7AD5153D")) {
-            if let Some(contact) = self.world.generic_beam_contact(
-                site,
-                origin,
-                direction,
-                Some(reach),
-                0.55,
-                &HOSTILE_FILTER,
-            ) {
+            if let Some(contact) = self.world.combat().and_then(|__w| {
+                __w.generic_beam_contact(
+                    site,
+                    origin,
+                    direction,
+                    Some(reach),
+                    0.55,
+                    &HOSTILE_FILTER,
+                )
+            }) {
                 if let Some(pt) = contact.point {
                     self.write(source_key(id, pt_var), Value::Vector(pt))?;
                 }
@@ -1219,26 +1253,51 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let dt = (elapsed_ms as f64 / 1000.0).min(0.05);
         let accel = match self.evaluate(id, node, field(&node.fields, "m_16882D22"), None) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => v,
-            _ => [0.0, 26.0, 0.0],
+            _ => {
+                self.report(
+                    site,
+                    Issue::UnsupportedField("constant acceleration vector"),
+                );
+                return Ok(());
+            }
         };
-        let max_up = self
-            .evaluate(id, node, field(&node.fields, "m_B74245E8"), None)
-            .and_then(pool_number)
-            .filter(|v| v.is_finite() && *v > 0.0)
-            .unwrap_or(5.5);
+        let cap_field = field(&node.fields, "m_B74245E8");
+        let max_up = if cap_field.is_null() {
+            None
+        } else {
+            let Some(v) = self
+                .evaluate(id, node, cap_field, None)
+                .and_then(pool_number)
+                .filter(|v| v.is_finite() && *v > 0.0)
+            else {
+                self.report(
+                    site,
+                    Issue::UnsupportedField("constant acceleration speed cap"),
+                );
+                return Ok(());
+            };
+            Some(v)
+        };
         let frame = self.machine.frame;
-        let ops = [
-            crate::script_init::VelocityOp::AddVector([
-                accel[0] * dt,
-                accel[1] * dt,
-                accel[2] * dt,
-            ]),
-            crate::script_init::VelocityOp::CapSpeed {
+        let mut ops = Vec::with_capacity(2);
+        ops.push(crate::script_init::VelocityOp::AddVector([
+            accel[0] * dt,
+            accel[1] * dt,
+            accel[2] * dt,
+        ]));
+        if let Some(max) = max_up {
+            ops.push(crate::script_init::VelocityOp::CapSpeed {
                 axis: crate::script_init::VelocityAxis::VerticalUp,
-                max: max_up,
-            },
-        ];
-        let _ = self.world.apply_velocity_ops(site, frame, &ops);
+                max,
+            });
+        }
+        if !self
+            .world
+            .movement_mut()
+            .is_some_and(|__w| __w.apply_velocity_ops(site, frame, &ops))
+        {
+            self.report(site, Issue::UnsupportedField("velocity ops service"));
+        }
         Ok(())
     }
 }

@@ -339,6 +339,11 @@ pub(crate) fn retire(world: &mut World, wire: u32) {
 
 #[cfg(test)]
 mod tests {
+    use crate::script_init::{
+        WorldEntities as _, WorldMessaging as _, WorldMovement as _, WorldSpatial as _,
+        WorldSpawnsAi as _,
+    };
+
     use super::*;
     use crate::{
         game_combat::RoomSimulation,

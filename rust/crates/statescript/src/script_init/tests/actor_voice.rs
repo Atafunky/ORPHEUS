@@ -105,6 +105,14 @@ impl World for VoiceHost {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
+    fn presentation(&self) -> Option<&dyn WorldPresentation> {
+        Some(self)
+    }
+    fn presentation_mut(&mut self) -> Option<&mut dyn WorldPresentation> {
+        Some(self)
+    }
+}
+impl WorldPresentation for VoiceHost {
     fn actor_voice_available(&self, _: Site) -> bool {
         true
     }
@@ -123,6 +131,9 @@ impl World for VoiceHost {
             subject,
             audience: audience.map(<[_]>::to_vec),
         });
+    }
+    fn record_player_stat(&mut self, _site: Site, _target: u32, _stat: u64, _amount: f64) -> bool {
+        false
     }
 }
 

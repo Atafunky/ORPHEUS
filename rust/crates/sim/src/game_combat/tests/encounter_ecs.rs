@@ -1,3 +1,4 @@
+use crate::script_init::WorldEntities as _;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -826,10 +827,7 @@ fn setup_registered_room() -> (RoomSimulation, Arc<GraphStore>, Arc<CodecTable>)
 
 #[test]
 fn gate_and_encounter_hosts_read_the_selected_mode_engine_table() {
-    use crate::{
-        script_expr::EngineSetting,
-        script_init::{Site, World},
-    };
+    use crate::{script_expr::EngineSetting, script_init::Site};
 
     let contract: Json = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/script-mode-rulesets-v1.json"

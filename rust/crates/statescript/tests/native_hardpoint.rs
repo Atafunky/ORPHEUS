@@ -1,3 +1,4 @@
+use orpheus_statescript::script_init::*;
 use std::{cell::Cell, sync::Arc};
 
 use orpheus_statescript::{
@@ -23,11 +24,17 @@ impl World for ModelWorld {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
+    }
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+}
+impl WorldSpatial for ModelWorld {
     fn body_has_hardpoint(&self, site: Site, entity: u32, hardpoint: u64) -> Option<bool> {
         assert_eq!(
             (site.entity, site.graph, site.node),
@@ -36,6 +43,31 @@ impl World for ModelWorld {
         assert_eq!((entity, hardpoint), self.expected);
         self.queries.set(self.queries.get() + 1);
         self.membership
+    }
+    fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_bone_point(&mut self, _entity: u32, _bone: u64, _local: [f64; 3]) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
     }
 }
 

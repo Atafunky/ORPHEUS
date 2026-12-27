@@ -40,23 +40,98 @@ fn profiled_radius_tracker_uses_authored_center_and_available_samples() {
         fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
             self.known_position(entity)
         }
-
-        fn known_position(&self, entity: u32) -> Option<[f64; 3]> {
-            (entity == OWNER).then_some(self.input.position)
-        }
-
         fn entity_variable(&mut self, entity: u32, variable: u32) -> Option<Value> {
             (variable == 91).then_some(Value::Bool(entity == TARGET + 2))
         }
-
-        fn entity_filter_flags(&self, _: Site, entity: u32) -> Option<u64> {
-            Some(if entity == TARGET + 1 { 1 } else { 5 })
+        fn movement(&self) -> Option<&dyn WorldMovement> {
+            Some(self)
         }
-
+        fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+            Some(self)
+        }
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldMovement for Scene {
+        fn known_position(&self, entity: u32) -> Option<[f64; 3]> {
+            (entity == OWNER).then_some(self.input.position)
+        }
+        fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+            false
+        }
+        fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+            false
+        }
+        fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+            false
+        }
+        fn execute_recall(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _lookback: f64,
+            _dur: f64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+            false
+        }
+        fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+            false
+        }
+        fn queue_scripted_motion(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _motion: ScriptedMotion,
+        ) -> Option<bool> {
+            None
+        }
+        fn set_surface_target_mode(
+            &mut self,
+            _site: Site,
+            _mode: Option<SurfaceTargetMode>,
+        ) -> bool {
+            false
+        }
+        fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn set_wall_contact_state(
+            &mut self,
+            _site: Site,
+            _contact: bool,
+        ) -> Option<WallContactState> {
+            None
+        }
+        fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
+        }
+    }
+    impl WorldSpatial for Scene {
         fn has_profiled_radius_targets(&self, site: Site) -> bool {
             site.entity == OWNER
         }
-
         fn profiled_radius_targets(
             &mut self,
             site: Site,
@@ -73,6 +148,57 @@ fn profiled_radius_tracker_uses_authored_center_and_available_samples() {
             let (available_ms, candidates) = self.sample.as_ref()?;
             (*available_ms == sample_ms)
                 .then(|| candidates.iter().copied().map(Into::into).collect())
+        }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
+        }
+    }
+    impl WorldEntities for Scene {
+        fn entity_filter_flags(&self, _: Site, entity: u32) -> Option<u64> {
+            Some(if entity == TARGET + 1 { 1 } else { 5 })
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 
@@ -169,11 +295,107 @@ impl World for ContactWorld {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
     fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
         self.known_position(entity)
     }
-
+    fn combat(&self) -> Option<&dyn WorldCombat> {
+        Some(self)
+    }
+    fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+        Some(self)
+    }
+    fn movement(&self) -> Option<&dyn WorldMovement> {
+        Some(self)
+    }
+    fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+        Some(self)
+    }
+    fn spatial(&self) -> Option<&dyn WorldSpatial> {
+        Some(self)
+    }
+    fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+        Some(self)
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+}
+impl WorldCombat for ContactWorld {
+    fn queue_contact_damage(
+        &mut self,
+        site: Site,
+        source_frame: u32,
+        damage: f64,
+        hits: &[(u32, Option<[f64; 3]>)],
+    ) -> bool {
+        assert_eq!(site.entity, OWNER);
+        self.source_frame = Some(source_frame);
+        self.damage
+            .extend(hits.iter().map(|&(id, impulse)| (id, damage, impulse)));
+        true
+    }
+    fn queue_modify_health(
+        &mut self,
+        _: Site,
+        target: u32,
+        delta: f64,
+        impulse: Option<[f64; 3]>,
+    ) -> bool {
+        self.damage.push((target, -delta, impulse));
+        true
+    }
+    fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+        false
+    }
+    fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+        false
+    }
+    fn set_target_status(
+        &mut self,
+        _site: Site,
+        _effect: u64,
+        _targets: &[u32],
+        _params: Variables,
+    ) -> bool {
+        false
+    }
+    fn set_target_aura(
+        &mut self,
+        _site: Site,
+        _targets: &[u32],
+        _effect: u64,
+        _param: Option<f64>,
+        _parameters: &Variables,
+        _elapsed_ms: u64,
+    ) -> bool {
+        false
+    }
+    fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool {
+        false
+    }
+    fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+        false
+    }
+    fn queue_modify_health_with_instigator(
+        &mut self,
+        site: Site,
+        _instigator: Option<u32>,
+        target: u32,
+        delta: f64,
+        impulse: Option<[f64; 3]>,
+        _loadout: Option<u64>,
+        _tags: HitTags,
+    ) -> bool {
+        self.queue_modify_health(site, target, delta, impulse)
+    }
+    fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+        None
+    }
+}
+impl WorldMovement for ContactWorld {
     fn known_position(&self, entity: u32) -> Option<[f64; 3]> {
         match entity {
             OWNER => Some([0.0; 3]),
@@ -181,15 +403,64 @@ impl World for ContactWorld {
             _ => None,
         }
     }
-
+    fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+        false
+    }
+    fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+        false
+    }
+    fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+        false
+    }
+    fn execute_recall(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _lookback: f64,
+        _dur: f64,
+    ) -> Option<[f64; 3]> {
+        None
+    }
+    fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+        false
+    }
+    fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+        false
+    }
+    fn queue_scripted_motion(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _motion: ScriptedMotion,
+    ) -> Option<bool> {
+        None
+    }
+    fn set_surface_target_mode(&mut self, _site: Site, _mode: Option<SurfaceTargetMode>) -> bool {
+        false
+    }
+    fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn set_wall_contact_state(&mut self, _site: Site, _contact: bool) -> Option<WallContactState> {
+        None
+    }
+    fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+        false
+    }
+}
+impl WorldSpatial for ContactWorld {
     fn body_eye_position(&self, entity: u32) -> Option<[f64; 3]> {
         (entity == OWNER).then_some([0.0, 1.25, 0.0])
     }
-
-    fn room_actor_identity(&self, entity: u32) -> Option<u64> {
-        (entity == OWNER).then_some(300)
-    }
-
     fn contact_volume_targets(
         &self,
         site: Site,
@@ -208,30 +479,44 @@ impl World for ContactWorld {
             },
         ])
     }
-
-    fn queue_contact_damage(
-        &mut self,
-        site: Site,
-        source_frame: u32,
-        damage: f64,
-        hits: &[(u32, Option<[f64; 3]>)],
-    ) -> bool {
-        assert_eq!(site.entity, OWNER);
-        self.source_frame = Some(source_frame);
-        self.damage
-            .extend(hits.iter().map(|&(id, impulse)| (id, damage, impulse)));
-        true
+    fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
     }
-
-    fn queue_modify_health(
+    fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+        None
+    }
+    fn body_hardpoint_fallback_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+        None
+    }
+    fn body_bone_point(&mut self, _entity: u32, _bone: u64, _local: [f64; 3]) -> Option<[f64; 3]> {
+        None
+    }
+    fn capsule_placement(
+        &self,
+        _site: Site,
+        _request: CapsulePlacement,
+    ) -> Option<Option<[f64; 3]>> {
+        None
+    }
+}
+impl WorldEntities for ContactWorld {
+    fn room_actor_identity(&self, entity: u32) -> Option<u64> {
+        (entity == OWNER).then_some(300)
+    }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
         &mut self,
-        _: Site,
-        target: u32,
-        delta: f64,
-        impulse: Option<[f64; 3]>,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
     ) -> bool {
-        self.damage.push((target, -delta, impulse));
-        true
+        false
     }
 }
 
@@ -513,6 +798,14 @@ impl World for ContactEffects {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
+    fn combat(&self) -> Option<&dyn WorldCombat> {
+        Some(self)
+    }
+    fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+        Some(self)
+    }
+}
+impl WorldCombat for ContactEffects {
     fn emit_contact_effect(
         &mut self,
         site: Site,
@@ -524,6 +817,53 @@ impl World for ContactEffects {
         assert_eq!(source, OWNER);
         self.0.push((resource, targets.to_vec()));
         true
+    }
+    fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+        false
+    }
+    fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+        false
+    }
+    fn set_target_status(
+        &mut self,
+        _site: Site,
+        _effect: u64,
+        _targets: &[u32],
+        _params: Variables,
+    ) -> bool {
+        false
+    }
+    fn set_target_aura(
+        &mut self,
+        _site: Site,
+        _targets: &[u32],
+        _effect: u64,
+        _param: Option<f64>,
+        _parameters: &Variables,
+        _elapsed_ms: u64,
+    ) -> bool {
+        false
+    }
+    fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool {
+        false
+    }
+    fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+        false
+    }
+    fn queue_modify_health_with_instigator(
+        &mut self,
+        site: Site,
+        _instigator: Option<u32>,
+        target: u32,
+        delta: f64,
+        impulse: Option<[f64; 3]>,
+        _loadout: Option<u64>,
+        _tags: HitTags,
+    ) -> bool {
+        self.queue_modify_health(site, target, delta, impulse)
+    }
+    fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+        None
     }
 }
 
@@ -669,13 +1009,20 @@ fn tracked_contact_rechecks_its_transition_when_a_matching_body_enters() {
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-        fn entity_filter_flags(&self, _: Site, entity: u32) -> Option<u64> {
-            Some(if entity == TARGET {
-                self.body_mask
-            } else {
-                self.prop_mask
-            })
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
         }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldSpatial for Scene {
         fn cone_targets_directed(
             &self,
             _: Site,
@@ -700,6 +1047,61 @@ fn tracked_contact_rechecks_its_transition_when_a_matching_body_enters() {
                 .map(Into::into)
                 .collect(),
             )
+        }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
+        }
+    }
+    impl WorldEntities for Scene {
+        fn entity_filter_flags(&self, _: Site, entity: u32) -> Option<u64> {
+            Some(if entity == TARGET {
+                self.body_mask
+            } else {
+                self.prop_mask
+            })
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
     let mut world = Scene {
@@ -797,9 +1199,90 @@ fn discrete_one_shot_modify_health_and_continuous_track_targets_finish_cleanly()
                 _ => None,
             }
         }
-        fn entity_alive(&self, _site: Site, entity: u32) -> bool {
-            entity == TARGET && self.body_present
+        fn combat(&self) -> Option<&dyn WorldCombat> {
+            Some(self)
         }
+        fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+            Some(self)
+        }
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldCombat for LocalWorld {
+        fn queue_modify_health(
+            &mut self,
+            _site: Site,
+            target: u32,
+            delta: f64,
+            _impulse: Option<[f64; 3]>,
+        ) -> bool {
+            self.damage.push((target, -delta));
+            true
+        }
+        fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+            false
+        }
+        fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+            false
+        }
+        fn set_target_status(
+            &mut self,
+            _site: Site,
+            _effect: u64,
+            _targets: &[u32],
+            _params: Variables,
+        ) -> bool {
+            false
+        }
+        fn set_target_aura(
+            &mut self,
+            _site: Site,
+            _targets: &[u32],
+            _effect: u64,
+            _param: Option<f64>,
+            _parameters: &Variables,
+            _elapsed_ms: u64,
+        ) -> bool {
+            false
+        }
+        fn break_breakables_in_sphere(
+            &mut self,
+            _site: Site,
+            _center: [f64; 3],
+            _radius: f64,
+        ) -> bool {
+            false
+        }
+        fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+            false
+        }
+        fn queue_modify_health_with_instigator(
+            &mut self,
+            site: Site,
+            _instigator: Option<u32>,
+            target: u32,
+            delta: f64,
+            impulse: Option<[f64; 3]>,
+            _loadout: Option<u64>,
+            _tags: HitTags,
+        ) -> bool {
+            self.queue_modify_health(site, target, delta, impulse)
+        }
+        fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+            None
+        }
+    }
+    impl WorldSpatial for LocalWorld {
         fn swept_tracked_targets(
             &mut self,
             _site: Site,
@@ -821,15 +1304,56 @@ fn discrete_one_shot_modify_health_and_continuous_track_targets_finish_cleanly()
                 Vec::new()
             })
         }
-        fn queue_modify_health(
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
+        }
+    }
+    impl WorldEntities for LocalWorld {
+        fn entity_alive(&self, _site: Site, entity: u32) -> bool {
+            entity == TARGET && self.body_present
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
             &mut self,
             _site: Site,
-            target: u32,
-            delta: f64,
-            _impulse: Option<[f64; 3]>,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
         ) -> bool {
-            self.damage.push((target, -delta));
-            true
+            false
         }
     }
 

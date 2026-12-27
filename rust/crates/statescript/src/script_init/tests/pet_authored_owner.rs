@@ -8,6 +8,26 @@ struct PetOwnerHost {
 }
 
 impl World for PetOwnerHost {
+    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
+        None
+    }
+    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+        None
+    }
+    fn entities(&self) -> Option<&dyn WorldEntities> {
+        Some(self)
+    }
+    fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+        Some(self)
+    }
+    fn spawns_ai(&self) -> Option<&dyn WorldSpawnsAi> {
+        Some(self)
+    }
+    fn spawns_ai_mut(&mut self) -> Option<&mut dyn WorldSpawnsAi> {
+        Some(self)
+    }
+}
+impl WorldEntities for PetOwnerHost {
     fn related_entity(
         &mut self,
         site: Site,
@@ -23,6 +43,20 @@ impl World for PetOwnerHost {
             _ => None,
         }
     }
+    fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+        false
+    }
+    fn write_foreign_entity_variable(
+        &mut self,
+        _site: Site,
+        _target: u32,
+        _variable: u32,
+        _value: Value,
+    ) -> bool {
+        false
+    }
+}
+impl WorldSpawnsAi for PetOwnerHost {
     fn creation_primary_possessor(&mut self, site: Site, entity: u32) -> Option<u32> {
         (!self.primary_unavailable && site.entity == self.creator && entity == self.creator)
             .then_some(self.controller)
@@ -32,10 +66,28 @@ impl World for PetOwnerHost {
         self.spawns.push(spawn);
         Some(0xc008_7100)
     }
-    fn position(&mut self, _: u32) -> Option<[f64; 3]> {
-        None
+    fn despawn_pet(&mut self, _site: Site, _entity: u32) -> bool {
+        false
     }
-    fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
+    fn request_possess_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn duplicate_target_entity(&mut self, _site: Site, _target: u32) -> bool {
+        false
+    }
+    fn create_entity(
+        &mut self,
+        _site: Site,
+        _request: &EntityCreation,
+    ) -> Result<Option<u32>, String> {
+        Err("unsupported".into())
+    }
+    fn spawn_placement_probe(
+        &mut self,
+        _site: Site,
+        _point: [f64; 3],
+        _facing: [f64; 3],
+    ) -> Option<PlacementProbeSpawn> {
         None
     }
 }

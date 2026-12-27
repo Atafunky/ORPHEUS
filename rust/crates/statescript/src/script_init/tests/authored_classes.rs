@@ -282,11 +282,17 @@ fn authored_observer_retries_ray_cast_and_stops_after_abort() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+    }
+    impl WorldSpatial for RayWorld {
         fn spatial_ray_cast(
             &self,
             _site: Site,
@@ -298,6 +304,40 @@ fn authored_observer_retries_ray_cast_and_stops_after_abort() {
             assert_eq!((origin, direction, max_distance), (ORIGIN, DIRECTION, 10.0));
             self.reads.set(self.reads.get() + 1);
             self.reply
+        }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
         }
     }
 
@@ -456,23 +496,130 @@ fn authored_observer_samples_radius_once_per_frame_until_aborted() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
             (entity == ENTITY).then_some([0.0; 3])
         }
-
+        fn movement(&self) -> Option<&dyn WorldMovement> {
+            Some(self)
+        }
+        fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+            Some(self)
+        }
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+    }
+    impl WorldMovement for SpatialWorld {
         fn forward(&self, entity: u32) -> Option<[f64; 3]> {
             (entity == ENTITY).then_some(self.direction)
         }
-
+        fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+            false
+        }
+        fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+            false
+        }
+        fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+            false
+        }
+        fn execute_recall(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _lookback: f64,
+            _dur: f64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+            false
+        }
+        fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+            false
+        }
+        fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn queue_scripted_motion(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _motion: ScriptedMotion,
+        ) -> Option<bool> {
+            None
+        }
+        fn set_surface_target_mode(
+            &mut self,
+            _site: Site,
+            _mode: Option<SurfaceTargetMode>,
+        ) -> bool {
+            false
+        }
+        fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_forward(&self, entity: u32) -> Option<[f64; 3]> {
+            self.forward(entity)
+        }
+        fn set_wall_contact_state(
+            &mut self,
+            _site: Site,
+            _contact: bool,
+        ) -> Option<WallContactState> {
+            None
+        }
+        fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
+        }
+    }
+    impl WorldSpatial for SpatialWorld {
         fn spatial_candidates(&self) -> Option<&[SpatialCandidate]> {
             self.reads.set(self.reads.get() + 1);
             self.candidates.as_deref()
         }
-
         fn spatial_line_clear(&self, origin: [f64; 3], target: [f64; 3]) -> Option<bool> {
             assert_eq!(origin, [0.0; 3]);
             (!self.geometry_unavailable).then_some(!self.blocked.contains(&target))
+        }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
         }
     }
 
@@ -619,13 +766,31 @@ fn authored_observer_recovers_when_room_entity_facts_return() {
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
-
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for FactsWorld {
         fn room_entities(&self) -> Option<&BTreeMap<u32, RoomEntityFacts>> {
             self.0.as_ref()
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 
@@ -726,13 +891,80 @@ fn authored_spatial_operands_read_live_world_data_on_each_message() {
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
             (entity == SUBJECT).then_some(self.position)
         }
-
+        fn movement(&self) -> Option<&dyn WorldMovement> {
+            Some(self)
+        }
+        fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+            Some(self)
+        }
+    }
+    impl WorldMovement for PoseWorld {
         fn forward(&self, entity: u32) -> Option<[f64; 3]> {
             (entity == SUBJECT).then_some(self.direction)
+        }
+        fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+            false
+        }
+        fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+            false
+        }
+        fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+            false
+        }
+        fn execute_recall(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _lookback: f64,
+            _dur: f64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+            false
+        }
+        fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+            false
+        }
+        fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn queue_scripted_motion(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _motion: ScriptedMotion,
+        ) -> Option<bool> {
+            None
+        }
+        fn set_surface_target_mode(
+            &mut self,
+            _site: Site,
+            _mode: Option<SurfaceTargetMode>,
+        ) -> bool {
+            false
+        }
+        fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_forward(&self, entity: u32) -> Option<[f64; 3]> {
+            self.forward(entity)
+        }
+        fn set_wall_contact_state(
+            &mut self,
+            _site: Site,
+            _contact: bool,
+        ) -> Option<WallContactState> {
+            None
+        }
+        fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
         }
     }
 
@@ -878,14 +1110,69 @@ fn authored_health_change_admits_live_operands_before_continuing() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
+        fn combat(&self) -> Option<&dyn WorldCombat> {
+            Some(self)
+        }
+        fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+            Some(self)
+        }
+    }
+    impl WorldCombat for HealthWorld {
         fn queue_health_change(&mut self, site: Site, target: u32, delta: f64) -> bool {
             self.requests.push((site, target, delta));
             self.accept
+        }
+        fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+            false
+        }
+        fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+            false
+        }
+        fn set_target_status(
+            &mut self,
+            _site: Site,
+            _effect: u64,
+            _targets: &[u32],
+            _params: Variables,
+        ) -> bool {
+            false
+        }
+        fn set_target_aura(
+            &mut self,
+            _site: Site,
+            _targets: &[u32],
+            _effect: u64,
+            _param: Option<f64>,
+            _parameters: &Variables,
+            _elapsed_ms: u64,
+        ) -> bool {
+            false
+        }
+        fn break_breakables_in_sphere(
+            &mut self,
+            _site: Site,
+            _center: [f64; 3],
+            _radius: f64,
+        ) -> bool {
+            false
+        }
+        fn queue_modify_health_with_instigator(
+            &mut self,
+            _site: Site,
+            _instigator: Option<u32>,
+            _target: u32,
+            _delta: f64,
+            _impulse: Option<[f64; 3]>,
+            _loadout: Option<u64>,
+            _tags: HitTags,
+        ) -> bool {
+            false
+        }
+        fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+            None
         }
     }
 
@@ -1072,18 +1359,91 @@ fn authored_radial_health_queues_one_validated_batch_before_continuing() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
             // The area origin is live. Recipient positions must come from the room snapshot.
             assert_eq!(entity, ENTITY);
             self.center_reads += 1;
             Some(self.center)
         }
-
+        fn combat(&self) -> Option<&dyn WorldCombat> {
+            Some(self)
+        }
+        fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+            Some(self)
+        }
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+    }
+    impl WorldCombat for RadialHealthWorld {
+        fn queue_health_change(&mut self, _: Site, _: u32, _: f64) -> bool {
+            panic!("radial requests must use the batch path");
+        }
+        fn queue_health_changes(&mut self, site: Site, changes: &[(u32, f64)]) -> bool {
+            let batch = (site, changes.to_vec());
+            if self.accept {
+                self.accepted.push(batch.clone());
+            }
+            self.attempts.push(batch);
+            self.accept
+        }
+        fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+            false
+        }
+        fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+            false
+        }
+        fn set_target_status(
+            &mut self,
+            _site: Site,
+            _effect: u64,
+            _targets: &[u32],
+            _params: Variables,
+        ) -> bool {
+            false
+        }
+        fn set_target_aura(
+            &mut self,
+            _site: Site,
+            _targets: &[u32],
+            _effect: u64,
+            _param: Option<f64>,
+            _parameters: &Variables,
+            _elapsed_ms: u64,
+        ) -> bool {
+            false
+        }
+        fn break_breakables_in_sphere(
+            &mut self,
+            _site: Site,
+            _center: [f64; 3],
+            _radius: f64,
+        ) -> bool {
+            false
+        }
+        fn queue_modify_health_with_instigator(
+            &mut self,
+            _site: Site,
+            _instigator: Option<u32>,
+            _target: u32,
+            _delta: f64,
+            _impulse: Option<[f64; 3]>,
+            _loadout: Option<u64>,
+            _tags: HitTags,
+        ) -> bool {
+            false
+        }
+        fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+            None
+        }
+    }
+    impl WorldSpatial for RadialHealthWorld {
         fn spatial_candidates(&self) -> Option<&[SpatialCandidate]> {
             Some(&self.candidates)
         }
-
         fn spatial_line_clear(&self, origin: [f64; 3], target: [f64; 3]) -> Option<bool> {
             assert_eq!(origin, self.center);
             assert_ne!(
@@ -1094,18 +1454,39 @@ fn authored_radial_health_queues_one_validated_batch_before_continuing() {
             self.rays.borrow_mut().push(target);
             (self.unavailable_ray != Some(target)).then_some(target != self.blocked)
         }
-
-        fn queue_health_change(&mut self, _: Site, _: u32, _: f64) -> bool {
-            panic!("radial requests must use the batch path");
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
         }
-
-        fn queue_health_changes(&mut self, site: Site, changes: &[(u32, f64)]) -> bool {
-            let batch = (site, changes.to_vec());
-            if self.accept {
-                self.accepted.push(batch.clone());
-            }
-            self.attempts.push(batch);
-            self.accept
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
         }
     }
 
@@ -1275,14 +1656,69 @@ fn authored_interval_composes_with_live_health_requests_until_aborted() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
+        fn combat(&self) -> Option<&dyn WorldCombat> {
+            Some(self)
+        }
+        fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+            Some(self)
+        }
+    }
+    impl WorldCombat for RecordingWorld {
         fn queue_health_change(&mut self, site: Site, target: u32, delta: f64) -> bool {
             self.0.push((site, target, delta));
             true
+        }
+        fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+            false
+        }
+        fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+            false
+        }
+        fn set_target_status(
+            &mut self,
+            _site: Site,
+            _effect: u64,
+            _targets: &[u32],
+            _params: Variables,
+        ) -> bool {
+            false
+        }
+        fn set_target_aura(
+            &mut self,
+            _site: Site,
+            _targets: &[u32],
+            _effect: u64,
+            _param: Option<f64>,
+            _parameters: &Variables,
+            _elapsed_ms: u64,
+        ) -> bool {
+            false
+        }
+        fn break_breakables_in_sphere(
+            &mut self,
+            _site: Site,
+            _center: [f64; 3],
+            _radius: f64,
+        ) -> bool {
+            false
+        }
+        fn queue_modify_health_with_instigator(
+            &mut self,
+            _site: Site,
+            _instigator: Option<u32>,
+            _target: u32,
+            _delta: f64,
+            _impulse: Option<[f64; 3]>,
+            _loadout: Option<u64>,
+            _tags: HitTags,
+        ) -> bool {
+            false
+        }
+        fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+            None
         }
     }
 
@@ -1438,14 +1874,54 @@ fn authored_target_children_reuse_instances_and_clear_retired_schedules() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
+        }
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+    }
+    impl WorldSpatial for TargetWorld {
         fn spatial_candidates(&self) -> Option<&[SpatialCandidate]> {
             self.reads.set(self.reads.get() + 1);
             self.candidates.as_deref()
+        }
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
         }
     }
 
@@ -1599,11 +2075,17 @@ fn halted_target_tracker_teardown_releases_child_effect_without_dispatching_time
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
-
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
             None
         }
-
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for TagWorld {
         fn set_target_tag_effect(
             &mut self,
             _: Site,
@@ -1612,6 +2094,18 @@ fn halted_target_tracker_teardown_releases_child_effect_without_dispatching_time
         ) -> bool {
             self.0.push((effect.tag, active));
             true
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 
@@ -1770,14 +2264,29 @@ impl World for RoomMessageWorld {
     fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
         None
     }
-
     fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
         None
     }
-
+    fn messaging(&self) -> Option<&dyn WorldMessaging> {
+        Some(self)
+    }
+    fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+        Some(self)
+    }
+}
+impl WorldMessaging for RoomMessageWorld {
     fn queue_room_message(&mut self, site: Site, target: u32, message: RoomMessage) -> bool {
         self.requests.push((site, target, message));
         self.accept
+    }
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
+    fn route_game_message(&mut self, _site: Site, _message: u64, _parameters: &Variables) -> bool {
+        false
+    }
+    fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+        false
     }
 }
 

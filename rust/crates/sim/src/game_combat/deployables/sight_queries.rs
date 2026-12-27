@@ -2,6 +2,8 @@
 
 #[cfg(test)]
 mod tests {
+    use crate::script_init::WorldSpatial as _;
+
     use std::sync::Arc;
 
     use crate::{
@@ -9,7 +11,7 @@ mod tests {
         collision_scene::CollisionScene,
         game_combat::{RoomSimulation, RoomSpatialNeeds},
         room_script_world::RoomScriptWorld,
-        script_init::{Site, World},
+        script_init::Site,
     };
     use serde_json::json;
 

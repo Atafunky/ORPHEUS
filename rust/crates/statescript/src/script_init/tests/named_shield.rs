@@ -17,11 +17,17 @@ impl World for ShieldWorld {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
+    fn combat(&self) -> Option<&dyn WorldCombat> {
+        Some(self)
+    }
+    fn combat_mut(&mut self) -> Option<&mut dyn WorldCombat> {
+        Some(self)
+    }
+}
+impl WorldCombat for ShieldWorld {
     fn add_temporary_shield(
         &mut self,
         site: Site,
@@ -36,7 +42,6 @@ impl World for ShieldWorld {
         assert!(self.grant.replace((identifier, amount, stacked)).is_none());
         Some(GRANT)
     }
-
     fn temporary_shield_current(&self, site: Site, identifier: u64) -> Option<f64> {
         (site.entity == OWNER).then(|| {
             self.grant
@@ -44,7 +49,6 @@ impl World for ShieldWorld {
                 .map_or(0.0, |grant| grant.1)
         })
     }
-
     fn drain_temporary_shield(&mut self, site: Site, identifier: u64, amount: f64) -> Option<f64> {
         assert_eq!(
             (site.entity, site.graph, site.node),
@@ -58,16 +62,61 @@ impl World for ShieldWorld {
         *current = (*current - amount).max(0.0);
         Some(*current)
     }
-
     fn health_pool_current(&self, _: Site, pool: u32) -> Option<f64> {
         assert_eq!(pool, GRANT);
         self.grant.map(|grant| grant.1)
     }
-
     fn remove_health_pool(&mut self, _: Site, pool: u32) -> Option<f64> {
         assert_eq!(pool, GRANT);
         self.removals += 1;
         self.grant.take().map(|grant| grant.1)
+    }
+    fn set_combat_mod(&mut self, _site: Site, _entry: Option<CombatModEntry>) -> bool {
+        false
+    }
+    fn set_deflect_state(&mut self, _site: Site, _state: Option<DeflectState>) -> bool {
+        false
+    }
+    fn set_target_status(
+        &mut self,
+        _site: Site,
+        _effect: u64,
+        _targets: &[u32],
+        _params: Variables,
+    ) -> bool {
+        false
+    }
+    fn set_target_aura(
+        &mut self,
+        _site: Site,
+        _targets: &[u32],
+        _effect: u64,
+        _param: Option<f64>,
+        _parameters: &Variables,
+        _elapsed_ms: u64,
+    ) -> bool {
+        false
+    }
+    fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool {
+        false
+    }
+    fn queue_health_change(&mut self, _site: Site, _target: u32, _delta: f64) -> bool {
+        false
+    }
+    fn queue_modify_health_with_instigator(
+        &mut self,
+        _site: Site,
+        _instigator: Option<u32>,
+        _target: u32,
+        _delta: f64,
+        _impulse: Option<[f64; 3]>,
+        _loadout: Option<u64>,
+        _tags: HitTags,
+    ) -> bool {
+        false
+    }
+    fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
+        None
     }
 }
 

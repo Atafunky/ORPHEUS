@@ -86,8 +86,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 _ => {}
             }
         }
-        self.world
-            .apply_velocity_ops(self.site(id, node), self.machine.frame, &ops)
+        {
+            let __arg0 = self.site(id, node);
+            let __arg1 = self.machine.frame;
+            self.world
+                .movement_mut()
+                .is_some_and(|__w| __w.apply_velocity_ops(__arg0, __arg1, &ops))
+        }
     }
 
     #[inline(never)]
@@ -117,12 +122,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         {
                             if target_entity == site.entity {
                                 self.write(source_key(id, out_var), val)?;
-                            } else if out_var.scope == crate::script_expr::Scope::Entity {
-                                let _ = self.world.write_foreign_entity_variable(
+                            } else if out_var.scope == crate::script_expr::Scope::Entity
+                                && !self.world.entities_mut().is_some_and(|__w| {
+                                    __w.write_foreign_entity_variable(
+                                        site,
+                                        target_entity,
+                                        out_var.id,
+                                        val,
+                                    )
+                                })
+                            {
+                                self.report(
                                     site,
-                                    target_entity,
-                                    out_var.id,
-                                    val,
+                                    Issue::UnsupportedField("foreign entity variable write"),
                                 );
                             }
                         }
@@ -135,8 +147,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     let site = self.site(id, node);
                     if let Some(msg) = node.game_message_id() {
                         if let Some(params) = self.game_message_parameters(id, node)? {
-                            let _ = self.world.route_game_message(site, msg, &params);
-                            let _ = self.machine.queue_entries_from(
+                            let routed = self
+                                .world
+                                .messaging_mut()
+                                .is_some_and(|__w| __w.route_game_message(site, msg, &params));
+                            let queued = self.machine.queue_entries_from(
                                 self.graphs,
                                 None,
                                 Some(site.entity),
@@ -144,6 +159,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                 params,
                                 self.machine.now_ms,
                             )?;
+                            if !routed && queued == 0 {
+                                self.report(
+                                    site,
+                                    Issue::UnsupportedField("unhandled game message"),
+                                );
+                            }
                         }
                     }
                     self.follow(id, node, "m_outPlug", caller, depth)?;
@@ -175,15 +196,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                 Some(Value::Entity(e)) if script_expr::valid_entity(e) => vec![e],
                                 _ => vec![site.entity],
                             };
-                        let _ = self
-                            .world
-                            .emit_contact_effect(site, site.entity, guid, &targets);
+                        if !self.world.combat_mut().is_some_and(|__w| {
+                            __w.emit_contact_effect(site, site.entity, guid, &targets)
+                        }) {
+                            self.report(site, Issue::UnsupportedField("contact effect service"));
+                        }
                     }
                     self.follow(id, node, "m_outPlug", caller, depth)?;
                     return Ok(true);
                 }
                 "STU_100EF8C2" => {
-                    let _ = self.capture_frame_action(id, node);
+                    if !self.capture_frame_action(id, node) {
+                        self.report(self.site(id, node), Issue::UnsupportedField("frame action"));
+                    }
                     self.follow(id, node, "m_outPlug", caller, depth)?;
                     return Ok(true);
                 }
@@ -194,8 +219,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 "STU_A90C5991" | "STU_A1DF3B2D" | "STU_D6EB7F8D" | "STU_74B41EA0"
                 | "STU_3218BAEB" | "STU_5EAA04BB" | "STU_DC33334B" | "STU_9D4A25D1"
                 | "STU_7EBA8E5E" | "STU_6E18DEA0" => {
-                    if node.remote >= 0 && node.is_networked() {
-                        let _ = self.capture_frame_action(id, node);
+                    if node.remote >= 0
+                        && node.is_networked()
+                        && !self.capture_frame_action(id, node)
+                    {
+                        self.report(self.site(id, node), Issue::UnsupportedField("frame action"));
                     }
                     self.follow(id, node, "m_outPlug", caller, depth)?;
                     return Ok(true);
@@ -501,12 +529,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 _ => None,
             });
         if let Some(target_entity) = foreign_entity {
-            if self.world.write_foreign_entity_variable(
-                site,
-                target_entity,
-                destination.variable.id,
-                value.clone(),
-            ) {
+            if self.world.entities_mut().is_some_and(|__w| {
+                __w.write_foreign_entity_variable(
+                    site,
+                    target_entity,
+                    destination.variable.id,
+                    value.clone(),
+                )
+            }) {
                 return Ok(true);
             }
         }
@@ -524,9 +554,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             let site = self.site(id, node);
             if let Some(Value::Integer(slot)) = self.evaluate(id, node, slot, None) {
                 if let Ok(slot) = usize::try_from(slot) {
-                    if self.world.queue_equipped_voice(site, slot, &mut |count| {
+                    let __arg2 = &mut |count| {
                         ((u128::from(self.machine.random_u64()) * count as u128) >> 64) as usize
-                    }) {
+                    };
+                    let queued = self
+                        .world
+                        .presentation_mut()
+                        .is_some_and(|__w| __w.queue_equipped_voice(site, slot, __arg2));
+                    if queued {
                         return StateKind::ClientPulse {
                             count,
                             fresh_at: None,

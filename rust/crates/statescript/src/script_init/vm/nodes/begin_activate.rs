@@ -122,7 +122,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.register_tick(key, self.machine.now_ms);
             }
             StateKind::EntityAttach { .. } => self.begin_entity_attach(key, node)?,
-            StateKind::ModifierControl { .. } => self.begin_modifier_control(key, node)?,
+            StateKind::InputControlLock { .. } => self.begin_input_control_lock(key, node)?,
             StateKind::FreeFlight => self.begin_free_flight(key, node)?,
             StateKind::WallCollisionDetector => self.begin_wall_collision_detector(key, node)?,
             StateKind::DirectionalDash => self.begin_directional_dash(key, node)?,
@@ -131,6 +131,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.tick_motion_curve_control(key, node)?;
                 self.register_tick(key, self.machine.now_ms);
             }
+            StateKind::ZeroMotionCurve | StateKind::ModelPoseRecord => {}
             StateKind::YawSteer(_) => self.begin_yaw_steer(key, node)?,
             StateKind::CameraOrbit(_) => self.begin_camera_orbit(key, node)?,
             StateKind::PlacementCast { .. } => {
@@ -142,7 +143,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.tick_proximity_trigger(key, node)?;
                 self.register_tick(key, self.machine.now_ms);
             }
-            StateKind::EntityStatus { mode } => self.begin_entity_status(key, node, mode)?,
+            StateKind::CombatStatusMod => self.begin_combat_status_mod(key, node)?,
+            StateKind::ContactEntityLink => self.begin_contact_entity_link(key, node)?,
+            StateKind::DynamicValueSync => self.begin_dynamic_value_sync(key, node)?,
             StateKind::SyncVars => self.begin_sync_vars(key, node)?,
             StateKind::Shockwave { .. } => self.begin_shockwave(key, node)?,
             StateKind::PlacementSelector { .. } => self.begin_placement_selector(key, node)?,
@@ -169,9 +172,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
             StateKind::GroundRay => self.refresh_ground_ray(key, node)?,
-            StateKind::WitchStaffEffect | StateKind::WitchStaffHealing => {
-                self.register_tick(key, self.machine.now_ms)
-            }
             StateKind::SummonerBeamRay => self.refresh_summoner_beam_ray(key, node)?,
             StateKind::SummonerBeamDamage => self.register_tick(key, self.machine.now_ms),
             StateKind::Plain if node.class == "STU_066B4605" => {
@@ -194,11 +194,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             {
                                 let damage = field(effect, "m_93CDFD2F").as_u64() == Some(1);
                                 let delta = if damage { -amount } else { amount };
-                                let _ = self.world.queue_health_change(
-                                    self.site(id, node),
-                                    target,
-                                    delta,
-                                );
+                                if !{
+                                    let __arg0 = self.site(id, node);
+                                    self.world.combat_mut().is_some_and(|__w| {
+                                        __w.queue_health_change(__arg0, target, delta)
+                                    })
+                                } {
+                                    self.report(
+                                        self.site(id, node),
+                                        Issue::UnsupportedField("health change service"),
+                                    );
+                                }
                             }
                         }
                     }
@@ -216,7 +222,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             StateKind::HealthCapacity => self.check_health_capacity(key, node)?,
             StateKind::SameTeamContact { .. } => {
                 let site = self.site(id, node);
-                if self.world.set_same_team_contact_suppressed(site, true) {
+                if self
+                    .world
+                    .combat_mut()
+                    .is_some_and(|__w| __w.set_same_team_contact_suppressed(site, true))
+                {
                     self.state_mut(key).expect("active team contact state").kind =
                         StateKind::SameTeamContact { registered: true };
                 } else {
@@ -237,7 +247,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 if adjustment.is_finite()
                     && self
                         .world
-                        .set_outgoing_damage_filter(site, Some(adjustment))
+                        .combat_mut()
+                        .is_some_and(|__w| __w.set_outgoing_damage_filter(site, Some(adjustment)))
                 {
                     self.state_mut(key).expect("active damage filter").kind =
                         StateKind::OutgoingDamageFilter { registered: true };
@@ -300,7 +311,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             StateKind::CinematicTimeScale { .. } => self.stamp_cinematic_time_scale(key, node),
             StateKind::AiCandidate { .. } => {
                 let site = self.site(id, node);
-                if let Some(selected) = self.world.selects_ai_behavior(site) {
+                if let Some(selected) = self
+                    .world
+                    .spawns_ai_mut()
+                    .and_then(|__w| __w.selects_ai_behavior(site))
+                {
                     self.state_mut(key).expect("active AI candidate").kind =
                         StateKind::AiCandidate { selected };
                     if selected {
@@ -409,8 +424,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     && is_message_recipient_set(field(&node.fields, "m_target")) =>
             {
                 let site = self.site(id, node);
-                let has_recipient_route = self.world.samples_room_publications()
-                    || self.world.supports_recipient_set_messages(site);
+                let has_recipient_route = self
+                    .world
+                    .messaging()
+                    .is_some_and(|__w| __w.samples_room_publications())
+                    || self
+                        .world
+                        .messaging()
+                        .is_some_and(|__w| __w.supports_recipient_set_messages(site));
                 if !has_recipient_route {
                     // A state-managed recipient set is a registration, not an
                     // expression for the ordinary one-shot message path.
@@ -442,14 +463,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                                     self.machine.now_ms,
                                                 )?;
                                             } else {
-                                                delivered_any |= self.world.queue_room_message(
-                                                    site,
-                                                    entity,
-                                                    RoomMessage {
-                                                        id: message,
-                                                        parameters: parameters.clone(),
-                                                    },
-                                                );
+                                                delivered_any |=
+                                                    self.world.messaging_mut().is_some_and(|__w| {
+                                                        __w.queue_room_message(
+                                                            site,
+                                                            entity,
+                                                            RoomMessage {
+                                                                id: message,
+                                                                parameters: parameters.clone(),
+                                                            },
+                                                        )
+                                                    });
                                             }
                                         }
                                     }
@@ -541,8 +565,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if let Some(Value::Entity(target)) =
                 self.evaluate(id, node, field(&node.fields, "m_C98661CF"), Some(key))
             {
-                if script_expr::valid_entity(target) {
-                    let _ = self.world.request_possess_entity(site, target);
+                if script_expr::valid_entity(target)
+                    && !self
+                        .world
+                        .spawns_ai_mut()
+                        .is_some_and(|__w| __w.request_possess_entity(site, target))
+                {
+                    self.report(site, Issue::UnsupportedField("possess entity service"));
                 }
             }
         } else if node.class == "STU_BD02E168"

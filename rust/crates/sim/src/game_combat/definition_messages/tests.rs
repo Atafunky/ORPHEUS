@@ -10,7 +10,7 @@ use crate::{
         components::{RoomPublicationSubject, ScriptEnvResource},
     },
     script_graph::GraphStore,
-    script_init::{CreationKind, EntityCreation, Site, World as _},
+    script_init::{CreationKind, EntityCreation, Site},
     script_wire::{Value, Variables},
     world::GAME_MODE_ENTITY,
 };
@@ -63,6 +63,7 @@ fn definition_inbox_dispatches_fifo_only_to_live_bound_receivers() {
             .is_none()
     );
     let mut host = RoomScriptWorld::new(&mut room.world, publisher);
+    use crate::script_init::{WorldEntities as _, WorldMessaging as _, WorldSpawnsAi as _};
     let receiver = host
         .create_entity(site, &operation("receiver"))
         .unwrap()

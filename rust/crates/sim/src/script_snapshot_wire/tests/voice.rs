@@ -27,20 +27,28 @@ impl World for VoiceWorld {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-
+    fn presentation(&self) -> Option<&dyn WorldPresentation> {
+        Some(self)
+    }
+    fn presentation_mut(&mut self) -> Option<&mut dyn WorldPresentation> {
+        Some(self)
+    }
+}
+impl WorldPresentation for VoiceWorld {
     fn voice_context(&mut self, site: Site) -> Option<bool> {
         assert_eq!(site.entity, ENTITY);
         self.context_reads += 1;
         self.context
     }
-
     fn voice_manager(&mut self, _: Site) -> Option<bool> {
         self.manager_reads += 1;
         None
+    }
+    fn record_player_stat(&mut self, _site: Site, _target: u32, _stat: u64, _amount: f64) -> bool {
+        false
     }
 }
 

@@ -102,7 +102,7 @@ impl Vm<'_, '_, '_> {
             eye_heading,
             eye_pitch: eye_heading
                 .filter(|_| track.profile.is_some())
-                .and_then(|_| self.world.pitch(source))
+                .and_then(|_| self.world.movement().and_then(|__w| __w.pitch(source)))
                 .filter(|value| value.is_finite()),
             range,
             aperture,
@@ -118,7 +118,11 @@ impl Vm<'_, '_, '_> {
         };
         // A body starts before the room publishes its first spatial frame.
         // The tracker samples again on its next period.
-        let Some(mut targets) = self.world.view_targets(site, &query) else {
+        let Some(mut targets) = self
+            .world
+            .spatial()
+            .and_then(|__w| __w.view_targets(site, &query))
+        else {
             self.report(site, Issue::ObservationUnavailable);
             return Ok(false);
         };
@@ -136,7 +140,8 @@ impl Vm<'_, '_, '_> {
             let mut selected = Vec::new();
             let friendly_team = self
                 .world
-                .entity_team(site, source)
+                .entities()
+                .and_then(|__w| __w.entity_team(site, source))
                 .filter(|team| *team >= 0);
             for target in targets
                 .into_iter()
@@ -144,9 +149,18 @@ impl Vm<'_, '_, '_> {
             {
                 self.spend("view target filter")?;
                 let eligible = match track.team_mode {
-                    1 => friendly_team
-                        .is_some_and(|team| self.world.entity_team(site, target) == Some(team)),
-                    2 => self.world.entities_hostile(site, source, target, false) == Some(true),
+                    1 => friendly_team.is_some_and(|team| {
+                        self.world
+                            .entities()
+                            .and_then(|__w| __w.entity_team(site, target))
+                            == Some(team)
+                    }),
+                    2 => {
+                        self.world
+                            .entities()
+                            .and_then(|__w| __w.entities_hostile(site, source, target, false))
+                            == Some(true)
+                    }
                     _ => true,
                 };
                 if !eligible {
@@ -154,7 +168,9 @@ impl Vm<'_, '_, '_> {
                 }
                 if let Some(tags) = track.excluded_tags {
                     let accepted = script_expr::excluded_tags_admit(tags, |tag| {
-                        self.world.has_target_tag(site, target, tag)
+                        self.world
+                            .entities()
+                            .and_then(|__w| __w.has_target_tag(site, target, tag))
                     });
                     match accepted {
                         Ok(Some(true)) => (),
@@ -244,7 +260,10 @@ impl Vm<'_, '_, '_> {
 
         if node.tracks_room_actor_identity() {
             targets.retain(|&entity, identity| {
-                *identity = self.world.room_actor_identity(entity);
+                *identity = self
+                    .world
+                    .entities()
+                    .and_then(|__w| __w.room_actor_identity(entity));
                 identity.is_some()
             });
         }
@@ -274,8 +293,12 @@ impl Vm<'_, '_, '_> {
             .actor_target_guards
             .iter()
             .filter_map(|(&child, guard)| {
-                (self.world.room_actor_identity(guard.entity) != Some(guard.identity))
-                    .then_some(child)
+                (self
+                    .world
+                    .entities()
+                    .and_then(|__w| __w.room_actor_identity(guard.entity))
+                    != Some(guard.identity))
+                .then_some(child)
             })
             .collect();
         if stale.is_empty() {

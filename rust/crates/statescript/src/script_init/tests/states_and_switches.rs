@@ -446,22 +446,68 @@ fn authored_spawn_selector_replies_to_each_controller_with_a_placement() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-
-        fn entity_team(&self, _: Site, entity: u32) -> Option<i8> {
-            self.controllers
-                .iter()
-                .position(|&controller| controller == entity)
-                .and_then(|team| i8::try_from(team).ok())
+        fn spatial(&self) -> Option<&dyn WorldSpatial> {
+            Some(self)
         }
-
+        fn spatial_mut(&mut self) -> Option<&mut dyn WorldSpatial> {
+            Some(self)
+        }
+        fn messaging(&self) -> Option<&dyn WorldMessaging> {
+            Some(self)
+        }
+        fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+            Some(self)
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldSpatial for SelectorWorld {
         fn tagged_collection_placements(&self, _: Site, tag: u64) -> Option<Vec<u32>> {
             Some(self.placements.get(&tag).cloned().unwrap_or_default())
         }
-
+        fn body_eye_position(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_hardpoint_frame(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 16]> {
+            None
+        }
+        fn body_hardpoint_fallback_position(
+            &self,
+            _entity: u32,
+            _hardpoint: u64,
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn placement_hardpoint_position(&self, _entity: u32, _hardpoint: u64) -> Option<[f64; 3]> {
+            None
+        }
+        fn body_bone_point(
+            &mut self,
+            _entity: u32,
+            _bone: u64,
+            _local: [f64; 3],
+        ) -> Option<[f64; 3]> {
+            None
+        }
+        fn capsule_placement(
+            &self,
+            _site: Site,
+            _request: CapsulePlacement,
+        ) -> Option<Option<[f64; 3]>> {
+            None
+        }
+    }
+    impl WorldMessaging for SelectorWorld {
         fn send_message(&mut self, _: Site, target: u32, id: u64, parameters: &Variables) -> bool {
             self.replies.push((
                 target,
@@ -471,6 +517,40 @@ fn authored_spawn_selector_replies_to_each_controller_with_a_placement() {
                 },
             ));
             true
+        }
+        fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+            false
+        }
+        fn route_game_message(
+            &mut self,
+            _site: Site,
+            _message: u64,
+            _parameters: &Variables,
+        ) -> bool {
+            false
+        }
+        fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+            false
+        }
+    }
+    impl WorldEntities for SelectorWorld {
+        fn entity_team(&self, _: Site, entity: u32) -> Option<i8> {
+            self.controllers
+                .iter()
+                .position(|&controller| controller == entity)
+                .and_then(|team| i8::try_from(team).ok())
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 
@@ -1075,6 +1155,20 @@ fn for_code_values_preserve_first_match_swap_removal_and_deferred_observer_dedup
     #[derive(Default)]
     struct CodeWorld(Vec<u64>);
     impl World for CodeWorld {
+        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+            None
+        }
+        fn messaging(&self) -> Option<&dyn WorldMessaging> {
+            Some(self)
+        }
+        fn messaging_mut(&mut self) -> Option<&mut dyn WorldMessaging> {
+            Some(self)
+        }
+    }
+    impl WorldMessaging for CodeWorld {
         fn for_code_transport(&self, _: Site) -> Option<bool> {
             Some(false)
         }
@@ -1082,11 +1176,19 @@ fn for_code_values_preserve_first_match_swap_removal_and_deferred_observer_dedup
             self.0.push(token);
             true
         }
-        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
-            None
+        fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+            false
         }
-        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
-            None
+        fn route_game_message(
+            &mut self,
+            _site: Site,
+            _message: u64,
+            _parameters: &Variables,
+        ) -> bool {
+            false
+        }
+        fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
+            false
         }
     }
     let a = 0x0d80_0000_0000_0001;
@@ -1255,6 +1357,20 @@ fn state_elapsed_condition_rearms_one_timer_and_completes_at_the_authored_age() 
 fn movement_sample_updates_only_changed_authored_outputs() {
     struct SampleWorld(Option<u16>);
     impl World for SampleWorld {
+        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+            None
+        }
+        fn movement(&self) -> Option<&dyn WorldMovement> {
+            Some(self)
+        }
+        fn movement_mut(&mut self) -> Option<&mut dyn WorldMovement> {
+            Some(self)
+        }
+    }
+    impl WorldMovement for SampleWorld {
         fn movement_sample(&self, _: Site) -> Option<MovementSample> {
             self.0.map(|flags| MovementSample {
                 flags,
@@ -1262,11 +1378,69 @@ fn movement_sample_updates_only_changed_authored_outputs() {
                 pose_frame: None,
             })
         }
-        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        fn apply_velocity_ops(&mut self, _site: Site, _frame: u32, _ops: &[VelocityOp]) -> bool {
+            false
+        }
+        fn queue_blink(&mut self, _site: Site, _frame: u32, _distance: f64, _dur: f64) -> bool {
+            false
+        }
+        fn record_recall_sample(&mut self, _site: Site, _window_secs: f64) -> bool {
+            false
+        }
+        fn execute_recall(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _lookback: f64,
+            _dur: f64,
+        ) -> Option<[f64; 3]> {
             None
         }
-        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+        fn apply_rigid_teleport(&mut self, _site: Site, _relocation: Relocation) -> bool {
+            false
+        }
+        fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
+            false
+        }
+        fn known_position(&self, _entity: u32) -> Option<[f64; 3]> {
             None
+        }
+        fn queue_scripted_motion(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _motion: ScriptedMotion,
+        ) -> Option<bool> {
+            None
+        }
+        fn set_surface_target_mode(
+            &mut self,
+            _site: Site,
+            _mode: Option<SurfaceTargetMode>,
+        ) -> bool {
+            false
+        }
+        fn creation_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn authored_forward(&self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn set_wall_contact_state(
+            &mut self,
+            _site: Site,
+            _contact: bool,
+        ) -> Option<WallContactState> {
+            None
+        }
+        fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
         }
     }
 
@@ -1488,6 +1662,20 @@ fn target_tag_releases_on_abort_and_subscript_teardown() {
     struct TagWorld(Vec<(TargetTagEffect, bool)>);
 
     impl World for TagWorld {
+        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+            None
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for TagWorld {
         fn set_target_tag_effect(
             &mut self,
             _: Site,
@@ -1497,11 +1685,17 @@ fn target_tag_releases_on_abort_and_subscript_teardown() {
             self.0.push((effect, active));
             true
         }
-        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
-            None
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
         }
-        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
-            None
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 
@@ -1599,6 +1793,20 @@ fn display_name_binds_and_releases_with_the_authored_state() {
     #[derive(Default)]
     struct NameWorld(Vec<(u32, u64, bool)>);
     impl World for NameWorld {
+        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+            None
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for NameWorld {
         fn entity_component92(&self, _: Site, _: u32) -> Option<bool> {
             Some(true)
         }
@@ -1606,11 +1814,17 @@ fn display_name_binds_and_releases_with_the_authored_state() {
             self.0.push((entity, name, active));
             true
         }
-        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
-            None
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
         }
-        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
-            None
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
     const ABORT: u64 = 0x0240_0000_0000_0002;
@@ -1820,6 +2034,20 @@ fn delayed_switch_polls_undecided_inputs_and_clears_timers_on_abort() {
     }
 
     impl World for Conditions {
+        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+            None
+        }
+        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+            None
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for Conditions {
         fn native(&mut self, _site: Site, config: &Json) -> Option<Value> {
             match config["$"].as_str()? {
                 "test-delayed-positive" => Some(Value::Bool(self.positive)),
@@ -1827,11 +2055,17 @@ fn delayed_switch_polls_undecided_inputs_and_clears_timers_on_abort() {
                 _ => None,
             }
         }
-        fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
-            None
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
         }
-        fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
-            None
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 
@@ -2700,14 +2934,34 @@ fn game_message_without_recipients_leaves_its_parameters_unevaluated() {
     struct Recipients(Value);
 
     impl World for Recipients {
-        fn native(&mut self, _site: Site, config: &Json) -> Option<Value> {
-            (config["$"] == "test-recipients").then(|| self.0.clone())
-        }
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
         }
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
             None
+        }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for Recipients {
+        fn native(&mut self, _site: Site, config: &Json) -> Option<Value> {
+            (config["$"] == "test-recipients").then(|| self.0.clone())
+        }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
         }
     }
 
@@ -3421,6 +3675,20 @@ fn create_entity_resolves_the_authored_body_selector_before_copying() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
+        fn entities(&self) -> Option<&dyn WorldEntities> {
+            Some(self)
+        }
+        fn entities_mut(&mut self) -> Option<&mut dyn WorldEntities> {
+            Some(self)
+        }
+        fn spawns_ai(&self) -> Option<&dyn WorldSpawnsAi> {
+            Some(self)
+        }
+        fn spawns_ai_mut(&mut self) -> Option<&mut dyn WorldSpawnsAi> {
+            Some(self)
+        }
+    }
+    impl WorldEntities for CopyWorld {
         fn related_entity(
             &mut self,
             _: Site,
@@ -3430,9 +3698,47 @@ fn create_entity_resolves_the_authored_body_selector_before_copying() {
             (relation == EntityRelation::PossessedBody && entity == 0xa000_1234)
                 .then_some(0xa000_5678)
         }
+        fn assign_team(&mut self, _site: Site, _entity: u32, _team: i8) -> bool {
+            false
+        }
+        fn write_foreign_entity_variable(
+            &mut self,
+            _site: Site,
+            _target: u32,
+            _variable: u32,
+            _value: Value,
+        ) -> bool {
+            false
+        }
+    }
+    impl WorldSpawnsAi for CopyWorld {
         fn duplicate_target_entity(&mut self, _: Site, target: u32) -> bool {
             self.copied.push(target);
             true
+        }
+        fn spawn_pet(&mut self, _site: Site, _spawn: PetSpawn) -> Option<u32> {
+            None
+        }
+        fn despawn_pet(&mut self, _site: Site, _entity: u32) -> bool {
+            false
+        }
+        fn request_possess_entity(&mut self, _site: Site, _target: u32) -> bool {
+            false
+        }
+        fn create_entity(
+            &mut self,
+            _site: Site,
+            _request: &EntityCreation,
+        ) -> Result<Option<u32>, String> {
+            Err("unsupported".into())
+        }
+        fn spawn_placement_probe(
+            &mut self,
+            _site: Site,
+            _point: [f64; 3],
+            _facing: [f64; 3],
+        ) -> Option<PlacementProbeSpawn> {
+            None
         }
     }
     let fixture: Json = serde_json::from_str(include_str!(

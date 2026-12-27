@@ -50,7 +50,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if node.class == "STU_431F3FCC" && !field(&node.fields, "m_3273B2AB").is_null() {
             let host = self.evaluate(id, node, field(&node.fields, "m_3273B2AB"), Some(key));
             if host == Some(Value::Entity(site.entity)) {
-                if let Some(child_graph) = self.world.status_script_graph(effect) {
+                if let Some(child_graph) = self
+                    .world
+                    .entities()
+                    .and_then(|__w| __w.status_script_graph(effect))
+                {
                     self.retain_target_children(key, &targets)?;
                     for target in targets {
                         if self
@@ -128,7 +132,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if let Some(parameters) = self.message_parameters(id, node, Some(key))? {
             if self
                 .world
-                .set_target_status(site, effect, &targets, parameters)
+                .combat_mut()
+                .is_some_and(|__w| __w.set_target_status(site, effect, &targets, parameters))
             {
                 return Ok(());
             }
@@ -146,22 +151,29 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 parameters.insert(u32::from(identifier as u16), value);
             }
         }
-        let _ = self
-            .world
-            .set_target_aura(site, &targets, effect, param, &parameters, elapsed_ms);
+        if !self.world.combat_mut().is_some_and(|__w| {
+            __w.set_target_aura(site, &targets, effect, param, &parameters, elapsed_ms)
+        }) {
+            self.report(site, Issue::UnsupportedField("target aura service"));
+        }
         Ok(())
     }
 
     pub(in crate::script_init) fn clear_target_aura(&mut self, site: Site, effect: u64) {
         if self
             .world
-            .set_target_status(site, effect, &[], Variables::new())
+            .combat_mut()
+            .is_some_and(|__w| __w.set_target_status(site, effect, &[], Variables::new()))
         {
             return;
         }
-        let _ = self
+        if !self
             .world
-            .set_target_aura(site, &[], effect, None, &Variables::new(), 0);
+            .combat_mut()
+            .is_some_and(|__w| __w.set_target_aura(site, &[], effect, None, &Variables::new(), 0))
+        {
+            self.report(site, Issue::UnsupportedField("target aura service"));
+        }
     }
 
     #[inline(never)]

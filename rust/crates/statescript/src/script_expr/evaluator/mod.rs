@@ -799,7 +799,7 @@ impl Evaluator {
             }
             // Entity UP vector (`STU_D32169F6(m_entity)`, 39x across Sigma/Doomfist/heroes).
             "STU_D32169F6" => {
-                let _ = self.scalar_config(
+                let _entity = self.scalar_config(
                     child(config, "m_entity"),
                     context,
                     nested,
