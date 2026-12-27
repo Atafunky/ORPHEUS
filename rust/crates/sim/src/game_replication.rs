@@ -646,6 +646,7 @@ pub struct WorldDelivery {
     biotic_views: BTreeMap<u32, BioticView>,
     pub(crate) scene_views: BTreeMap<u32, BodyStream<ProjectedSnapshot>>,
     retiring_nameplate_chunks: HashSet<(u32, u32)>,
+    pub(in crate::game_replication) pet_script_entities: HashSet<u32>,
     observed_projectiles: observed_projectiles::ObservedProjectiles,
     projectile_references: scripted_projectiles::ProjectileReferences,
     projectile_position_frames: HashMap<u32, u32>,

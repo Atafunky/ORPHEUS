@@ -1354,4 +1354,34 @@ mod tests {
         assert!((temp_shields - 0.0).abs() < 1e-6);
         assert!((temp_armor - 100.0).abs() < 1e-6);
     }
+
+    #[test]
+    fn five_layer_pool_order_and_permanent_shield_recharge_hold() {
+        let mut v = Vitals::new(100.0, 50.0, 25.0);
+        let temp_shield = v.add_timed_pool(PoolKind::Shields, 40.0, 40.0).unwrap();
+        let temp_armour = v.add_temporary_armour(0x0d80_0000_0000_32b3, 30.0).unwrap();
+
+        // 1. Temp shields absorb before base shields (5 temp + 25 base = 30 shields total).
+        let h1 = v.damage(35.0, HIT);
+        assert!((h1.dealt - 35.0).abs() < 1e-6);
+        assert!((v.pool_current(temp_shield).unwrap() - 5.0).abs() < 1e-6);
+        assert!((v.amount(Some(PoolKind::Shields), false) - 30.0).abs() < 1e-6);
+
+        // 2. Remaining temp shields (5) + base shields (25) drain cleanly.
+        let h2 = v.damage(30.0, HIT);
+        assert!((h2.dealt - 30.0).abs() < 1e-6);
+        assert_eq!(v.pool_current(temp_shield), Some(0.0));
+        assert_eq!(v.amount(Some(PoolKind::Shields), false), 0.0);
+
+        // 3. Temp armour absorbs before base armour with standard -5 armor reduction.
+        let h3 = v.damage(25.0, HIT);
+        assert!((h3.dealt - 20.0).abs() < 1e-6);
+        assert!((v.pool_current(temp_armour).unwrap() - 10.0).abs() < 1e-6);
+        assert_eq!(v.amount(Some(PoolKind::Armour), false), 50.0);
+
+        // 4. Permanent shield recharge restores base shields without refilling temp shields.
+        v.recharge_shields(15.0);
+        assert!((v.amount(Some(PoolKind::Shields), false) - 15.0).abs() < 1e-6);
+        assert_eq!(v.pool_current(temp_shield), Some(0.0));
+    }
 }

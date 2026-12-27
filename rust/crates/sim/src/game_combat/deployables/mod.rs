@@ -197,6 +197,7 @@ pub(crate) struct RoomPet {
     pub(super) with_create_movement: bool,
     pub(super) published_movement: bool,
     pub(super) hidden_by_script: bool,
+    pub(super) stage_pose_reveal_frame: Option<u32>,
     /// Solid world obstacle (e.g. Mei Ice Wall pillar) that blocks movement & shots for both teams.
     pub(super) solid_wall: bool,
     pub(super) solid_wall_bounds: Option<([f32; 3], f64)>,
@@ -267,6 +268,9 @@ impl RoomPet {
                 create.movement_parent = pose.parent.map(|(entity, _)| entity);
                 create.movement = Some(pose);
             }
+        }
+        if self.stage_pose_reveal_frame.is_some() {
+            super::projectile_controllers::stage_pet_create_pose(&mut update);
         }
         Some(update)
     }

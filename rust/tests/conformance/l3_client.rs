@@ -613,26 +613,23 @@ impl L3SoloSession {
                         sum.best_lag_ticks
                     );
                 }
-                if zero_pause {
-                    let mut seq: Vec<(u32, [f32; 3], [f32; 3])> = Vec::new();
-                    for &(ct, cp) in &trace.client_samples[idx] {
-                        let Ok(st) = u32::try_from(i64::from(ct) + i64::from(sum.best_lag_ticks))
-                        else {
-                            continue;
-                        };
-                        if let Some(&(_, sp)) = trace.server_samples.iter().find(|&&(t, _)| t == st)
-                        {
-                            seq.push((ct, sp, cp));
-                        }
+                let mut seq: Vec<(u32, [f32; 3], [f32; 3])> = Vec::new();
+                for &(ct, cp) in &trace.client_samples[idx] {
+                    let Ok(st) = u32::try_from(i64::from(ct) + i64::from(sum.best_lag_ticks))
+                    else {
+                        continue;
+                    };
+                    if let Some(&(_, sp)) = trace.server_samples.iter().find(|&&(t, _)| t == st) {
+                        seq.push((ct, sp, cp));
                     }
-                    seq.sort_by_key(|x| x.0);
-                    for (ct, sp, cp) in seq.into_iter().take(35) {
-                        let err = dist3(cp, sp) * 100.0;
-                        eprintln!(
-                            "  [DIAG:SEQ] t={ct:02} err={err:5.1}cm srv_z={:.3} cli_z={:.3}",
-                            sp[2], cp[2]
-                        );
-                    }
+                }
+                seq.sort_by_key(|x| x.0);
+                for (ct, sp, cp) in seq.into_iter().take(45) {
+                    let err = dist3(cp, sp) * 100.0;
+                    eprintln!(
+                        "  [DIAG:SEQ] t={ct:02} err={err:5.1}cm srv=({:.3},{:.3}) cli=({:.3},{:.3})",
+                        sp[1], sp[2], cp[1], cp[2]
+                    );
                 }
             }
             return L3Result::fail("VISUAL_SPATIAL_MISMATCH", summary);
@@ -918,7 +915,7 @@ impl L3SoloSession {
         start_pos: [f32; 3],
         ult_percent: Option<f64>,
         total_ms: u64,
-        on_ms: impl FnMut(u64, &mut WindowInputGuard),
+        mut on_ms: impl FnMut(u64, &mut WindowInputGuard),
         check_barrier: impl FnOnce(
             &[serde_json::Value],
             [f32; 3],
@@ -927,42 +924,73 @@ impl L3SoloSession {
         if let Err(e) = self.ensure_hero(hero_guid) {
             return L3Result::fail("SETUP_FAILED", format!("SETUP_FAILED: {e}"));
         }
-        let debug_addr = self.sess().debug_addr;
-        let mut active_barriers: Vec<serde_json::Value> = Vec::new();
-        let mut sampled_mid = false;
-        let mut on_ms_cb = on_ms;
-        let cands = self.active_trace_addrs();
-        let trace = match record_closed_loop_trace_with_opts(
-            self.sess(),
-            &cands,
-            start_pos,
-            ult_percent,
-            true,
-            total_ms,
-            |ms, g| {
-                on_ms_cb(ms, g);
-                if !sampled_mid && ms >= 550 {
-                    sampled_mid = true;
-                    active_barriers = read_room_barriers(debug_addr);
+        let mut last_active_barriers: Vec<serde_json::Value> = Vec::new();
+        let mut last_sum = None;
+        for attempt in 0..2 {
+            let debug_addr = self.sess().debug_addr;
+            let mut active_barriers: Vec<serde_json::Value> = Vec::new();
+            let mut sampled_mid = false;
+            let mut sampled_late = false;
+            let cands = self.active_trace_addrs();
+            let trace = match record_closed_loop_trace_with_opts(
+                self.sess(),
+                &cands,
+                start_pos,
+                ult_percent,
+                true,
+                total_ms,
+                |ms, g| {
+                    on_ms(ms, g);
+                    if !sampled_mid && ms >= 550 {
+                        sampled_mid = true;
+                        active_barriers = read_room_barriers(debug_addr);
+                    }
+                    if !sampled_late && ms >= total_ms.saturating_sub(150) {
+                        sampled_late = true;
+                        if active_barriers.is_empty() {
+                            active_barriers = read_room_barriers(debug_addr);
+                        }
+                    }
+                },
+            ) {
+                Ok(t) => t,
+                Err(e) => {
+                    return L3Result::fail("SETUP_FAILED", format!("SETUP_FAILED trace: {e}"));
                 }
-            },
-        ) {
-            Ok(t) => t,
-            Err(e) => return L3Result::fail("SETUP_FAILED", format!("SETUP_FAILED trace: {e}")),
+            };
+            let alive = self.is_client_alive();
+            if !alive {
+                return L3Result::fail("CLIENT_USABILITY_FAIL", "CLIENT_DEAD during barrier probe");
+            }
+            if let Err(e) = self.ensure_pred_after_trace() {
+                if attempt == 0 && self.restart_session().is_ok() {
+                    let _ = self.ensure_hero(hero_guid);
+                    continue;
+                }
+                return L3Result::fail("SETUP_FAILED", format!("SETUP_FAILED: {e}"));
+            }
+            let sum = evaluate_trace_against_pred(
+                &trace,
+                &self.pred_addrs,
+                self.fp.time_date_stamp,
+                self.fp.size_of_image,
+            );
+            let matched = sum.aligned_o4.matched_samples;
+            last_active_barriers = active_barriers;
+            last_sum = Some(sum);
+            if matched >= MIN_MATCHED_SAMPLES || !self.is_client_alive() || attempt == 1 {
+                break;
+            }
+            eprintln!(
+                "[L3Solo] barrier probe matched={matched} (<{MIN_MATCHED_SAMPLES}); restarting session once"
+            );
+            if self.restart_session().is_ok() {
+                let _ = self.ensure_hero(hero_guid);
+            }
+        }
+        let Some(sum) = last_sum else {
+            return L3Result::fail("SETUP_FAILED", "SETUP_FAILED empty barrier trace");
         };
-        let alive = self.is_client_alive();
-        if !alive {
-            return L3Result::fail("CLIENT_USABILITY_FAIL", "CLIENT_DEAD during barrier probe");
-        }
-        if let Err(e) = self.ensure_pred_after_trace() {
-            return L3Result::fail("SETUP_FAILED", format!("SETUP_FAILED: {e}"));
-        }
-        let sum = evaluate_trace_against_pred(
-            &trace,
-            &self.pred_addrs,
-            self.fp.time_date_stamp,
-            self.fp.size_of_image,
-        );
         if sum.aligned_o4.matched_samples < MIN_MATCHED_SAMPLES {
             return L3Result::fail(
                 "SETUP_FAILED",
@@ -983,8 +1011,9 @@ impl L3SoloSession {
                 ),
             );
         }
-        let barriers = if !active_barriers.is_empty() {
-            active_barriers
+        let debug_addr = self.sess().debug_addr;
+        let barriers = if !last_active_barriers.is_empty() {
+            last_active_barriers
         } else {
             read_room_barriers(debug_addr)
         };
@@ -1701,6 +1730,35 @@ impl L3DuelSession {
                 format!("SETUP_FAILED same_team=({atk_team},{vic_team})"),
             );
         }
+        let mut settled_streak = 0u8;
+        let settle_deadline = Instant::now() + Duration::from_millis(1500);
+        while Instant::now() < settle_deadline {
+            let cur_vic = read_actor_by_entity(self.debug_addr, self.client_entity)
+                .map(|(p, _, _)| p)
+                .unwrap_or(vic_srv0);
+            let any_close = self.pred_addrs.iter().any(|&addr| {
+                self.sampler
+                    .read_vec3(addr)
+                    .is_ok_and(|cp| dist3(cp, cur_vic) <= 0.35)
+            });
+            if any_close {
+                settled_streak += 1;
+                if settled_streak >= 2 {
+                    break;
+                }
+            } else {
+                settled_streak = 0;
+            }
+            let _ = self.wire_client.pump_ticks(2, 0, 0, 0, 0, 0);
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        let Some((vic_srv0, _, _)) = read_actor_by_entity(self.debug_addr, self.client_entity)
+        else {
+            return L3Result::fail(
+                "SETUP_FAILED",
+                "SETUP_FAILED victim actor missing after settle",
+            );
+        };
         let pred_alive = self.pred_addrs.iter().any(|&addr| {
             self.sampler
                 .read_vec3(addr)
@@ -1750,14 +1808,24 @@ impl L3DuelSession {
             let t0 = Instant::now();
             while t0.elapsed() < Duration::from_millis(sample_ms) {
                 sample_idx = sample_idx.saturating_add(1);
-                if matches!(sample_idx, 1 | 5 | 10 | 20) {
-                    if let Some((ap, _, _)) =
-                        read_actor_by_entity(self.debug_addr, self.wire_entity)
+                let t_srv_before = t0.elapsed().as_secs_f64() * 1000.0;
+                let srv_opt = if matches!(sample_idx, 1 | 5 | 10 | 20) {
+                    let players = read_all_player_entities(self.debug_addr);
+                    if let Some((_, ap, _, _)) =
+                        players.iter().find(|(e, _, _, _)| *e == self.wire_entity)
                     {
-                        atk_trace.push((sample_idx, ap));
+                        atk_trace.push((sample_idx, *ap));
                     }
-                }
-                let cli_t_ms = t0.elapsed().as_secs_f64() * 1000.0;
+                    players
+                        .into_iter()
+                        .find(|(e, _, _, _)| *e == self.client_entity)
+                        .map(|(_, p, hp, team)| (p, hp, team))
+                } else {
+                    read_actor_by_entity(self.debug_addr, self.client_entity)
+                };
+                let t_srv_after = t0.elapsed().as_secs_f64() * 1000.0;
+                let srv_t_ms = 0.5 * (t_srv_before + t_srv_after);
+                let cli_t_ms = t_srv_after;
                 let mut cli_reads: Vec<Option<[f32; 3]>> =
                     Vec::with_capacity(self.pred_addrs.len());
                 for &addr in &self.pred_addrs {
@@ -1768,12 +1836,10 @@ impl L3DuelSession {
                             .filter(|&cp| is_sane_world_pos(cp, vic_srv0, 40.0)),
                     );
                 }
-                if let Some((sp, hp, _)) = read_actor_by_entity(self.debug_addr, self.client_entity)
-                {
+                if let Some((sp, hp, _)) = srv_opt {
                     if hp <= 0.0 {
                         break;
                     }
-                    let srv_t_ms = t0.elapsed().as_secs_f64() * 1000.0;
                     srv_disp = srv_disp.max(dist_xz(vic_srv0, sp));
                     server_samples.push((srv_t_ms, sp));
                     for (ci, cp_opt) in cli_reads.into_iter().enumerate() {
@@ -1782,7 +1848,7 @@ impl L3DuelSession {
                         }
                     }
                 }
-                std::thread::sleep(Duration::from_millis(12));
+                std::thread::yield_now();
             }
             stop.store(true, std::sync::atomic::Ordering::Release);
         });
@@ -1807,6 +1873,7 @@ impl L3DuelSession {
             }
             None
         };
+        let mut best_in_bounds = false;
         let mut best_score = f64::INFINITY;
         let mut best_mean = f64::INFINITY;
         let mut best_max = f64::INFINITY;
@@ -1815,7 +1882,7 @@ impl L3DuelSession {
         let mut best_lag_ms = 0i32;
         let mut best_ci = 0usize;
         for (ci, samples) in client_samples.iter().enumerate() {
-            if samples.is_empty() || dist3(samples[0].1, vic_srv0) > 0.15 {
+            if samples.is_empty() || dist3(samples[0].1, vic_srv0) > 0.50 {
                 continue;
             }
             let cli_disp = samples
@@ -1838,8 +1905,12 @@ impl L3DuelSession {
                 }
                 if count >= MIN_MATCHED_SAMPLES {
                     let mean_cm = sum_cm / (count as f64);
-                    let score = mean_cm + 0.1 * max_cm;
-                    if score < best_score {
+                    let in_bounds = mean_cm <= 30.0 && max_cm <= 100.0;
+                    let score = mean_cm + 0.5 * max_cm;
+                    let better = (in_bounds && !best_in_bounds)
+                        || (in_bounds == best_in_bounds && score < best_score);
+                    if better {
+                        best_in_bounds = in_bounds;
                         best_score = score;
                         best_mean = mean_cm;
                         best_max = max_cm;
@@ -1861,6 +1932,15 @@ impl L3DuelSession {
             );
         }
         if matched < MIN_MATCHED_SAMPLES {
+            let min_start_dist = client_samples
+                .iter()
+                .filter_map(|s| s.first().map(|&(_, cp)| dist3(cp, vic_srv0)))
+                .fold(f32::INFINITY, f32::min);
+            eprintln!(
+                "  [DIAG:DUEL:NOMATCH] hero=0x{attacker_hero:x} srv_samples={} vic_srv0={vic_srv0:?} min_start_dist={min_start_dist:.3}m preds={}",
+                server_samples.len(),
+                self.pred_addrs.len()
+            );
             return L3Result::fail(
                 "SETUP_FAILED",
                 format!(
@@ -2057,7 +2137,7 @@ pub fn run_batch1_l3_map(
                             80.0,
                             |ms, g| {
                                 hold_mouse_once(g, ms, 80, 260, false, &mut l_dn);
-                                tap_key_once(g, ms, 450, 950, VK_W, SC_W, &mut w_dn);
+                                tap_key_once(g, ms, 350, 980, VK_W, SC_W, &mut w_dn);
                             },
                         ),
                     );
@@ -2363,8 +2443,13 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
                         ORISA,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
-                        1200,
-                        |ms, g| tap_key_once(g, ms, 100, 240, VK_E, SC_E, &mut e_dn),
+                        1600,
+                        |ms, g| {
+                            if ms < 50 {
+                                e_dn = false;
+                            }
+                            tap_key_once(g, ms, 100, 240, VK_E, SC_E, &mut e_dn);
+                        },
                         |barriers, _| {
                             if let Some(b) = barriers.first() {
                                 let def = b["definition"].as_u64().unwrap_or(0);

@@ -860,32 +860,32 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             true,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
-        // Q enter placement, LMB confirm
+        // Q enter placement, LMB confirm (aim downward at verified floor like B2-MEI-WALL-01)
         pump_ticks_pair(
             &mut host,
             &mut guest,
             4,
-            (BTN_ULTIMATE, 0, 0, yaw_h, 0),
+            (BTN_ULTIMATE, 0, 0, yaw_h, 2500),
             (0, 0, 0, 0, 0),
         )?;
         pump_ticks_pair(
             &mut host,
             &mut guest,
-            10,
-            (0, 0, 0, yaw_h, 0),
+            18,
+            (0, 0, 0, yaw_h, 2500),
             (0, 0, 0, 0, 0),
         )?;
         pump_ticks_pair(
             &mut host,
             &mut guest,
-            4,
-            (BTN_PRIMARY, 0, 0, yaw_h, 0),
+            6,
+            (BTN_PRIMARY, 0, 0, yaw_h, 2500),
             (0, 0, 0, 0, 0),
         )?;
         pump_ticks_pair(
             &mut host,
             &mut guest,
-            20,
+            30,
             (0, 0, 0, yaw_h, 0),
             (0, 0, 0, 0, 0),
         )?;

@@ -655,3 +655,365 @@ fn pending_pet_play_attaches_across_intervening_assign_team() {
         _ => panic!("expected SpawnPet"),
     }
 }
+
+#[test]
+fn view_ultvo_01_room_audience_routing_standard_and_self_friendly() {
+    use crate::{
+        actor_voice::ActorVoiceCatalog, contact_world::ContactWorld, mover::Mover,
+        mover_settings::MoverSettings, script_graph::RoomSpatialNeeds,
+    };
+
+    let hero = 0x02e0_0000_0000_0029_u64;
+    let friendly_crit = 0x0d80_0000_0000_9001_u64;
+    let hostile_crit = 0x0d80_0000_0000_9002_u64;
+    let stim = 0x0ee0_0000_0000_0101_u64;
+    let line_friendly = 0x0760_0000_0001_0001_u64;
+    let line_hostile = 0x0760_0000_0001_0002_u64;
+    let catalog: Arc<ActorVoiceCatalog> = Arc::new(
+        serde_json::from_value(serde_json::json!({
+            "criteria": {
+                "0x0D80000000009001": ["0x0EE0000000000101"],
+                "0x0D80000000009002": ["0x0EE0000000000101"]
+            },
+            "heroes": { "0x02E0000000000029": "0x07A0000000000054" },
+            "sets": {
+                "0x07A0000000000054": {
+                    "0x0EE0000000000101": ["0x0760000000000001"]
+                }
+            }
+        }))
+        .unwrap(),
+    );
+
+    let mut room = RoomSimulation::new(Vec::new()).unwrap();
+    let spawn = |room: &mut RoomSimulation, entity, owner, slot, team| {
+        let mover = Mover::new(
+            MoverSettings::default(),
+            Arc::new(ContactWorld::new(Vec::new()).unwrap()),
+            [0.0, 0.0, 0.0],
+            0,
+            8,
+        )
+        .unwrap();
+        let id = BodyId {
+            entity,
+            generation: 1,
+        };
+        let mut body = PlayerBodyState::new(id, owner, slot, team, hero, mover, None, 1, None);
+        body.set_test_halted_vitals(crate::vitals::Vitals::new(200.0, 0.0, 0.0));
+        room.spawn_player_body(body).unwrap();
+        id
+    };
+    let caster = spawn(&mut room, 40, 1, 0, 0);
+    let ally = spawn(&mut room, 41, 2, 1, 0);
+    let enemy = spawn(&mut room, 42, 3, 2, 1);
+    room.enable_spatial_queries(false, Arc::new(fixture_ground()), RoomSpatialNeeds::Queries);
+    room.enable_actor_voice(catalog);
+    room.prepare_spatial_frame(1).unwrap();
+
+    let frame = room.spatial().spatial_frame.as_ref().unwrap().1.clone();
+    let sender = room.sample_health_body(caster.entity).unwrap();
+
+    // Standard ult: [caster, enemy] receive hostile line, [ally] receives friendly line.
+    let mut outbox = RoomScriptRequests::default();
+    let (_, hostile_listeners) = frame
+        .actor_voice_request_with_audience(
+            caster.entity,
+            ActorVoiceQuery::Criterion(hostile_crit),
+            None,
+            Some(&[caster.entity, enemy.entity]),
+            &mut |_| 0,
+        )
+        .unwrap();
+    assert_eq!(hostile_listeners, [caster.entity, enemy.entity]);
+    assert!(outbox.queue_cue(
+        &frame,
+        caster.entity,
+        &hostile_listeners,
+        RoomCue {
+            stimulus: stim,
+            line: line_hostile,
+            speaker: RoomCueSpeaker::Actor,
+        },
+    ));
+    let (_, friendly_listeners) = frame
+        .actor_voice_request_with_audience(
+            caster.entity,
+            ActorVoiceQuery::Criterion(friendly_crit),
+            None,
+            Some(&[ally.entity]),
+            &mut |_| 0,
+        )
+        .unwrap();
+    assert_eq!(friendly_listeners, [ally.entity]);
+    assert!(outbox.queue_cue(
+        &frame,
+        caster.entity,
+        &friendly_listeners,
+        RoomCue {
+            stimulus: stim,
+            line: line_friendly,
+            speaker: RoomCueSpeaker::Actor,
+        },
+    ));
+    for req in outbox.take() {
+        room.settle_script_request(req, sender, 1, Duration::ZERO)
+            .unwrap();
+    }
+    let cues = room.take_player_cues();
+    assert_eq!(cues.len(), 3);
+    for cue in &cues {
+        if let CombatNotice::Voice { listener, line, .. } = cue.notice {
+            let expected = if listener == ally.entity {
+                line_friendly
+            } else {
+                line_hostile
+            };
+            assert_eq!(line, expected, "wrong line for listener {listener}");
+        } else {
+            panic!("expected voice notice");
+        }
+    }
+
+    // Self-hears-friendly exception: [caster, ally] receive friendly line, [enemy] receives hostile.
+    let (_, sf_listeners) = frame
+        .actor_voice_request_with_audience(
+            caster.entity,
+            ActorVoiceQuery::Criterion(friendly_crit),
+            None,
+            Some(&[caster.entity, ally.entity]),
+            &mut |_| 0,
+        )
+        .unwrap();
+    assert_eq!(sf_listeners, [caster.entity, ally.entity]);
+    assert!(outbox.queue_cue(
+        &frame,
+        caster.entity,
+        &sf_listeners,
+        RoomCue {
+            stimulus: stim,
+            line: line_friendly,
+            speaker: RoomCueSpeaker::Actor,
+        },
+    ));
+    assert!(outbox.queue_cue(
+        &frame,
+        caster.entity,
+        &[enemy.entity],
+        RoomCue {
+            stimulus: stim,
+            line: line_hostile,
+            speaker: RoomCueSpeaker::Actor,
+        },
+    ));
+    for req in outbox.take() {
+        room.settle_script_request(req, sender, 2, Duration::ZERO)
+            .unwrap();
+    }
+    let cues = room.take_player_cues();
+    assert_eq!(cues.len(), 3);
+    for cue in &cues {
+        if let CombatNotice::Voice { listener, line, .. } = cue.notice {
+            let expected = if listener == enemy.entity {
+                line_hostile
+            } else {
+                line_friendly
+            };
+            assert_eq!(line, expected, "wrong self-friendly line for {listener}");
+        } else {
+            panic!("expected voice notice");
+        }
+    }
+}
+
+#[test]
+fn vo_fall_01_boundary_death_emits_scream_to_victim_and_attacker_with_env_credit() {
+    use crate::{
+        actor_voice::{ActorVoiceCatalog, STIMULUS_FALL_SCREAM},
+        contact_world::ContactWorld,
+        mover::Mover,
+        mover_settings::MoverSettings,
+        script_graph::RoomSpatialNeeds,
+        vitals::Death,
+    };
+
+    let hero = 0x02e0_0000_0000_0029_u64;
+    let fall_line = 0x0760_0000_0000_3001_u64;
+    let catalog: Arc<ActorVoiceCatalog> = Arc::new(
+        serde_json::from_value(serde_json::json!({
+            "criteria": {},
+            "heroes": { "0x02E0000000000029": "0x07A0000000000054" },
+            "sets": {
+                "0x07A0000000000054": {
+                    "0x0EE000000000074E": ["0x0760000000003001"]
+                }
+            }
+        }))
+        .unwrap(),
+    );
+    let mut room = RoomSimulation::new(Vec::new()).unwrap();
+    let spawn = |room: &mut RoomSimulation, entity, owner, slot, team| {
+        let mover = Mover::new(
+            MoverSettings::default(),
+            Arc::new(ContactWorld::new(Vec::new()).unwrap()),
+            [0.0, 0.0, 0.0],
+            0,
+            8,
+        )
+        .unwrap();
+        let id = BodyId {
+            entity,
+            generation: 1,
+        };
+        let mut body = PlayerBodyState::new(id, owner, slot, team, hero, mover, None, 1, None);
+        body.set_test_halted_vitals(crate::vitals::Vitals::new(200.0, 0.0, 0.0));
+        room.spawn_player_body(body).unwrap();
+        id
+    };
+    let attacker = spawn(&mut room, 50, 1, 0, 0);
+    let victim = spawn(&mut room, 51, 2, 1, 1);
+    room.enable_spatial_queries(false, Arc::new(fixture_ground()), RoomSpatialNeeds::Queries);
+    room.enable_actor_voice(catalog);
+    room.record_recent_attacker(attacker.entity, victim.entity, 100);
+
+    let killer = room
+        .recent_attacker_for_environmental_kill(victim.entity, 120)
+        .unwrap();
+    assert_eq!(killer, attacker.entity);
+
+    let outcome = room
+        .apply_boundary_death(
+            victim.entity,
+            Death {
+                time: 2.0,
+                frame: 120,
+                killer,
+            },
+            Duration::from_secs(2),
+        )
+        .unwrap()
+        .unwrap();
+    assert!(outcome.killed);
+
+    let cues = room.take_player_cues();
+    let fall_listeners: Vec<u32> = cues
+        .iter()
+        .filter_map(|c| match c.notice {
+            CombatNotice::Voice {
+                speaker,
+                listener,
+                stimulus,
+                line,
+                ..
+            } if speaker == victim.entity
+                && stimulus == STIMULUS_FALL_SCREAM
+                && line == fall_line =>
+            {
+                Some(listener)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        fall_listeners.contains(&victim.entity),
+        "dying victim must hear own fall scream, got {fall_listeners:?}"
+    );
+    assert!(
+        fall_listeners.contains(&attacker.entity),
+        "attacker must hear victim fall scream, got {fall_listeners:?}"
+    );
+    let deaths = room.take_player_deaths();
+    assert_eq!(deaths.len(), 1);
+    assert_eq!(deaths[0].body, victim);
+    assert_eq!(deaths[0].source, attacker.entity);
+    assert!(deaths[0].killed_by);
+}
+
+#[test]
+fn vo_bot_01_dead_bot_emits_single_death_voice_no_post_death_spam() {
+    use crate::{
+        combat_voice::CombatVoiceCatalog, contact_world::ContactWorld,
+        game_combat::tests::fixture_bots, mover::Mover, mover_settings::MoverSettings,
+        script_graph::RoomSpatialNeeds, vitals::Death,
+    };
+
+    let bots = fixture_bots();
+    let bot_wire = bots[0].entity;
+    let mut room = RoomSimulation::new(bots).unwrap();
+    let mover = Mover::new(
+        MoverSettings::default(),
+        Arc::new(ContactWorld::new(Vec::new()).unwrap()),
+        [0.0, 0.0, 0.0],
+        0,
+        8,
+    )
+    .unwrap();
+    let attacker = BodyId {
+        entity: 60,
+        generation: 1,
+    };
+    room.spawn_player_body(PlayerBodyState::new(
+        attacker, 1, 0, 0, 1, mover, None, 1, None,
+    ))
+    .unwrap();
+    room.enable_spatial_queries(false, Arc::new(fixture_ground()), RoomSpatialNeeds::Queries);
+    room.set_combat_voice(Arc::new(
+        CombatVoiceCatalog::from_json(
+            r#"{
+                "hurt_cooldown_ticks": 30,
+                "hurt": {
+                    "minor": { "stimulus": "0x0EE0000000000003", "lines": ["0x0760000000000006"] },
+                    "bot_death": { "stimulus": "0x0EE0000000000001", "lines": ["0x076000000000819E"] }
+                }
+            }"#,
+        )
+        .unwrap(),
+    ));
+
+    let death = Death {
+        time: 1.0,
+        frame: 60,
+        killer: attacker.entity,
+    };
+    let kill = room
+        .apply_health(
+            bot_wire,
+            HealthEffect::Damage(10_000.0),
+            death,
+            Duration::from_secs(1),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+    assert!(kill.killed);
+    // Subsequent hit on already-dead bot must not emit extra death voice cues.
+    let after = room
+        .apply_health(
+            bot_wire,
+            HealthEffect::Damage(50.0),
+            Death { frame: 65, ..death },
+            Duration::from_secs(1),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(after.delta, 0.0);
+    assert!(!after.killed);
+
+    let death_cues: Vec<_> = room
+        .take_player_cues()
+        .into_iter()
+        .filter(|c| {
+            matches!(
+                c.notice,
+                CombatNotice::Voice {
+                    speaker,
+                    stimulus: 0x0ee0_0000_0000_0001,
+                    line: 0x0760_0000_0000_819e,
+                    ..
+                } if speaker == bot_wire
+            )
+        })
+        .collect();
+    assert_eq!(death_cues.len(), 1, "bot death must emit exactly 1 cue");
+}

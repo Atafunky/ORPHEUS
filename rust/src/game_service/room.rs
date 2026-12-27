@@ -90,7 +90,7 @@ impl RoomDebugControl {
             pending_steps: 0,
             stepped_ticks: 0,
             sim_tick: tick,
-            sim_now: now,
+            sim_now: Duration::ZERO,
             last_global_tick: tick,
             last_global_now: now,
             step_send_pending: false,
@@ -166,12 +166,13 @@ impl RoomDebugControl {
         send_frames: bool,
     ) -> RoomTickPlan {
         let tick_delta = global_tick.saturating_sub(self.last_global_tick);
-        let now_delta = global_now.saturating_sub(self.last_global_now);
         self.last_global_tick = global_tick;
         self.last_global_now = global_now;
         if !self.paused {
             self.sim_tick = self.sim_tick.saturating_add(tick_delta);
-            self.sim_now = self.sim_now.saturating_add(now_delta);
+            self.sim_now = self
+                .sim_now
+                .saturating_add(crate::game_clock::TICK_PERIOD.saturating_mul(tick_delta));
             self.step_send_pending = false;
             RoomTickPlan {
                 tick: self.sim_tick,
@@ -729,6 +730,7 @@ impl Room {
         if received.admitted {
             self.admit(connection)?;
         }
+        let room_now = self.sim_now(now);
         self.with_peer(connection, |room, peer, slot| {
             if let Some((ack, bits)) = received.ack {
                 let report = peer.acknowledge(ack, bits);
@@ -737,7 +739,7 @@ impl Room {
                     sink.push(report.clone());
                 }
                 if !draining {
-                    peer.world.acknowledge(report, now);
+                    peer.world.acknowledge(report, room_now);
                 }
             }
             if received.closed {
@@ -783,7 +785,7 @@ impl Room {
                                 world.queue_game_message_with_heroes(
                                     world_state.scene.heroes(),
                                     tick,
-                                    now,
+                                    room_now,
                                     message,
                                 );
                             }

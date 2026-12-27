@@ -20,6 +20,7 @@ pub fn http_json_request(
 ) -> Result<(u16, String), String> {
     let mut stream = TcpStream::connect_timeout(&addr.into(), Duration::from_secs(5))
         .map_err(|e| format!("http connect {addr}{path}: {e}"))?;
+    let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
 
@@ -69,6 +70,8 @@ pub struct ControlStatus {
     pub sim_tick: u32,
     #[serde(default)]
     pub stepped_ticks: u32,
+    #[serde(default)]
+    pub pending_steps: u32,
 }
 
 pub struct LockstepClient {
@@ -119,6 +122,34 @@ impl LockstepClient {
         let mut out = last.ok_or_else(|| "no step executed".to_owned())?;
         out.stepped_ticks = total_stepped;
         Ok(out)
+    }
+
+    pub fn wait_settled(&self) -> Result<ControlStatus, String> {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let state = Self::get_rust_state(self.addr)?;
+            if let Some(rooms) = state.get("rooms").and_then(|v| v.as_array()) {
+                let room = rooms
+                    .iter()
+                    .find(|r| {
+                        r.get("id")
+                            .and_then(|id| id.as_str())
+                            .is_some_and(|id| id.eq_ignore_ascii_case(&self.room_hex))
+                    })
+                    .or_else(|| rooms.first());
+                if let Some(ctrl) = room.and_then(|r| r.get("control")) {
+                    let st = serde_json::from_value::<ControlStatus>(ctrl.clone())
+                        .map_err(|e| format!("parse control status: {e}"))?;
+                    if st.pending_steps == 0 {
+                        return Ok(st);
+                    }
+                }
+            }
+            if std::time::Instant::now() >= deadline {
+                return Err("timed out waiting for lockstep pending_steps to settle".to_owned());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     pub fn get_rust_state(addr: SocketAddrV4) -> Result<serde_json::Value, String> {

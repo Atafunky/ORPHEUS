@@ -1,6 +1,21 @@
 use super::*;
 
 impl WorldDelivery {
+    /// Register a live `RoomPet` so its `SceneScript` bypasses `is_bot_chunk`
+    /// contention throttling in `frame_send.rs`, while keeping delivery gated
+    /// on `BotCreate` ACK (`self.created.contains(&entity)`).
+    pub(in crate::game_replication) fn present_pet_script(
+        &mut self,
+        projection: crate::script_snapshot_wire::SceneProjection<'_>,
+        selected: Option<&[u16]>,
+    ) -> io::Result<()> {
+        let entity = projection.snapshot.entity;
+        if self.bots.get(&entity) == Some(&BotLifetime::Live) {
+            self.pet_script_entities.insert(entity);
+        }
+        self.present_scene_script_with_dead(projection, false, selected)
+    }
+
     pub(in crate::game_replication) fn present_scene_script(
         &mut self,
         projection: crate::script_snapshot_wire::SceneProjection<'_>,

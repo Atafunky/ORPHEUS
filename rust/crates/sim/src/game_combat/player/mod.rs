@@ -196,7 +196,7 @@ impl PlayerBodyState {
         self.halted_vitals = Some(vitals);
     }
 
-    #[cfg(all(test, feature = "lua-mods"))]
+    #[cfg(test)]
     pub fn set_test_halted_vitals(&mut self, vitals: Vitals) {
         self.halted_vitals = Some(vitals);
     }

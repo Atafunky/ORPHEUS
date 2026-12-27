@@ -138,27 +138,49 @@ impl RoomSimulation {
                 }
             }
         }
+        if let Some(tags) = self
+            .actors_index()
+            .pet_entities
+            .get(&wire)
+            .or_else(|| self.actors_index().deployable_entities.get(&wire))
+            .and_then(|&entity| {
+                self.world
+                    .get::<crate::room_script_world::components::ScriptTagsAndModsComponent>(entity)
+            })
+        {
+            return crate::room_script_world::components::aggregate_combat_modifiers(
+                tags.combat_mods.values(),
+            );
+        }
         (1.0, 1.0, 1.0, 1.0, false)
     }
 
     fn actor_critical_profile(&self, wire: u32) -> Option<u64> {
         if let Some(&entity) = self.actors_index().players_by_wire.get(&wire) {
-            return self
+            if let Some(profile) = self
                 .world
                 .get::<PlayerBodyState>(entity)
                 .and_then(|s| s.runtime.as_ref())
-                .and_then(|r| r.active_critical_profile());
+                .and_then(|r| r.active_critical_profile())
+            {
+                return Some(profile);
+            }
         }
         if let Some(&entity) = self.actors_index().by_wire.get(&wire) {
-            return self
+            if let Some(profile) = self
                 .world
                 .get::<BotState>(entity)
                 .and_then(|s| s.stock_script.as_ref())
-                .and_then(|s| s.active_critical_profile());
+                .and_then(|s| s.active_critical_profile())
+            {
+                return Some(profile);
+            }
         }
         self.actors_index()
-            .pet_entities
+            .players_by_wire
             .get(&wire)
+            .or_else(|| self.actors_index().by_wire.get(&wire))
+            .or_else(|| self.actors_index().pet_entities.get(&wire))
             .or_else(|| self.actors_index().deployable_entities.get(&wire))
             .and_then(|&e| {
                 self.world
@@ -172,10 +194,10 @@ impl RoomSimulation {
             })
     }
 
-    fn actor_body_definition(&self, wire: u32) -> u64 {
+    pub(super) fn actor_body_definition(&self, wire: u32) -> u64 {
         if let Some(&entity) = self.actors_index().players_by_wire.get(&wire) {
             if let Some(state) = self.world.get::<PlayerBodyState>(entity) {
-                return state.hero;
+                return state.body_template;
             }
         }
         if let Some(&entity) = self.actors_index().by_wire.get(&wire) {

@@ -7225,6 +7225,7 @@ fn pet_and_deployable_spatial_targets_expose_absent_instead_of_unavailable_scrip
             create_components: (false, false),
             with_create_movement: false,
             published_movement: false,
+            stage_pose_reveal_frame: None,
             solid_wall: false,
             solid_wall_bounds: None,
             parent_pet: None,

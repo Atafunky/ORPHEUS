@@ -843,6 +843,11 @@ impl ResidentRoom {
                         for record in &res.created {
                             peer.world.create_bot(record.clone());
                         }
+                        if !res.created.is_empty() && peer.world.world_started() {
+                            if let Some(world) = room.world.as_ref() {
+                                peer.world.present_pet_scripts(&world.scene)?;
+                            }
+                        }
                         for event in &res.player_events {
                             match event {
                                 crate::game_combat::PlayerBodyEvent::Created {

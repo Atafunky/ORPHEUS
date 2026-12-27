@@ -655,3 +655,151 @@ fn scripted_health_damage_emits_bot_and_player_hurt_voice_cues_and_ignores_heal(
         }
     );
 }
+
+#[test]
+fn crit_immune_target_suppresses_critical_damage_and_critical_notice_flag() {
+    use crate::contact_world::ContactWorld;
+    use crate::game_combat::player::PlayerBodyState;
+    use crate::game_combat_messages::CombatNotice;
+    use crate::game_hitscan::Impact;
+    use crate::mover::Mover;
+    use crate::mover_settings::MoverSettings;
+    use crate::room_script_world::components::ScriptTagsAndModsComponent;
+    use crate::script_codecs::CodecTable;
+    use crate::script_graph::GraphStore;
+    use crate::script_init::{CombatModEntry, HitTags, Site};
+    use crate::vitals::ArmorRule;
+
+    let shooter_hero = 0x02e0_0000_0000_000a_u64;
+    let shooter_body = 0x0400_0000_0000_000a_u64;
+    let target_hero = 0x02e0_0000_0000_000b_u64;
+    let target_body = 0x0400_0000_0000_000b_u64;
+    let prof_25 = 0x03b0_0000_0000_0025_u64;
+    let prof_10 = 0x03b0_0000_0000_0010_u64;
+
+    let bundle = serde_json::json!({
+        "version": 1,
+        "missing": [],
+        "critical_profiles": {
+            "0x03B0000000000025": { "multiplier": 2.5 },
+            "0x03B0000000000010": { "multiplier": 1.0 }
+        },
+        "bodies": {
+            "0x040000000000000A": {
+                "name": "Sniper",
+                "weapons": [],
+                "components": [],
+                "graphs": [],
+                "critical_profile": "0x03B0000000000025"
+            },
+            "0x040000000000000B": {
+                "name": "Fortified",
+                "weapons": [],
+                "components": [],
+                "graphs": [],
+                "critical_profile": "0x03B0000000000025"
+            }
+        },
+        "entities": {},
+        "graphs": []
+    });
+    let graphs = Arc::new(GraphStore::from_json(&serde_json::to_vec(&bundle).unwrap()).unwrap());
+    let codecs = Arc::new(CodecTable::from_json(r#"{"classes":{}}"#).unwrap());
+
+    let mut room = RoomSimulation::new(Vec::new()).unwrap();
+    room.config_mut().script_graphs = Some((Arc::clone(&graphs), 0));
+    room.enable_stock_bot_scripts(graphs, codecs, 1);
+
+    let spawn = |room: &mut RoomSimulation, entity, owner, slot, team, hero, body| {
+        let mover = Mover::new(
+            MoverSettings::default(),
+            Arc::new(ContactWorld::new(Vec::new()).unwrap()),
+            [0.0, 0.0, 0.0],
+            0,
+            8,
+        )
+        .unwrap();
+        let id = crate::game_replication::BodyId {
+            entity,
+            generation: 1,
+        };
+        let mut state = PlayerBodyState::new(id, owner, slot, team, hero, mover, None, 1, None);
+        state.body_template = body;
+        state.set_test_halted_vitals(crate::vitals::Vitals::new(400.0, 0.0, 0.0));
+        room.spawn_player_body(state).unwrap();
+        id
+    };
+    let shooter = spawn(&mut room, 0xa000_0101, 1, 0, 0, shooter_hero, shooter_body);
+    let target = spawn(&mut room, 0xa000_0202, 2, 1, 1, target_hero, target_body);
+
+    // Confirm actor_body_definition returns body_template (0x0400...), not hero (0x02E0...).
+    assert_eq!(room.actor_body_definition(shooter.entity), shooter_body);
+
+    // Attach 1.0x crit-immune override profile to the target via ScriptTagsAndModsComponent.
+    let target_ent = *room
+        .actors_index()
+        .players_by_wire
+        .get(&target.entity)
+        .unwrap();
+    let mut tags = ScriptTagsAndModsComponent::default();
+    tags.combat_mods.insert(
+        Site {
+            entity: target.entity,
+            instance: 1,
+            graph: 1,
+            node: Some(1),
+        },
+        CombatModEntry {
+            stat: 0,
+            multiplicative: false,
+            value: 0.0,
+            cc_immune: false,
+            critical_profile: Some(prof_10),
+        },
+    );
+    room.world.entity_mut(target_ent).insert(tags);
+    assert!(prof_25 != prof_10);
+
+    // Verify 300 headshot scales by 1.0 / 2.5 = 0.4 -> 120 body damage, and critical flag is false.
+    let mult = room
+        .actor_critical_profile_multiplier(shooter.entity, target.entity)
+        .unwrap();
+    assert!((mult - 0.4).abs() < 1e-6);
+
+    let impact = Impact {
+        boost_sources: Default::default(),
+        tags: HitTags::EMPTY,
+        entity: target.entity,
+        distance: 10.0,
+        damage: 300.0,
+        critical: true,
+        loadout: None,
+        impulse: None,
+        geometry: None,
+    };
+    let hit = room
+        .apply_player_impact_with_armor(
+            shooter.entity,
+            10,
+            crate::game_combat::ShotContext {
+                team: 0,
+                quanta: 0,
+                tick: 10,
+                now: Duration::from_millis(160),
+            },
+            &impact,
+            ArmorRule::Standard,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        hit.notices[0],
+        Some(CombatNotice::Hit {
+            target: target.entity,
+            dealt: 120.0,
+            critical: false,
+            killed: false,
+            shot_frame: 10,
+        })
+    );
+}

@@ -1014,6 +1014,28 @@ pub(crate) fn calibrate_feet_candidates(
             return Err(format!("CALIBRATE_EMPTY: wp[{idx}]={cur_p:?} remaining=0"));
         }
     }
+    if let Some(&last_wp) = waypoints.last() {
+        let last_p = read_first_player_actor_full(debug_addr)
+            .map(|(_, p, _, _)| p)
+            .unwrap_or(last_wp);
+        let exact_y: Vec<u64> = cands
+            .iter()
+            .copied()
+            .filter(|&addr| {
+                sampler
+                    .read_vec3(addr)
+                    .is_ok_and(|p| (p[1] - last_p[1]).abs() <= 0.15 && dist3(p, last_p) <= 0.25)
+            })
+            .collect();
+        if !exact_y.is_empty() {
+            eprintln!(
+                "[P5] calibrate exact_y tighten: {} -> {} (last_p={last_p:?})",
+                cands.len(),
+                exact_y.len()
+            );
+            cands = exact_y;
+        }
+    }
     Ok(cands)
 }
 
@@ -1058,6 +1080,7 @@ pub(crate) fn separate_predicted_mover_with_ms(
                     std::thread::sleep(Duration::from_millis(200));
                     let _ = guard.release_key(VK_W, SC_W);
                 }
+                std::thread::sleep(Duration::from_millis(350));
                 last_err = err;
             }
             Err(err) => return Err(err),
@@ -1077,15 +1100,36 @@ fn separate_predicted_mover_once(
 ) -> Result<SeparatedMover, String> {
     let open_spot = [54.565_f32, 1.0, 42.148];
     let base_s = teleport_and_clear(debug_addr, lua_path, open_spot, None, false)?;
+    let min_exact = cands.len().div_ceil(4).max(1);
     let mut probe = Vec::new();
     let mut base_c = Vec::new();
-    for &addr in cands.iter() {
-        if let Ok(v) = sampler.read_vec3(addr) {
-            if is_sane_world_pos(v, base_s, 0.50) {
-                probe.push(addr);
-                base_c.push(v);
+    let mut exact_probe = Vec::new();
+    let mut exact_base_c = Vec::new();
+    for settle_try in 0..16 {
+        probe.clear();
+        base_c.clear();
+        exact_probe.clear();
+        exact_base_c.clear();
+        for &addr in cands.iter() {
+            if let Ok(v) = sampler.read_vec3(addr) {
+                if is_sane_world_pos(v, base_s, 0.50) {
+                    if (v[1] - base_s[1]).abs() <= 0.20 {
+                        exact_probe.push(addr);
+                        exact_base_c.push(v);
+                    }
+                    probe.push(addr);
+                    base_c.push(v);
+                }
             }
         }
+        if exact_probe.len() >= min_exact || (settle_try >= 6 && !exact_probe.is_empty()) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if !exact_probe.is_empty() {
+        probe = exact_probe;
+        base_c = exact_base_c;
     }
     if probe.is_empty() {
         return Err(format!(
@@ -1258,14 +1302,28 @@ pub(crate) struct ActiveSession {
 
 impl ActiveSession {
     pub(crate) fn start(exe_path: &Path, seed: u64) -> Result<Self, String> {
-        match Self::start_once(exe_path, seed) {
-            Ok(sess) => Ok(sess),
-            Err(first_err) => {
-                eprintln!("[P5] ActiveSession::start retry after: {first_err}");
-                std::thread::sleep(Duration::from_secs(2));
-                Self::start_once(exe_path, seed.wrapping_add(100_000))
+        let mut last_err = String::new();
+        for attempt in 0..3u64 {
+            match Self::start_once(exe_path, seed.wrapping_add(attempt * 100_000)) {
+                Ok(sess) => return Ok(sess),
+                Err(err) => {
+                    eprintln!(
+                        "[P5] ActiveSession::start attempt {}/3 failed: {err}",
+                        attempt + 1
+                    );
+                    last_err = err;
+                    let exit_deadline = Instant::now() + Duration::from_secs(6);
+                    while Instant::now() < exit_deadline {
+                        if matches!(find_process_module("Overwatch.exe"), Ok(None)) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(200));
+                    }
+                    std::thread::sleep(Duration::from_secs(2));
+                }
             }
         }
+        Err(last_err)
     }
 
     fn start_once(exe_path: &Path, _seed: u64) -> Result<Self, String> {
@@ -1428,7 +1486,7 @@ pub(crate) fn record_closed_loop_trace_with_opts(
     let addrs: Vec<u64> = cands.to_vec();
     let required_settled = addrs.len().div_ceil(2);
     let mut settled_streak = 0u8;
-    for _ in 0..22 {
+    for _ in 0..40 {
         let settled_count = addrs
             .iter()
             .filter(|&&addr| {
@@ -1465,7 +1523,15 @@ pub(crate) fn record_closed_loop_trace_with_opts(
                 server_samples.push((tick, sp));
             }
             for (i, &addr) in addrs.iter().enumerate() {
-                if let Ok(cp) = sess.sampler.read_vec3(addr) {
+                if let Ok(mut cp) = sess.sampler.read_vec3(addr) {
+                    if let Some(&(_, prev_cp)) = client_samples[i].last() {
+                        if dist3(cp, prev_cp) > 2.5 {
+                            std::thread::sleep(Duration::from_millis(2));
+                            if let Ok(cp2) = sess.sampler.read_vec3(addr) {
+                                cp = cp2;
+                            }
+                        }
+                    }
                     if is_sane_world_pos(cp, s0, 40.0) {
                         client_samples[i].push((tick, cp));
                     }
@@ -1509,13 +1575,20 @@ pub(crate) fn evaluate_trace_against_pred(
     let mut best_raw = eval_o4_samples(&[], &trace.server_samples, fp_stamp, fp_size);
     let mut best_aligned = best_raw.clone();
 
+    let has_exact_y = trace.addrs.iter().enumerate().any(|(i, addr)| {
+        pred_addrs.contains(addr)
+            && trace.client_samples[i]
+                .first()
+                .is_some_and(|&(_, c0)| (c0[1] - trace.server_start[1]).abs() <= 0.15)
+    });
     let min_samples = ((trace.server_samples.len() * 4) / 5).max(1);
     let has_high_cov = trace.addrs.iter().enumerate().any(|(i, addr)| {
         pred_addrs.contains(addr)
             && trace.client_samples[i].len() >= min_samples
-            && trace.client_samples[i]
-                .first()
-                .is_some_and(|&(_, c0)| dist3(c0, trace.server_start) <= 0.55)
+            && trace.client_samples[i].first().is_some_and(|&(_, c0)| {
+                dist3(c0, trace.server_start) <= 0.55
+                    && (!has_exact_y || (c0[1] - trace.server_start[1]).abs() <= 0.25)
+            })
     });
 
     for (i, &addr) in trace.addrs.iter().enumerate() {
@@ -1527,6 +1600,9 @@ pub(crate) fn evaluate_trace_against_pred(
         }
         let c0 = trace.client_samples[i][0].1;
         if dist3(c0, trace.server_start) > 0.55 {
+            continue;
+        }
+        if has_exact_y && (c0[1] - trace.server_start[1]).abs() > 0.25 {
             continue;
         }
         let raw_o4 = eval_o4_samples(

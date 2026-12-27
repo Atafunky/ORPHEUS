@@ -83,12 +83,15 @@ impl WorldDelivery {
     }
 
     pub fn sent_indices(ready: &[Ready<'_>], sent: &[RecordSource]) -> Vec<usize> {
-        sent.iter()
+        let mut indexes: Vec<usize> = sent
+            .iter()
             .filter_map(|source| match *source {
                 RecordSource::Queued(index) => Some(ready[index].index),
                 RecordSource::Movement(_) => None,
             })
-            .collect()
+            .collect();
+        indexes.sort_unstable();
+        indexes
     }
 
     /// Whether this owner body is currently inside a server-driven motion
@@ -286,6 +289,7 @@ impl WorldDelivery {
                 Delivery::SceneScript { last }
                     if record.update.chunk.is_some()
                         && self.bots.contains_key(&record.update.entity)
+                        && !self.pet_script_entities.contains(&record.update.entity)
                         && !self
                             .retiring_nameplate_chunks
                             .contains(&(record.update.entity, last))

@@ -567,6 +567,30 @@ impl RoomSimulation {
         tick: u32,
         now: Duration,
     ) -> f64 {
+        self.damage_barrier_or_deployable_with_options(
+            wire,
+            is_pet,
+            damage,
+            source,
+            tick,
+            now,
+            &crate::script_init::HitTags::EMPTY,
+            crate::vitals::ArmorRule::Standard,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::game_combat) fn damage_barrier_or_deployable_with_options(
+        &mut self,
+        wire: u32,
+        is_pet: bool,
+        damage: f64,
+        source: u32,
+        tick: u32,
+        now: Duration,
+        tags: &crate::script_init::HitTags,
+        armor_rule: crate::vitals::ArmorRule,
+    ) -> f64 {
         if damage <= 0.0 || !damage.is_finite() {
             return 0.0;
         }
@@ -596,6 +620,10 @@ impl RoomSimulation {
             );
         }
         let mut diag: Option<String> = None;
+        let options = crate::vitals::DamageOptions {
+            armor_rule,
+            health_floor: None,
+        };
         let applied = if is_pet {
             self.pet_mut(wire).and_then(|mut pet| {
                 let owner = pet.owner;
@@ -607,7 +635,7 @@ impl RoomSimulation {
                     return None;
                 }
                 let max_hp = vitals.maximum();
-                let outcome = vitals.damage(damage, death);
+                let outcome = vitals.damage_with_options(damage, death, tags, options);
                 let remaining = vitals.total();
                 let health_update = (outcome.dealt > 0.0 || outcome.killed)
                     .then(|| take_entity_health(wire, vitals, wire_vitals))
@@ -643,11 +671,7 @@ impl RoomSimulation {
         } else {
             self.deployable_mut(wire).and_then(|mut dep| {
                 let owner = dep.owner;
-                let is_barrier = dep.receiver.is_some()
-                    || dep
-                        .vitals
-                        .as_ref()
-                        .is_some_and(|v| v.maximum() >= 450.0 && dep.proximity.is_none());
+                let is_barrier = dep.receiver.is_some();
                 let position = dep.position;
                 let wire_vitals = dep.create_components.1;
                 let vitals = dep.vitals.as_mut()?;
@@ -655,7 +679,7 @@ impl RoomSimulation {
                     return None;
                 }
                 let max_hp = vitals.maximum();
-                let outcome = vitals.damage(damage, death);
+                let outcome = vitals.damage_with_options(damage, death, tags, options);
                 let remaining = vitals.total();
                 let health_update = (outcome.dealt > 0.0 || outcome.killed)
                     .then(|| take_entity_health(wire, vitals, wire_vitals))
@@ -808,7 +832,8 @@ impl RoomSimulation {
     ) -> Option<(u32, f64)> {
         let (wire, is_pet, dist, _) =
             self.probe_barrier_ray(attacker_team, ffa, origin, direction, max_dist)?;
-        self.damage_barrier_or_deployable(wire, is_pet, damage, source, tick, now);
+        let out_dmg = self.actor_combat_modifiers(source).0;
+        self.damage_barrier_or_deployable(wire, is_pet, damage * out_dmg, source, tick, now);
         Some((wire, dist))
     }
 }
