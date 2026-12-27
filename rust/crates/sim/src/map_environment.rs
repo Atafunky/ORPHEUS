@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use orpheus_core::parse_guid;
 
-const MAX_LETHAL_VOLUMES: usize = 64;
+const MAX_LETHAL_VOLUMES: usize = 256;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(untagged)]
@@ -136,29 +136,14 @@ impl HealthPackSpec {
                 .flatten()
                 .all(|key| parse_guid(key).is_some())
     }
-
-    pub fn heal_amount(&self) -> f64 {
-        if self.mega { 250.0 } else { 75.0 }
-    }
-
-    pub fn respawn_ticks(&self, hacked: bool) -> u32 {
-        let millis: u32 = if self.mega { 15_000 } else { 10_000 };
-        let delay = if hacked { millis / 4 } else { millis };
-        delay.div_ceil(crate::script_runtime::FRAME_MS as u32)
-    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JumpPadSpec {
     pub position: [f64; 3],
-    #[serde(default = "default_pad_radius")]
     pub radius: f64,
     pub velocity: [f64; 3],
-}
-
-fn default_pad_radius() -> f64 {
-    1.6
 }
 
 impl JumpPadSpec {
@@ -272,11 +257,6 @@ impl MapEnvironment {
         self.fall_height.is_none() && self.lethal_volumes.is_empty()
     }
 
-    pub fn use_collision_fallback(&mut self, lowest: f64) {
-        self.fall_height
-            .get_or_insert_with(|| crate::mover::abyss_floor(lowest));
-    }
-
     pub fn allows_hero_change(
         &self,
         mode: u64,
@@ -372,33 +352,10 @@ pub struct EnvironmentCatalog {
 }
 
 impl EnvironmentCatalog {
-    /// Load the runtime map environment catalog, preserving built-in respawn defaults.
+    /// Load the runtime map environment catalog strictly from `path` (no bundled defaults).
     pub fn load(path: impl AsRef<Path>) -> io::Result<Self> {
-        let mut defaults = Self::from_json(include_str!(
-            "../../assets/data/map_environment_defaults.json"
-        ))?;
         let text = fs::read_to_string(path)?;
-        for (map, mut configured) in Self::from_json(&text)?.maps {
-            if let Some(shipped) = defaults.maps.get(&map) {
-                if configured.ultimate_station.is_none() {
-                    configured
-                        .ultimate_station
-                        .clone_from(&shipped.ultimate_station);
-                } else if let (Some(station), Some(shipped_station)) = (
-                    configured.ultimate_station.as_mut(),
-                    shipped.ultimate_station.as_ref(),
-                ) {
-                    if station.visuals.is_empty() {
-                        station.visuals.clone_from(&shipped_station.visuals);
-                    }
-                }
-                for (&mode, &delay) in &shipped.player_respawns {
-                    configured.player_respawns.entry(mode).or_insert(delay);
-                }
-            }
-            defaults.maps.insert(map, configured);
-        }
-        Ok(defaults)
+        Self::from_json(&text)
     }
 
     pub fn from_json(text: &str) -> io::Result<Self> {
@@ -526,6 +483,10 @@ impl EnvironmentCatalog {
     pub fn for_map(&self, map: u64) -> MapEnvironment {
         self.maps.get(&map).cloned().unwrap_or_default()
     }
+
+    pub fn for_map_guid(&self, map: orpheus_core::MapGuid) -> Option<&MapEnvironment> {
+        self.maps.get(&map.raw())
+    }
 }
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -551,21 +512,9 @@ mod tests {
             env.select_health_packs(mode);
             assert_eq!(env.health_packs().len(), count);
             for pack in env.health_packs() {
-                let (flat, size) = if pack.mega {
-                    (72, "large")
-                } else {
-                    (50, "small")
-                };
+                let flat = if pack.mega { 72 } else { 50 };
                 assert_eq!(pack.placeable, Some(flat));
-                assert_eq!(pack.heal_amount(), data[size]["heal"].as_f64().unwrap());
-                for hacked in [false, true] {
-                    let ms =
-                        data[size]["respawn_ms"].as_u64().unwrap() / if hacked { 4 } else { 1 };
-                    assert_eq!(
-                        u64::from(pack.respawn_ticks(hacked)),
-                        ms.div_ceil(crate::script_runtime::FRAME_MS)
-                    );
-                }
+                assert!(pack.valid());
             }
         }
         let mut invalid = doc;
@@ -590,10 +539,9 @@ mod tests {
             let point = serde_json::from_value(sample[1].clone()).unwrap();
             assert_eq!(map.lethal_at(point), sample[2].as_bool().unwrap());
         }
-        let mut legacy = catalog.for_map(0x44);
-        legacy.use_collision_fallback(-12.0);
-        assert!(!legacy.lethal_at([0.0, -12.0, 0.0]));
-        assert!(legacy.lethal_at([0.0, crate::mover::abyss_floor(-12.0), 0.0]));
+        let unconfigured = catalog.for_map(0x44);
+        assert!(unconfigured.is_empty());
+        assert!(!unconfigured.lethal_at([0.0, -12.0, 0.0]));
     }
 
     #[test]
@@ -633,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn practice_respawn_default_survives_empty_override_and_accepts_mode_override() {
+    fn load_reads_explicit_respawn_rules_without_bundled_defaults() {
         let practice = crate::game_content::GameMap::practice_range();
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("environment.json");
@@ -647,10 +595,7 @@ mod tests {
                 .unwrap()
                 .for_map(practice.map_guid)
         };
-        assert_eq!(
-            load().player_respawn_delay(practice.mode_guid),
-            Some(Duration::from_secs(3))
-        );
+        assert_eq!(load().player_respawn_delay(practice.mode_guid), None);
         assert_eq!(load().player_respawn_delay(42), None);
         fs::write(
             &path,
@@ -951,13 +896,9 @@ mod hero_room_tests {
         let station = env
             .ultimate_station
             .as_ref()
-            .expect("legacy station must load");
+            .expect("station must load without bundled defaults");
         assert_eq!(station.position, [1.0, 2.0, 3.0]);
-        assert_eq!(
-            station.visuals.len(),
-            2,
-            "legacy station without visuals must inherit shipped Practice Range visuals"
-        );
+        assert!(station.visuals.is_empty());
 
         let make_station = |visuals: Vec<serde_json::Value>| {
             serde_json::json!({
@@ -1003,6 +944,71 @@ mod hero_room_tests {
         assert!(
             EnvironmentCatalog::from_json(&make_station(non_entity_guid).to_string()).is_err(),
             "non-entity GUID must be rejected for station visual definition"
+        );
+    }
+
+    #[test]
+    fn locale_invariance_sim_catalogs_and_map_environment_are_bit_identical_under_pseudolocalization()
+     {
+        let heroes_en = crate::game_heroes::HeroCatalog::from_json(
+            r#"{
+                "0x02E000000000006E": {
+                    "name": "Soldier: 76",
+                    "en_name": "Soldier: 76",
+                    "class": "Damage",
+                    "body": "0x04000000000003CF"
+                }
+            }"#,
+        )
+        .unwrap();
+        let heroes_stress = crate::game_heroes::HeroCatalog::from_json(
+            r#"{
+                "0x02E000000000006E": {
+                    "name": "__LOCALE_STRESS_士兵76_ソルジャー__",
+                    "en_name": "__LOCALE_STRESS_士兵76_ソルジャー__",
+                    "class": "Damage",
+                    "body": "0x04000000000003CF"
+                }
+            }"#,
+        )
+        .unwrap();
+        let h1 = heroes_en.get(0x02E0_0000_0000_006E).unwrap();
+        let h2 = heroes_stress.get(0x02E0_0000_0000_006E).unwrap();
+        assert_eq!(h1.guid, h2.guid);
+        assert_eq!(h1.body, h2.body);
+        assert_eq!(h1.role, h2.role);
+
+        let modes_en = orpheus_content::game_modes::GameModeCatalog::from_json(
+            r#"{"0x0230000000000016": {"name": "Hybrid", "en_name": "Hybrid"}}"#,
+        )
+        .unwrap();
+        let modes_stress = orpheus_content::game_modes::GameModeCatalog::from_json(
+            r#"{"0x0230000000000016": {"name": "__LOCALE_STRESS_混合_ハイブリッド__", "en_name": "__LOCALE_STRESS_混合__"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            modes_en.get(0x0230_0000_0000_0016).is_some(),
+            modes_stress.get(0x0230_0000_0000_0016).is_some()
+        );
+
+        let env = EnvironmentCatalog::from_json(
+            &serde_json::json!({
+                "version": 1,
+                "maps": {
+                    "0x08000000000000D4": {
+                        "lethal_volumes": [{"min": [-5.0, -20.0, -5.0], "max": [5.0, -10.0, 5.0]}],
+                        "player_respawns": [{"mode": "0x0230000000000016", "delay_ms": 8000}]
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap()
+        .for_map(0x0800_0000_0000_00D4);
+        assert!(env.lethal_at([0.0, -15.0, 0.0]));
+        assert_eq!(
+            env.player_respawn_delay(0x0230_0000_0000_0016),
+            Some(Duration::from_millis(8000))
         );
     }
 }

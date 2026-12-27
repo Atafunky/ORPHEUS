@@ -149,18 +149,20 @@ impl Install {
         decode(guid, &self.raw(guid)?)
     }
 
-    /// Batch-decode several STUv2 assets (each bundle is read once).
+    /// Batch-decode several STUv2 assets (each bundle is read once, using the
+    /// shared derivation thread budget for parallel I/O and STUv2 decoding).
     pub fn stu_all(&self, guids: &[u64]) -> Vec<(u64, Result<orpheus_stu::Asset>)> {
-        self.game
-            .read_all(guids)
-            .into_iter()
-            .map(|(guid, bytes)| {
-                let asset = bytes
-                    .map_err(|error| asset_error(format!("{}: {error}", guid_name(guid))))
-                    .and_then(|bytes| decode(guid, &bytes));
-                (guid, asset)
-            })
-            .collect()
+        let raw = {
+            let lease = crate::parallel::borrow_workers(guids.len().saturating_sub(1));
+            self.game.read_all_with_threads(guids, lease.total())
+        };
+        crate::parallel::parallel_map_ordered(&raw, |_idx, (guid, bytes)| {
+            let asset = bytes
+                .as_ref()
+                .map_err(|error| asset_error(format!("{}: {error}", guid_name(*guid))))
+                .and_then(|bytes| decode(*guid, bytes));
+            (*guid, asset)
+        })
     }
 
     /// Read a localized `0x07C` display string (2-byte header + UTF-8 trimmed of NULs).
@@ -349,4 +351,16 @@ pub fn detect_preferred_locales() -> (String, String) {
     let text = env_text.or(os_text).unwrap_or_else(|| "enUS".to_owned());
     let speech = env_speech.or(os_speech).unwrap_or_else(|| text.clone());
     (text, speech)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_send_sync<T: Send + Sync>() {}
+
+    #[test]
+    fn install_is_send_sync() {
+        assert_send_sync::<Install>();
+    }
 }

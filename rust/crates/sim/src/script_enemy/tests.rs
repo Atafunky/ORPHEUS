@@ -2,7 +2,6 @@ use super::{weapons::*, *};
 use crate::game_content::TUTORIAL_MODE;
 use crate::pve_encounter::messages::BOSS_INTRO_ENDED;
 use crate::pve_encounter::navigation::{JUNKRAT, REAPER, ROADHOG, SUMMONER, WITCH};
-use crate::script_control::LEGACY_PROJECTILE_CONTROL;
 use crate::script_graph::asset_guid;
 use crate::script_init::{TargetTagEffect, World};
 use crate::vitals::PoolKind;
@@ -1160,18 +1159,17 @@ fn shared_flashbang_exclusion_guard_contract() {
             .map(|tag| 0x0d60_0000_0000_0000 | tag.as_u64().unwrap())
             .collect();
         let mut effects = TargetTagEffects::default();
-        let actual = LEGACY_PROJECTILE_CONTROL
-            .exclusions_admit(&filter, |tag| {
-                effects
-                    .presence(tag)
-                    .or_else(|| Some(inventory.contains(&tag)))
-            })
-            .unwrap();
+        let actual = crate::script_expr::excluded_tags_admit(&filter["m_8B2A4DF3"], |tag| {
+            effects
+                .presence(tag)
+                .or_else(|| Some(inventory.contains(&tag)))
+        })
+        .unwrap()
+        .unwrap();
         assert_eq!(actual, case["accepted"].as_bool().unwrap(), "{case}");
-        assert!(
-            LEGACY_PROJECTILE_CONTROL
-                .exclusions_admit(&filter, |_| None)
-                .is_err()
+        assert_eq!(
+            crate::script_expr::excluded_tags_admit(&filter["m_8B2A4DF3"], |_| None).unwrap(),
+            None
         );
         let grant = TargetTagEffect {
             entity: 1,
@@ -1180,13 +1178,13 @@ fn shared_flashbang_exclusion_guard_contract() {
         };
         assert!(effects.apply(grant, true));
         assert!(
-            !LEGACY_PROJECTILE_CONTROL
-                .exclusions_admit(&filter, |tag| {
-                    effects
-                        .presence(tag)
-                        .or_else(|| Some(inventory.contains(&tag)))
-                })
-                .unwrap()
+            !crate::script_expr::excluded_tags_admit(&filter["m_8B2A4DF3"], |tag| {
+                effects
+                    .presence(tag)
+                    .or_else(|| Some(inventory.contains(&tag)))
+            })
+            .unwrap()
+            .unwrap()
         );
         assert!(effects.apply(grant, false));
         // A live suppression masks an immutable tag and releasing that
@@ -1202,13 +1200,13 @@ fn shared_flashbang_exclusion_guard_contract() {
             ));
         }
         assert!(
-            LEGACY_PROJECTILE_CONTROL
-                .exclusions_admit(&filter, |tag| {
-                    effects
-                        .presence(tag)
-                        .or_else(|| Some(inventory.contains(&tag)))
-                })
-                .unwrap()
+            crate::script_expr::excluded_tags_admit(&filter["m_8B2A4DF3"], |tag| {
+                effects
+                    .presence(tag)
+                    .or_else(|| Some(inventory.contains(&tag)))
+            })
+            .unwrap()
+            .unwrap()
         );
         for &tag in &inventory {
             assert!(effects.apply(
@@ -1221,13 +1219,13 @@ fn shared_flashbang_exclusion_guard_contract() {
             ));
         }
         assert_eq!(
-            LEGACY_PROJECTILE_CONTROL
-                .exclusions_admit(&filter, |tag| {
-                    effects
-                        .presence(tag)
-                        .or_else(|| Some(inventory.contains(&tag)))
-                })
-                .unwrap(),
+            crate::script_expr::excluded_tags_admit(&filter["m_8B2A4DF3"], |tag| {
+                effects
+                    .presence(tag)
+                    .or_else(|| Some(inventory.contains(&tag)))
+            })
+            .unwrap()
+            .unwrap(),
             actual
         );
         checked += 1;
@@ -1328,7 +1326,7 @@ fn shared_flashbang_entry_guard_contract() {
             if linked { json!([1]) } else { json!([]) },
             json!([0]),
         );
-        let (graphs, _, _, _) = fixture_with_graphs(false, &[effect, wrapper, body_graph]);
+        let (graphs, _, _, _) = fixture_with_graphs(false, &[effect.clone(), wrapper, body_graph]);
         let base = case["base"].as_bool().map_or(Value::Null, Value::Bool);
         let component = Component::start(
             Arc::clone(&graphs),
@@ -1341,21 +1339,66 @@ fn shared_flashbang_entry_guard_contract() {
         )
         .unwrap();
         assert!(component.snapshot().unwrap().initialization_complete());
-        let actual = LEGACY_PROJECTILE_CONTROL.entry_admits(&graphs, |variable| {
-            assert_eq!(variable.scope, crate::script_expr::Scope::Entity);
-            assert_eq!(variable.id, 2547);
-            if case["unavailable"] == true {
-                None
-            } else {
-                component.resolved_variable(0, variable)
+        let condition = &contract["condition"];
+        let variables = condition["m_expression"]["m_dynamicVars"]
+            .as_array()
+            .unwrap();
+        let schema = effect["fields"]["m_publicSchema"]["m_entries"]
+            .as_array()
+            .unwrap();
+        let ovs = overrides.as_array().unwrap();
+        let mut eval_error = false;
+        let mut resolved = Vec::new();
+        for cfg in variables {
+            let var = crate::script_expr::dynamic(cfg).unwrap().unwrap();
+            let val = match var.scope {
+                crate::script_expr::Scope::Entity => {
+                    if case["unavailable"] == true {
+                        eval_error = true;
+                        Value::Null
+                    } else {
+                        component.resolved_variable(0, var).unwrap()
+                    }
+                }
+                crate::script_expr::Scope::Instance => {
+                    let ident = 0x0d80_0000_0000_0000 | u64::from(var.id);
+                    if ovs
+                        .iter()
+                        .any(|r| r.get("m_0D09D2D9").and_then(asset_guid) == Some(ident))
+                    {
+                        eval_error = true;
+                        Value::Null
+                    } else {
+                        let def = schema
+                            .iter()
+                            .find(|r| r.get("m_0D09D2D9").and_then(asset_guid) == Some(ident))
+                            .and_then(|r| r.get("m_value"))
+                            .unwrap();
+                        crate::script_expr::evaluate(def, &mut crate::script_expr::EmptyContext)
+                            .unwrap()
+                    }
+                }
+            };
+            resolved.push((var, val));
+        }
+        struct MapCtx(Vec<(crate::script_expr::Variable, Value)>);
+        impl crate::script_expr::Context for MapCtx {
+            fn variable(&mut self, v: crate::script_expr::Variable) -> Value {
+                self.0
+                    .iter()
+                    .find(|(k, _)| *k == v)
+                    .map_or(Value::Null, |(_, val)| val.clone())
             }
-        });
+        }
         if case["error"] == true {
-            assert!(actual.is_err(), "{}", case["name"]);
+            assert!(eval_error, "{}", case["name"]);
         } else {
+            let actual = crate::script_expr::evaluate(condition, &mut MapCtx(resolved))
+                .map(|v| crate::script_expr::truthy(&v))
+                .unwrap();
             assert_eq!(
                 actual,
-                Ok(case["accepted"].as_bool().unwrap()),
+                case["accepted"].as_bool().unwrap(),
                 "{}",
                 case["name"]
             );
@@ -1427,16 +1470,42 @@ fn shared_flashbang_effect_dispatch_contract() {
         let mode = orpheus_core::parse_guid(case["mode"].as_str().unwrap()).unwrap();
         let (graphs, binding, mut scripts, mut vitals) =
             projectile_control_fixture(mode, &[contract["input"]["graph"].clone()]);
-        scripts.queue_legacy_projectile_effect(
-            &graphs,
-            &binding,
-            Site {
-                entity: u32::try_from(case["source"].as_u64().unwrap()).unwrap(),
-                instance: 1,
-                graph: u32::try_from(case["graph"].as_u64().unwrap()).unwrap(),
-                node: Some(u16::try_from(case["node"].as_u64().unwrap()).unwrap()),
-            },
-        );
+        let wrapper_graph = contract["input"]["graph"]["index"].as_u64().unwrap() as u32;
+        let hit_msg = asset_guid(
+            &contract["input"]["graph"]["nodes"][0]["fields"]["m_gameMessage"]["m_gameMessage"],
+        )
+        .unwrap();
+        let caller = Site {
+            entity: u32::try_from(case["source"].as_u64().unwrap()).unwrap(),
+            instance: 1,
+            graph: u32::try_from(case["graph"].as_u64().unwrap()).unwrap(),
+            node: Some(u16::try_from(case["node"].as_u64().unwrap()).unwrap()),
+        };
+        if case["expected"]["wrappers"].as_u64().unwrap_or(0) > 0 {
+            scripts.messages.push_back(PairDelivery {
+                target: binding.body,
+                input: PairInput::PlayScript {
+                    caller,
+                    request: PlayScript {
+                        policy: 2,
+                        overrides: vec![],
+                        graph: wrapper_graph,
+                        source: caller.entity,
+                        parameters: vec![],
+                        auto_retire: false,
+                    },
+                },
+            });
+            scripts.messages.push_back(PairDelivery {
+                target: binding.body,
+                input: PairInput::Message {
+                    sender: caller.entity,
+                    message: hit_msg,
+                    parameters: Variables::new(),
+                    required_graph: Some(wrapper_graph),
+                },
+            });
+        }
         scripts
             .deliver_messages(&graphs, &binding, &mut vitals)
             .unwrap();
@@ -1455,133 +1524,6 @@ fn shared_flashbang_effect_dispatch_contract() {
             "{}",
             case["name"]
         );
-    }
-}
-
-#[test]
-fn legacy_projectile_control_keeps_effect_delivery_separate_from_admission() {
-    use serde_json::json;
-
-    let dispatch: Json = serde_json::from_str(include_str!(
-        "../../../../../fixtures/behavior/flashbang-effect-dispatch-v1.json"
-    ))
-    .unwrap();
-    let guard: Json = serde_json::from_str(include_str!(
-        "../../../../../fixtures/behavior/flashbang-entry-guard-v1.json"
-    ))
-    .unwrap();
-    let normal = &dispatch["input"]["cases"][0];
-    assert_eq!(normal["name"], "normal");
-    let other_mode = &dispatch["input"]["cases"][1];
-    assert_eq!(other_mode["name"], "other-mode");
-    let mode = |case: &Json| orpheus_core::parse_guid(case["mode"].as_str().unwrap()).unwrap();
-    let caller = Site {
-        entity: u32::try_from(normal["source"].as_u64().unwrap()).unwrap(),
-        instance: 1,
-        graph: u32::try_from(normal["graph"].as_u64().unwrap()).unwrap(),
-        node: Some(u16::try_from(normal["node"].as_u64().unwrap()).unwrap()),
-    };
-    let mut wrapper = dispatch["input"]["graph"].clone();
-    let wrapper_index = u32::try_from(wrapper["index"].as_u64().unwrap()).unwrap();
-    let hit = asset_guid(&wrapper["nodes"][0]["fields"]["m_gameMessage"]["m_gameMessage"]).unwrap();
-    let test_node = |position, fields| {
-        json!({
-            "pos": position, "class": "FixtureDescriptor", "uid": position, "rid": position,
-            "remote": -1, "state": null, "client_only": false, "server_only": false, "fields": fields,
-        })
-    };
-    let mut effect = wrapper.clone();
-    effect["index"] = json!(0x224e);
-    effect["items"] = json!(123);
-    effect["header"]["m_nodesBitCount"] = json!(7);
-    effect["entries"] = json!([]);
-    effect["nodes"] = json!([
-        test_node(4, json!({"m_condition":guard["condition"]})),
-        test_node(
-            9,
-            json!({"m_condition":{"m_filter":{"$":"STUConfigVarFilter"}}})
-        ),
-        test_node(
-            122,
-            json!({"m_condition":{
-                "$":"STU_3ACE35FB",
-                "m_E50CF556":{"$":"STUConfigVarDynamic","m_identifier":668,"m_60DB8F99":true}
-            }})
-        )
-    ]);
-    effect["fields"] = json!({
-        "m_publicSchema":{"m_entries":[{
-            "m_0D09D2D9":"0x0D80000000007312",
-            "m_value":false
-        }]}
-    });
-    wrapper["items"] = json!(8);
-    wrapper["nodes"].as_array_mut().unwrap().push(test_node(
-        7,
-        json!({"m_69F4B52C":{"m_6525E98B":{"m_1EB5A024":[{
-            "m_0D09D2D9":"0x0D800000000000D7","m_value":1.25
-        }]}}}),
-    ));
-
-    let compatible_mode = mode(normal);
-    for (mode, include_guard, blocked, expected) in [
-        (compatible_mode, true, false, Ok(true)),
-        (compatible_mode, true, true, Ok(false)),
-        (compatible_mode, false, false, Err(())),
-        (mode(other_mode), false, false, Ok(true)),
-    ] {
-        let mut extra = vec![wrapper.clone()];
-        if include_guard {
-            extra.push(effect.clone());
-        }
-        let (graphs, binding, mut scripts, mut vitals) = projectile_control_fixture(mode, &extra);
-        assert_eq!(
-            LEGACY_PROJECTILE_CONTROL.duration(&graphs),
-            Some(&json!(1.25))
-        );
-        scripts
-            .body
-            .set_entity_variable(2547, Value::Bool(blocked), &mut script_init::EmptyWorld)
-            .unwrap();
-        let admitted = scripts.apply_legacy_projectile_control(&graphs, &binding, caller);
-        assert_eq!(admitted.map_err(|_| ()), expected);
-
-        if mode != compatible_mode {
-            assert!(scripts.messages.is_empty());
-            assert!(
-                !scripts
-                    .body
-                    .snapshot()
-                    .unwrap()
-                    .variables
-                    .contains_key(&900)
-            );
-            continue;
-        }
-
-        assert_eq!(scripts.messages.len(), 2);
-        let play = &scripts.messages[0];
-        assert_eq!(play.target, binding.body);
-        assert!(matches!(
-            &play.input,
-            PairInput::PlayScript { caller: site, request }
-                if *site == caller && request.graph == wrapper_index && request.source == caller.entity
-        ));
-        let message = &scripts.messages[1];
-        assert_eq!(message.target, binding.body);
-        assert!(matches!(
-            &message.input,
-            PairInput::Message { sender, message, required_graph, .. }
-                if *sender == caller.entity && *message == hit && *required_graph == Some(wrapper_index)
-        ));
-        if expected.is_ok() {
-            scripts
-                .deliver_messages(&graphs, &binding, &mut vitals)
-                .unwrap();
-            let snapshot = scripts.body.snapshot().unwrap();
-            assert_eq!(snapshot.variables[&900], Value::Integer(1));
-            assert_eq!(snapshot.variables[&901], Value::Entity(caller.entity));
-        }
     }
 }
 
@@ -1818,7 +1760,13 @@ fn authored_flashbang_wrapper_sets_the_loaded_hit_effect_schema() {
             MAX_INIT_WORK,
         )
         .unwrap();
-        let exclusion_filter = LEGACY_PROJECTILE_CONTROL.exclusion_filter(&graphs).unwrap();
+        let exclusion_filter = graphs
+            .graph(0x224e)
+            .unwrap()
+            .node(9)
+            .unwrap()
+            .field("m_condition.m_filter")
+            .unwrap();
         let tag_site = Site {
             entity: binding.body,
             instance: 0,
@@ -1826,11 +1774,11 @@ fn authored_flashbang_wrapper_sets_the_loaded_hit_effect_schema() {
             node: Some(9),
         };
         assert!(
-            LEGACY_PROJECTILE_CONTROL
-                .exclusions_admit(exclusion_filter, |tag| {
-                    world.has_target_tag(tag_site, binding.body, tag)
-                })
-                .unwrap()
+            crate::script_expr::excluded_tags_admit(&exclusion_filter["m_8B2A4DF3"], |tag| {
+                world.has_target_tag(tag_site, binding.body, tag)
+            })
+            .unwrap()
+            .unwrap()
         );
         let immunity = TargetTagEffect {
             entity: binding.body,
@@ -1839,19 +1787,19 @@ fn authored_flashbang_wrapper_sets_the_loaded_hit_effect_schema() {
         };
         assert!(world.set_target_tag_effect(tag_site, immunity, true));
         assert!(
-            !LEGACY_PROJECTILE_CONTROL
-                .exclusions_admit(exclusion_filter, |tag| {
-                    world.has_target_tag(tag_site, binding.body, tag)
-                })
-                .unwrap()
+            !crate::script_expr::excluded_tags_admit(&exclusion_filter["m_8B2A4DF3"], |tag| {
+                world.has_target_tag(tag_site, binding.body, tag)
+            })
+            .unwrap()
+            .unwrap()
         );
         assert!(world.set_target_tag_effect(tag_site, immunity, false));
         assert!(
-            LEGACY_PROJECTILE_CONTROL
-                .exclusions_admit(exclusion_filter, |tag| {
-                    world.has_target_tag(tag_site, binding.body, tag)
-                })
-                .unwrap()
+            crate::script_expr::excluded_tags_admit(&exclusion_filter["m_8B2A4DF3"], |tag| {
+                world.has_target_tag(tag_site, binding.body, tag)
+            })
+            .unwrap()
+            .unwrap()
         );
         if entry_rejected {
             component
@@ -1869,10 +1817,7 @@ fn authored_flashbang_wrapper_sets_the_loaded_hit_effect_schema() {
         let native_entry = component
             .evaluate_state_config(1, 0, entry_guard, &mut world)
             .unwrap();
-        let admitted = LEGACY_PROJECTILE_CONTROL
-            .entry_admits(&graphs, |var| component.resolved_variable(0, var))
-            .unwrap();
-        assert_eq!(admitted, crate::script_expr::truthy(&native_entry));
+        let admitted = crate::script_expr::truthy(&native_entry);
         if entry_rejected {
             assert!(!admitted);
         }
@@ -1883,11 +1828,13 @@ fn authored_flashbang_wrapper_sets_the_loaded_hit_effect_schema() {
             .unwrap()
             .field("m_condition")
             .unwrap();
+        let stack_var = crate::script_expr::dynamic(&gate["m_E50CF556"])
+            .unwrap()
+            .unwrap();
+        let stack_prio = crate::script_expr::stack_priority(&gate["m_012B7AF7"]).unwrap();
         assert_eq!(
-            LEGACY_PROJECTILE_CONTROL
-                .stack_admits(&component, &graphs)
-                .unwrap(),
-            !control_immune
+            component.permits_entity_stack(stack_var.id, stack_prio),
+            Some(!control_immune)
         );
         assert_eq!(
             component

@@ -3,6 +3,44 @@
 use super::*;
 
 impl ProjectileFlight {
+    pub(crate) fn with_post_bounce_fuse(mut self, fuse: Option<f64>) -> Self {
+        self.post_bounce_fuse = fuse.filter(|f| f.is_finite() && *f > 0.0);
+        if self.post_bounce_fuse.is_some() && self.ballistics.blast.is_some() {
+            self.expiry_blast = true;
+        }
+        self
+    }
+
+    pub(crate) fn with_sticky_delay(mut self, delay: Option<f64>) -> Self {
+        self.sticky_delay = delay.filter(|d| d.is_finite() && *d > 0.0);
+        self
+    }
+
+    pub(crate) fn with_effects(
+        mut self,
+        direct_effect: Option<u64>,
+        blast_effect: Option<u64>,
+    ) -> Self {
+        self.direct_effect = direct_effect;
+        self.blast_effect = blast_effect;
+        self
+    }
+
+    pub(crate) fn with_direct_knockback(mut self, knockback: Option<Knockback>) -> Self {
+        self.direct_knockback = knockback;
+        self
+    }
+
+    pub(crate) fn direct_impulse(&self, target_feet: Vec3, total_distance: f64) -> Option<Vec3> {
+        let kb = self.direct_knockback.as_ref()?;
+        let origin = self
+            .recent_positions
+            .first()
+            .copied()
+            .unwrap_or(self.position);
+        kb.delta(origin, target_feet, total_distance, true, 1.0)
+    }
+
     pub(crate) fn combat_owner(&self) -> Option<(u32, u8)> {
         self.deflected_owner
     }
@@ -78,6 +116,7 @@ mod tests {
                 max_distance: Some(30.),
                 radius: 0.,
                 terrain_radius: 0.,
+                sticks_on_impact: false,
                 terrain_rebound: None,
                 definition: Some(0x400000000000123),
                 direct: Some(hit),

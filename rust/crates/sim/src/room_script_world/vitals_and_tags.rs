@@ -19,6 +19,19 @@ impl RoomScriptWorld<'_> {
         if self.npc_pair().is_some() {
             return self.npc_queue_health_change(site, target, delta);
         }
+        if self
+            .publication_subject()
+            .is_some_and(|subject| subject.wire == site.entity)
+        {
+            return self.ecs_queue_modify_health_with_meta(
+                site,
+                target,
+                delta,
+                None,
+                None,
+                HitTags::EMPTY,
+            );
+        }
         let Some(sub) = self.subject_comp() else {
             return false;
         };
@@ -70,6 +83,23 @@ impl RoomScriptWorld<'_> {
         if self.npc_pair().is_some() {
             return self.npc_queue_health_changes(site, changes);
         }
+        if self
+            .publication_subject()
+            .is_some_and(|subject| subject.wire == site.entity)
+        {
+            let mut any = false;
+            for &(target, delta) in changes {
+                any |= self.ecs_queue_modify_health_with_meta(
+                    site,
+                    target,
+                    delta,
+                    None,
+                    None,
+                    HitTags::EMPTY,
+                );
+            }
+            return any;
+        }
         let Some(sub) = self.subject_comp() else {
             return false;
         };
@@ -110,6 +140,18 @@ impl RoomScriptWorld<'_> {
         loadout: Option<u64>,
         tags: HitTags,
     ) -> bool {
+        if self.npc_pair().is_some() {
+            if !delta.is_finite() {
+                return false;
+            }
+            return if delta < 0.0 {
+                self.npc_explosion_damage(site, target, -delta)
+            } else if delta > 0.0 {
+                self.npc_queue_health_change(site, target, delta)
+            } else {
+                false
+            };
+        }
         if self
             .publication_subject()
             .is_some_and(|subject| subject.wire == site.entity)
@@ -175,6 +217,18 @@ impl RoomScriptWorld<'_> {
         loadout: Option<u64>,
         tags: HitTags,
     ) -> bool {
+        if self.npc_pair().is_some() {
+            if !delta.is_finite() {
+                return false;
+            }
+            return if delta < 0.0 {
+                self.npc_explosion_damage(site, target, -delta)
+            } else if delta > 0.0 {
+                self.npc_queue_health_change(site, target, delta)
+            } else {
+                false
+            };
+        }
         if self.owner_input().is_some() {
             return self.owner_queue_modify_health_with_instigator(
                 site, instigator, target, delta, impulse, loadout, tags,
@@ -685,6 +739,21 @@ impl RoomScriptWorld<'_> {
             return self
                 .owner_set_target_aura(site, targets, effect, param, parameters, elapsed_ms);
         }
+        if self.npc_pair().is_some() {
+            let rate = param.or_else(|| {
+                parameters.values().find_map(|value| match *value {
+                    crate::script_wire::Value::Float(f) if f.is_finite() => Some(f),
+                    crate::script_wire::Value::Integer(i) => Some(i as f64),
+                    _ => None,
+                })
+            });
+            let effect = if targets.is_empty() {
+                None
+            } else {
+                targets.first().copied().zip(rate)
+            };
+            return self.npc_set_witch_staff_effect(site, effect);
+        }
         let Some(sub) = self.subject_comp() else {
             return false;
         };
@@ -774,10 +843,12 @@ impl RoomScriptWorld<'_> {
         false
     }
 
-    pub(super) fn ecs_observe_local_game_message(&mut self, site: Site, message: u64) {
+    pub(super) fn ecs_observe_local_game_message(&mut self, site: Site, message: u64) -> bool {
         if self.owner_input().is_some() {
             self.owner_observe_local_game_message(site, message);
+            return true;
         }
+        false
     }
 
     pub(super) fn ecs_duplicate_target_entity(&mut self, site: Site, target: u32) -> bool {
@@ -973,6 +1044,26 @@ impl RoomScriptWorld<'_> {
         if source == 0 || target == 0 || source == target {
             return Some(false);
         }
+        if self.spatial_frame().is_none() {
+            if let Some(owner) = self
+                .owner_input()
+                .filter(|owner| !owner.deadeye_scene.targets.is_empty())
+            {
+                let in_deadeye = |entity: u32| {
+                    owner
+                        .deadeye_scene
+                        .targets
+                        .iter()
+                        .any(|t| t.entity == entity)
+                };
+                if (source == own && in_deadeye(target)) || (target == own && in_deadeye(source)) {
+                    return Some(true);
+                }
+                if in_deadeye(source) && in_deadeye(target) {
+                    return Some(self.env().free_for_all);
+                }
+            }
+        }
         if self.env().free_for_all {
             let known = |entity: u32| {
                 entity == own
@@ -1038,6 +1129,13 @@ impl RoomScriptWorld<'_> {
                             .iter()
                             .any(|actor| actor.entity == entity)
                 })
+                || self.owner_input().is_some_and(|owner| {
+                    owner
+                        .deadeye_scene
+                        .targets
+                        .iter()
+                        .any(|t| t.entity == entity)
+                })
         };
         if !known_actor(source) || !known_actor(target) {
             return None;
@@ -1098,24 +1196,50 @@ impl RoomScriptWorld<'_> {
         if self.npc_pair().is_some() {
             return self.npc_set_outgoing_damage_filter(site, adjustment);
         }
-        false
+        let Some(sub) = self.subject_comp() else {
+            return false;
+        };
+        if site.entity != sub.entity {
+            return false;
+        }
+        let entry = match adjustment {
+            Some(value) => {
+                let Some(node) = self
+                    .graphs()
+                    .graph(site.graph)
+                    .and_then(|g| site.node.and_then(|pos| g.node(pos)))
+                else {
+                    return false;
+                };
+                let Some(stat) = node
+                    .field("m_60703B1E")
+                    .and_then(crate::script_graph::asset_guid)
+                else {
+                    return false;
+                };
+                let multiplicative = node.field("m_41B10FF2").and_then(Json::as_u64) == Some(1);
+                Some(CombatModEntry {
+                    stat,
+                    value,
+                    multiplicative,
+                    cc_immune: false,
+                    critical_profile: None,
+                })
+            }
+            None => None,
+        };
+        self.ecs_set_combat_mod(site, entry)
     }
 
     pub(super) fn ecs_entity_knockback_scale(&self, _site: Site, entity: u32) -> f64 {
-        let hero = self
-            .subject_comp()
-            .filter(|sub| sub.entity == entity)
-            .map(|sub| sub.hero)
-            .or_else(|| self.spatial_frame().and_then(|f| f.actor_hero(entity)));
-        if hero.and_then(crate::game_heroes::hero_slug) == Some("reinhardt") {
-            return 0.7;
+        if self.subject_comp().is_some_and(|sub| sub.entity == entity) {
+            if let Some(scale) = self.tags_mods().and_then(|t| t.knockback_scale) {
+                return scale;
+            }
         }
-        1.0
-    }
-
-    #[allow(dead_code)]
-    pub(super) fn clone_spatial_frame(&self) -> Option<Arc<RoomSpatialFrame>> {
-        self.env().spatial_frame.clone()
+        self.spatial_frame()
+            .and_then(|f| f.actor_knockback_scale(entity))
+            .unwrap_or(1.0)
     }
 }
 

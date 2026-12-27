@@ -141,8 +141,9 @@ fn local_message_handoff_observes_before_routing_and_queues_only_on_decline() {
             None
         }
 
-        fn observe_local_game_message(&mut self, site: Site, topic: u64) {
+        fn observe_local_game_message(&mut self, site: Site, topic: u64) -> bool {
             assert!(self.observed.replace((site, topic)).is_none());
+            true
         }
 
         fn route_local_game_message(&mut self, site: Site, topic: u64, params: &Variables) -> bool {

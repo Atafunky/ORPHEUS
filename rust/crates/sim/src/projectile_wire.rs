@@ -11,11 +11,27 @@ use crate::{
     world::{Create, EntityUpdate, Operation},
 };
 
-const HIDDEN_POSITION: [f32; 3] = [0.0, -1000.0, 0.0];
 const NO_BASELINE: u32 = u32::MAX;
 
+/// Build 104319 wire sentinel used only for predicted owner confirmation creates
+/// and non-authoritative release ch2 updates to suppress duplicate local impact
+/// VFX (see `fixtures/behavior/projectile-predicted-release-visual-v1.json`).
+const SUPPRESSED_WIRE_ORIGIN: [f32; 3] = [0.0, -1000.0, 0.0];
+
+/// Shared release-frame horizon for predicted/observed projectile releases
+/// (single protocol constant replacing duplicated hardcoded `+ 4096` offsets).
+pub const DEFAULT_RELEASE_HORIZON: u32 = 4096;
+
+pub fn release_frame(impact_frame: u32, horizon_ticks: u32) -> u32 {
+    impact_frame.saturating_add(horizon_ticks)
+}
+
 pub fn confirmation(entity: u32, definition: u64) -> EntityUpdate {
-    confirmation_with_team(entity, definition, None, None)
+    confirmation_at(entity, definition, SUPPRESSED_WIRE_ORIGIN)
+}
+
+pub fn confirmation_at(entity: u32, definition: u64, position: [f32; 3]) -> EntityUpdate {
+    confirmation_with_team_at(entity, definition, None, None, position)
 }
 
 pub fn confirmation_with_team(
@@ -23,6 +39,16 @@ pub fn confirmation_with_team(
     definition: u64,
     team: Option<u8>,
     pet_owner: Option<u32>,
+) -> EntityUpdate {
+    confirmation_with_team_at(entity, definition, team, pet_owner, SUPPRESSED_WIRE_ORIGIN)
+}
+
+pub fn confirmation_with_team_at(
+    entity: u32,
+    definition: u64,
+    team: Option<u8>,
+    pet_owner: Option<u32>,
+    position: [f32; 3],
 ) -> EntityUpdate {
     let mut components = Vec::new();
     if let Some(team) = team {
@@ -37,7 +63,7 @@ pub fn confirmation_with_team(
         });
     }
     let mut create = Create::new(definition, components);
-    create.position = HIDDEN_POSITION;
+    create.position = position;
     EntityUpdate {
         entity,
         operation: Some(Operation::Create(Box::new(create))),
@@ -45,15 +71,15 @@ pub fn confirmation_with_team(
     }
 }
 
-/// Release an acknowledged predicted projectile at its client impact point.
-/// The count-only state uses a blank baseline and a frame ahead of its flight.
-pub fn release(frame: u32, impacts: u32) -> Result<BitWriter, BitError> {
-    release_at(frame, HIDDEN_POSITION, impacts)
-}
-
 /// Release a projectile with a specific authoritative impact/end position.
 pub fn release_at(frame: u32, position: [f32; 3], impacts: u32) -> Result<BitWriter, BitError> {
     state_at(frame, position, None, Some(impacts))
+}
+
+/// Release a predicted owner projectile using the build-104319 suppressed
+/// wire origin so the client does not replay a duplicate impact effect.
+pub fn release_suppressed(frame: u32, impacts: u32) -> Result<BitWriter, BitError> {
+    state_at(frame, SUPPRESSED_WIRE_ORIGIN, None, Some(impacts))
 }
 
 /// Publish an authoritative mid-flight position and velocity update (e.g. rebound/deflect).
@@ -82,21 +108,17 @@ fn state_at(
     out.var_b(NO_BASELINE);
     out.var_b(frame.wrapping_add(1));
     out.bits(0, 2)?; // alive, no optional field at +260
-    let pos = if position.into_iter().all(f32::is_finite) {
-        position
-    } else {
-        HIDDEN_POSITION
-    };
-    for coord in pos {
+    if !position.into_iter().all(f32::is_finite) {
+        return Err(BitError::NonFiniteFloat);
+    }
+    for coord in position {
         out.f32(coord);
     }
     out.bit(velocity.is_some());
     if let Some(velocity) = velocity {
-        let velocity = if velocity.into_iter().all(f32::is_finite) {
-            velocity
-        } else {
-            [0.0; 3]
-        };
+        if !velocity.into_iter().all(f32::is_finite) {
+            return Err(BitError::NonFiniteFloat);
+        }
         for axis in velocity {
             out.f32(axis);
         }
@@ -284,7 +306,11 @@ mod tests {
                 "feffffff9f0e0c0000000000007ac400000000200001000000",
             ),
         ] {
-            check(&release(12345, count).unwrap(), bits, bytes);
+            check(
+                &release_at(12345, [0.0, -1000.0, 0.0], count).unwrap(),
+                bits,
+                bytes,
+            );
         }
     }
 

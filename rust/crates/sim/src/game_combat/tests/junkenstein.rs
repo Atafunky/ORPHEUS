@@ -184,7 +184,7 @@ pub(super) fn normal_encounter_first_reaper_finishes_intro_and_pursues_live_defe
         )
         .unwrap();
     let mut scene = assets.prepare_junkenstein(map, card, 0).unwrap();
-    let cassidy = scene.heroes().find_hero("Cassidy").unwrap().clone();
+    let cassidy = scene.heroes().get(CASSIDY).unwrap().clone();
     let mut mover = scene.player_spawn_mover(cassidy.body, 0).unwrap();
     let mut owner = scene
         .owner_body_runtime(
@@ -239,6 +239,7 @@ pub(super) fn normal_encounter_first_reaper_finishes_intro_and_pursues_live_defe
     let mut impacts = 0;
     let mut launches = 0;
     let mut e_target_health = None;
+    let mut sidestep_ticks: u32 = 0;
 
     for tick in FIRST_TICK..FIRST_TICK + 12500 {
         let delta = last_reaper_pose
@@ -261,6 +262,11 @@ pub(super) fn normal_encounter_first_reaper_finishes_intro_and_pursues_live_defe
             } else {
                 0
             },
+            right: if inflicted > 0.0 && press_at.is_none() && sidestep_ticks > 0 {
+                127
+            } else {
+                0
+            },
             ..Default::default()
         };
         if tick > FIRST_TICK {
@@ -273,7 +279,17 @@ pub(super) fn normal_encounter_first_reaper_finishes_intro_and_pursues_live_defe
                     mover.track_modifiers(command.frame, owner.movement_modifiers().unwrap());
                 })
                 .unwrap();
+            let prev_feet = defender.pose.feet;
             defender.pose.feet = mover.pose().position;
+            if inflicted > 0.0 && press_at.is_none() {
+                let step_dist = (defender.pose.feet[0] - prev_feet[0])
+                    .hypot(defender.pose.feet[2] - prev_feet[2]);
+                if sidestep_ticks > 0 {
+                    sidestep_ticks -= 1;
+                } else if step_dist < 0.02 {
+                    sidestep_ticks = 30;
+                }
+            }
         }
         // Use actual owner lease admission and the authored flight fields.
         // Transport/create acknowledgments are outside this restricted replay.
@@ -896,6 +912,7 @@ fn admitted_flashbang_hits_deliver_effects_to_all_boss_pairs() {
                 speed: 30.0,
                 lifetime: 1.0,
                 max_distance: None,
+                sticks_on_impact: false,
                 terrain_rebound: None,
                 terrain_radius: 0.0,
                 radius: 0.0,

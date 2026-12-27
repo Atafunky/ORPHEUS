@@ -69,6 +69,30 @@ fn flat_angle(x: f32, z: f32) -> f32 {
     }
 }
 
+/// Fold active `KNOCKBACK_SCALE` (slot 26) entries from a snapshot modifier map
+/// using the exact priority + operation rules of [`ActiveModifiers::intent`].
+pub fn knockback_scale_for(modifiers: &BTreeMap<ModifierKey, Modifier>) -> f64 {
+    let mut entries: Vec<_> = modifiers
+        .values()
+        .copied()
+        .filter(|m| m.index == KNOCKBACK_SCALE)
+        .collect();
+    if entries.is_empty() {
+        return 1.0;
+    }
+    entries.sort_by(|left, right| {
+        if left.priority == right.priority {
+            Ordering::Equal
+        } else {
+            left.priority.total_cmp(&right.priority)
+        }
+    });
+    entries
+        .into_iter()
+        .fold(1.0, |value, modifier| modifier.apply(value))
+        .max(0.0)
+}
+
 /// Apply channel-2 `MOVE_DIRECTION` vector mods to turn `(right, forward)` throttles while
 /// preserving throttle length (`ow174/game/mover.py::directed_throttles`).
 pub fn directed_throttles(
@@ -321,10 +345,15 @@ impl ActiveModifiers {
     /// or all directional throttles (17..=19) to zero (e.g. Junkrat Steel Trap).
     pub fn is_rooted(&self) -> bool {
         let vel_zero = self.scalars.iter().any(|&(_, modifier)| {
-            modifier.index == VELOCITY_MAGNITUDE && modifier.apply(10.0) <= 0.01
+            modifier.index == VELOCITY_MAGNITUDE
+                && matches!(
+                    modifier.operation,
+                    Operation::Set | Operation::Minimum | Operation::Multiply
+                )
+                && modifier.value <= 0.0
         });
         let throttles_zero = (THROTTLE_FORWARD..=THROTTLE_LATERAL).all(|slot| {
-            self.scalars.iter().any(|&(_, m)| m.index == slot) && self.intent(slot, 1.0) <= 0.01
+            self.scalars.iter().any(|&(_, m)| m.index == slot) && self.intent(slot, 1.0) <= CAP_TINY
         });
         vel_zero || throttles_zero
     }
@@ -603,5 +632,34 @@ mod tests {
         let base = MoverSettings::default();
         let effective = mods.settings(&base);
         assert!((effective.decel_ground_base - base.decel_ground_base * 10.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn is_rooted_inspects_modifier_operation_instead_of_probing_ten() {
+        let make = |operation, value| {
+            let mut timeline = ModifierTimeline::default();
+            timeline.track(
+                1,
+                &BTreeMap::from([(
+                    ModifierKey {
+                        instance: 1,
+                        state: 1,
+                        slot: 0,
+                    },
+                    Modifier {
+                        index: VELOCITY_MAGNITUDE,
+                        operation,
+                        value,
+                        priority: 1.0,
+                    },
+                )]),
+            );
+            timeline.at(2)
+        };
+        assert!(!make(Operation::Add, -9.99).is_rooted());
+        assert!(make(Operation::Set, 0.0).is_rooted());
+        assert!(make(Operation::Multiply, 0.0).is_rooted());
+        assert!(make(Operation::Minimum, 0.0).is_rooted());
+        assert!(!make(Operation::Set, 2.0).is_rooted());
     }
 }

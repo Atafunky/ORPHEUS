@@ -10,32 +10,31 @@ impl PlayerBodyRuntime {
         if self.vitals_comp().vitals.death().is_some() {
             return None;
         }
-        let mut requests =
-            self.component
-                .snapshot()?
-                .instances
-                .iter()
-                .flat_map(|(&id, instance)| {
-                    instance.states.iter().filter_map(move |(&raw, state)| {
-                        if !matches!(state.kind, crate::script_init::StateKind::MoveTo { .. }) {
-                            return None;
-                        }
-                        let (destination, speed) = state.move_request()?;
-                        Some((
-                            MoveToKey {
-                                instance: id,
-                                raw,
-                                activation: state.activation,
-                                start_ms: state.start_ms,
-                            },
-                            destination,
-                            speed,
-                        ))
-                    })
-                });
-        // Conflicting authored drives are ambiguous; do not pick an ID winner.
-        let request = requests.next()?;
-        requests.next().is_none().then_some(request)
+        let requests = self
+            .component
+            .snapshot()?
+            .instances
+            .iter()
+            .flat_map(|(&id, instance)| {
+                instance.states.iter().filter_map(move |(&raw, state)| {
+                    if !matches!(state.kind, crate::script_init::StateKind::MoveTo { .. }) {
+                        return None;
+                    }
+                    let (destination, speed) = state.move_request()?;
+                    Some((
+                        MoveToKey {
+                            instance: id,
+                            raw,
+                            activation: state.activation,
+                            start_ms: state.start_ms,
+                        },
+                        destination,
+                        speed,
+                    ))
+                })
+            });
+        // Deterministically pick the most recently activated/started move request.
+        requests.max_by_key(|(key, ..)| (key.start_ms, key.activation, key.instance, key.raw))
     }
 
     pub(super) fn report_move(&mut self, frame: u32, mover: &Mover) -> Result<(), InitFault> {

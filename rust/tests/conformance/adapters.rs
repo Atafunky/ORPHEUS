@@ -20,30 +20,19 @@ impl ServerKind {
             Self::CurrentRust => "Current Rust",
         }
     }
-
-    pub fn short_id(self) -> &'static str {
-        match self {
-            Self::CurrentRust => "current_rust",
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
 pub struct ServerEndpoints {
-    pub kind: ServerKind,
     pub lobby_addr: SocketAddrV4,
-    pub game_port: u16,
     pub stall_port: u16,
     pub rpc_port: u16,
     pub debug_addr: Option<SocketAddrV4>,
-    pub dashboard_addr: Option<SocketAddrV4>,
-    pub runtime_dir: PathBuf,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct SpawnOptions {
     pub mod_script: Option<PathBuf>,
-    pub seed: Option<u64>,
     pub enable_lockstep: bool,
 }
 
@@ -58,10 +47,6 @@ pub struct ManagedServer {
 }
 
 impl ManagedServer {
-    pub fn spawn(kind: ServerKind, runtime_dir: &Path) -> Result<Self, String> {
-        Self::spawn_with_options(kind, runtime_dir, &SpawnOptions::default())
-    }
-
     pub fn spawn_with_options(
         kind: ServerKind,
         runtime_dir: &Path,
@@ -163,14 +148,10 @@ impl ManagedServer {
 
         Ok(Self {
             endpoints: ServerEndpoints {
-                kind,
                 lobby_addr,
-                game_port,
                 stall_port,
                 rpc_port: rpc1_port,
                 debug_addr,
-                dashboard_addr,
-                runtime_dir: runtime_dir.to_path_buf(),
             },
             child,
             _stdin: stdin,

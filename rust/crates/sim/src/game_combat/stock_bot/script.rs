@@ -280,7 +280,7 @@ impl StockBotScript {
     }
 
     pub(in super::super::super) fn movement_modifiers(
-        &self,
+        &mut self,
     ) -> Option<BTreeMap<crate::mover_modifiers::ModifierKey, crate::mover_modifiers::Modifier>>
     {
         if self.faulted || self.subject_comp().dead {
@@ -289,7 +289,18 @@ impl StockBotScript {
         // check_projection already retires public script faults. A diagnostic
         // in an isolated private root must not freeze previously published
         // movement controls (including their later removal).
-        self.component.published_movement_modifiers().cloned()
+        let mods = self.component.published_movement_modifiers().cloned();
+        let scale = mods
+            .as_ref()
+            .map(crate::mover_modifiers::knockback_scale_for);
+        if let Some(mut tags) = self
+            .ecs
+            .get_mut::<crate::room_script_world::components::ScriptTagsAndModsComponent>(
+            self.subject,
+        ) {
+            tags.knockback_scale = scale;
+        }
+        mods
     }
 
     pub(in super::super::super) fn take_velocity_changes(
@@ -388,11 +399,6 @@ impl StockBotScript {
                     pool_types_known: true,
                     dead: bot.dead,
                     placement_graphs,
-                    admits_velocity_ops: true,
-                    admits_generic_runtime: true,
-                    admits_generic_beam: false,
-                    admits_dynamic_rigid_bodies_query: true,
-                    admits_local_command_query: true,
                     in_transfer_startup: false,
                     controller_on_fire: false,
                     voice_variant_counter: 0,
@@ -421,10 +427,11 @@ impl StockBotScript {
                     deflect: BTreeMap::new(),
                     display_names: HashMap::new(),
                     active_auras: BTreeMap::new(),
-                    ball_roll_speed: None,
                     pet_positions: BTreeMap::new(),
+                    bound_projectiles: Default::default(),
                     spawned_possessables: BTreeMap::new(),
                     pending_body_swap: None,
+                    knockback_scale: None,
                 },
                 ScriptMotionOutboxComponent::default(),
                 ScriptAiControlComponent::default(),

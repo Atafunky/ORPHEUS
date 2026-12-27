@@ -2124,9 +2124,6 @@ fn generic_player_admits_presentation_base_states_including_stu_87621906() {
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-        fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-            true
-        }
     }
 
     let fixture = graph(

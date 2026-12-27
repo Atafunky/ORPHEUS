@@ -548,7 +548,6 @@ mod tests {
 
         let mut host = RoomScriptWorld::new(&mut room.world, actor);
         assert!(host.is_live_rigid_subject(site(receiver)));
-        assert!(!host.admits_generic_player_runtime(site(receiver)));
         assert!(!host.is_live_rigid_subject(site(control)));
         let relocation = Relocation::new(destination).unwrap();
         assert!(!host.apply_rigid_teleport(site(control), relocation));
@@ -756,9 +755,8 @@ mod tests {
         crate::game_combat::definition_messages::advance(&mut room.world, now).unwrap();
         let actor = subject(&room.world, receiver).unwrap();
         let host = RoomScriptWorld::new(&mut room.world, actor);
-        assert!(!host.admits_generic_player_runtime(site(receiver)));
-        assert!(host.admits_dynamic_physics_explosion(site(receiver)));
-        assert!(!host.admits_dynamic_physics_explosion(site(outside)));
+        assert!(host.can_simulate_physics_explosion(site(receiver)));
+        assert!(!host.can_simulate_physics_explosion(site(outside)));
         // A rotated local center puts the receiver just on the outer boundary.
         velocity(&host, receiver, "directed");
         velocity(&host, concentric, "directed");
@@ -787,7 +785,7 @@ mod tests {
         velocity(&host, concentric, "directed");
         velocity(&host, outside, "untouched");
         for wire in [receiver, concentric, outside] {
-            host.retire_definition(mode_site, wire);
+            let _ = host.retire_definitions(mode_site, &[wire]);
             assert_eq!(host.entity_velocity(wire), VelocityQuery::Unbound);
         }
         assert_eq!(host.has_dynamic_map_rigid_bodies(mode_site), Some(false));
@@ -851,28 +849,31 @@ mod tests {
         ordered.sort_unstable();
         assert_eq!(host.live_tag_targets(mode_site, shared), Some(ordered));
         assert_eq!(host.has_target_tag(mode_site, next, local), Some(false));
-        assert!(!host.add_target_tag(site(wire), next, local));
-        assert!(!host.add_target_tag(mode_site, MAP_ENTITY_BIT | marker, local));
+        assert_eq!(host.add_target_tag(site(wire), next, local), None);
+        assert_eq!(
+            host.add_target_tag(mode_site, MAP_ENTITY_BIT | marker, local),
+            Some(false)
+        );
         for _ in 0..2 {
-            assert!(host.add_target_tag(mode_site, next, local));
+            assert_eq!(host.add_target_tag(mode_site, next, local), Some(true));
         }
         assert_eq!(
             host.live_tag_targets(mode_site, local),
             host.live_tag_targets(mode_site, shared)
         );
         for _ in 0..2 {
-            assert!(host.remove_target_tag(mode_site, next, local));
+            assert_eq!(host.remove_target_tag(mode_site, next, local), Some(true));
         }
         assert_eq!(host.live_tag_targets(mode_site, local), Some(vec![wire]));
         let actor = subject(&room.world, next).unwrap();
         let mut body = RoomScriptWorld::new(&mut room.world, actor);
-        assert!(body.add_target_tag(site(next), next, local));
+        assert_eq!(body.add_target_tag(site(next), next, local), Some(true));
         assert!(body.has_target_tag(site(next), next, local).unwrap());
-        assert!(body.remove_target_tag(site(next), next, local));
+        assert_eq!(body.remove_target_tag(site(next), next, local), Some(true));
         let mut host = RoomScriptWorld::new(&mut room.world, mode);
-        host.retire_definition(mode_site, wire);
-        host.retire_definition(mode_site, wire);
-        assert!(!host.add_target_tag(mode_site, wire, local));
+        let _ = host.retire_definitions(mode_site, &[wire]);
+        let _ = host.retire_definitions(mode_site, &[wire]);
+        assert_eq!(host.add_target_tag(mode_site, wire, local), Some(false));
         assert_eq!(host.entity_exists(wire), Some(false));
         assert_eq!(host.entity_definition(mode_site, wire), None);
         assert_eq!(host.has_target_tag(mode_site, wire, shared), Some(false));
@@ -880,7 +881,7 @@ mod tests {
         assert_eq!(host.forward(wire), None);
         assert_eq!(host.live_tag_targets(mode_site, local), Some(vec![]));
         assert_eq!(host.live_tag_targets(mode_site, shared), Some(vec![next]));
-        host.retire_definition(mode_site, next);
+        let _ = host.retire_definitions(mode_site, &[next]);
         assert_eq!(host.live_tag_targets(mode_site, shared), Some(vec![]));
         assert_eq!(host.create_entity(mode_site, &request), Ok(Some(next + 1)));
         assert_eq!(
@@ -903,7 +904,7 @@ mod tests {
             let wire = first + index as u32;
             let mut host = RoomScriptWorld::new(&mut room.world, mode);
             assert_eq!(host.entity_exists(wire), None);
-            assert!(host.admits_definition_retirement(mode_site));
+            assert!(host.entity_exists(wire).is_none());
             assert_eq!(host.create_entity(mode_site, &request), Ok(Some(wire)));
             assert_eq!(host.entity_exists(wire), Some(true));
             let expected = parse_guid(case["definition"].as_str().unwrap()).unwrap();
@@ -925,8 +926,8 @@ mod tests {
             if index > 0 {
                 assert_eq!(host.entity_exists(wire - 1), Some(false));
             }
-            host.retire_definition(mode_site, wire);
-            host.retire_definition(mode_site, wire);
+            let _ = host.retire_definitions(mode_site, &[wire]);
+            let _ = host.retire_definitions(mode_site, &[wire]);
             assert_eq!(host.entity_exists(wire), Some(false));
             assert_eq!(host.position(wire), None);
             assert_eq!(host.entity_definition(mode_site, wire), None);
@@ -973,22 +974,21 @@ mod tests {
 
         let mut host = RoomScriptWorld::new(&mut room.world, mode);
         assert_eq!(host.create_entity(mode_site, &valid), Ok(Some(next)));
-        host.retire_definition(mode_site, GAME_MODE_ENTITY);
+        let _ = host.retire_definitions(mode_site, &[GAME_MODE_ENTITY]);
         assert_eq!(host.entity_exists(GAME_MODE_ENTITY), Some(true));
         for (subject, wire) in [(player, player_wire), (placement, placement_wire)] {
             let mut host = RoomScriptWorld::new(&mut room.world, subject);
-            assert!(!host.admits_definition_retirement(site(wire)));
-            assert!(!host.admits_definition_retirement(mode_site));
+            assert!(!host.retire_definitions(site(wire), &[next]));
+            assert!(!host.retire_definitions(mode_site, &[next]));
             assert_eq!(host.create_entity(site(wire), &valid), Ok(None));
-            host.retire_definition(site(wire), next);
+            let _ = host.retire_definitions(site(wire), &[next]);
             assert_eq!(host.entity_exists(next), Some(true));
         }
         let actor = subject(&room.world, next).unwrap();
         let mut host = RoomScriptWorld::new(&mut room.world, actor);
-        assert!(host.admits_definition_retirement(site(next)));
-        host.retire_definition(site(next), next);
+        assert!(host.retire_definitions(site(next), &[next]));
         assert_eq!(host.entity_exists(next), Some(false));
-        assert!(!host.admits_definition_retirement(site(next)));
+        assert!(!host.retire_definitions(site(next), &[next]));
         assert_eq!(room.world.entities().len(), baseline);
         assert_eq!(room.actors_index().next_bot, next + 1);
     }

@@ -87,7 +87,7 @@ fn definition_inbox_dispatches_fifo_only_to_live_bound_receivers() {
     assert!(!host.send_message(site, id(input, "unknown_wire"), topic, &message(first)));
     assert!(!host.send_message(site, unbound, topic, &message(first)));
     assert!(host.send_message(site, retired, topic, &message(first)));
-    host.retire_definition(site, retired);
+    let _ = host.retire_definitions(site, &[retired]);
     assert_eq!(host.entity_exists(retired), Some(false));
 
     let now = input["now_ms"].as_u64().unwrap();

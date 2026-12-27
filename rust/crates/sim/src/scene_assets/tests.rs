@@ -263,6 +263,7 @@ fn practice_only_omits_owner_runtime_when_all_owner_content_is_absent() {
             .collect();
         let bundle = json!({"version": 1, "graphs": [], "bodies": bodies, "missing": []});
         let assets = SceneAssets {
+            runtime_root: PathBuf::new(),
             junkenstein_validation: None,
             collision: PathBuf::new(),
             trace_contacts: false,
@@ -281,7 +282,16 @@ fn practice_only_omits_owner_runtime_when_all_owner_content_is_absent() {
                     .then(|| Arc::new(CodecTable::from_json(r#"{"classes":{}}"#).unwrap())),
                 owner_body_factories: Mutex::default(),
                 bots: BotCatalog::default(),
-                movers: Arc::new(MoverCatalog::default()),
+                movers: Arc::new(MoverCatalog::with_entries([
+                    (
+                        crate::mover_settings::SOLDIER_BODY,
+                        crate::mover_settings::MoverSettings::default(),
+                    ),
+                    (
+                        0x0400_0000_0000_1403,
+                        crate::mover_settings::MoverSettings::default(),
+                    ),
+                ])),
                 hurt_volumes: Arc::new(HurtVolumeCatalog::default()),
                 actor_voice: None,
                 anim_timing: None,
@@ -294,6 +304,10 @@ fn practice_only_omits_owner_runtime_when_all_owner_content_is_absent() {
             }),
         };
         let mut scene = PreparedScene::fixture_for_bots(Vec::new());
+        scene.movers = Arc::new(MoverCatalog::with_entries([(
+            hero.body,
+            crate::mover_settings::MoverSettings::default(),
+        )]));
         scene.initial_board.index = crate::game_stats::GMP_STATS;
         scene.owner_body_factory = assets.compile_owner_factories(&scene);
         assert_eq!(
@@ -384,10 +398,23 @@ fn owner_factory_selector_starts_the_validated_actor_definition() {
     let make_hero = |actor: &Actor| Hero {
         guid: parse_guid(&actor.hero).unwrap(),
         name: format!("Fixture actor {}", actor.hero),
+        en_name: None,
         role: "Damage".into(),
         body: parse_guid(&actor.body).unwrap(),
     };
     let mut scene = PreparedScene::fixture_for_bots(Vec::new());
+    scene.fixture_set_movers(MoverCatalog::with_entries(
+        contract
+            .accepted
+            .iter()
+            .chain([&contract.rejected, &contract.unlisted])
+            .map(|actor| {
+                (
+                    parse_guid(&actor.body).unwrap(),
+                    crate::mover_settings::MoverSettings::default(),
+                )
+            }),
+    ));
     let definitions = [first, second, &contract.rejected].map(|actor| {
         let hero = make_hero(actor);
         let prepared = PlayerBodyFactory::from_body(
@@ -526,7 +553,6 @@ fn check_practice_firing_lane(
         game_combat::{ObservedProjectileEvent, PlayerBodyState},
         game_combat_messages::CombatNotice,
         game_replication::BodyId,
-        mover_settings::MoverSettings,
         script_player::fixture_body_factory,
         static_ray::norm,
     };
@@ -536,7 +562,7 @@ fn check_practice_firing_lane(
     spawn.frame = FIRST_TICK;
     spawn.pose.position = rear_position;
     let mover = Mover::new(
-        MoverSettings::default(),
+        crate::mover_settings::MoverSettings::default(),
         Arc::new(ContactWorld::new(Vec::new()).unwrap()),
         rear_position,
         0,
@@ -709,7 +735,7 @@ fn prepared_cassidy_fan_uses_authored_cone_and_falloff() {
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene.heroes().find_hero("Cassidy").unwrap();
     let mover = Mover::new(
-        *scene.movers.for_body(Some(hero.body)),
+        *scene.movers.require_for_body(hero.body).unwrap(),
         Arc::clone(scene.contacts.as_ref().unwrap()),
         [0.0; 3],
         0,
@@ -925,7 +951,7 @@ fn stock_soldier_owner_session_idles_fires_reloads_and_sprints() {
     use crate::script_wire::Value;
     use std::collections::BTreeSet;
 
-    const SESSION_FRAMES: u32 = 900;
+    const SESSION_FRAMES: u32 = 1513;
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     #[cfg(feature = "inspector")]
     let coverage = script_coverage::Capture::from_env(&runtime);
@@ -1079,13 +1105,13 @@ fn stock_soldier_owner_session_idles_fires_reloads_and_sprints() {
         for t in 1..=SESSION_FRAMES {
             let frame = FIRST_TICK + t;
             let (forward, buttons) = match t {
-                188..=281 | 520..=540 | 600..=640 => (0, 1),
+                188..=281 | 520..=540 | 1213..=1253 => (0, 1),
                 300 => (0, 0x400),
                 // Match the observed two-frame combined mask and the
                 // subsequent held Shift before forward-only movement.
-                700..=701 => (127, 0x2008),
-                702..=709 => (127, 0x8),
-                710..=760 => (127, 0),
+                1313..=1314 => (127, 0x2008),
+                1315..=1322 => (127, 0x8),
+                1323..=1373 => (127, 0),
                 _ => (0, 0),
             };
             let command = Command {
@@ -1126,16 +1152,19 @@ fn stock_soldier_owner_session_idles_fires_reloads_and_sprints() {
                         .all(|timer| timer.raw_state != 19)
                 );
             }
-            assert_eq!(playing, (586..600).contains(&t), "{t}");
+            // Firing and reloading hold var[33], suspending 0x02c5 pos=49
+            // until the 520..=540 burst releases it at t=541; the re-armed
+            // random(6, 12) wait fires at t=1199.
+            assert_eq!(playing, (1199..1213).contains(&t), "{t}");
             // Sprint starts on the press with forward held, runs while
             // forward stays held and drives its HUD flag, as in the
             // reference.
             let sprint = &snapshot.instances[&sprint_id];
             assert_eq!(sprint.graph, 0x0255);
             let (flags, hud) = match t {
-                700..=709 => (5, Some(1)),
-                710..=760 => (1, Some(1)),
-                761.. => (0, Some(0)),
+                1313..=1322 => (5, Some(1)),
+                1323..=1373 => (1, Some(1)),
+                1374.. => (0, Some(0)),
                 _ => (0, None),
             };
             assert_eq!(
@@ -1151,7 +1180,7 @@ fn stock_soldier_owner_session_idles_fires_reloads_and_sprints() {
                 .map(|(_, value)| value);
             assert_eq!(
                 speed_modifier.is_some_and(|modifier| modifier.apply(1.0) > 1.0),
-                (700..=760).contains(&t),
+                (1313..=1373).contains(&t),
                 "Sprint speed modifier at {t}"
             );
             let excluded = uncertain(snapshot);
@@ -1198,7 +1227,7 @@ fn stock_soldier_owner_session_idles_fires_reloads_and_sprints() {
         }
         assert_eq!(streams[0].0.command_frame(), FIRST_TICK + SESSION_FRAMES);
         // The owner frames carry the Sprint HUD flag the client shows.
-        assert_eq!(owner_hud, [(1, None), (700, Some(1)), (761, Some(0))]);
+        assert_eq!(owner_hud, [(1, None), (1313, Some(1)), (1374, Some(0))]);
         // The frozen reference produces the same rifle ammo and reload
         // transitions from these inputs: 14 rounds in 1.5 s, the magazine
         // refilled 47 frames after the reload press, the reload ended 46
@@ -1220,12 +1249,12 @@ fn stock_soldier_owner_session_idles_fires_reloads_and_sprints() {
             (527, (Some(28), Some(false))),
             (533, (Some(27), Some(false))),
             (540, (Some(26), Some(false))),
-            (600, (Some(25), Some(false))),
-            (607, (Some(24), Some(false))),
-            (613, (Some(23), Some(false))),
-            (620, (Some(22), Some(false))),
-            (627, (Some(21), Some(false))),
-            (634, (Some(20), Some(false))),
+            (1213, (Some(25), Some(false))),
+            (1220, (Some(24), Some(false))),
+            (1226, (Some(23), Some(false))),
+            (1233, (Some(22), Some(false))),
+            (1240, (Some(21), Some(false))),
+            (1247, (Some(20), Some(false))),
         ]);
         assert_eq!(owner, expected);
         if let Some(path) = probe_path {
@@ -1518,7 +1547,7 @@ fn elevated_practice_patrols_reach_their_hints_without_crossing_walls() {
     assert_eq!(scene.bots().unwrap().len(), 15);
     let scripted = match assets.graphs.graph_indexes().count() {
         373 | 699 | 700 => 0,
-        405 | 736 | 793 => 15,
+        405 | 736 | 793 | 1046 => 15,
         count => panic!("no patrol reference profile for the {count}-graph bundle"),
     };
     assert_eq!(scene.scripted_bots(), scripted);
@@ -1590,16 +1619,19 @@ fn prepared_practice_range_and_kings_row_navigation_queries_route_around_walls_a
     use crate::{
         game_content::MapCatalog,
         navigation::{
-            ClearanceQuery, DEFAULT_NAV_CATEGORY, EdgeQuery, GroundQuery, NavAgent, PathOptions,
-            PathQuery, SpawnQuery, SpawnSearchRequest, capsule_clearance, find_path,
-            snap_spawn_points, valid_spawns, walk_edge, walkable_ground,
+            ClearanceQuery, EdgeQuery, GroundQuery, PathOptions, PathQuery, SpawnQuery,
+            SpawnSearchRequest, capsule_clearance, find_path, snap_spawn_points, valid_spawns,
+            walk_edge, walkable_ground,
         },
     };
 
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
     let practice = assets.prepare(GameMap::practice_range()).unwrap();
-    let soldier_mover = assets.movers.for_body(None);
+    let soldier_mover = assets
+        .movers
+        .require_for_body(crate::mover_settings::SOLDIER_BODY)
+        .unwrap();
 
     // 1. Practice Range (0688.col): player spawn + all 15 AI spawners + upstairs patrol wall detour.
     let player_spawn = practice.map().spawn_point(0, 0).unwrap().0;
@@ -1621,7 +1653,7 @@ fn prepared_practice_range_and_kings_row_navigation_queries_route_around_walls_a
         .unwrap()
         .map(|bot| bot.spawn.position)
         .collect();
-    let bot_agent = soldier_mover.nav_agent(DEFAULT_NAV_CATEGORY);
+    let bot_agent = soldier_mover.nav_agent(MOVER_CATEGORY);
     match snap_spawn_points(
         &practice.ground,
         practice.contacts.as_deref(),
@@ -1642,7 +1674,8 @@ fn prepared_practice_range_and_kings_row_navigation_queries_route_around_walls_a
         .expect("upstairs patrol bot");
     let upstairs_agent = assets
         .movers
-        .for_body(Some(upstairs_bot.spawn.body))
+        .require_for_body(upstairs_bot.spawn.body)
+        .unwrap()
         .nav_agent(mover_category(practice.map(), upstairs_bot.spawn.team));
     let route = &upstairs_bot.spawn.route;
     let options = PathOptions::default();
@@ -1758,7 +1791,11 @@ fn prepared_practice_range_and_kings_row_navigation_queries_route_around_walls_a
         .expect("King's Row map entry");
     let kr_collision = assets.map_collision(&kings_row, true).unwrap();
     let kr_contacts = kr_collision.contacts.as_deref();
-    let kr_agent = NavAgent::default();
+    let kr_agent = assets
+        .movers
+        .require_for_body(crate::mover_settings::SOLDIER_BODY)
+        .unwrap()
+        .nav_agent(MOVER_CATEGORY);
 
     let kr_spawns: Vec<[f64; 3]> = kings_row.spawns.iter().map(|s| s.position).collect();
     let SpawnQuery::Found(kr_valid_spawns) =
@@ -2075,7 +2112,7 @@ fn prepared_practice_railings_block_player_mover() {
     );
 
     let soldier_body = scene.heroes.get(SOLDIER).unwrap().body;
-    let settings = *scene.movers.for_body(Some(soldier_body));
+    let settings = *scene.movers.require_for_body(soldier_body).unwrap();
     let category = mover_category(scene.map(), 0);
     let dt = TICK_PERIOD.as_secs_f64();
 
@@ -2321,6 +2358,18 @@ fn prepare_scene_filters_health_packs_and_ultimate_station_by_mode() {
             format!("0x{mode_a:016X}"): mode_entry,
             format!("0x{mode_b:016X}"): mode_entry
         },
+        "mode_scripts": {
+            format!("0x{mode_a:016X}"): {
+                "pve": false,
+                "scripted_loading": false,
+                "teams": { "0": { "controller": "0x0580000000000001" } }
+            },
+            format!("0x{mode_b:016X}"): {
+                "pve": false,
+                "scripted_loading": false,
+                "teams": { "0": { "controller": "0x0580000000000001" } }
+            }
+        },
         "bodies": {},
         "missing": []
     });
@@ -2377,6 +2426,7 @@ fn prepare_scene_filters_health_packs_and_ultimate_station_by_mode() {
         })
         .collect();
     let mut assets = SceneAssets {
+        runtime_root: PathBuf::new(),
         junkenstein_validation: None,
         collision: collision_dir.clone(),
         trace_contacts: false,
@@ -2391,7 +2441,16 @@ fn prepare_scene_filters_health_packs_and_ultimate_station_by_mode() {
             codecs: None,
             owner_body_factories: Mutex::default(),
             bots: BotCatalog::default(),
-            movers: Arc::new(MoverCatalog::default()),
+            movers: Arc::new(MoverCatalog::with_entries([
+                (
+                    crate::mover_settings::SOLDIER_BODY,
+                    crate::mover_settings::MoverSettings::default(),
+                ),
+                (
+                    0x0400_0000_0000_1403,
+                    crate::mover_settings::MoverSettings::default(),
+                ),
+            ])),
             hurt_volumes: Arc::new(HurtVolumeCatalog::default()),
             actor_voice: None,
             anim_timing: None,
@@ -2468,7 +2527,7 @@ fn prepare_scene_filters_health_packs_and_ultimate_station_by_mode() {
     let lowest = fixture["lowest"].as_f64().unwrap();
     let fallback = fixture["fallback_height"].as_f64().unwrap();
     let authored = fixture["authored_height"].as_f64().unwrap();
-    assert_eq!(fallback, crate::mover::abyss_floor(lowest));
+    assert_eq!(fallback, lowest - 100.0);
     let empty_env = &matching.simulation().config().environment;
     assert!(!empty_env.lethal_at([0.0, fallback, 0.0]));
     assert!(!empty_env.lethal_at([0.0, 0.0, 0.0]));
@@ -2509,7 +2568,7 @@ fn prepare_scene_filters_health_packs_and_ultimate_station_by_mode() {
         .prepare_scene(make_map(mode_a), None, None, None)
         .unwrap();
     let env = &prepared.simulation().config().environment;
-    assert!(env.lethal_at([0.0, fallback, 0.0]));
+    assert!(!env.lethal_at([0.0, fallback, 0.0]));
     assert!(!env.lethal_at([0.0, fallback + 0.01, 0.0]));
 
     let shared = Arc::get_mut(&mut assets.shared).unwrap();
@@ -2677,6 +2736,18 @@ fn prepare_scene_filters_spawn_room_visuals_against_barriers_and_replaced_placem
             format!("0x{mode_a:016X}"): mode_entry,
             format!("0x{mode_b:016X}"): mode_entry
         },
+        "mode_scripts": {
+            format!("0x{mode_a:016X}"): {
+                "pve": false,
+                "scripted_loading": false,
+                "teams": { "0": { "controller": "0x0580000000000001" } }
+            },
+            format!("0x{mode_b:016X}"): {
+                "pve": false,
+                "scripted_loading": false,
+                "teams": { "0": { "controller": "0x0580000000000001" } }
+            }
+        },
         "bodies": {},
         "missing": []
     });
@@ -2733,6 +2804,7 @@ fn prepare_scene_filters_spawn_room_visuals_against_barriers_and_replaced_placem
         })
         .collect();
     let assets = SceneAssets {
+        runtime_root: PathBuf::new(),
         junkenstein_validation: None,
         collision: collision_dir.clone(),
         trace_contacts: false,
@@ -2747,7 +2819,16 @@ fn prepare_scene_filters_spawn_room_visuals_against_barriers_and_replaced_placem
             codecs: None,
             owner_body_factories: Mutex::default(),
             bots: BotCatalog::default(),
-            movers: Arc::new(MoverCatalog::default()),
+            movers: Arc::new(MoverCatalog::with_entries([
+                (
+                    crate::mover_settings::SOLDIER_BODY,
+                    crate::mover_settings::MoverSettings::default(),
+                ),
+                (
+                    0x0400_0000_0000_1403,
+                    crate::mover_settings::MoverSettings::default(),
+                ),
+            ])),
             hurt_volumes: Arc::new(HurtVolumeCatalog::default()),
             actor_voice: None,
             anim_timing: None,
@@ -2798,4 +2879,242 @@ fn prepare_scene_filters_spawn_room_visuals_against_barriers_and_replaced_placem
         "only the mode-applicable visual with no objective barrier survives preparation"
     );
     let _ = fs::remove_dir_all(&collision_dir);
+}
+
+#[test]
+fn plan_walk_prefers_navigation_world_and_falls_back_around_dynamic_hull() {
+    use orpheus_collision::{
+        collision_cache::{CollisionCache, Mesh, Triangle},
+        contact_hull::box_hull,
+        contact_math::ContactFrame,
+        contact_world::{StaticGeometry, StaticShape},
+    };
+    use orpheus_physics::{
+        nav_chunks::{MapNavigation, TacticalVolume},
+        nav_pathfinding::NavigationWorld,
+    };
+
+    let floor = Mesh {
+        vertices: vec![
+            [-10.0, 0.0, -10.0],
+            [-10.0, 0.0, 10.0],
+            [10.0, 0.0, -10.0],
+            [10.0, 0.0, 10.0],
+        ],
+        triangles: vec![
+            Triangle {
+                corners: [0, 1, 2],
+                wings: [-1, 1, -1],
+                mask: MOVER_CATEGORY,
+                surface: 0,
+            },
+            Triangle {
+                corners: [3, 2, 1],
+                wings: [-1, 0, -1],
+                mask: MOVER_CATEGORY,
+                surface: 0,
+            },
+        ],
+    };
+    let cache = CollisionCache {
+        header: serde_json::from_value(serde_json::json!({
+            "meshes": [[4, 2]],
+            "hulls": 0,
+            "models": 0,
+            "placements": 0,
+            "identifiers": [],
+        }))
+        .unwrap(),
+        meshes: vec![floor],
+        hulls: vec![],
+        models: vec![],
+        placements: vec![],
+    };
+    let ground = Arc::new(CollisionScene::movement_probe(&cache, &BTreeSet::new()).unwrap());
+    let movers = MoverCatalog::with_entries([(
+        crate::mover_settings::SOLDIER_BODY,
+        crate::mover_settings::MoverSettings::default(),
+    )]);
+    let vol = |x: f64, z: f64, neighbours: Vec<u32>| TacticalVolume {
+        floor: [x, 0.0, z],
+        origin: [0, 0, 0],
+        size: [2, 1, 2],
+        neighbours,
+        walkable: vec![0xF],
+        bounds: None,
+        flags: 0,
+    };
+    let nav = NavigationWorld::from_map_navigation(
+        MapNavigation {
+            map: "TEST".into(),
+            chunk: "0x0BC0001200000000".into(),
+            volumes: vec![
+                vol(0.0, 0.0, vec![1]),
+                vol(3.0, 2.0, vec![0, 2]),
+                vol(0.0, 4.0, vec![1]),
+            ],
+        },
+        None,
+    );
+
+    // Clear floor: plan_walk follows the tactical volume detour through (3.0, 0.0, 2.0).
+    let open = Arc::new(ContactWorld::new(Vec::new()).unwrap());
+    let queries = BotQueries::new(false, &movers, &ground, Some(&open)).with_navigation(Some(&nav));
+    match queries.plan_walk(
+        crate::mover_settings::SOLDIER_BODY,
+        MOVER_CATEGORY,
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 4.0],
+    ) {
+        crate::navigation::PathQuery::Found(path) => {
+            assert!(
+                path.iter().any(|p| p[0] > 2.5 && (p[2] - 2.0).abs() < 0.5),
+                "expected tactical volume waypoint (3, 0, 2), got {path:?}"
+            );
+        }
+        other => panic!("expected PathQuery::Found, got {other:?}"),
+    }
+
+    // Dynamic ContactWorld Hull blocking the tactical waypoint (3, 0, 2) -> falls back to grid A*.
+    let wall = StaticShape::new(
+        StaticGeometry::Hull(Arc::new(box_hull([1.5, 1.5, 1.5], MOVER_CATEGORY))),
+        Some(ContactFrame {
+            translation: [3.0, 1.5, 2.0],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+        }),
+    )
+    .unwrap();
+    let blocked = Arc::new(ContactWorld::new(vec![wall]).unwrap());
+    let queries =
+        BotQueries::new(false, &movers, &ground, Some(&blocked)).with_navigation(Some(&nav));
+    match queries.plan_walk(
+        crate::mover_settings::SOLDIER_BODY,
+        MOVER_CATEGORY,
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 4.0],
+    ) {
+        crate::navigation::PathQuery::Found(path) => {
+            assert!(
+                path.iter().all(|p| p[0] < 1.5),
+                "expected fallback straight path avoiding blocked (3, 0, 2), got {path:?}"
+            );
+        }
+        other => panic!("expected fallback PathQuery::Found, got {other:?}"),
+    }
+}
+
+#[test]
+fn validate_completeness_rejects_missing_assets_and_accepts_complete_scene() {
+    use serde_json::json;
+
+    let hero_guid = 0x02E0_0000_0000_006E_u64;
+    let body_guid = 0x0400_0000_0000_03CF_u64;
+    let empty_assets = SceneAssets {
+        junkenstein_validation: None,
+        runtime_root: PathBuf::new(),
+        collision: PathBuf::new(),
+        trace_contacts: false,
+        shared: Arc::new(SharedSceneAssets {
+            maps: crate::game_content::MapCatalog::from_json("{}").unwrap(),
+            junkenstein_map_world: PathBuf::new(),
+            collisions: Mutex::new(Vec::new()),
+            mode_props: BTreeMap::new(),
+            environment: EnvironmentCatalog::default(),
+            status_scripts: Arc::new(crate::status_catalog::StatusScriptsCatalog::default()),
+            graphs: Arc::new(
+                GraphStore::from_json(br#"{"version":1,"missing":[],"graphs":[],"bodies":{}}"#)
+                    .unwrap(),
+            ),
+            codecs: None,
+            owner_body_factories: Mutex::new(BTreeMap::new()),
+            bots: BotCatalog::default(),
+            movers: Arc::new(MoverCatalog::default()),
+            hurt_volumes: Arc::new(HurtVolumeCatalog::default()),
+            actor_voice: None,
+            anim_timing: None,
+            combat_voice: Arc::new(CombatVoiceCatalog::default()),
+            stats: Arc::new(StatsCatalog::default()),
+            heroes: Arc::new(HeroCatalog::default()),
+            pools: Arc::new(PoolCatalog::default()),
+            game_params: Arc::new(crate::game_params::GameParamsCatalog::default()),
+            skin_resolver: Arc::new(crate::skin_resolver::SkinResolver::default()),
+        }),
+    };
+    let err = empty_assets.validate_completeness().unwrap_err();
+    assert!(err.to_string().contains("hero catalog is empty"));
+
+    let heroes = HeroCatalog::from_json(
+        &json!({
+            format!("0x{hero_guid:016X}"): {
+                "name": "Fixture",
+                "class": "Damage",
+                "body": format!("0x{body_guid:016X}")
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let graphs = GraphStore::from_json(
+        &serde_json::to_vec(&json!({
+            "version": 1,
+            "missing": [],
+            "graphs": [{
+                "index": 51,
+                "items": 0,
+                "nodes": [],
+                "states": [],
+                "entries": [],
+                "remote": [],
+                "sync_vars": [],
+                "containers": {},
+                "unknown_nodes": [],
+                "fields": {
+                    "m_publicSchema": {
+                        "m_entries": [
+                            {"m_varID": "0x00000000000000C7", "m_defaultValue": 200.0},
+                            {"m_varID": "0x00000000000006C8", "m_defaultValue": 0.0},
+                            {"m_varID": "0x00000000000000DD", "m_defaultValue": 0.0}
+                        ]
+                    }
+                },
+                "header": {
+                    "m_nodesBitCount": 4,
+                    "m_statesBitCount": 4,
+                    "m_remoteSyncNodesBitCount": 4,
+                    "m_syncVarsBitCount": 4
+                }
+            }],
+            "bodies": {
+                format!("0x{body_guid:016X}"): {
+                    "hero": format!("0x{hero_guid:016X}"),
+                    "name": "Fixture",
+                    "graphs": [{"graph": 51, "m_75408640": 0}],
+                    "weapons": []
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    // Missing pools and mover settings must fail fast.
+    let mut partial = empty_assets;
+    let shared = Arc::get_mut(&mut partial.shared).unwrap();
+    shared.heroes = Arc::new(heroes);
+    shared.graphs = Arc::new(graphs);
+    assert!(partial.validate_completeness().is_err());
+
+    // Add pools without mover -> still fails fast.
+    let pools = PoolCatalog::from_graphs(&partial.graphs).unwrap();
+    let shared = Arc::get_mut(&mut partial.shared).unwrap();
+    shared.pools = Arc::new(pools);
+    assert!(partial.validate_completeness().is_err());
+
+    // Add mover for the body -> complete scene passes.
+    let shared = Arc::get_mut(&mut partial.shared).unwrap();
+    shared.movers = Arc::new(MoverCatalog::with_entries([(
+        body_guid,
+        crate::mover_settings::MoverSettings::default(),
+    )]));
+    assert!(partial.validate_completeness().is_ok());
 }

@@ -21,6 +21,7 @@ use crate::contact_triangle::{
 pub enum HullContactError {
     PointSetSize(PointSetSize),
     InvalidTopology,
+    NonFiniteSweep,
 }
 
 impl fmt::Display for HullContactError {
@@ -28,6 +29,7 @@ impl fmt::Display for HullContactError {
         match self {
             Self::PointSetSize(error) => fmt::Display::fmt(error, f),
             Self::InvalidTopology => f.write_str("invalid half-edge topology for hull contact"),
+            Self::NonFiniteSweep => f.write_str("non-finite capsule sweep result"),
         }
     }
 }
@@ -36,7 +38,7 @@ impl Error for HullContactError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::PointSetSize(error) => Some(error),
-            Self::InvalidTopology => None,
+            Self::InvalidTopology | Self::NonFiniteSweep => None,
         }
     }
 }
@@ -349,6 +351,72 @@ pub fn placed_capsule_hull(
         });
     }
     Ok((world, cache))
+}
+
+/// Build a centered convex box `Hull` with the given positive half-extents and collision mask.
+/// Uses the same 8-vertex, 6-plane, 24-half-edge topology as retail static box hulls.
+pub fn box_hull(half_extents: [f32; 3], mask: u16) -> crate::collision_cache::Hull {
+    let [hx, hy, hz] = half_extents;
+    let vertices = vec![
+        [-hx, -hy, -hz],
+        [-hx, -hy, hz],
+        [-hx, hy, -hz],
+        [-hx, hy, hz],
+        [hx, -hy, -hz],
+        [hx, -hy, hz],
+        [hx, hy, -hz],
+        [hx, hy, hz],
+    ];
+    let planes = vec![
+        [-1.0, 0.0, 0.0, hx],
+        [1.0, 0.0, 0.0, hx],
+        [0.0, -1.0, 0.0, hy],
+        [0.0, 1.0, 0.0, hy],
+        [0.0, 0.0, -1.0, hz],
+        [0.0, 0.0, 1.0, hz],
+    ];
+    let half_edges = [
+        (1, 0, 0, 2),
+        (-1, 1, 2, 16),
+        (1, 1, 0, 4),
+        (-1, 3, 5, 19),
+        (1, 3, 0, 6),
+        (-1, 2, 3, 20),
+        (1, 2, 0, 0),
+        (-1, 0, 4, 23),
+        (1, 4, 1, 10),
+        (-1, 6, 4, 17),
+        (1, 6, 1, 12),
+        (-1, 7, 3, 22),
+        (1, 7, 1, 14),
+        (-1, 5, 5, 21),
+        (1, 5, 1, 8),
+        (-1, 4, 2, 18),
+        (1, 0, 2, 15),
+        (-1, 4, 4, 7),
+        (1, 5, 2, 1),
+        (-1, 1, 5, 13),
+        (1, 3, 3, 11),
+        (-1, 7, 5, 3),
+        (1, 6, 3, 5),
+        (-1, 2, 4, 9),
+    ]
+    .into_iter()
+    .map(|(twin, origin, face, next)| HalfEdge {
+        twin,
+        origin,
+        face,
+        next,
+    })
+    .collect();
+    crate::collision_cache::Hull {
+        mask,
+        centroid: [0.0; 3],
+        vertices,
+        planes,
+        faces: vec![0, 8, 16, 5, 7, 19],
+        half_edges,
+    }
 }
 
 #[cfg(test)]

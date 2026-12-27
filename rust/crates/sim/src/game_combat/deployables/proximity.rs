@@ -298,8 +298,7 @@ impl Proximity {
                                 let sub = graph.node(sp?)?;
                                 sub.field("m_3B671E99").and_then(|v| values.number(v))
                             })
-                            .filter(|&s| s.is_finite() && s > 0.0)
-                            .unwrap_or(3.0);
+                            .filter(|&s| s.is_finite() && s > 0.0)?;
                         Some((effect, seconds_to_ticks(secs)?))
                     });
                     profile = Some(Self {

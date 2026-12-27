@@ -23,9 +23,12 @@ pub mod lists;
 pub mod lobby_templates;
 pub mod maps;
 pub mod model;
+pub mod modes;
 pub mod movers;
 pub mod navigation;
 pub mod npc_profiles;
+pub mod parallel;
+pub mod pipeline;
 mod possession;
 pub mod progress;
 pub mod prop_shapes;
@@ -34,21 +37,20 @@ pub mod queues;
 pub mod raycast_receivers;
 pub mod resource_keys;
 pub mod spawners;
+pub mod state;
 pub mod status_scripts;
 pub mod voice;
 
 use std::{
-    collections::BTreeMap,
     fmt, fs, io,
     path::{Path, PathBuf},
 };
-
-use sha2::{Digest, Sha256};
 
 pub use install::{
     Install, detect_preferred_locales, guid_from_parts, guid_hex, guid_name, guid_type,
     install_root, locate_client_program,
 };
+pub use pipeline::BuildSummary;
 pub use progress::{
     NoopProgress, ProgressEvent, ProgressSink, RenderMode, StageProgress, TerminalProgress,
 };
@@ -141,217 +143,176 @@ pub(crate) fn asset_error(reason: impl Into<String>) -> Error {
 /// One step in the dependency-ordered derivation pipeline.
 pub struct Derivation {
     pub name: &'static str,
+    pub deps: &'static [&'static str],
     pub derive: fn(&Install, &Path) -> Result<Vec<Output>>,
 }
 
-/// Registered derivations in dependency order.
+/// Registered derivations in topological dependency order.
 pub const DERIVATIONS: &[Derivation] = &[
     Derivation {
         name: "client",
+        deps: &[],
         derive: client::derive,
     },
     Derivation {
         name: "resource_keys",
+        deps: &[],
         derive: resource_keys::derive,
     },
     Derivation {
         name: "status_scripts",
+        deps: &[],
         derive: status_scripts::derive,
     },
     Derivation {
         name: "lists",
+        deps: &[],
         derive: lists::derive,
     },
     Derivation {
         name: "arcade_cards",
+        deps: &[],
         derive: arcade_cards::derive,
     },
     Derivation {
         name: "heroes",
+        deps: &[],
         derive: heroes::derive,
     },
     Derivation {
+        name: "modes",
+        deps: &[],
+        derive: modes::derive,
+    },
+    Derivation {
         name: "voice",
+        deps: &[],
         derive: voice::derive,
     },
     Derivation {
         name: "lobby_templates",
+        deps: &["client", "lists", "heroes", "arcade_cards"],
         derive: lobby_templates::derive,
     },
     Derivation {
         name: "maps",
+        deps: &[],
         derive: maps::derive,
     },
     Derivation {
         name: "collision",
+        deps: &["maps"],
         derive: collision::derive,
     },
     Derivation {
         name: "navigation",
+        deps: &[],
         derive: navigation::derive,
     },
     Derivation {
         name: "spawners",
+        deps: &[],
         derive: spawners::derive,
     },
     Derivation {
         name: "queues",
+        deps: &[],
         derive: queues::derive,
     },
     Derivation {
         name: "junkenstein",
+        deps: &[],
         derive: junkenstein::derive,
     },
     Derivation {
+        name: "graphs",
+        deps: &[
+            "heroes",
+            "maps",
+            "spawners",
+            "status_scripts",
+            "junkenstein",
+        ],
+        derive: graphs::derive,
+    },
+    Derivation {
         name: "pve_voice",
+        deps: &["graphs"],
         derive: pve_voice::derive,
     },
     Derivation {
         name: "npc_profiles",
+        deps: &["graphs", "junkenstein"],
         derive: npc_profiles::derive,
     },
     Derivation {
-        name: "graphs",
-        derive: graphs::derive,
-    },
-    Derivation {
         name: "movers",
+        deps: &["heroes", "spawners", "graphs", "junkenstein"],
         derive: movers::derive,
     },
     Derivation {
         name: "enriched",
+        deps: &["movers"],
         derive: enriched::derive,
     },
     Derivation {
         name: "codecs",
+        deps: &["graphs"],
         derive: codecs::derive,
     },
     Derivation {
         name: "game_params",
+        deps: &[],
         derive: game_params::derive,
     },
 ];
 
 pub const OUTPUTS: &str = "outputs.txt";
 pub const MANIFEST: &str = "manifest.json";
-const MANIFEST_SCHEMA: &str = "orpheus-runtime-copy-v1";
 
-/// Run every registered derivation, write its outputs under `out`, and emit
-/// `manifest.json` (`orpheus-runtime-copy-v1`) covering every written payload.
+/// Run every registered derivation in parallel DAG order, write its outputs
+/// under `out`, and emit `manifest.json` (`orpheus-runtime-copy-v1`) covering
+/// every written payload.
 pub fn build(install: &Install, out: &Path) -> Result<Vec<PathBuf>> {
     build_with_progress(install, out, &NoopProgress)
 }
 
-/// Run every registered derivation with live progress reporting to `sink`,
-/// write outputs under `out`, and emit `manifest.json`.
+/// Run every registered derivation in parallel DAG order with live progress
+/// reporting to `sink`, write outputs under `out`, and emit `manifest.json`.
 pub fn build_with_progress(
     install: &Install,
     out: &Path,
     sink: &dyn ProgressSink,
 ) -> Result<Vec<PathBuf>> {
     let names: Vec<&str> = DERIVATIONS.iter().map(|d| d.name).collect();
-    let total_steps = names.len() + 1;
-    let written = build_selected_with_progress(install, out, &names, total_steps, sink)?;
-    write_manifest_with_progress(out, &written, total_steps, total_steps, sink)?;
-    Ok(written)
+    let summary = pipeline::execute_incremental(install, out, &names, None, true, true, sink)?;
+    Ok(summary.written)
 }
 
-fn write_manifest_with_progress(
-    out: &Path,
-    written: &[PathBuf],
-    step_index: usize,
-    total_steps: usize,
-    sink: &dyn ProgressSink,
-) -> Result<()> {
-    let ctx = ProgressCtx {
-        step_index,
-        total_steps,
-        step_name: "manifest",
-        sink,
-    };
-    let total = written.len().max(1);
-    ctx.report(0, total, MANIFEST);
-    let mut hashes: BTreeMap<String, String> = BTreeMap::new();
-    for (idx, path) in written.iter().enumerate() {
-        let rel = path
-            .strip_prefix(out)
-            .map_err(|_| asset_error(format!("output escapes pack root: {}", path.display())))?;
-        let key = rel.to_string_lossy().replace('\\', "/");
-        let bytes = fs::read(path)?;
-        hashes.insert(key, format!("{:x}", Sha256::digest(&bytes)));
-        ctx.report(idx + 1, total, MANIFEST);
-    }
-    let manifest = serde_json::json!({
-        "schema": MANIFEST_SCHEMA,
-        "sha256": hashes,
-    });
-    let mut bytes = serde_json::to_vec_pretty(&manifest).expect("manifest JSON serializes");
-    bytes.push(b'\n');
-    fs::write(out.join(MANIFEST), bytes)?;
-    Ok(())
-}
-
-/// Run only the named derivations in dependency order and write their outputs under `out`.
-pub fn build_selected(install: &Install, out: &Path, names: &[&str]) -> Result<Vec<PathBuf>> {
-    build_selected_with_progress(install, out, names, names.len().max(1), &NoopProgress)
-}
-
-fn build_selected_with_progress(
+/// Incrementally update `out` using `prev_state`, running only derivations whose
+/// code key changed, whose recorded outputs are missing/truncated, or whose
+/// upstream dependencies are dirty.
+pub fn build_incremental_with_progress(
     install: &Install,
     out: &Path,
-    names: &[&str],
-    total_steps: usize,
+    prev_state: Option<&state::DerivedState>,
+    force_full: bool,
     sink: &dyn ProgressSink,
-) -> Result<Vec<PathBuf>> {
-    for &requested in names {
-        if !DERIVATIONS.iter().any(|d| d.name == requested) {
-            return Err(asset_error(format!("unknown derivation {requested:?}")));
-        }
-    }
-    let mut written = Vec::new();
-    let mut list = String::new();
-    let mut step_index = 0usize;
-    for derivation in DERIVATIONS {
-        if !names.contains(&derivation.name) {
-            continue;
-        }
-        step_index += 1;
-        let ctx = ProgressCtx {
-            step_index,
-            total_steps,
-            step_name: derivation.name,
-            sink,
-        };
-        let outputs = match derivation.name {
-            "heroes" => heroes::derive_with_progress(install, out, ctx)?,
-            "enriched" => enriched::derive_with_progress(install, out, ctx)?,
-            "collision" => collision::derive_with_progress(install, out, ctx)?,
-            "navigation" => navigation::derive_with_progress(install, out, ctx)?,
-            "graphs" => graphs::derive_with_progress(install, out, ctx)?,
-            _ => {
-                ctx.report(0, 1, "");
-                let out_vec = (derivation.derive)(install, out)?;
-                ctx.report(1, 1, "");
-                out_vec
-            }
-        };
-        for output in outputs {
-            let path = write_output(out, &output)?;
-            written.push(path);
-            list.push_str(&format!("{}\t{}\n", derivation.name, output.path));
-        }
-    }
-    fs::create_dir_all(out)?;
-    fs::write(out.join(OUTPUTS), list)?;
-    Ok(written)
+) -> Result<BuildSummary> {
+    let names: Vec<&str> = DERIVATIONS.iter().map(|d| d.name).collect();
+    pipeline::execute_incremental(install, out, &names, prev_state, force_full, true, sink)
+}
+
+/// Run only the named derivations in parallel dependency order and write their outputs under `out`.
+pub fn build_selected(install: &Install, out: &Path, names: &[&str]) -> Result<Vec<PathBuf>> {
+    let summary =
+        pipeline::execute_incremental(install, out, names, None, true, false, &NoopProgress)?;
+    Ok(summary.written)
 }
 
 pub fn write_output(out: &Path, output: &Output) -> Result<PathBuf> {
     let path = out.join(&output.path);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(&path, &output.bytes)?;
+    state::write_atomic_bytes(&path, &output.bytes)?;
     Ok(path)
 }
 
@@ -439,6 +400,23 @@ fn numbers_equal(a: &serde_json::Value, b: &serde_json::Value) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn derivations_dag_is_topological_unique_and_hashed() {
+        let mut seen = std::collections::BTreeSet::new();
+        for d in DERIVATIONS {
+            assert!(seen.insert(d.name), "duplicate derivation {}", d.name);
+            let key = state::derivation_code_key(d.name);
+            assert_eq!(key.len(), 16, "derivation {} missing 16-hex key", d.name);
+            for dep in d.deps {
+                assert!(
+                    seen.contains(dep),
+                    "derivation {} depends on {dep} which is not listed earlier",
+                    d.name
+                );
+            }
+        }
+    }
 
     #[test]
     fn diff_compares_json_by_value_and_binary_by_bytes() {

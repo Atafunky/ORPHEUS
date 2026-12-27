@@ -511,7 +511,7 @@ fn unsafe_code_is_quarantined_to_launcher_and_relay() {
             continue;
         }
         for (line_no, trimmed, code_part) in production_code_lines(&content) {
-            if code_part.contains("unsafe {") || code_part.contains("unsafe fn ") {
+            if is_unsafe_code_line(&code_part) {
                 let rel = path.strip_prefix(repo_root()).unwrap_or(&path);
                 unsafe_hits.push(format!("{}:{}: {}", rel.display(), line_no, trimmed));
             }
@@ -523,6 +523,30 @@ fn unsafe_code_is_quarantined_to_launcher_and_relay() {
         "Production unsafe code is forbidden outside launcher and relay:\n{}",
         unsafe_hits.join("\n")
     );
+}
+
+fn all_workspace_src_dirs(root: &Path) -> Vec<PathBuf> {
+    let mut dirs = vec![root.join("rust/src")];
+    if let Ok(entries) = fs::read_dir(root.join("rust/crates")) {
+        for entry in entries.flatten() {
+            let src = entry.path().join("src");
+            if src.is_dir() {
+                dirs.push(src);
+            }
+        }
+    }
+    dirs.sort();
+    dirs
+}
+
+fn is_unsafe_code_line(code_part: &str) -> bool {
+    let stripped = code_part
+        .replace("#![forbid(unsafe_code)]", "")
+        .replace("#![deny(unsafe_code)]", "")
+        .replace("unsafe_code", "");
+    stripped
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|tok| tok == "unsafe")
 }
 
 fn extract_markdown_links(line: &str) -> Vec<&str> {
@@ -634,11 +658,7 @@ fn markdown_relative_links_resolve_cleanly() {
 #[test]
 fn zero_hardcoded_graph_node_or_hero_guards() {
     let root = repo_root();
-    let scan_roots = [
-        root.join("rust/crates/statescript/src"),
-        root.join("rust/crates/sim/src"),
-        root.join("rust/src"),
-    ];
+    let scan_roots = all_workspace_src_dirs(root);
     let mut files = Vec::new();
     for dir in &scan_roots {
         collect_files_with_ext(dir, "rs", &mut files);
@@ -677,7 +697,6 @@ fn zero_hardcoded_graph_node_or_hero_guards() {
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
-        let allow_validation_cassidy = rel == "rust/crates/sim/src/pve_encounter/validation.rs";
         for (line_no, trimmed, code) in production_code_lines(&content) {
             for token in forbidden_tokens {
                 if code.contains(token) {
@@ -685,7 +704,7 @@ fn zero_hardcoded_graph_node_or_hero_guards() {
                 }
             }
             for token in hero_guard_tokens {
-                if allow_validation_cassidy && token == "game_heroes::CASSIDY" {
+                if rel == "rust/crates/content/src/game_heroes.rs" {
                     continue;
                 }
                 let matched = if token.contains("::") {
@@ -698,6 +717,26 @@ fn zero_hardcoded_graph_node_or_hero_guards() {
                     violations.push(format!(
                         "{rel}:{line_no}: forbidden runtime hero guard `{token}` -> {trimmed}"
                     ));
+                }
+            }
+            if rel != "rust/crates/content/src/game_heroes.rs" {
+                let mut rest = code.as_str();
+                while let Some(pos) = rest.find("game_heroes::") {
+                    let tail = &rest[pos + "game_heroes::".len()..];
+                    let ident: String = tail
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    if !ident.is_empty()
+                        && ident
+                            .chars()
+                            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+                    {
+                        violations.push(format!(
+                            "{rel}:{line_no}: forbidden `game_heroes::{ident}` constant in production -> {trimmed}"
+                        ));
+                    }
+                    rest = &rest[pos + "game_heroes::".len()..];
                 }
             }
         }
@@ -733,6 +772,7 @@ fn single_production_statescript_world_host() {
             || collapsed.contains("impl<'") && collapsed.contains(" World for ")
             || collapsed.contains("impl crate::script_init::World for ")
             || collapsed.contains("impl script_init::World for ")
+            || collapsed.contains("impl super::world::World for ")
             || collapsed.contains("impl orpheus_statescript::script_init::World for ");
         if has_world_impl {
             let rel = path
@@ -748,7 +788,7 @@ fn single_production_statescript_world_host() {
         hosts,
         vec![
             "rust/crates/sim/src/room_script_world/mod.rs".to_owned(),
-            "rust/crates/statescript/src/script_init/world.rs".to_owned(),
+            "rust/crates/statescript/src/script_init/world_types.rs".to_owned(),
         ],
         "Expected exactly two production StateScript `impl World` hosts (RoomScriptWorld and EmptyWorld)"
     );
@@ -1055,17 +1095,38 @@ fn zero_hero_ability_rules_or_static_hero_bypasses() {
 fn zero_placement_tuples_or_hardcoded_pvp_hud_graphs() {
     let root = repo_root();
 
-    // 1. PvP presentation profiles must not hardcode any 0x0580... graph GUIDs.
+    // 1. Static PvP presentation JSON index tables must remain deleted; bindings derive from GraphStore.
     for rel_json in [
         "rust/crates/sim/src/pvp_mode/payload_presentation.json",
         "rust/crates/sim/src/pvp_mode/control_presentation.json",
     ] {
-        let content = fs::read_to_string(root.join(rel_json))
-            .unwrap_or_else(|err| panic!("failed to read {rel_json}: {err}"));
         assert!(
-            !content.to_ascii_lowercase().contains("0x0580"),
-            "{rel_json} must not hardcode 0x0580 graph GUIDs"
+            !root.join(rel_json).exists(),
+            "{rel_json} must remain deleted; derive bindings structurally from GraphStore"
         );
+    }
+    let mut pvp_files = Vec::new();
+    collect_files_with_ext(
+        &root.join("rust/crates/sim/src/pvp_mode"),
+        "rs",
+        &mut pvp_files,
+    );
+    for path in pvp_files {
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if is_test_source(&path, &content) {
+            continue;
+        }
+        for (line_no, trimmed, code) in production_code_lines(&content) {
+            if code.contains("include_str!(") && code.contains(".json") {
+                panic!(
+                    "{}:{}: pvp_mode must not embed JSON via include_str!: {trimmed}",
+                    path.display(),
+                    line_no
+                );
+            }
+        }
     }
 
     // 2. Assets derivation must not re-introduce eichenwalde_room_sign or hardcoded 0x0224 platform GUID.
@@ -1442,20 +1503,70 @@ fn golden_traces_are_pure_data_and_valid() {
                 continue;
             }
         };
-        if text.trim().is_empty() || !text.trim_start().starts_with('{') {
-            errors.push(format!("{name}: must be a non-empty JSON object"));
-            continue;
+        let parsed = match serde_json::from_str::<serde_json::Value>(text) {
+            Ok(v) if v.is_object() => v,
+            Ok(_) => {
+                errors.push(format!("{name}: root JSON value must be an object"));
+                continue;
+            }
+            Err(err) => {
+                errors.push(format!("{name}: invalid JSON ({err})"));
+                continue;
+            }
+        };
+        if !parsed["schema_version"].is_u64() {
+            errors.push(format!("{name}: schema_version must be an integer"));
         }
-        for required_key in [
-            "\"schema_version\"",
-            "\"case_id\"",
-            "\"hero\"",
-            "\"mechanic\"",
-            "\"inputs\"",
-            "\"server_samples\"",
-        ] {
-            if !text.contains(required_key) {
-                errors.push(format!("{name}: missing required key {required_key}"));
+        if !parsed["build"].is_u64() {
+            errors.push(format!("{name}: build must be an integer"));
+        }
+        for key in ["max_mean_err_cm", "max_peak_err_cm"] {
+            if !parsed[key].is_number() {
+                errors.push(format!("{name}: {key} must be a number"));
+            }
+        }
+        if !(parsed["lag_ticks"].is_i64() || parsed["lag_ticks"].is_u64()) {
+            errors.push(format!("{name}: lag_ticks must be an integer"));
+        }
+        for key in ["case_id", "hero", "mechanic"] {
+            if !parsed[key].is_string() {
+                errors.push(format!("{name}: {key} must be a string"));
+            }
+        }
+        for key in ["inputs", "command_tape", "server_samples", "samples"] {
+            if !parsed[key].as_array().is_some_and(|a| !a.is_empty()) {
+                errors.push(format!("{name}: {key} must be a non-empty array"));
+            }
+        }
+        if let Some(tape) = parsed["command_tape"].as_array() {
+            for (i, frame) in tape.iter().enumerate() {
+                let valid = frame["tick"].is_u64()
+                    && frame["forward"].is_i64()
+                    && frame["right"].is_i64()
+                    && frame["yaw"].is_i64()
+                    && frame["pitch"].is_i64()
+                    && frame["buttons"].is_u64();
+                if !valid {
+                    errors.push(format!(
+                        "{name}: command_tape[{i}] must contain integer tick/forward/right/yaw/pitch/buttons"
+                    ));
+                    break;
+                }
+            }
+        }
+        for sample_key in ["server_samples", "samples"] {
+            if let Some(items) = parsed[sample_key].as_array() {
+                for (i, item) in items.iter().enumerate() {
+                    let valid_pos = item["position"]
+                        .as_array()
+                        .is_some_and(|p| p.len() == 3 && p.iter().all(|v| v.is_number()));
+                    if !item["tick"].is_u64() || !valid_pos {
+                        errors.push(format!(
+                            "{name}: {sample_key}[{i}] must have integer tick and 3-element position"
+                        ));
+                        break;
+                    }
+                }
             }
         }
         if bytes.len() > 256 * 1024 {
@@ -1473,5 +1584,166 @@ fn golden_traces_are_pure_data_and_valid() {
         errors.is_empty(),
         "Golden trace validation failed:\n{}",
         errors.join("\n")
+    );
+    let harness_src =
+        fs::read_to_string(repo_root().join("rust/tests/conformance/live_harness.rs"))
+            .expect("read live_harness.rs");
+    assert!(
+        !harness_src.contains("compare_o4_trajectory_raw(&shifted_client, &trace.server_samples)"),
+        "live_harness.rs must compare shifted_client against live Mover sim_samples, never static trace.server_samples"
+    );
+}
+
+#[test]
+fn zero_locale_or_display_name_logic_or_fixture_fallbacks_in_production() {
+    let root = repo_root();
+    let forbidden_tokens = [
+        "map_name.contains(",
+        "map_name.to_ascii_lowercase(",
+        ".contains(\"hollywood\")",
+        "find_hero(\"",
+        "PRACTICE_RANGE_NAME",
+        "FALLBACK_POOLS",
+        "use_collision_fallback",
+        "admits_generic_player_runtime",
+        "fixtures/",
+    ];
+    let mut files = Vec::new();
+    for dir in all_workspace_src_dirs(root) {
+        collect_files_with_ext(&dir, "rs", &mut files);
+    }
+    let mut violations = Vec::new();
+    for path in files {
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if is_test_source(&path, &content) {
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        for (line_no, trimmed, code) in production_code_lines(&content) {
+            for token in forbidden_tokens {
+                if token == "fixtures/" && rel == "rust/src/bin/orpheus_cli.rs" {
+                    continue;
+                }
+                if code.contains(token) {
+                    violations.push(format!("{rel}:{line_no}: forbidden `{token}` -> {trimmed}"));
+                }
+            }
+            if code.contains("hero_slug(") && (code.contains("==") || code.contains("!=")) {
+                violations.push(format!(
+                    "{rel}:{line_no}: forbidden hero_slug display-name comparison -> {trimmed}"
+                ));
+            }
+            if code.contains("include_str!(")
+                && (code.contains("_defaults.json") || code.contains("_presentation.json"))
+            {
+                violations.push(format!(
+                    "{rel}:{line_no}: forbidden embedded static fallback JSON -> {trimmed}"
+                ));
+            }
+        }
+    }
+    violations.sort();
+    assert!(
+        violations.is_empty(),
+        "Locale-dependent branches or fixture/fallback references found in production:\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn zero_file_level_allow_dead_code() {
+    let root = repo_root();
+    let mut files = Vec::new();
+    collect_files_with_ext(&root.join("rust"), "rs", &mut files);
+    let mut violations = Vec::new();
+    for path in files {
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel == "rust/tests/code_quality_gates.rs" {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        for (line_no, line) in content.lines().enumerate() {
+            if line.trim().contains("#![allow(dead_code)]") {
+                violations.push(format!(
+                    "{rel}:{}: forbidden #![allow(dead_code)]",
+                    line_no + 1
+                ));
+            }
+        }
+    }
+    violations.sort();
+    assert!(
+        violations.is_empty(),
+        "File-level #![allow(dead_code)] is forbidden:\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn conformance_tests_have_no_smoke_only_downgrades_or_dev_paths() {
+    let root = repo_root();
+    let mut all_files = Vec::new();
+    collect_files_with_ext(&root.join("rust"), "rs", &mut all_files);
+    let mut violations = Vec::new();
+    for path in all_files {
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if rel != "rust/tests/code_quality_gates.rs"
+            && (content.contains("C:\\Users\\") || content.contains("C:/Users/"))
+        {
+            violations.push(format!("{rel}: hardcoded developer C:\\Users\\ path"));
+        }
+        if (rel.starts_with("rust/tests/conformance/suites/")
+            || rel == "rust/tests/conformance/stage_c_runner.rs")
+            && content.contains("SmokeOnly")
+        {
+            violations.push(format!("{rel}: forbidden SmokeOnly downgrade"));
+        }
+        if rel.starts_with("rust/tests/")
+            && rel != "rust/tests/conformance/roster.rs"
+            && rel != "rust/tests/code_quality_gates.rs"
+        {
+            for (line_no, line) in content.lines().enumerate() {
+                let t = line.trim();
+                if t.starts_with("//") {
+                    continue;
+                }
+                let lower = t.to_ascii_lowercase();
+                // Allow only synthetic controller-entity ID `0x02e0_0000_0000_0001` in wire unit tests.
+                if lower.contains("0x02e0_0000_0000_")
+                    && !(rel == "rust/tests/conformance.rs"
+                        && lower.contains("0x02e0_0000_0000_0001"))
+                {
+                    violations.push(format!(
+                        "{rel}:{}: hardcoded hero GUID literal (use crate::roster::hero_guid)",
+                        line_no + 1
+                    ));
+                }
+            }
+        }
+    }
+    violations.sort();
+    assert!(
+        violations.is_empty(),
+        "Conformance test anti-pattern violations found:\n{}",
+        violations.join("\n")
     );
 }

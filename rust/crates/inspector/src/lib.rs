@@ -224,9 +224,13 @@ fn serve(
         if peers.len() < MAX_PEERS {
             if let Some((socket, _)) = accept(&listener)? {
                 let endpoint = Arc::clone(&endpoint);
-                let _ = peers.spawn("debug-http-peer", socket, move |socket| {
-                    let _ = serve_peer(socket, &endpoint);
-                });
+                if let Err(err) = peers.spawn("debug-http-peer", socket, move |socket| {
+                    if let Err(err) = serve_peer(socket, &endpoint) {
+                        eprintln!("[inspector] debug-http-peer error: {err}");
+                    }
+                }) {
+                    eprintln!("[inspector] failed to spawn debug-http-peer: {err}");
+                }
                 continue;
             }
         }
@@ -627,14 +631,7 @@ fn parse_collision_compare(query: &str) -> Option<ParsedCompareQuery> {
             _ => return None,
         }
     }
-    Some((
-        origin?,
-        direction?,
-        length?,
-        mask,
-        radius.unwrap_or(0.5),
-        top.unwrap_or(1.0),
-    ))
+    Some((origin?, direction?, length?, mask, radius?, top?))
 }
 
 fn parse_headers(headers: &[httparse::Header<'_>], endpoint: &Endpoint) -> Option<ParsedHeaders> {

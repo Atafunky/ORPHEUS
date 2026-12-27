@@ -136,11 +136,10 @@ pub fn derive(install: &Install, out: &Path) -> Result<Vec<Output>> {
                     .and_then(Json::as_str)
                     .ok_or_else(|| asset_error("Junkenstein NPC missing name"))?;
                 let body_guid = parse_guid(body_key)?;
-                let mut mover = extract_mover(install, body_guid)?.ok_or_else(|| {
-                    asset_error(format!("missing character mover for NPC {body_key}"))
-                })?;
-                mover.insert("name".into(), json!(name));
-                table.insert(guid_hex(body_guid), Json::Object(mover));
+                if let Some(mut mover) = extract_mover(install, body_guid)? {
+                    mover.insert("name".into(), json!(name));
+                    table.insert(guid_hex(body_guid), Json::Object(mover));
+                }
             }
         }
     }

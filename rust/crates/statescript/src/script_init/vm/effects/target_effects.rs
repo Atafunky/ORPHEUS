@@ -26,13 +26,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if let Some(state) = self.state_mut(key) {
             state.kind = StateKind::TargetAura { effect };
         }
-        let status = self.world.admits_target_status(site, effect);
-        let watcher = status.then_some(key);
         let target_field = field(&node.fields, "m_targets");
         let target_val = if target_field.is_null() {
             Value::Entity(site.entity)
         } else {
-            self.evaluate(id, node, target_field, watcher)
+            self.evaluate(id, node, target_field, Some(key))
                 .unwrap_or(Value::Null)
         };
         let mut targets = Vec::new();
@@ -49,12 +47,91 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             _ => {}
         }
-        if status {
-            if let Some(parameters) = self.message_parameters(id, node, watcher)? {
-                self.world
-                    .set_target_status(site, effect, &targets, parameters);
+        if node.class == "STU_431F3FCC" && !field(&node.fields, "m_3273B2AB").is_null() {
+            let host = self.evaluate(id, node, field(&node.fields, "m_3273B2AB"), Some(key));
+            if host == Some(Value::Entity(site.entity)) {
+                if let Some(child_graph) = self.world.status_script_graph(effect) {
+                    self.retain_target_children(key, &targets)?;
+                    for target in targets {
+                        if self
+                            .state(key)
+                            .is_some_and(|s| s.target_children.contains_key(&target))
+                        {
+                            continue;
+                        }
+                        let previous = self
+                            .parameters
+                            .replace(Arc::new(Variables::from([(92, Value::Entity(target))])));
+                        let mut entry_params = Variables::new();
+                        for row in array_field(&node.fields, "m_params") {
+                            if let (Some(identifier), Some(value)) = (
+                                asset_guid(field(row, "m_B5051BCE")),
+                                self.evaluate(id, node, field(row, "m_value"), Some(key)),
+                            ) {
+                                entry_params.insert(u32::from(identifier as u16), value);
+                            }
+                        }
+                        self.parameters = previous;
+                        let mut initial_vars =
+                            Variables::from([(SCRIPT_SOURCE, Value::Entity(site.entity))]);
+                        if let Some(child_def) = self.graphs.graph(child_graph) {
+                            for entry in &child_def.nodes {
+                                if entry.class != "STUStatescriptEntryGameMessage"
+                                    || asset_guid(field(
+                                        field(&entry.fields, "m_gameMessage"),
+                                        "m_gameMessage",
+                                    )) != Some(0x0240_0000_0000_000f)
+                                {
+                                    continue;
+                                }
+                                for row in array_field(&entry.fields, "m_params") {
+                                    let Some(identifier) = asset_guid(field(row, "m_B5051BCE"))
+                                    else {
+                                        continue;
+                                    };
+                                    let Some(value) =
+                                        entry_params.get(&u32::from(identifier as u16))
+                                    else {
+                                        continue;
+                                    };
+                                    let out = field(row, "m_out_Var");
+                                    if field(out, "m_60DB8F99").as_u64() == Some(0) {
+                                        if let Some(var) = field(out, "m_identifier")
+                                            .as_u64()
+                                            .and_then(|v| u32::try_from(v).ok())
+                                        {
+                                            initial_vars.insert(var, value.clone());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(child) =
+                            self.ensure_target_child(key, target, child_graph, false, None, || {
+                                initial_vars.clone()
+                            })?
+                        {
+                            self.machine.queue_entries_from(
+                                self.graphs,
+                                Some(child),
+                                Some(target),
+                                0x0240_0000_0000_000f,
+                                entry_params,
+                                self.machine.now_ms,
+                            )?;
+                        }
+                    }
+                    return Ok(());
+                }
             }
-            return Ok(());
+        }
+        if let Some(parameters) = self.message_parameters(id, node, Some(key))? {
+            if self
+                .world
+                .set_target_status(site, effect, &targets, parameters)
+            {
+                return Ok(());
+            }
         }
         let mut parameters = Variables::new();
         let mut param = None;
@@ -76,13 +153,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     }
 
     pub(in crate::script_init) fn clear_target_aura(&mut self, site: Site, effect: u64) {
-        if self.world.admits_target_status(site, effect) {
-            self.world
-                .set_target_status(site, effect, &[], Variables::new());
-        } else {
-            self.world
-                .set_target_aura(site, &[], effect, None, &Variables::new(), 0);
+        if self
+            .world
+            .set_target_status(site, effect, &[], Variables::new())
+        {
+            return;
         }
+        let _ = self
+            .world
+            .set_target_aura(site, &[], effect, None, &Variables::new(), 0);
     }
 
     #[inline(never)]
@@ -112,23 +191,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(());
         }
         let scope = self.instance_scope(id);
-        let Ok(child) = self.machine.next_instance_id(scope.is_isolated()) else {
-            return Ok(());
-        };
-        if self
-            .create(
-                child,
-                graph,
-                Some((id, key.raw)),
-                Variables::new(),
-                crate::script_init::Startup::Ordinary,
-                scope,
-            )
-            .is_ok()
-        {
-            if let Some(state) = self.state_mut(key) {
-                state.kind = StateKind::TargetSubScript { child: Some(child) };
-            }
+        let child = self.machine.next_instance_id(scope.is_isolated())?;
+        self.create(
+            child,
+            graph,
+            Some((id, key.raw)),
+            Variables::new(),
+            crate::script_init::Startup::Ordinary,
+            scope,
+        )?;
+        if let Some(state) = self.state_mut(key) {
+            state.kind = StateKind::TargetSubScript { child: Some(child) };
         }
         Ok(())
     }

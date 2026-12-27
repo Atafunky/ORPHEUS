@@ -362,10 +362,20 @@ pub(crate) fn resolve_runtime_pack(
         let status = ensure_pack_auto_with_progress(game, locale_filter, runtime, &progress)
             .map_err(|error| io::Error::other(format!("runtime derivation failed: {error}")))?;
         if status.rebuilt {
-            progress.finish(&format!(
-                "Derived 104319 runtime ({}/{}, key {DERIVATIONS_KEY})",
-                status.locale, status.speech_locale
-            ));
+            if status.updated_derivations < status.total_derivations {
+                progress.finish(&format!(
+                    "Incrementally updated {}/{} derivations ({}/{}, key {DERIVATIONS_KEY})",
+                    status.updated_derivations,
+                    status.total_derivations,
+                    status.locale,
+                    status.speech_locale
+                ));
+            } else {
+                progress.finish(&format!(
+                    "Derived 104319 runtime ({}/{}, key {DERIVATIONS_KEY})",
+                    status.locale, status.speech_locale
+                ));
+            }
         }
         return Ok(true);
     }
@@ -379,10 +389,20 @@ pub(crate) fn resolve_runtime_pack(
                             io::Error::other(format!("runtime derivation failed: {error}"))
                         })?;
                 if status.rebuilt {
-                    progress.finish(&format!(
-                        "Refreshed stale 104319 runtime ({}/{}, v{DERIVATIONS_VERSION}, key {DERIVATIONS_KEY})",
-                        status.locale, status.speech_locale
-                    ));
+                    if status.updated_derivations < status.total_derivations {
+                        progress.finish(&format!(
+                            "Incrementally refreshed {}/{} derivations ({}/{}, v{DERIVATIONS_VERSION}, key {DERIVATIONS_KEY})",
+                            status.updated_derivations,
+                            status.total_derivations,
+                            status.locale,
+                            status.speech_locale
+                        ));
+                    } else {
+                        progress.finish(&format!(
+                            "Refreshed stale 104319 runtime ({}/{}, v{DERIVATIONS_VERSION}, key {DERIVATIONS_KEY})",
+                            status.locale, status.speech_locale
+                        ));
+                    }
                 }
                 return Ok(true);
             }

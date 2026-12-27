@@ -32,6 +32,7 @@ use crate::script_init::{
 
 mod kinematics_motion;
 mod kinematics_status;
+mod kinematics_typed;
 mod motion_waves;
 mod placement_cast;
 mod target_effects;
@@ -324,24 +325,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             value => vec![value],
         };
         let mut entities = Vec::with_capacity(targets.len());
-        let generic_player = self.world.admits_generic_player_runtime(site);
         for value in targets {
             self.spend("contact effect target")?;
             let Value::Entity(entity) = value else {
-                if generic_player {
+                if matches!(value, Value::Null | Value::Integer(0)) {
                     continue;
                 }
                 self.report(site, Issue::UnsupportedField("contact effect target"));
                 return Ok(());
             };
             if !script_expr::valid_entity(entity) {
-                if generic_player {
-                    continue;
-                }
-                self.report(site, Issue::UnsupportedField("contact effect target"));
-                return Ok(());
+                continue;
             }
             entities.push(entity);
+        }
+        if entities.is_empty() {
+            return Ok(());
         }
         // The state admission already checked the immutable resource and sync binding.
         let resource = node.field("m_contactSet.m_contactSet").and_then(asset_guid);
@@ -379,11 +378,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         else {
             return Ok(());
         };
-        if target == Value::Array(Vec::new()) {
+        if matches!(target, Value::Null | Value::Integer(0) | Value::Entity(0))
+            || target == Value::Array(Vec::new())
+        {
             return Ok(());
         }
         let config = field(&node.fields, "m_modifyHealth");
-        if self.world.admits_generic_player_runtime(site) {
+        let is_npc_explosion_shape = node.pos == 38
+            && matches!(target, Value::Entity(e) if e != site.entity && script_expr::valid_entity(e))
+            && field(config, "m_93CDFD2F").as_u64() == Some(1)
+            && field(&node.fields, "m_95F1FB0B").is_null();
+        if !is_npc_explosion_shape {
             let entities: Vec<u32> = match &target {
                 Value::Entity(entity) if script_expr::valid_entity(*entity) => vec![*entity],
                 Value::Array(items) => items
@@ -395,51 +400,30 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     .collect(),
                 _ => Vec::new(),
             };
-            if entities.is_empty() {
+            if !entities.is_empty() {
+                let amount = self
+                    .creation_scalar(key.instance, node, field(config, "m_amount"), Value::Null)?
+                    .and_then(pool_number)
+                    .filter(|v| v.is_finite() && *v > 0.0)
+                    .unwrap_or(0.0);
+                if amount > 0.0 {
+                    let is_heal = field(config, "m_93CDFD2F").as_u64() == Some(0);
+                    let delta = if is_heal { amount } else { -amount };
+                    let mut any_accepted = false;
+                    for entity in &entities {
+                        any_accepted |= self.world.queue_health_change(site, *entity, delta);
+                    }
+                    if any_accepted {
+                        self.post(key.instance, Event::Finish(key.raw))?;
+                        return Ok(());
+                    }
+                } else {
+                    self.post(key.instance, Event::Finish(key.raw))?;
+                    return Ok(());
+                }
+            } else if matches!(target, Value::Array(_) | Value::Entity(0)) {
                 return Ok(());
             }
-            let amount = self
-                .creation_scalar(key.instance, node, field(config, "m_amount"), Value::Null)?
-                .and_then(pool_number)
-                .filter(|v| v.is_finite() && *v > 0.0)
-                .unwrap_or(0.0);
-            if amount > 0.0 {
-                let is_heal = field(config, "m_93CDFD2F").as_u64() == Some(0);
-                let delta = if is_heal { amount } else { -amount };
-                for entity in entities {
-                    let _ = self.world.queue_health_change(site, entity, delta);
-                }
-            }
-            self.post(key.instance, Event::Finish(key.raw))?;
-            return Ok(());
-        }
-        if self.world.admits_generic_player_runtime(site) {
-            if let Value::Entity(target) = target {
-                if script_expr::valid_entity(target)
-                    && target != site.entity
-                    && field(config, "m_93CDFD2F").as_u64() == Some(1)
-                {
-                    if let Some(amount) = self
-                        .creation_scalar(
-                            key.instance,
-                            node,
-                            field(config, "m_amount"),
-                            Value::Null,
-                        )?
-                        .and_then(pool_number)
-                        .filter(|amount| (0.0..=f64::from(f32::MAX)).contains(amount))
-                    {
-                        let _ = self.world.queue_modify_health(
-                            site,
-                            target,
-                            -f64::from(amount as f32),
-                            None,
-                        );
-                    }
-                }
-            }
-            self.post(key.instance, Event::Finish(key.raw))?;
-            return Ok(());
         }
         let Value::Entity(target) = target else {
             self.report(site, Issue::UnsupportedField("NPC damage target"));
@@ -955,13 +939,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 let kb = knockback.as_ref()?;
                 let origin = kb_origin?;
                 let target_pos = self.world.position(target)?;
+                let target_scale = self.world.entity_knockback_scale(site, target) as f32;
                 let [dx, dy, dz] = std::array::from_fn(|axis| target_pos[axis] - origin[axis]);
                 let distance = dx.hypot(dy).hypot(dz);
                 if dx == 0.0 && dz == 0.0 {
                     let forward = self.world.forward(site.entity).unwrap_or([0.0; 3]);
-                    kb.radial_delta([forward[0], forward[2]], distance, true, 1.0)
+                    kb.radial_delta([forward[0], forward[2]], distance, true, target_scale)
                 } else {
-                    kb.radial_delta([dx, dz], distance, true, 1.0)
+                    kb.radial_delta([dx, dz], distance, true, target_scale)
                 }
             });
             if delta != 0.0 || impulse.is_some() {
@@ -1020,7 +1005,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         }
         if let Some(profile) = node
             .radius_sight_profile()
-            .filter(|_| self.world.admits_profiled_radius_targets(site))
+            .filter(|_| self.world.has_profiled_radius_targets(site))
         {
             self.register_tick(key, self.machine.now_ms);
             let center = self.evaluate(id, node, field(&node.fields, "m_D59188D5"), None);

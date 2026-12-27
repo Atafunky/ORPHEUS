@@ -176,7 +176,7 @@ fn compute_build_version(root: &Path, pkg_ver: &str) -> String {
             .rsplit_once(" -> ")
             .map_or(raw_path, |(_, dst)| dst)
             .trim_matches('"');
-        if rel_path.is_empty() {
+        if rel_path.is_empty() || !affects_compiled_binary(rel_path) {
             continue;
         }
         let full = root.join(rel_path);
@@ -193,4 +193,15 @@ fn compute_build_version(root: &Path, pkg_ver: &str) -> String {
         }
     }
     format!("{base_ver}+r{rev}.{sha}.dev.{:08x}", hash as u32)
+}
+
+fn affects_compiled_binary(rel_path: &str) -> bool {
+    let norm = rel_path.replace('\\', "/");
+    if norm == "Cargo.toml" || norm == "Cargo.lock" || norm == "rust/build.rs" {
+        return true;
+    }
+    if norm.contains("/tests/") || norm.ends_with("_tests.rs") || norm.ends_with("/tests.rs") {
+        return false;
+    }
+    norm.starts_with("rust/src/") || norm.starts_with("rust/crates/")
 }

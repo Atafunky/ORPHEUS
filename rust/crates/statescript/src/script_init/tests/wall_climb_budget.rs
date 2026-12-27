@@ -38,9 +38,6 @@ impl World for TallWallWorld {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         Some(self.position)
     }

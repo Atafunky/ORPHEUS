@@ -524,8 +524,13 @@ impl CustomRooms {
 }
 
 fn prepare(room: &CustomRoom, lobby: &Lobby) -> Option<PreparedRoom> {
-    let candidates =
-        room.enabled_map_candidates(|mode| lobby.assets.supports_custom_encounter(mode))?;
+    let candidates = room.enabled_map_candidates(|mode| {
+        lobby
+            .modes
+            .display_name(mode)
+            .or_else(|| lobby.queues.mode_name(mode))
+            .map(str::to_owned)
+    })?;
     for candidate in candidates {
         let Some(mut map) = lobby.maps.game_map(
             candidate.map_guid,

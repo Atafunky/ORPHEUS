@@ -210,7 +210,8 @@ fn prepared_escort_and_hybrid_rooms_load_cart_sight_masks() {
         }
         let shared_profile = 0x0690_0000_0000_002B;
         assert_eq!(graphs.static_sight_mask(shared_profile), Some(0x1FDF));
-        assert_eq!(graphs.static_ray_category(shared_profile), Some(0x18));
+        // Authentic 104319 static ray flags (m_1E5EEC85 | m_breakable = 0x1080 = 4224).
+        assert_eq!(graphs.static_ray_category(shared_profile), Some(0x1080));
     }
 }
 

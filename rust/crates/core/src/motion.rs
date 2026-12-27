@@ -5,7 +5,6 @@ use serde::Serialize;
 pub const NO_INPUT: u32 = u32::MAX;
 pub const MAX_DEBUG_MOVER_NORMALS: usize = 8;
 pub const FREE_FOR_ALL_TEAM: u8 = 4;
-pub const PRACTICE_RANGE_MODE: u64 = 0x0230_0000_0000_0018;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Movement {

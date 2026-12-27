@@ -50,7 +50,6 @@ pub enum StateKind {
     ViewTargets {
         next_sample: u32,
     },
-    DeadeyeEffects,
     WitchStaffEffect,
     WitchStaffHealing,
     SummonerBeamRay,
@@ -257,9 +256,11 @@ pub enum StateKind {
     ModifierControl {
         blocks_input: bool,
     },
-    KinematicsControl {
-        mode: u8,
-    },
+    FreeFlight,
+    WallCollisionDetector,
+    DirectionalDash,
+    SurfaceTargetControl,
+    MotionCurveControl,
     YawSteer(YawSteerConfig),
     CameraOrbit(CameraOrbitSettings),
     PlacementCast {
@@ -272,11 +273,7 @@ pub enum StateKind {
     EntityStatus {
         mode: u8,
     },
-    UxPresenter,
     SyncVars,
-    HeroOverride,
-    AiTactic,
-    FieldDrivenState,
     FilterArray,
     WeaponVolley {
         volleys: u8,

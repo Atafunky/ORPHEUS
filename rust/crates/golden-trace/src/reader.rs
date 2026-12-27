@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use crate::schema::{Slot, check_header, check_inputs, exact_fields};
 use crate::state::{read_effects, read_state};
-use crate::{Frame, Invalid, TraceError, require};
+use crate::{Frame, Invalid, TraceError, TraceProfile, require};
 
 const MAX_LINE: u64 = 256 * 1024;
 const MAX_TICKS: u32 = 1_000_000;
@@ -16,16 +16,19 @@ fn read_line<R: BufRead>(source: &mut R) -> Invalid<(Value, Vec<u8>)> {
     source
         .take(MAX_LINE + 1)
         .read_until(b'\n', &mut line)
-        .map_err(|_| "read failed")?;
+        .map_err(|e| std::borrow::Cow::Owned(format!("read failed: {e}")))?;
     require(line.len() as u64 <= MAX_LINE, "line too long")?;
     let raw = line
         .strip_suffix(b"\n")
-        .ok_or("missing row or LF terminator")?;
-    let mut v: Value = serde_json::from_slice(raw).map_err(|_| "invalid JSON row")?;
+        .ok_or(std::borrow::Cow::Borrowed("missing row or LF terminator"))?;
+    let mut v: Value = serde_json::from_slice(raw)
+        .map_err(|e| std::borrow::Cow::Owned(format!("invalid JSON row: {e}")))?;
     v.sort_all_objects();
     // Canonical re-encoding also rejects duplicate object keys, escapes and trailing whitespace.
     require(
-        serde_json::to_vec(&v).map_err(|_| "invalid JSON row")? == raw,
+        serde_json::to_vec(&v)
+            .map_err(|e| std::borrow::Cow::Owned(format!("invalid JSON row: {e}")))?
+            == raw,
         "noncanonical JSON row",
     )?;
     Ok((v, line))
@@ -39,13 +42,14 @@ fn prefix_bytes(row: &Value, keys: &[&str]) -> Vec<u8> {
     serde_json::to_vec(&projected).expect("parsed JSON values serialize")
 }
 
-pub(super) struct Stream<R> {
+pub(super) struct Stream<'p, R> {
     reader: R,
     pub(super) header: Value,
+    profile: &'p TraceProfile,
     side: &'static str,
     pub(super) line: u32,
     count: u32,
-    slots: [Slot; 2],
+    slots: Vec<Slot>,
     last_command: Option<(u32, u32)>,
     trace_hash: Sha256,
     schedule_hash: Sha256,
@@ -57,24 +61,29 @@ fn hash_matches(hash: &Sha256, value: &Value) -> bool {
         .is_some_and(|s| s == format!("{:x}", hash.clone().finalize()))
 }
 
-impl<R: BufRead> Stream<R> {
-    pub(super) fn new(mut reader: R, side: &'static str) -> Result<Self, TraceError> {
+impl<'p, R: BufRead> Stream<'p, R> {
+    pub(super) fn new(
+        mut reader: R,
+        side: &'static str,
+        profile: &'p TraceProfile,
+    ) -> Result<Self, TraceError> {
         let error = |reason| TraceError {
             side,
             line: 1,
             reason,
         };
         let (header, bytes) = read_line(&mut reader).map_err(error)?;
-        check_header(&header, side).map_err(error)?;
+        check_header(&header, side, profile).map_err(error)?;
         let mut trace_hash = Sha256::new();
         trace_hash.update(&bytes);
         Ok(Self {
             reader,
             header,
+            profile,
             side,
             line: 1,
             count: 0,
-            slots: [Slot::default(); 2],
+            slots: vec![Slot::default(); profile.slots.len()],
             last_command: None,
             trace_hash,
             schedule_hash: Sha256::new(),
@@ -111,7 +120,7 @@ impl<R: BufRead> Stream<R> {
             require(
                 self.reader
                     .fill_buf()
-                    .map_err(|_| "read failed")?
+                    .map_err(|e| std::borrow::Cow::Owned(format!("read failed: {e}")))?
                     .is_empty(),
                 "trailing data after end",
             )?;
@@ -149,12 +158,18 @@ impl<R: BufRead> Stream<R> {
             row["elapsed_us"] == u64::from(self.count) * quanta && row["missed"] == 0,
             "invalid deterministic clock",
         )?;
-        let before = self.slots;
-        let fields = read_state(&row["state"], &mut self.slots)?;
+        let before = self.slots[self.profile.input_slot];
+        let fields = read_state(&row["state"], &mut self.slots, self.profile)?;
         // The candidate receives the offered schedule even if its own player never spawns.
-        let reference_player = (self.side == "reference").then_some((before[1], self.slots[1]));
-        check_inputs(&row["inputs"], reference_player, &mut self.last_command)?;
-        let effects = read_effects(&row["effects"], self.slots)?;
+        let reference_player =
+            (self.side == "reference").then_some((before, self.slots[self.profile.input_slot]));
+        check_inputs(
+            &row["inputs"],
+            self.profile,
+            reference_player,
+            &mut self.last_command,
+        )?;
+        let effects = read_effects(&row["effects"], &self.slots, self.profile)?;
         let digest = Sha256::digest(prefix_bytes(&row, &["effects", "state"]));
         require(
             row["digest"]

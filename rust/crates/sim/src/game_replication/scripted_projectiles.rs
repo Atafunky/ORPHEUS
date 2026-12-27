@@ -494,6 +494,7 @@ mod tests {
                 speed: 20.0,
                 lifetime: 0.032,
                 max_distance: None,
+                sticks_on_impact: false,
                 terrain_rebound: None,
                 terrain_radius: 0.0,
                 radius: 0.0,
@@ -548,7 +549,16 @@ mod tests {
             &std::collections::BTreeSet::new(),
         )
         .unwrap();
-        let movers = MoverCatalog::default();
+        let movers = MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ]);
         let queries = BotQueries::new(false, &movers, &ground, None);
         let ctx = |tick: u32| ShotContext {
             team: 0,
@@ -1031,6 +1041,7 @@ mod tests {
                     speed: 20.0,
                     lifetime: 0.5,
                     max_distance: None,
+                    sticks_on_impact: false,
                     terrain_rebound: None,
                     terrain_radius: 0.0,
                     radius: 0.0,
@@ -1086,7 +1097,16 @@ mod tests {
             &std::collections::BTreeSet::new(),
         )
         .unwrap();
-        let movers = MoverCatalog::default();
+        let movers = MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ]);
         let queries = BotQueries::new(false, &movers, &ground, None);
         let ctx = |tick: u32| ShotContext {
             team: 0,

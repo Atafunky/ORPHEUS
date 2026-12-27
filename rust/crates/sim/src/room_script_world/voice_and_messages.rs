@@ -177,6 +177,15 @@ impl RoomScriptWorld<'_> {
         &self,
         site: Site,
     ) -> Option<crate::script_init::PersistentMessagePolicy> {
+        if self.npc_pair().is_some()
+            || self
+                .world
+                .get_resource::<super::components::ScriptEnvResource>()
+                .and_then(|env| env.spatial_frame.as_deref())
+                .is_none()
+        {
+            return None;
+        }
         self.persistent_message_site_owned(site)
             .then_some(crate::script_init::PersistentMessagePolicy::DEDICATED_SERVER)
     }
@@ -389,7 +398,10 @@ impl RoomScriptWorld<'_> {
             *hero,
         )
         .map_err(|error| error.to_string())?;
-        let mover = spawner.movers.for_body(Some(definition.body));
+        let mover = spawner
+            .movers
+            .require_for_body(definition.body)
+            .map_err(|error| error.to_string())?;
         crate::game_combat::create_enemy_in_world(
             self.world,
             EnemySpawn {
@@ -604,6 +616,38 @@ impl RoomScriptWorld<'_> {
         self.ecs_queue_actor_voice_with_audience(site, criterion, site.entity, None, None, choose);
     }
 
+    pub(super) fn ecs_queue_owner_death_voice(
+        &mut self,
+        site: Site,
+        criterion: u64,
+        subject: Option<u32>,
+        audience: Option<&[u32]>,
+        choose: &mut dyn FnMut(usize) -> usize,
+    ) {
+        let frame = self.env().spatial_frame.clone();
+        let Some(frame) = frame.as_deref() else {
+            return;
+        };
+        let speaker = frame.controller_body(site.entity).unwrap_or(site.entity);
+        if let Some((cue, listeners)) = frame.actor_voice_request_with_audience(
+            speaker,
+            ActorVoiceQuery::OwnerDeath(criterion),
+            subject,
+            audience,
+            choose,
+        ) {
+            if let Some(outbox) = self.requests_mut() {
+                let _ = outbox.script_requests.queue_speaker_cue(
+                    frame,
+                    site.entity,
+                    speaker,
+                    &listeners,
+                    cue,
+                );
+            }
+        }
+    }
+
     pub(super) fn ecs_queue_actor_voice_with_audience(
         &mut self,
         site: Site,
@@ -613,6 +657,9 @@ impl RoomScriptWorld<'_> {
         audience: Option<&[u32]>,
         choose: &mut dyn FnMut(usize) -> usize,
     ) {
+        if self.subject_comp().is_some_and(|s| s.dead) {
+            return;
+        }
         let frame = self.env().spatial_frame.clone();
         let Some(frame) = frame.as_deref() else {
             return;
@@ -629,11 +676,16 @@ impl RoomScriptWorld<'_> {
             .filter(|&f| f > 0)
             .unwrap_or_else(|| self.env().frame);
         let cooldown_key = (criterion, generation);
+        let global_key = (0, generation);
         if tick > 0
             && self.subject_comp().is_some_and(|sub| {
                 sub.voice_cooldowns
                     .get(&cooldown_key)
                     .is_some_and(|&last| tick.saturating_sub(last) < 90)
+                    || sub
+                        .voice_cooldowns
+                        .get(&global_key)
+                        .is_some_and(|&last| tick.saturating_sub(last) < 120)
             })
         {
             return;
@@ -657,8 +709,9 @@ impl RoomScriptWorld<'_> {
             if queued && tick > 0 {
                 if let Some(sub) = self.subject_comp_mut() {
                     sub.voice_cooldowns
-                        .retain(|_, last| tick.saturating_sub(*last) < 90);
+                        .retain(|_, last| tick.saturating_sub(*last) < 120);
                     sub.voice_cooldowns.insert(cooldown_key, tick);
+                    sub.voice_cooldowns.insert(global_key, tick);
                 }
             }
         }
@@ -670,6 +723,9 @@ impl RoomScriptWorld<'_> {
         }
         if self.npc_pair().is_some() {
             return self.npc_voice_context(site);
+        }
+        if self.gate().is_some() {
+            return Some(true);
         }
         let sub = self.subject_comp()?;
         (crate::script_expr::valid_entity(sub.entity) && site.entity == sub.entity)
@@ -702,6 +758,9 @@ impl RoomScriptWorld<'_> {
         if self.npc_pair().is_some() {
             return self.npc_voice_stimulus(site, guid);
         }
+        if self.gate().is_some() {
+            return Some(None);
+        }
         if !self.ecs_actor_voice_available(site) {
             return None;
         }
@@ -721,6 +780,9 @@ impl RoomScriptWorld<'_> {
         }
         if self.npc_pair().is_some() {
             return self.npc_voice_allow(site, stimulus);
+        }
+        if self.gate().is_some() {
+            return Some(false);
         }
         self.ecs_actor_voice_available(site)
             .then_some(stimulus.playable)

@@ -16,6 +16,7 @@ fn factory(health: f64) -> PlayerBodyFactory {
     let hero = Hero {
         guid: SOLDIER,
         name: "Defender fixture".to_owned(),
+        en_name: None,
         role: "Damage".to_owned(),
         body: 0x0400_0000_0000_b193,
     };

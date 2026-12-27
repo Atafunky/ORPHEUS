@@ -426,13 +426,16 @@ fn map_catalog_and_mode_selections_match_the_python_corpus() {
             actual,
             "414daebdec686669243271e7cadf40c5ca7f0cb2a0e41b7c3d434c7c82b17e4a"
         ),
-        // Python cc620be (enUS) and clean-room 104319 (zhCN) with native-unsupported
-        // scripted mission entrances excluded.
+        // Python cc620be (enUS), legacy zhCN, and pure-CASC 104319 (zhCN, zero
+        // hardcoded English map-name overrides) with native-unsupported scripted
+        // mission entrances excluded.
         553 => assert!(
             matches!(
                 actual.as_str(),
                 "cc5274f79b5eb1ed76f9255ff72cf02ba59e6647bcebf270cb148136ffad4ecd"
                     | "bac5a30785429a330081b34c07928e832dd1e5d05e4dbcc1a1d5662fe7df2aab"
+                    | "38000415af893e5f7a32c2270fc27ebfd1668dad09650827bb5a98c3485247e7"
+                    | "4f73d1e9c159547f59c5aa9d74216c450c0bbf1765c6c370174064b97deb43d1"
             ),
             "unexpected 553-selection map corpus digest: {actual}"
         ),

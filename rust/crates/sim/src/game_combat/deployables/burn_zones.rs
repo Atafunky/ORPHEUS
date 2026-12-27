@@ -15,7 +15,7 @@ pub struct PersistentBurnZone {
 }
 
 impl RoomSimulation {
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(in crate::game_combat) fn spawn_burn_zone(
         &mut self,
         owner: u32,
@@ -93,7 +93,7 @@ impl RoomSimulation {
                 let dz = pos[2] - center[2];
                 let dy = pos[1] - center[1];
                 if dx.hypot(dz) <= radius && dy.abs() <= 1.5 {
-                    let _ = self.apply_health_with_armor(
+                    let _applied = self.apply_health_with_armor(
                         target,
                         crate::game_combat::HealthEffect::Damage(damage),
                         death,

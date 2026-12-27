@@ -259,10 +259,9 @@ fn in_heap(p: usize) -> bool {
     if (p & 7) != 0 {
         return false;
     }
-    if (0x0000_0100_0000_0000..0x0000_7FF0_0000_0000).contains(&p) {
-        return true;
-    }
-    IS_WINE.load(Ordering::Relaxed) && (0x0001_0000..0x8000_0000).contains(&p)
+    const LOWEST_USER_ADDRESS: usize = 0x0001_0000;
+    const HIGHEST_USER_ADDRESS: usize = 0x0000_7FF0_0000_0000;
+    (LOWEST_USER_ADDRESS..HIGHEST_USER_ADDRESS).contains(&p) && !in_image(p)
 }
 
 unsafe fn read_local(addr: usize, dst: *mut u8, size: usize) -> bool {

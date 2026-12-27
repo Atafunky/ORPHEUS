@@ -99,11 +99,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         key: StateKey,
         node: &Node,
     ) -> Result<(), InitFault> {
-        let site = self.site(key.instance, node);
-        let window_secs = field(&node.fields, "m_F0BE865D")
-            .as_f64()
-            .filter(|w| w.is_finite() && *w > 0.5 && *w <= 10.0)
-            .unwrap_or(3.0);
+        let id = key.instance;
+        let site = self.site(id, node);
+        let Some(window_secs) = self
+            .evaluate(id, node, field(&node.fields, "m_F0BE865D"), None)
+            .and_then(pool_number)
+            .filter(|w| w.is_finite() && *w > 0.0)
+        else {
+            return Ok(());
+        };
         let _ = self.world.record_recall_sample(site, window_secs);
         Ok(())
     }
@@ -117,22 +121,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let site = self.site(id, node);
         let frame = self.machine.frame.saturating_add(1);
-        let lookback_secs = self
+        let Some(lookback_secs) = self
             .evaluate(id, node, field(&node.fields, "m_6B5DA460"), Some(key))
-            .and_then(|v| match v {
-                Value::Float(f) if f.is_finite() && f > 0.1 => Some(f),
-                Value::Integer(i) if i > 0 => Some(i as f64),
-                _ => None,
-            })
-            .unwrap_or(3.0);
-        let duration_secs = self
+            .and_then(pool_number)
+            .filter(|f| f.is_finite() && *f > 0.0)
+        else {
+            return Ok(());
+        };
+        let Some(duration_secs) = self
             .evaluate(id, node, field(&node.fields, "m_FAF3B2D3"), Some(key))
-            .and_then(|v| match v {
-                Value::Float(f) if f.is_finite() && f > 0.05 => Some(f),
-                Value::Integer(i) if i > 0 => Some(i as f64),
-                _ => None,
-            })
-            .unwrap_or(0.9);
+            .and_then(pool_number)
+            .filter(|f| f.is_finite() && *f > 0.0)
+        else {
+            return Ok(());
+        };
         let _ = self
             .world
             .execute_recall(site, frame, lookback_secs, duration_secs);

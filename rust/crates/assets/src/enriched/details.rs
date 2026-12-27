@@ -1,10 +1,230 @@
 use super::*;
 
-pub(super) fn extract_engine_hurt_capsules_from_model(
+pub(super) struct ExtractedHurtPoses {
+    pub(super) standing: Vec<EngineCapsule>,
+    pub(super) crouched: Option<Vec<EngineCapsule>>,
+    pub(super) sentry: Option<Vec<EngineCapsule>>,
+    pub(super) ball: Option<Vec<EngineCapsule>>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum HurtShapeGeom {
+    Sphere {
+        center: [f32; 3],
+        radius: f32,
+    },
+    Capsule {
+        a: [f32; 3],
+        b: [f32; 3],
+        radius: f32,
+    },
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct HurtShapeDesc {
+    pub(super) bone_id: u32,
+    pub(super) critical: bool,
+    pub(super) geom: HurtShapeGeom,
+}
+
+pub(super) fn transform_hurt_shapes(
+    shapes: &[HurtShapeDesc],
+    bone_by_id: &HashMap<u32, usize>,
+    mats: &[Mat4],
+) -> Vec<EngineCapsule> {
+    let mut out_list = Vec::new();
+    for shape in shapes {
+        let m = bone_by_id
+            .get(&shape.bone_id)
+            .and_then(|&idx| mats.get(idx))
+            .copied()
+            .unwrap_or(Mat4::IDENTITY);
+        match shape.geom {
+            HurtShapeGeom::Sphere { center, radius } => {
+                let c = m.transform_coord(center);
+                if valid_vec(c) {
+                    let p = [
+                        r3(f64::from(c[0])),
+                        r3(f64::from(c[1]).max(0.02)),
+                        r3(f64::from(c[2])),
+                    ];
+                    out_list.push(EngineCapsule {
+                        a: p,
+                        b: p,
+                        radius: r3(f64::from(radius)),
+                        critical: shape.critical,
+                    });
+                }
+            }
+            HurtShapeGeom::Capsule { a, b, radius } => {
+                let wa = m.transform_coord(a);
+                let wb = m.transform_coord(b);
+                if valid_vec(wa) && valid_vec(wb) {
+                    out_list.push(EngineCapsule {
+                        a: [
+                            r3(f64::from(wa[0])),
+                            r3(f64::from(wa[1]).max(0.02)),
+                            r3(f64::from(wa[2])),
+                        ],
+                        b: [
+                            r3(f64::from(wb[0])),
+                            r3(f64::from(wb[1]).max(0.02)),
+                            r3(f64::from(wb[2])),
+                        ],
+                        radius: r3(f64::from(radius)),
+                        critical: shape.critical,
+                    });
+                }
+            }
+        }
+    }
+    out_list
+}
+
+fn parse_hurt_shape_descs(mstu_asset: &Asset, shapes: &[Value]) -> Vec<HurtShapeDesc> {
+    let mut out = Vec::new();
+    for item in shapes {
+        let Some(shape) = mstu_asset.resolve(item) else {
+            continue;
+        };
+        let Some(holder) = shape.get("m_9B0424EB").and_then(|v| mstu_asset.resolve(v)) else {
+            continue;
+        };
+        if holder.class != STU_HURT_HOLDER {
+            continue;
+        }
+        let region = holder.guid("m_EE483487");
+        if region == 0x0DA0_0000_0000_0015 {
+            continue;
+        }
+        let critical = region == 0x0DA0_0000_0000_000D;
+        let bone_id = shape.i64("m_30F925F4").unwrap_or(0) as u32;
+        let Some(geom) = shape.get("m_B7C8314A").and_then(|v| mstu_asset.resolve(v)) else {
+            continue;
+        };
+        if geom.class == STU_SHAPE_SPHERE {
+            let rad = geom.f32("m_radius").unwrap_or(0.0);
+            if rad > 0.01 && rad.is_finite() {
+                let center = geom.vec3("m_A8D12F28").unwrap_or([0.0, 0.0, 0.0]);
+                out.push(HurtShapeDesc {
+                    bone_id,
+                    critical,
+                    geom: HurtShapeGeom::Sphere {
+                        center,
+                        radius: rad,
+                    },
+                });
+            }
+        } else if geom.class == STU_SHAPE_CAPSULE {
+            let rad = geom.f32("m_radius").unwrap_or(0.0);
+            if rad > 0.01 && rad.is_finite() {
+                let a = geom.vec3("m_10EFDE90").unwrap_or([0.0, 0.0, 0.0]);
+                let b = geom.vec3("m_C320C90B").unwrap_or([0.0, 0.0, 0.0]);
+                out.push(HurtShapeDesc {
+                    bone_id,
+                    critical,
+                    geom: HurtShapeGeom::Capsule { a, b, radius: rad },
+                });
+            }
+        } else if geom.class == STU_SHAPE_TAPERED_CAPSULE {
+            let r1 = geom.f32("m_3B0F697B").unwrap_or(0.0);
+            let r2 = geom.f32("m_E0F24251").unwrap_or(0.0);
+            let rad = r1.max(r2);
+            if rad > 0.01 && rad.is_finite() {
+                let a = geom.vec3("m_10EFDE90").unwrap_or([0.0, 0.0, 0.0]);
+                let b = geom.vec3("m_C320C90B").unwrap_or([0.0, 0.0, 0.0]);
+                out.push(HurtShapeDesc {
+                    bone_id,
+                    critical,
+                    geom: HurtShapeGeom::Capsule { a, b, radius: rad },
+                });
+            }
+        }
+    }
+    out
+}
+
+fn body_ball_roll_anim_aliases(install: &Install, asset: &Asset, ent: &Object) -> Vec<u64> {
+    let mut out = Vec::new();
+    let Some(Value::Map(entries)) = ent.get("m_componentMap") else {
+        return out;
+    };
+    for &(_, idx_opt) in entries {
+        let Some(idx) = idx_opt else {
+            continue;
+        };
+        let Some(comp) = asset.instances.get(idx).and_then(Option::as_ref) else {
+            continue;
+        };
+        if !comp.is_a(STU_STATESCRIPT_COMPONENT) {
+            continue;
+        }
+        let Some(Value::Array(items)) = comp.get("m_B634821A") else {
+            continue;
+        };
+        for item in items {
+            let Some(go) = asset.resolve(item) else {
+                continue;
+            };
+            let g = go.guid("m_graph");
+            if g == 0 {
+                continue;
+            }
+            let Ok(ga) = install.stu(g) else {
+                continue;
+            };
+            let has_ball_roll = ga
+                .instances
+                .iter()
+                .flatten()
+                .any(|ins| ins.class == STU_BALL_ROLL_STATE);
+            if !has_ball_roll {
+                continue;
+            }
+            for ins in ga.instances.iter().flatten() {
+                if ins.class != STU_STATESCRIPT_STATE_ANIM {
+                    continue;
+                }
+                if let Some(a_obj) = ins.get("m_11E0A658").and_then(|v| ga.resolve(v)) {
+                    let alias = a_obj.guid("m_animAlias");
+                    if alias != 0 && !out.contains(&alias) {
+                        out.push(alias);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn extract_pose_hurt_capsules(
+    install: &Install,
+    anim_guid: u64,
+    skel: &Skeleton,
+    bind_world: &[Mat4],
+    shape_descs: &[HurtShapeDesc],
+    bone_by_id: &HashMap<u32, usize>,
+    clear_critical: bool,
+) -> Option<Vec<EngineCapsule>> {
+    let mats = try_compute_pose_bone_world(install, anim_guid, skel, bind_world)?;
+    let mut caps = transform_hurt_shapes(shape_descs, bone_by_id, &mats);
+    if caps.is_empty() {
+        return None;
+    }
+    if clear_critical {
+        for c in &mut caps {
+            c.critical = false;
+        }
+    }
+    Some(caps)
+}
+
+pub(super) fn extract_engine_hurt_profiles_from_model(
     install: &Install,
     model_guid: u64,
     blend_tree_set_guid: u64,
-) -> (Option<Vec<EngineCapsule>>, u64) {
+    ball_anim_aliases: &[u64],
+) -> (Option<ExtractedHurtPoses>, u64) {
     let Ok(bytes) = install.game().read(model_guid) else {
         return (None, 0);
     };
@@ -32,133 +252,94 @@ pub(super) fn extract_engine_hurt_capsules_from_model(
     for (i, &id) in skel.ids.iter().enumerate() {
         bone_by_id.insert(id, i);
     }
-    let idle_world = try_compute_idle_bone_world(install, blend_tree_set_guid, &skel, bind_world);
+    let shape_descs = parse_hurt_shape_descs(&mstu_asset, shapes);
+    let (_, idle_world) =
+        try_compute_idle_bone_world(install, blend_tree_set_guid, &skel, bind_world);
 
-    let extract_with = |mats: &[Mat4]| -> Vec<EngineCapsule> {
-        let mut out_list = Vec::new();
-        for item in shapes {
-            let Some(shape) = mstu_asset.resolve(item) else {
-                continue;
-            };
-            let Some(holder) = shape.get("m_9B0424EB").and_then(|v| mstu_asset.resolve(v)) else {
-                continue;
-            };
-            if holder.class != STU_HURT_HOLDER {
-                continue;
-            }
-            let region = holder.guid("m_EE483487");
-            if region == 0x0DA0_0000_0000_0015 {
-                continue;
-            }
-            let critical = region == 0x0DA0_0000_0000_000D;
-            let bid = shape.i64("m_30F925F4").unwrap_or(0) as u32;
-            let m = bone_by_id
-                .get(&bid)
-                .and_then(|&idx| mats.get(idx))
-                .copied()
-                .unwrap_or(Mat4::IDENTITY);
-
-            let Some(geom) = shape.get("m_B7C8314A").and_then(|v| mstu_asset.resolve(v)) else {
-                continue;
-            };
-            if geom.class == STU_SHAPE_SPHERE {
-                let rad = geom.f32("m_radius").unwrap_or(0.0);
-                if rad > 0.01 && rad.is_finite() {
-                    let center = geom.vec3("m_A8D12F28").unwrap_or([0.0, 0.0, 0.0]);
-                    let c = m.transform_coord(center);
-                    if valid_vec(c) {
-                        let p = [
-                            r3(f64::from(c[0])),
-                            r3(f64::from(c[1]).max(0.02)),
-                            r3(f64::from(c[2])),
-                        ];
-                        out_list.push(EngineCapsule {
-                            a: p,
-                            b: p,
-                            radius: r3(f64::from(rad)),
-                            critical,
-                        });
-                    }
-                }
-            } else if geom.class == STU_SHAPE_CAPSULE {
-                let rad = geom.f32("m_radius").unwrap_or(0.0);
-                if rad > 0.01 && rad.is_finite() {
-                    let pa = geom.vec3("m_10EFDE90").unwrap_or([0.0, 0.0, 0.0]);
-                    let pb = geom.vec3("m_C320C90B").unwrap_or([0.0, 0.0, 0.0]);
-                    let a = m.transform_coord(pa);
-                    let b = m.transform_coord(pb);
-                    if valid_vec(a) && valid_vec(b) {
-                        out_list.push(EngineCapsule {
-                            a: [
-                                r3(f64::from(a[0])),
-                                r3(f64::from(a[1]).max(0.02)),
-                                r3(f64::from(a[2])),
-                            ],
-                            b: [
-                                r3(f64::from(b[0])),
-                                r3(f64::from(b[1]).max(0.02)),
-                                r3(f64::from(b[2])),
-                            ],
-                            radius: r3(f64::from(rad)),
-                            critical,
-                        });
-                    }
-                }
-            } else if geom.class == STU_SHAPE_TAPERED_CAPSULE {
-                let r1 = geom.f32("m_3B0F697B").unwrap_or(0.0);
-                let r2 = geom.f32("m_E0F24251").unwrap_or(0.0);
-                let rad = r1.max(r2);
-                if rad > 0.01 && rad.is_finite() {
-                    let pa = geom.vec3("m_10EFDE90").unwrap_or([0.0, 0.0, 0.0]);
-                    let pb = geom.vec3("m_C320C90B").unwrap_or([0.0, 0.0, 0.0]);
-                    let a = m.transform_coord(pa);
-                    let b = m.transform_coord(pb);
-                    if valid_vec(a) && valid_vec(b) {
-                        out_list.push(EngineCapsule {
-                            a: [
-                                r3(f64::from(a[0])),
-                                r3(f64::from(a[1]).max(0.02)),
-                                r3(f64::from(a[2])),
-                            ],
-                            b: [
-                                r3(f64::from(b[0])),
-                                r3(f64::from(b[1]).max(0.02)),
-                                r3(f64::from(b[2])),
-                            ],
-                            radius: r3(f64::from(rad)),
-                            critical,
-                        });
-                    }
-                }
-            }
+    let bind_caps = transform_hurt_shapes(&shape_descs, &bone_by_id, bind_world);
+    let standing = if let Some(idle_mats) = &idle_world {
+        let idle_caps = transform_hurt_shapes(&shape_descs, &bone_by_id, idle_mats);
+        if idle_caps.len() >= bind_caps.len() && !idle_caps.is_empty() {
+            idle_caps
+        } else {
+            bind_caps
         }
-        out_list
+    } else {
+        bind_caps
     };
 
-    let bind_caps = extract_with(bind_world);
-    if let Some(idle_mats) = &idle_world {
-        let idle_caps = extract_with(idle_mats);
-        if idle_caps.len() >= bind_caps.len() && !idle_caps.is_empty() {
-            let idle_max_y = idle_caps
-                .iter()
-                .map(|c| c.a[1].max(c.b[1]) + c.radius)
-                .fold(f64::NEG_INFINITY, f64::max);
-            let idle_min_y = idle_caps
-                .iter()
-                .map(|c| c.a[1].min(c.b[1]) - c.radius)
-                .fold(f64::INFINITY, f64::min);
-            if (0.8..=3.8).contains(&idle_max_y) && idle_min_y >= -0.45 {
-                return (Some(idle_caps), alt_model);
-            }
-        }
-    }
-    (Some(bind_caps), alt_model)
+    // Structural crouch lookup via the universal CASC Crouch STUAnimCategory (`0x8000_0004` / `0x0004`).
+    let root_alias = find_root_anim_alias(install, blend_tree_set_guid);
+    let crouched = if !standing.is_empty() && root_alias != 0 {
+        let crouch_anim = find_anim_guid_for_category(
+            install,
+            blend_tree_set_guid,
+            root_alias,
+            CROUCH_ANIM_CATEGORY,
+        );
+        extract_pose_hurt_capsules(
+            install,
+            crouch_anim,
+            &skel,
+            bind_world,
+            &shape_descs,
+            &bone_by_id,
+            false,
+        )
+    } else {
+        None
+    };
+
+    // Structural sentry/turret stance lookup via `SENTRY_ANIM_CATEGORY` (`0x008D`).
+    let sentry = if !standing.is_empty() {
+        let sentry_anim =
+            find_anim_guid_for_category_in_set(install, blend_tree_set_guid, SENTRY_ANIM_CATEGORY);
+        extract_pose_hurt_capsules(
+            install,
+            sentry_anim,
+            &skel,
+            bind_world,
+            &shape_descs,
+            &bone_by_id,
+            false,
+        )
+    } else {
+        None
+    };
+
+    // Structural ball-roll form lookup via `STU_C537444C` graph `STUStatescriptStateAnim` aliases.
+    let ball = if !standing.is_empty() && !ball_anim_aliases.is_empty() {
+        ball_anim_aliases.iter().find_map(|&alias| {
+            let ball_anim = find_anim_guid_for_alias(install, blend_tree_set_guid, alias);
+            extract_pose_hurt_capsules(
+                install,
+                ball_anim,
+                &skel,
+                bind_world,
+                &shape_descs,
+                &bone_by_id,
+                true,
+            )
+        })
+    } else {
+        None
+    };
+
+    (
+        Some(ExtractedHurtPoses {
+            standing,
+            crouched,
+            sentry,
+            ball,
+        }),
+        alt_model,
+    )
 }
 
-pub(super) fn extract_engine_hurt_capsules(
+pub(super) fn extract_engine_hurt_profiles(
     install: &Install,
     body_guid: u64,
-) -> Option<Vec<EngineCapsule>> {
+) -> Option<ExtractedHurtPoses> {
     let asset = install.stu(body_guid).ok()?;
     let ent = asset.instance(STU_ENTITY_DEF)?;
     let mc = match ent.get("m_componentMap") {
@@ -173,17 +354,19 @@ pub(super) fn extract_engine_hurt_capsules(
         return None;
     }
     let blend_set = find_blend_tree_set_guid(&asset, ent, mc);
+    let ball_aliases = body_ball_roll_anim_aliases(install, &asset, ent);
     let (primary, alt_model) =
-        extract_engine_hurt_capsules_from_model(install, model_guid, blend_set);
-    if let Some(caps) = &primary {
-        if !caps.is_empty() {
+        extract_engine_hurt_profiles_from_model(install, model_guid, blend_set, &ball_aliases);
+    if let Some(poses) = &primary {
+        if !poses.standing.is_empty() {
             return primary;
         }
     }
     if alt_model != 0 {
-        let (alt, _) = extract_engine_hurt_capsules_from_model(install, alt_model, blend_set);
-        if let Some(caps) = &alt {
-            if !caps.is_empty() {
+        let (alt, _) =
+            extract_engine_hurt_profiles_from_model(install, alt_model, blend_set, &ball_aliases);
+        if let Some(poses) = &alt {
+            if !poses.standing.is_empty() {
                 return alt;
             }
         }
@@ -235,29 +418,10 @@ pub(super) fn summarize_legacy_capsule(caps: &[&EngineCapsule], is_head: bool) -
             .fold(f64::NEG_INFINITY, f64::max)
     };
     LegacyCapsule {
-        lower: r3(min_y.max(0.15)),
-        upper: r3(max_y.max(min_y + 0.05)),
-        radius: r3(rad.clamp(0.20, 0.95)),
+        lower: r3(min_y),
+        upper: r3(max_y.max(min_y)),
+        radius: r3(rad),
         forward_offset: 0.0,
-    }
-}
-
-pub(super) fn make_crouched_capsule(c: &EngineCapsule, ratio: f64) -> EngineCapsule {
-    let scale_pt = |p: [f64; 3]| -> [f64; 3] {
-        let y = p[1] * ratio;
-        let z = p[2]
-            + if p[1] > 0.7 {
-                0.08 * ((p[1] - 0.7) / 1.0)
-            } else {
-                0.0
-            };
-        [r3(p[0]), r3(y.max(0.05)), r3(z)]
-    };
-    EngineCapsule {
-        a: scale_pt(c.a),
-        b: scale_pt(c.b),
-        radius: c.radius,
-        critical: c.critical,
     }
 }
 
@@ -289,37 +453,12 @@ pub(super) fn engine_capsules_json(caps: &[EngineCapsule]) -> JsonValue {
     )
 }
 
-pub(super) fn fallback_mover_profile(m: MoverDims) -> JsonValue {
-    let br = r3((m.stand_r * 0.88).max(0.28));
-    let b_low = r3(br.min(m.stand_h * 0.25));
-    let b_up = r3((m.stand_h * 0.74 - br * 0.25).max(b_low + 0.15));
-    let h_y = r3((m.stand_h - 0.11).min(m.stand_h * 0.88));
-
-    let cbr = r3((m.crouch_r * 0.88).max(0.28));
-    let cb_low = r3(cbr.min(m.crouch_h * 0.25));
-    let cb_up = r3((m.crouch_h * 0.74 - cbr * 0.2).max(cb_low + 0.10));
-    let ch_y = r3((m.crouch_h - 0.09).min(m.crouch_h * 0.88));
-
-    json!({
-        "body": { "lower": b_low, "upper": b_up, "radius": br },
-        "head": { "lower": h_y, "upper": h_y, "radius": 0.24 },
-        "crouched": {
-            "body": { "lower": cb_low, "upper": cb_up, "radius": cbr },
-            "head": { "lower": ch_y, "upper": ch_y, "radius": 0.24 }
-        }
-    })
-}
-
 pub(super) fn derive_combat_hurt_volumes(install: &Install, out: &Path) -> Result<Output> {
-    let mut all_bodies: BTreeSet<u64> = PRACTICE_BOT_BODIES.into_iter().collect();
-    all_bodies.insert(DVA_MEKA_BODY);
-
+    let mut all_bodies: BTreeSet<u64> = BTreeSet::new();
     let mut playable_bodies = BTreeSet::new();
-    let mut bastion_body = 0x0400_0000_0000_01FDu64;
-    let mut wrecking_ball_body = 0x0400_0000_0000_200Bu64;
 
     let hero_guids = install.guids(HERO_TYPE);
-    for (h_guid, result) in install.stu_all(&hero_guids) {
+    for (_h_guid, result) in install.stu_all(&hero_guids) {
         let Ok(asset) = result else {
             continue;
         };
@@ -334,129 +473,83 @@ pub(super) fn derive_combat_hurt_volumes(install: &Install, out: &Path) -> Resul
         if hero.u64("m_62746D34").unwrap_or(0) > 0 {
             playable_bodies.insert(ent);
         }
-        if h_guid == 0x02E0_0000_0000_01CA {
-            wrecking_ball_body = ent;
-        }
-        if h_guid == 0x02E0_0000_0000_0015 {
-            bastion_body = ent;
-        }
     }
 
+    // Discover all combat bodies carrying STU_CHARACTER_MOVER or authored hurtbox shapes.
     let movers = load_mover_dims(install, out, &playable_bodies);
     all_bodies.extend(movers.keys().copied());
+    all_bodies.extend(install.guids(ENTITY_TYPE));
 
     let mut out_bodies = JsonMap::new();
     for body_guid in all_bodies {
         let key = guid_hex(body_guid);
-        let crouch_ratio = movers
-            .get(&body_guid)
-            .map(|md| (md.crouch_h / md.stand_h).clamp(0.45, 0.90))
-            .unwrap_or(0.64);
-        if let Some(shapes) = extract_engine_hurt_capsules(install, body_guid) {
-            if !shapes.is_empty() {
-                let head_caps: Vec<&EngineCapsule> = shapes.iter().filter(|c| c.critical).collect();
-                let mut body_caps: Vec<&EngineCapsule> =
-                    shapes.iter().filter(|c| !c.critical).collect();
-                if body_caps.is_empty() {
-                    body_caps = shapes.iter().collect();
-                }
-
-                let body_summary = summarize_legacy_capsule(&body_caps, false);
-                let head_summary =
-                    (!head_caps.is_empty()).then(|| summarize_legacy_capsule(&head_caps, true));
-
-                let crouched_shapes: Vec<EngineCapsule> = shapes
-                    .iter()
-                    .map(|c| make_crouched_capsule(c, crouch_ratio))
-                    .collect();
-                let crouched_head_caps: Vec<&EngineCapsule> =
-                    crouched_shapes.iter().filter(|c| c.critical).collect();
-                let mut crouched_body_caps: Vec<&EngineCapsule> =
-                    crouched_shapes.iter().filter(|c| !c.critical).collect();
-                if crouched_body_caps.is_empty() {
-                    crouched_body_caps = crouched_shapes.iter().collect();
-                }
-
-                let mut entry = JsonMap::new();
-                entry.insert("body".into(), legacy_capsule_json(&body_summary));
-                entry.insert(
-                    "head".into(),
-                    head_summary
-                        .as_ref()
-                        .map(legacy_capsule_json)
-                        .unwrap_or(JsonValue::Null),
-                );
-                entry.insert("capsules".into(), engine_capsules_json(&shapes));
-                entry.insert(
-                    "crouched".into(),
-                    json!({
-                        "body": legacy_capsule_json(&summarize_legacy_capsule(&crouched_body_caps, false)),
-                        "head": if !crouched_head_caps.is_empty() {
-                            legacy_capsule_json(&summarize_legacy_capsule(&crouched_head_caps, true))
-                        } else {
-                            JsonValue::Null
-                        },
-                        "capsules": engine_capsules_json(&crouched_shapes),
-                    }),
-                );
-
-                if body_guid == bastion_body {
-                    let sentry_caps = vec![
-                        EngineCapsule {
-                            a: [0.0, 0.38, 0.0],
-                            b: [0.0, 1.05, 0.05],
-                            radius: 0.56,
-                            critical: false,
-                        },
-                        EngineCapsule {
-                            a: [-0.35, 0.72, 0.15],
-                            b: [0.35, 0.72, 0.15],
-                            radius: 0.34,
-                            critical: false,
-                        },
-                        EngineCapsule {
-                            a: [0.0, 0.92, -0.44],
-                            b: [0.0, 0.96, -0.52],
-                            radius: 0.22,
-                            critical: true,
-                        },
-                    ];
-                    entry.insert(
-                        "sentry".into(),
-                        json!({
-                            "body": { "lower": 0.38, "upper": 1.05, "radius": 0.56 },
-                            "head": { "lower": 0.92, "upper": 0.96, "radius": 0.22, "forward_offset": -0.48 },
-                            "capsules": engine_capsules_json(&sentry_caps),
-                        }),
-                    );
-                }
-
-                if body_guid == wrecking_ball_body {
-                    let ball_caps = vec![EngineCapsule {
-                        a: [0.0, 0.78, 0.0],
-                        b: [0.0, 0.78, 0.0],
-                        radius: 0.78,
-                        critical: false,
-                    }];
-                    entry.insert(
-                        "ball".into(),
-                        json!({
-                            "body": { "lower": 0.78, "upper": 0.78, "radius": 0.78 },
-                            "head": JsonValue::Null,
-                            "capsules": engine_capsules_json(&ball_caps),
-                        }),
-                    );
-                }
-
-                out_bodies.insert(key, JsonValue::Object(entry));
-                continue;
-            }
+        let mover_dims = movers.get(&body_guid).copied();
+        let Some(poses) = extract_engine_hurt_profiles(install, body_guid).or_else(|| {
+            let d = mover_dims?;
+            let r = r3(d.stand_r.max(0.05));
+            let stand_upper = r3((d.stand_h - d.stand_r).max(d.stand_r).max(r));
+            let standing = vec![EngineCapsule {
+                a: [0.0, r, 0.0],
+                b: [0.0, stand_upper, 0.0],
+                radius: r,
+                critical: false,
+            }];
+            let crouched = (d.crouch_h.is_finite() && d.crouch_h + 0.05 < d.stand_h).then(|| {
+                let cr = r3(d.crouch_r.max(0.05));
+                let crouch_upper = r3((d.crouch_h - d.crouch_r).max(d.crouch_r).max(cr));
+                vec![EngineCapsule {
+                    a: [0.0, cr, 0.0],
+                    b: [0.0, crouch_upper, 0.0],
+                    radius: cr,
+                    critical: false,
+                }]
+            });
+            Some(ExtractedHurtPoses {
+                standing,
+                crouched,
+                sentry: None,
+                ball: None,
+            })
+        }) else {
+            continue;
+        };
+        if poses.standing.is_empty() {
+            continue;
         }
-        if let Some(&fallback) = movers.get(&body_guid) {
-            if fallback.stand_h >= 0.8 && fallback.stand_r >= 0.2 {
-                out_bodies.insert(key, fallback_mover_profile(fallback));
+        let pose_to_json = |shapes: &[EngineCapsule]| -> JsonMap<String, JsonValue> {
+            let head_caps: Vec<&EngineCapsule> = shapes.iter().filter(|c| c.critical).collect();
+            let mut body_caps: Vec<&EngineCapsule> =
+                shapes.iter().filter(|c| !c.critical).collect();
+            if body_caps.is_empty() {
+                body_caps = shapes.iter().collect();
             }
+            let body_summary = summarize_legacy_capsule(&body_caps, false);
+            let head_summary =
+                (!head_caps.is_empty()).then(|| summarize_legacy_capsule(&head_caps, true));
+            let mut entry = JsonMap::new();
+            entry.insert("body".into(), legacy_capsule_json(&body_summary));
+            entry.insert(
+                "head".into(),
+                head_summary
+                    .as_ref()
+                    .map(legacy_capsule_json)
+                    .unwrap_or(JsonValue::Null),
+            );
+            entry.insert("capsules".into(), engine_capsules_json(shapes));
+            entry
+        };
+
+        let mut entry = pose_to_json(&poses.standing);
+        if let Some(crouched) = poses.crouched.as_deref().filter(|c| !c.is_empty()) {
+            entry.insert("crouched".into(), JsonValue::Object(pose_to_json(crouched)));
         }
+        if let Some(sentry) = poses.sentry.as_deref().filter(|c| !c.is_empty()) {
+            entry.insert("sentry".into(), JsonValue::Object(pose_to_json(sentry)));
+        }
+        if let Some(ball) = poses.ball.as_deref().filter(|c| !c.is_empty()) {
+            entry.insert("ball".into(), JsonValue::Object(pose_to_json(ball)));
+        }
+        out_bodies.insert(key, JsonValue::Object(entry));
     }
 
     Ok(Output::json(
@@ -615,9 +708,8 @@ pub(super) fn derive_combat_voice(install: &Install) -> Result<Output> {
         }
     }
 
-    let bot_body_set: HashSet<u64> = PRACTICE_BOT_BODIES.into_iter().collect();
-    let mut bodies_to_check: BTreeSet<u64> = PRACTICE_BOT_BODIES.into_iter().collect();
-    bodies_to_check.insert(DVA_MEKA_BODY);
+    let mut playable_bodies: HashSet<u64> = HashSet::new();
+    let mut bodies_to_check: BTreeSet<u64> = BTreeSet::new();
     let hero_guids = install.guids(HERO_TYPE);
     for (_h_guid, result) in install.stu_all(&hero_guids) {
         let Ok(asset) = result else {
@@ -629,8 +721,17 @@ pub(super) fn derive_combat_voice(install: &Install) -> Result<Output> {
         let ent = hero.guid("m_gameplayEntity");
         if ent != 0 {
             bodies_to_check.insert(ent);
+            if hero.u64("m_62746D34").unwrap_or(0) > 0 {
+                playable_bodies.insert(ent);
+            }
         }
     }
+    bodies_to_check.extend(install.guids(ENTITY_TYPE));
+    let bot_body_set: HashSet<u64> = bodies_to_check
+        .iter()
+        .copied()
+        .filter(|b| !playable_bodies.contains(b))
+        .collect();
 
     let body_list: Vec<u64> = bodies_to_check.iter().copied().collect();
     let body_voice_sets: HashMap<u64, u64> = install
@@ -699,281 +800,7 @@ pub(super) fn derive_combat_voice(install: &Install) -> Result<Output> {
     Ok(Output::json(COMBAT_VOICE, &JsonValue::Object(root)))
 }
 
-// ==================== 4. MAP ENVIRONMENT ====================
-
-pub(super) struct MapHeaderInfo {
-    map_guid: u64,
-    base_map: u64,
-    map_name: Option<String>,
-}
-
-pub(super) fn entity_placeables_raw(data: &[u8]) -> Vec<(u64, [f32; 3])> {
-    if data.len() < 12 {
-        return Vec::new();
-    }
-    let count = u32::from_le_bytes(data[0..4].try_into().expect("four bytes")) as usize;
-    let offset = u32::from_le_bytes(data[8..12].try_into().expect("four bytes")) as usize;
-    let mut out = Vec::with_capacity(count);
-    let mut pos = offset;
-    for _ in 0..count {
-        if pos + 24 + 36 > data.len() {
-            break;
-        }
-        let size =
-            u32::from_le_bytes(data[pos + 20..pos + 24].try_into().expect("four bytes")) as usize;
-        let body = pos + 24;
-        let dguid = u64::from_le_bytes(data[body..body + 8].try_into().expect("eight bytes"));
-        let x = f32::from_le_bytes(data[body + 24..body + 28].try_into().expect("four bytes"));
-        let y = f32::from_le_bytes(data[body + 28..body + 32].try_into().expect("four bytes"));
-        let z = f32::from_le_bytes(data[body + 32..body + 36].try_into().expect("four bytes"));
-        out.push((dguid, [x, y, z]));
-        if size == 0 {
-            break;
-        }
-        pos = match pos.checked_add(size) {
-            Some(next) => next,
-            None => break,
-        };
-    }
-    out
-}
-
-pub(super) fn read_map_entity_placeables(install: &Install, map_guid: u64) -> Vec<(u64, [f32; 3])> {
-    let chunk_guid = guid_from_parts(MAP_CHUNK_TYPE, (0x0Bu64 << 32) | (map_guid & 0xFFFF_FFFF));
-    let Ok(bytes) = install.game().read(chunk_guid) else {
-        return Vec::new();
-    };
-    entity_placeables_raw(&bytes)
-}
-
-pub(super) fn derive_map_environment(install: &Install) -> Result<Output> {
-    let mut existing_root: JsonValue = serde_json::from_str(MAP_ENVIRONMENT_DEFAULTS)
-        .map_err(|e| asset_error(format!("map_environment_defaults.json: {e}")))?;
-
-    let mut headers_by_map: HashMap<u64, MapHeaderInfo> = HashMap::new();
-    let header_guids = install.guids(MAP_HEADER_TYPE);
-    for (_h_guid, result) in install.stu_all(&header_guids) {
-        let Ok(asset) = result else {
-            continue;
-        };
-        let Some(header) = asset.instance(STU_MAP_HEADER) else {
-            continue;
-        };
-        let map_guid = header.guid("m_map");
-        if map_guid != 0 && !headers_by_map.contains_key(&map_guid) {
-            headers_by_map.insert(
-                map_guid,
-                MapHeaderInfo {
-                    map_guid,
-                    base_map: header.guid("m_baseMap"),
-                    map_name: header.str("m_mapName").map(str::to_owned),
-                },
-            );
-        }
-    }
-
-    let mut def_graph_cache: HashMap<u64, Vec<u64>> = HashMap::new();
-    let mut moving_platform_graph_cache: HashMap<u64, bool> = HashMap::new();
-    let mut model_half_extents_cache: HashMap<u64, [f64; 3]> = HashMap::new();
-
-    let Some(existing_maps) = existing_root
-        .get_mut("maps")
-        .and_then(JsonValue::as_object_mut)
-    else {
-        return Err(asset_error("map_environment_defaults.json missing maps"));
-    };
-
-    for (map_key, map_val) in existing_maps.iter_mut() {
-        let Some(map_guid) = parse_hex_guid(map_key) else {
-            continue;
-        };
-        let Some(header) = headers_by_map.get(&map_guid) else {
-            continue;
-        };
-        let Some(map_obj) = map_val.as_object_mut() else {
-            continue;
-        };
-        let map_name = header.map_name.as_deref().unwrap_or(map_key.as_str());
-
-        let mut placeables = read_map_entity_placeables(install, header.map_guid);
-        if placeables.is_empty() && header.base_map != 0 {
-            if let Some(base_header) = headers_by_map.get(&header.base_map) {
-                placeables = read_map_entity_placeables(install, base_header.map_guid);
-            }
-        }
-        if placeables.is_empty() {
-            continue;
-        }
-
-        let mut packs: Vec<JsonValue> = Vec::new();
-        let mut pads: Vec<JsonValue> = Vec::new();
-        let mut seen_pack_pos: HashSet<String> = HashSet::new();
-        let mut platform_raw: Vec<([f32; 3], [f64; 3])> = Vec::new();
-
-        for (dguid, pos) in placeables {
-            if dguid == 0x0400_0000_0000_0FC2 || dguid == 0x0400_0000_0000_0FC3 {
-                let px = r3(f64::from(pos[0]));
-                let py = r3(f64::from(pos[1]));
-                let pz = r3(f64::from(pos[2]));
-                let pk = format!("{px:.2},{py:.2},{pz:.2}");
-                if seen_pack_pos.insert(pk) {
-                    packs.push(json!({
-                        "position": [px, py, pz],
-                        "mega": dguid == 0x0400_0000_0000_0FC2,
-                    }));
-                }
-                continue;
-            }
-            if dguid == 0x0400_0000_0000_01FC {
-                pads.push(json!({
-                    "position": [r3(f64::from(pos[0])), r3(f64::from(pos[1])), r3(f64::from(pos[2]))],
-                    "radius": 1.8,
-                    "velocity": [0.0, 19.5, 0.0],
-                }));
-                continue;
-            }
-
-            let graphs = def_graph_cache.entry(dguid).or_insert_with(|| {
-                let mut list = Vec::new();
-                if let Ok(asset) = install.stu(dguid) {
-                    if let Some(ent) = asset.instance(STU_ENTITY_DEF) {
-                        if let Some(Value::Map(entries)) = ent.get("m_componentMap") {
-                            for &(_, idx_opt) in entries {
-                                let Some(idx) = idx_opt else {
-                                    continue;
-                                };
-                                let Some(comp) = asset.instances.get(idx).and_then(Option::as_ref)
-                                else {
-                                    continue;
-                                };
-                                if !comp.is_a(STU_STATESCRIPT_COMPONENT) {
-                                    continue;
-                                }
-                                if let Some(Value::Array(items)) = comp.get("m_B634821A") {
-                                    for item in items {
-                                        if let Some(g_obj) = asset.resolve(item) {
-                                            let g = g_obj.guid("m_graph");
-                                            if g != 0 && !list.contains(&g) {
-                                                list.push(g);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                list
-            });
-
-            let is_moving_platform = graphs.iter().any(|&g| {
-                *moving_platform_graph_cache
-                    .entry(g)
-                    .or_insert_with(|| is_moving_platform_graph(install, g))
-            });
-            if is_moving_platform {
-                let he = *model_half_extents_cache.entry(dguid).or_insert_with(|| {
-                    let fallback = [2.4, 0.35, 2.4];
-                    let Ok(asset) = install.stu(dguid) else {
-                        return fallback;
-                    };
-                    let Some(ent) = asset.instance(STU_ENTITY_DEF) else {
-                        return fallback;
-                    };
-                    let mc = match ent.get("m_componentMap") {
-                        Some(Value::Map(entries)) => entries.iter().find_map(|&(_, idx_opt)| {
-                            let obj = asset.instances.get(idx_opt?)?.as_ref()?;
-                            obj.is_a(STU_MODEL_COMPONENT).then_some(obj)
-                        }),
-                        _ => None,
-                    };
-                    let Some(mc) = mc else {
-                        return fallback;
-                    };
-                    let model_guid = mc.guid("m_model");
-                    if model_guid == 0 {
-                        return fallback;
-                    }
-                    let Ok(bytes) = install.game().read(model_guid) else {
-                        return fallback;
-                    };
-                    let Some(chunk_map) = chunks(&bytes) else {
-                        return fallback;
-                    };
-                    let Some(bb) = chunk_map.get(b"MDLC").and_then(|c| parse_model_bounds(c))
-                    else {
-                        return fallback;
-                    };
-                    let hx = (f64::from(bb[4] - bb[0]).abs() * 0.5).max(0.5);
-                    let hy = (f64::from(bb[5] - bb[1]).abs() * 0.5).max(0.2);
-                    let hz = (f64::from(bb[6] - bb[2]).abs() * 0.5).max(0.5);
-                    [r3(hx), r3(hy), r3(hz)]
-                });
-                platform_raw.push((pos, he));
-            }
-        }
-
-        if !packs.is_empty() {
-            map_obj.insert("health_packs".into(), JsonValue::Array(packs.clone()));
-        }
-        if !pads.is_empty() {
-            map_obj.insert("jump_pads".into(), JsonValue::Array(pads));
-        }
-        if !platform_raw.is_empty() {
-            let is_vertical = map_name.to_ascii_lowercase().contains("hollywood");
-            let platforms: Vec<JsonValue> = platform_raw
-                .into_iter()
-                .map(|(ppos, he)| {
-                    let end = if is_vertical {
-                        [
-                            r3(f64::from(ppos[0])),
-                            r3(f64::from(ppos[1]) + 6.5),
-                            r3(f64::from(ppos[2])),
-                        ]
-                    } else {
-                        [
-                            r3(f64::from(ppos[0]) + 12.0),
-                            r3(f64::from(ppos[1])),
-                            r3(f64::from(ppos[2])),
-                        ]
-                    };
-                    json!({
-                        "start": [r3(f64::from(ppos[0])), r3(f64::from(ppos[1])), r3(f64::from(ppos[2]))],
-                        "end": end,
-                        "half_extents": he,
-                        "period_secs": if is_vertical { 10.0 } else { 16.0 },
-                    })
-                })
-                .collect();
-            map_obj.insert("moving_platforms".into(), JsonValue::Array(platforms));
-        }
-
-        if map_name.to_ascii_lowercase().contains("rialto") && !packs.is_empty() {
-            if let Some(lethal_arr) = map_obj
-                .get_mut("lethal_volumes")
-                .and_then(JsonValue::as_array_mut)
-            {
-                lethal_arr
-                    .retain(|item| !item.as_object().is_some_and(|o| o.contains_key("center")));
-                let min_pack_y = packs
-                    .iter()
-                    .filter_map(|p| p.get("position")?.get(1)?.as_f64())
-                    .fold(f64::INFINITY, f64::min);
-                let water_top = (min_pack_y - 5.0).min(3.5);
-                let water_bottom = water_top - 16.0;
-                lethal_arr.push(json!({
-                    "center": [0.0, r3((water_top + water_bottom) * 0.5), 0.0],
-                    "half_extents": [220.0, r3((water_top - water_bottom) * 0.5), 220.0],
-                    "rotation": [0.0, 0.0, 0.0, 1.0],
-                }));
-            }
-        }
-    }
-
-    Ok(Output::json(MAP_ENVIRONMENT, &existing_root))
-}
-
-// ==================== 5. COMMUNICATION WHEEL CATEGORIES & TEXTURES ====================
+// ==================== 4. COMMUNICATION WHEEL CATEGORIES & TEXTURES ====================
 
 #[derive(Serialize)]
 pub(super) struct WheelCategoryPair {
@@ -1080,45 +907,80 @@ pub(super) fn parse_hex_guid(text: &str) -> Option<u64> {
     u64::from_str_radix(hex, 16).ok()
 }
 
-pub(super) fn read_f64(obj: &JsonValue, primary: &str, secondary: &str, fallback: f64) -> f64 {
-    if let Some(v) = obj.get(primary).and_then(JsonValue::as_f64) {
-        return v;
-    }
-    if let Some(v) = obj.get(secondary).and_then(JsonValue::as_f64) {
-        return v;
-    }
-    fallback
+pub(super) fn opt_f64(obj: &JsonValue, primary: &str, secondary: &str) -> Option<f64> {
+    obj.get(primary)
+        .and_then(JsonValue::as_f64)
+        .or_else(|| obj.get(secondary).and_then(JsonValue::as_f64))
 }
 
-/// Detect moving-platform rail StateScript graphs structurally by their STU
-/// rail/spline state classes and public schema variables instead of hardcoding graph GUIDs.
-fn is_moving_platform_graph(install: &Install, graph_guid: u64) -> bool {
-    const STU_RAIL_STATE: u32 = 0x7C37_840C;
-    const STU_SPLINE_PROGRESS_STATE: u32 = 0x23A6_61BD;
-    const STU_PLATFORM_DRIVER_STATE: u32 = 0x76F0_CF47;
-    const STU_SCHEMA_ENTRY: u32 = 0x5866_C45E;
-    const VAR_RAIL_SPEED: u64 = 0x0D80_0000_0000_089C;
-    const VAR_RAIL_PAUSE: u64 = 0x0D80_0000_0000_09AC;
-    let Ok(asset) = install.stu(graph_guid) else {
-        return false;
-    };
-    let (mut has_rail, mut has_spline, mut has_driver, mut has_speed, mut has_pause) =
-        (false, false, false, false, false);
-    for inst in asset.instances.iter().flatten() {
-        match inst.class {
-            STU_RAIL_STATE => has_rail = true,
-            STU_SPLINE_PROGRESS_STATE => has_spline = true,
-            STU_PLATFORM_DRIVER_STATE => has_driver = true,
-            STU_SCHEMA_ENTRY => match inst.guid("m_0D09D2D9") {
-                VAR_RAIL_SPEED => has_speed = true,
-                VAR_RAIL_PAUSE => has_pause = true,
-                _ => {}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::BoneFirstFrame;
+
+    #[test]
+    fn crouch_hurt_capsules_come_from_real_skeletal_bone_pose() {
+        let skel = Skeleton {
+            bones_abs: 2,
+            hierarchy: vec![-1, 0],
+            ids: vec![1, 2],
+            world: vec![
+                Mat4::translation([0.0, 1.0, 0.0]),
+                Mat4::translation([0.0, 1.7, 0.0]),
+            ],
+        };
+        let shapes = vec![
+            HurtShapeDesc {
+                bone_id: 1,
+                critical: false,
+                geom: HurtShapeGeom::Capsule {
+                    a: [0.0, -0.3, 0.0],
+                    b: [0.0, 0.3, 0.0],
+                    radius: 0.25,
+                },
             },
-            _ => {}
-        }
-        if has_rail && has_spline && has_driver && has_speed && has_pause {
-            return true;
-        }
+            HurtShapeDesc {
+                bone_id: 2,
+                critical: true,
+                geom: HurtShapeGeom::Sphere {
+                    center: [0.0, 0.0, 0.0],
+                    radius: 0.16,
+                },
+            },
+        ];
+        let bone_by_id = HashMap::from([(1, 0), (2, 1)]);
+
+        let standing_mats = compute_bone_world_from_tracks(&skel, &skel.world, &HashMap::new());
+        let standing_caps = transform_hurt_shapes(&shapes, &bone_by_id, &standing_mats);
+
+        // Rotate pelvis forward by 30 deg around +X and drop pelvis Y from 1.0 to 0.72.
+        let half = (30.0f32.to_radians()) * 0.5;
+        let crouch_tracks = HashMap::from([(
+            1,
+            BoneFirstFrame {
+                position: Some([0.0, 0.72, 0.0]),
+                rotation: Some([half.sin(), 0.0, 0.0, half.cos()]),
+                scale: None,
+            },
+        )]);
+        let crouch_mats = compute_bone_world_from_tracks(&skel, &skel.world, &crouch_tracks);
+        let crouch_caps = transform_hurt_shapes(&shapes, &bone_by_id, &crouch_mats);
+
+        let stand_head = standing_caps.iter().find(|c| c.critical).unwrap();
+        let crouch_head = crouch_caps.iter().find(|c| c.critical).unwrap();
+        assert!((stand_head.a[1] - 1.7).abs() < 1e-3);
+        // Expected crouched head: (0, 0.7, 0) rotated by +30deg X + (0, 0.72, 0) => y = 0.72 + 0.7*cos30, z = 0.7*sin30.
+        let expected_y = 0.72 + 0.7 * 30.0f64.to_radians().cos();
+        let expected_z = 0.7 * 30.0f64.to_radians().sin();
+        assert!(
+            (crouch_head.a[1] - expected_y).abs() < 0.005,
+            "crouch head Y {} != {expected_y}",
+            crouch_head.a[1]
+        );
+        assert!(
+            (crouch_head.a[2] - expected_z).abs() < 0.005,
+            "crouch head Z {} != {expected_z}",
+            crouch_head.a[2]
+        );
     }
-    false
 }

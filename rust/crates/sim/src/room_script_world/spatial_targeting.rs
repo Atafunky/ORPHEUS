@@ -41,25 +41,26 @@ impl RoomScriptWorld<'_> {
         radius: f64,
         filter: &Json,
     ) -> Option<GenericBeamContact> {
+        if self.npc_pair().is_some() {
+            return None;
+        }
         if self.owner_input().is_some() {
             return self
                 .owner_generic_beam_contact(site, origin, direction, length, radius, filter);
         }
         let sub = self.subject_comp()?;
-        if !sub.admits_generic_beam || site.entity != sub.entity {
+        if site.entity != sub.entity {
             return None;
         }
         let frame = self.spatial_frame()?;
         let pose = self.pose()?;
-        let start = origin.unwrap_or_else(|| {
-            pose.eye_position.unwrap_or([
-                pose.position[0],
-                pose.position[1] + 1.0,
-                pose.position[2],
-            ])
-        });
+        let Some(start) = origin.or(pose.eye_position) else {
+            return Some(GenericBeamContact::default());
+        };
         let dir = direction.unwrap_or(pose.forward);
-        let len = length.unwrap_or(15.0).max(0.0);
+        let Some(len) = length.filter(|v| v.is_finite() && *v > 0.0) else {
+            return Some(GenericBeamContact::default());
+        };
         let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
         let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
         let relation = match (team_mode, hostile_flag) {
@@ -85,13 +86,14 @@ impl RoomScriptWorld<'_> {
             if !team_ok {
                 continue;
             }
-            let center = [
-                candidate.position[0],
-                candidate.position[1] + 0.95,
-                candidate.position[2],
-            ];
-            let dist_to_ray = crate::static_ray::segment_distance(center, start, end);
-            if dist_to_ray <= radius.max(0.35) + 0.45 {
+            let target = frame.actor_target_pose(candidate.entity, candidate.position);
+            let dist_to_ray = target.surface_distance(start, Some(end));
+            if dist_to_ray <= radius.max(0.0) {
+                let center = [
+                    candidate.position[0],
+                    candidate.position[1] + target.height * 0.5,
+                    candidate.position[2],
+                ];
                 let along = ((center[0] - start[0]) * dir[0]
                     + (center[1] - start[1]) * dir[1]
                     + (center[2] - start[2]) * dir[2])
@@ -337,6 +339,27 @@ impl RoomScriptWorld<'_> {
             let Some(sight) = sight_origin.filter(|_| visible) else {
                 return Some(candidates);
             };
+            if let Some(owner) = self.owner_input() {
+                if owner.deadeye_scene.collision.is_some()
+                    || !owner.deadeye_scene.targets.is_empty()
+                {
+                    return Some(
+                        candidates
+                            .into_iter()
+                            .filter(|sample| {
+                                owner
+                                    .deadeye_scene
+                                    .targets
+                                    .iter()
+                                    .find(|target| target.entity == sample.entity)
+                                    .is_some_and(|target| {
+                                        owner.deadeye_scene.aim_point_visible(sight, target.pose)
+                                    })
+                            })
+                            .collect(),
+                    );
+                }
+            }
             let frame = self.spatial_frame()?;
             return Some(
                 candidates

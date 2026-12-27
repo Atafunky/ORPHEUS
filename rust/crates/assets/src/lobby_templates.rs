@@ -35,14 +35,11 @@ const CARD_BASE: u64 = 0x0630_0000_0000_0000;
 const QUICK_PLAY: u64 = CARD_BASE | 0xED;
 const ROLE_QUEUE: u64 = CARD_BASE | 0x1B3;
 const OPEN_QUEUE: u64 = CARD_BASE | 0x1B4;
-const COMPETITIVE_CTF: u64 = CARD_BASE | 0x1C3;
-const LUCIO_CUP: u64 = CARD_BASE | 0x1AD;
 const TANK: u64 = 0x0D80_0000_0000_0850;
 const DAMAGE: u64 = 0x0D80_0000_0000_084E;
 const SUPPORT: u64 = 0x0D80_0000_0000_0851;
 const PC_PLATFORM: u64 = 15_959_616;
 const PC_POOL: u64 = 16_025_156;
-const CURRENT_SEASON: u64 = 32;
 const SUPPORTED_BUILDS_KEY: u64 = 0x0422_7E56;
 const SHOW_CLOSED_CAPTION_OPTION_KEY: u64 = 0x45D4_C9FB;
 const CLIENT_BUILD: u64 = 104_319;
@@ -71,172 +68,233 @@ const SR_TIER_RANGES: [(u64, u64); 7] = [
     (4000, 5000),
 ];
 
-const SEASON32_MAPS: &[u64] = &[
-    576_460_752_303_423_579,
-    576_460_752_303_423_700,
-    576_460_752_303_423_845,
-    576_460_752_303_423_876,
-    576_460_752_303_423_956,
-    576_460_752_303_423_963,
-    576_460_752_303_424_175,
-    576_460_752_303_424_195,
-    576_460_752_303_424_695,
-    576_460_752_303_424_955,
-    576_460_752_303_425_122,
-    576_460_752_303_425_133,
-    576_460_752_303_425_165,
-    576_460_752_303_425_182,
-    576_460_752_303_425_366,
-    576_460_752_303_425_374,
-    576_460_752_303_425_506,
-    576_460_752_303_425_649,
-    576_460_752_303_426_116,
-];
-
 struct SeasonSpec {
+    card_id: u64,
     season: u64,
     parent: u64,
-    children: &'static [u64],
+    children: Vec<u64>,
+    roles: Vec<u64>,
+    running: bool,
     title: u64,
     subtitle: u64,
     banner: u64,
-    tier_rewards: [u64; 7],
-    placement_rewards: [u64; 2],
-    top500_rewards: [u64; 2],
-    maps: &'static [u64],
+    tier_rewards: Vec<u64>,
+    placement_rewards: Vec<u64>,
+    top500_rewards: Vec<u64>,
+    maps: Vec<u64>,
     dates: [u64; 4],
     top500_min: u64,
     placements: u64,
 }
 
-fn season_spec(card_id: u64) -> Option<SeasonSpec> {
-    match card_id {
-        ROLE_QUEUE => Some(SeasonSpec {
-            season: CURRENT_SEASON,
-            parent: 0,
-            children: &[OPEN_QUEUE],
-            title: 0x0DE0_0000_0001_477E,
-            subtitle: 0x0DE0_0000_0001_477F,
-            banner: 0x0C00_0000_0000_B32E,
-            tier_rewards: [
-                166_633_186_212_719_201,
-                166_633_186_212_719_207,
-                166_633_186_212_719_203,
-                166_633_186_212_719_206,
-                166_633_186_212_719_202,
-                166_633_186_212_719_205,
-                166_633_186_212_719_204,
-            ],
-            placement_rewards: [166_633_186_212_728_546, 166_633_186_212_728_544],
-            top500_rewards: [166_633_186_212_728_547, 166_633_186_212_728_545],
-            maps: SEASON32_MAPS,
-            dates: [
-                1_517_008_453_632,
-                1_518_887_501_824,
-                1_525_195_735_040,
-                1_525_195_735_040,
-            ],
-            top500_min: 25,
-            placements: 5,
-        }),
-        OPEN_QUEUE => Some(SeasonSpec {
-            season: 0,
-            parent: ROLE_QUEUE,
-            children: &[],
-            title: 0x0DE0_0000_0001_4780,
-            subtitle: 0x0DE0_0000_0001_4781,
-            banner: 0x0C00_0000_0000_B32E,
-            tier_rewards: [
-                166_633_186_212_713_103,
-                166_633_186_212_713_108,
-                166_633_186_212_713_106,
-                166_633_186_212_713_107,
-                166_633_186_212_713_104,
-                166_633_186_212_713_109,
-                166_633_186_212_713_105,
-            ],
-            placement_rewards: [166_633_186_212_728_546, 166_633_186_212_728_544],
-            top500_rewards: [166_633_186_212_728_547, 166_633_186_212_728_545],
-            maps: SEASON32_MAPS,
-            dates: [
-                1_517_008_453_632,
-                1_518_887_501_824,
-                1_525_195_735_040,
-                1_525_195_735_040,
-            ],
-            top500_min: 50,
-            placements: 10,
-        }),
-        COMPETITIVE_CTF => Some(SeasonSpec {
-            season: 0,
-            parent: 0,
-            children: &[],
-            title: 0,
-            subtitle: 0,
-            banner: 0,
-            tier_rewards: [
-                166_633_186_212_714_148,
-                166_633_186_212_714_149,
-                166_633_186_212_714_150,
-                166_633_186_212_714_151,
-                166_633_186_212_714_152,
-                166_633_186_212_714_153,
-                166_633_186_212_714_154,
-            ],
-            placement_rewards: [166_633_186_212_728_677, 166_633_186_212_728_678],
-            top500_rewards: [166_633_186_212_728_676, 166_633_186_212_728_675],
-            maps: &[
-                576_460_752_303_425_334,
-                576_460_752_303_425_342,
-                576_460_752_303_425_349,
-                576_460_752_303_425_357,
-                576_460_752_303_425_441,
-                576_460_752_303_426_170,
-                576_460_752_303_426_182,
-            ],
-            dates: [
-                1_519_558_590_464,
-                1_520_632_332_288,
-                1_522_645_598_208,
-                1_522_645_598_208,
-            ],
-            top500_min: 50,
-            placements: 10,
-        }),
-        LUCIO_CUP => Some(SeasonSpec {
-            season: 0,
-            parent: 0,
-            children: &[],
-            title: 0,
-            subtitle: 0,
-            banner: 0,
-            tier_rewards: [
-                166_633_186_212_713_061,
-                166_633_186_212_713_067,
-                166_633_186_212_713_063,
-                166_633_186_212_713_066,
-                166_633_186_212_713_062,
-                166_633_186_212_713_065,
-                166_633_186_212_713_064,
-            ],
-            placement_rewards: [166_633_186_212_728_213, 166_633_186_212_728_215],
-            top500_rewards: [166_633_186_212_728_214, 166_633_186_212_728_212],
-            maps: &[
-                576_460_752_303_425_203,
-                576_460_752_303_426_780,
-                576_460_752_303_426_795,
-            ],
-            dates: [
-                1_475_933_634_560,
-                1_476_873_158_656,
-                1_479_020_642_304,
-                1_479_020_642_304,
-            ],
-            top500_min: 50,
-            placements: 10,
-        }),
-        _ => None,
+fn derive_season_specs(
+    install: &Install,
+    arcade_cards_doc: &JsonValue,
+    extracted_maps: &JsonValue,
+) -> Result<Vec<SeasonSpec>> {
+    let mut maps_by_mode: HashMap<u64, BTreeSet<u64>> = HashMap::new();
+    if let Some(raw_maps) = extracted_maps.as_object() {
+        for item in raw_maps.values() {
+            let Some(obj) = item.as_object() else {
+                continue;
+            };
+            if obj.get("State").and_then(JsonValue::as_str) == Some("Disabled") {
+                continue;
+            }
+            let Some(map_guid) = obj
+                .get("MapGUID")
+                .and_then(JsonValue::as_str)
+                .and_then(parse_guid)
+            else {
+                continue;
+            };
+            if (map_guid >> 48) != 0x0800 {
+                continue;
+            }
+            if let Some(modes) = obj.get("GameModes").and_then(JsonValue::as_array) {
+                for m in modes {
+                    if let Some(mg) = m
+                        .get("GUID")
+                        .or_else(|| m.get("GameModeGUID"))
+                        .and_then(JsonValue::as_str)
+                        .and_then(parse_guid)
+                    {
+                        maps_by_mode
+                            .entry(mg & 0xFFFF_FFFF_FFFF)
+                            .or_default()
+                            .insert(map_guid);
+                    }
+                }
+            }
+        }
     }
+
+    let mut specs = Vec::new();
+    let card_guids = install.guids(0x0C7);
+    for (card_guid, res) in install.stu_all(&card_guids) {
+        let Ok(asset) = res else {
+            continue;
+        };
+        let Some(root) = asset.instance(0x2B80_93CD) else {
+            continue;
+        };
+        let card_id = CARD_BASE | (card_guid & 0xFFFF_FFFF_FFFF);
+        let key = format!("0x{:X}", card_guid & 0xFFFF_FFFF_FFFF);
+        let card_doc = arcade_cards_doc.get(&key);
+        let has_roles = card_doc
+            .and_then(|c| c.get("roles"))
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let is_competitive = root.u64("m_157AF68C") == Some(1);
+        if !is_competitive {
+            continue;
+        }
+        let meta = root.get("m_2226CBD8").and_then(|v| asset.resolve(v));
+        let title = meta.map(|m| m.guid("m_1E4E5957")).unwrap_or(0);
+        let subtitle = meta.map(|m| m.guid("m_B804C4DB")).unwrap_or(0);
+        let banner = meta.map(|m| m.guid("m_21EB3E73")).unwrap_or(0);
+        let placements = meta
+            .and_then(|m| m.u64("m_82AA08B4"))
+            .unwrap_or(if has_roles { 5 } else { 10 });
+        let top500_min = meta
+            .and_then(|m| m.u64("m_AE69132D"))
+            .unwrap_or(if has_roles { 25 } else { 50 });
+        let parent = root.guid("m_2593569C");
+        let is_main = root.u64("m_0BB1E4C3") == Some(1);
+        let is_event = root.u64("m_042CE0C5") == Some(1);
+        let season = if parent == 0 && is_main {
+            root.i64("m_rankedSeason")
+                .filter(|&n| n > 0)
+                .map(|n| n as u64)
+                .or_else(|| root.u64("m_rankedSeason").filter(|&n| n > 0))
+                .or_else(|| {
+                    install.english_string(title).and_then(|s| {
+                        s.split_whitespace()
+                            .rev()
+                            .find_map(|tok| tok.parse::<u64>().ok())
+                    })
+                })
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let running = is_main || is_event;
+        let rewards: Vec<u64> = meta
+            .and_then(|m| m.stored(0x5BB8_DFF3))
+            .and_then(|v| match v {
+                Value::Array(items) => {
+                    let mut out = Vec::new();
+                    for item in items {
+                        let Some(tier) = asset.resolve(item) else {
+                            continue;
+                        };
+                        let Some(bag) = tier.stored(0xDB80_3F2F).and_then(|v| asset.resolve(v))
+                        else {
+                            continue;
+                        };
+                        if let Some(Value::Array(guids)) = bag.stored(0xDB80_3F2F) {
+                            if let Some(Value::Guid(g)) = guids
+                                .iter()
+                                .find(|g| matches!(g, Value::Guid(id) if *id != 0))
+                            {
+                                out.push(*g);
+                            }
+                        }
+                    }
+                    (!out.is_empty()).then_some(out)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| match root.get("m_B1449DF7") {
+                Some(Value::Array(items)) => items
+                    .iter()
+                    .filter_map(|v| match v {
+                        Value::Guid(g) if *g != 0 => Some(*g),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            });
+        let mut maps = BTreeSet::new();
+        let rulesets_val = root.stored(0x4EEA_6AF4).or_else(|| root.get("m_rulesets"));
+        if let Some(Value::Array(rulesets)) = rulesets_val {
+            for r in rulesets {
+                if let Value::Guid(rs_guid) = *r {
+                    if let Ok(rs_asset) = install.stu(rs_guid) {
+                        if let Some(rs_root) = rs_asset.root() {
+                            let mode_guid = rs_root
+                                .stored(0xEB4F_2408)
+                                .and_then(|v| rs_asset.resolve(v))
+                                .map(|inner| match inner.stored(0xEB4F_2408) {
+                                    Some(Value::Guid(g)) => *g,
+                                    _ => 0,
+                                })
+                                .filter(|&g| g != 0)
+                                .unwrap_or_else(|| rs_root.guid("m_gamemode"));
+                            let key = mode_guid & 0xFFFF_FFFF_FFFF;
+                            if let Some(found) = maps_by_mode.get(&key) {
+                                maps.extend(found.iter().copied());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let roles = if has_roles {
+            vec![TANK, DAMAGE, SUPPORT]
+        } else {
+            vec![0]
+        };
+        specs.push(SeasonSpec {
+            card_id,
+            season,
+            parent,
+            children: Vec::new(),
+            roles,
+            running,
+            title,
+            subtitle,
+            banner,
+            tier_rewards: rewards.iter().copied().take(7).collect(),
+            placement_rewards: Vec::new(),
+            top500_rewards: Vec::new(),
+            maps: maps.into_iter().collect(),
+            dates: [0, 0, 0, 0],
+            top500_min,
+            placements,
+        });
+    }
+    // Populate children from derived parent links and sort active numbered seasons first.
+    let parent_links: Vec<(u64, u64)> = specs
+        .iter()
+        .filter(|s| s.parent != 0)
+        .map(|s| (s.parent, s.card_id))
+        .collect();
+    for (parent_id, child_id) in parent_links {
+        if let Some(parent) = specs.iter_mut().find(|s| s.card_id == parent_id) {
+            if !parent.children.contains(&child_id) {
+                parent.children.push(child_id);
+            }
+        }
+    }
+    // Keep active competitive cards: numbered seasons, parent-linked child queues
+    // (Open Queue), running event cards with maps, or rewarded competitive cards
+    // backed by derived mode maps (e.g. Competitive CTF 0x01C3).
+    specs.retain(|s| {
+        (s.running && (s.season > 0 || s.parent != 0 || !s.maps.is_empty()))
+            || (!s.tier_rewards.is_empty() && !s.maps.is_empty())
+    });
+    specs.sort_by(|a, b| {
+        b.season
+            .cmp(&a.season)
+            .then_with(|| a.card_id.cmp(&b.card_id))
+    });
+    if specs.is_empty() {
+        return Err(asset_error(
+            "no competitive season cards derived from 0x0C7",
+        ));
+    }
+    Ok(specs)
 }
 
 fn load_or_derive(
@@ -351,7 +409,7 @@ pub fn derive(install: &Install, out: &Path) -> Result<Vec<Output>> {
     let hero_24900 =
         build_hero_catalog(&schemas, &game_heroes, &extracted_heroes, &extracted_items)?;
     let custom_23301 = build_custom_games_maps(&extracted_maps)?;
-    let ranked_36300 = build_ranked_state(&schemas)?;
+    let ranked_36300 = build_ranked_state(install, &schemas, &arcade_cards_doc, &extracted_maps)?;
     let config_36600 = json!({"+0x78": [
         {"+0x0": SUPPORTED_BUILDS_KEY, "+0x8": format!("[{CLIENT_BUILD}]")},
         {"+0x0": SHOW_CLOSED_CAPTION_OPTION_KEY, "+0x8": "true"},
@@ -773,13 +831,12 @@ fn ranked_card(card_id: u64, roles: &[u64]) -> JsonValue {
     })
 }
 
-fn ranked_season_entry(schemas: &JsonValue, card_id: u64) -> Result<JsonValue> {
+fn ranked_season_entry(schemas: &JsonValue, spec: &SeasonSpec) -> Result<JsonValue> {
     let hist_schema = field_by_off(&schemas[RANKED]["36300"], 0x98)
         .and_then(|f| f.get("fields"))
         .and_then(JsonValue::as_array)
         .ok_or_else(|| asset_error("missing RANKED:36300 +0x98 schema"))?;
     let mut entry = default_struct(hist_schema);
-    let spec = season_spec(card_id).ok_or_else(|| asset_error("unknown ranked season card"))?;
     let tiers: Vec<JsonValue> = spec
         .tier_rewards
         .iter()
@@ -787,7 +844,7 @@ fn ranked_season_entry(schemas: &JsonValue, card_id: u64) -> Result<JsonValue> {
         .map(|(&reward, &(lo, hi))| json!({"+0x0": [reward], "+0x18": lo, "+0x1C": hi}))
         .collect();
     entry.insert("+0x0".into(), JsonValue::Array(tiers));
-    entry.insert("+0x18".into(), json!(card_id));
+    entry.insert("+0x18".into(), json!(spec.card_id));
     entry.insert("+0x20".into(), json!({"+0x0": spec.dates[0]}));
     entry.insert("+0x28".into(), json!({"+0x0": spec.dates[1]}));
     entry.insert("+0x30".into(), json!({"+0x0": spec.dates[2]}));
@@ -807,30 +864,44 @@ fn ranked_season_entry(schemas: &JsonValue, card_id: u64) -> Result<JsonValue> {
     Ok(JsonValue::Object(entry))
 }
 
-fn build_ranked_state(schemas: &JsonValue) -> Result<JsonValue> {
-    let cards = vec![
-        ranked_card(ROLE_QUEUE, &[TANK, DAMAGE, SUPPORT]),
-        ranked_card(OPEN_QUEUE, &[0]),
-        ranked_card(COMPETITIVE_CTF, &[0]),
-    ];
-    let history = vec![
-        ranked_season_entry(schemas, ROLE_QUEUE)?,
-        ranked_season_entry(schemas, OPEN_QUEUE)?,
-        ranked_season_entry(schemas, COMPETITIVE_CTF)?,
-        ranked_season_entry(schemas, LUCIO_CUP)?,
-    ];
-    let running = vec![
-        json!({"+0x0": ROLE_QUEUE, "+0x8": 2_592_000.0, "+0xC": true}),
-        json!({"+0x0": OPEN_QUEUE, "+0x8": 2_592_000.0, "+0xC": true}),
-        json!({"+0x0": COMPETITIVE_CTF, "+0x8": 2_592_000.0, "+0xC": true}),
-    ];
+fn build_ranked_state_from_specs(schemas: &JsonValue, specs: &[SeasonSpec]) -> Result<JsonValue> {
+    let cards: Vec<JsonValue> = specs
+        .iter()
+        .filter(|s| s.running)
+        .map(|s| ranked_card(s.card_id, &s.roles))
+        .collect();
+    let history: Vec<JsonValue> = specs
+        .iter()
+        .map(|s| ranked_season_entry(schemas, s))
+        .collect::<Result<_>>()?;
+    let running: Vec<JsonValue> = specs
+        .iter()
+        .filter(|s| s.running)
+        .map(|s| json!({"+0x0": s.card_id, "+0x8": 2_592_000.0, "+0xC": true}))
+        .collect();
+    let all_ids: Vec<u64> = specs.iter().map(|s| s.card_id).collect();
+    let primary = specs
+        .iter()
+        .find(|s| s.running)
+        .map(|s| s.card_id)
+        .unwrap_or(ROLE_QUEUE);
     Ok(json!({
-        "+0x78": ROLE_QUEUE,
+        "+0x78": primary,
         "+0x80": {"+0x0": cards},
         "+0x98": history,
         "+0xB0": running,
-        "+0xC8": [ROLE_QUEUE, OPEN_QUEUE, COMPETITIVE_CTF, LUCIO_CUP],
+        "+0xC8": all_ids,
     }))
+}
+
+fn build_ranked_state(
+    install: &Install,
+    schemas: &JsonValue,
+    arcade_cards_doc: &JsonValue,
+    extracted_maps: &JsonValue,
+) -> Result<JsonValue> {
+    let specs = derive_season_specs(install, arcade_cards_doc, extracted_maps)?;
+    build_ranked_state_from_specs(schemas, &specs)
 }
 
 fn store_price(unlock: &JsonValue, source: &str) -> u64 {
@@ -994,16 +1065,12 @@ fn build_custom_games_maps(extracted_maps: &JsonValue) -> Result<Option<JsonValu
 }
 
 fn pick_default_unlock(candidates: &[(u64, String)]) -> u64 {
-    if candidates.is_empty() {
-        return 0;
-    }
-    for (guid, name) in candidates {
-        let lower = name.trim().to_lowercase();
-        if lower != "random" && lower != "随机" {
-            return *guid;
-        }
-    }
-    candidates[0].0
+    // Prefer the first non-zero unlock GUID deterministically without branching
+    // on localized display text.
+    candidates
+        .iter()
+        .find(|(guid, _)| *guid != 0)
+        .map_or(0, |(guid, _)| *guid)
 }
 
 fn build_hero_catalog(
@@ -1264,4 +1331,46 @@ fn build_progression(schemas: &JsonValue, extracted_general: &JsonValue) -> Resu
     }
 
     Ok(JsonValue::Object(prog))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranked_state_builds_from_arbitrary_derived_season_specs() {
+        let schemas = json!({
+            "2372A2E8": {
+                "36300": [
+                    { "type": 14, "off": 0x98, "count": -1, "array": true, "fields": [] }
+                ]
+            }
+        });
+        let specs = vec![SeasonSpec {
+            card_id: CARD_BASE | 0x999,
+            season: 41,
+            parent: 0,
+            children: Vec::new(),
+            roles: vec![TANK, DAMAGE, SUPPORT],
+            running: true,
+            title: 0x1111,
+            subtitle: 0x2222,
+            banner: 0x3333,
+            tier_rewards: vec![1, 2, 3],
+            placement_rewards: vec![4],
+            top500_rewards: vec![5],
+            maps: vec![0x0800_0000_0000_00D4],
+            dates: [10, 20, 30, 40],
+            top500_min: 25,
+            placements: 5,
+        }];
+        let ranked = build_ranked_state_from_specs(&schemas, &specs).unwrap();
+        assert_eq!(ranked["+0x78"], json!(CARD_BASE | 0x999));
+        assert_eq!(ranked["+0x98"][0]["+0x118"], json!(41));
+        assert_eq!(
+            ranked["+0x98"][0]["+0xD8"],
+            json!([0x0800_0000_0000_00D4u64])
+        );
+        assert_eq!(ranked["+0xC8"], json!([CARD_BASE | 0x999]));
+    }
 }

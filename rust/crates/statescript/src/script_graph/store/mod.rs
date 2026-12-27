@@ -129,6 +129,18 @@ pub struct ModeScripts {
     pub teams: BTreeMap<u8, TeamScripts>,
 }
 
+impl ModeScripts {
+    /// Whether this mode is an asymmetric PvE encounter (e.g. Junkenstein or
+    /// Archives), where team 0 has an authored defender body graph and team 1
+    /// has no player body graph. Excludes Practice Range / Play vs AI, which
+    /// set `pve: true` with symmetric team body graphs.
+    pub fn is_pve_encounter(&self) -> bool {
+        self.pve
+            && self.teams.get(&0).and_then(|team| team.body).is_some()
+            && self.teams.get(&1).and_then(|team| team.body).is_none()
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct TeamScripts {
     #[serde(default, deserialize_with = "optional_graph_index")]

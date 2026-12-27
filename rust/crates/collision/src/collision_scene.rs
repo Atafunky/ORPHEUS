@@ -511,30 +511,26 @@ impl CollisionScene {
         let max_dist = wall.map_or(length, |hit| hit.distance);
         let mut hit_breakables = Vec::new();
         let mut skip_placements = HashSet::new();
-        for _ in 0..16 {
-            let Some(hit) = self.cast_ray_filtered(
-                origin,
-                direction,
-                max_dist,
-                category,
-                |tri| match self.triangle_breakable_placement(tri) {
-                    Some(placement) => {
-                        !skip_placements.contains(&placement)
-                            && !breakables.is_some_and(|state| state.is_broken(placement))
-                    }
-                    None => false,
-                },
-                |round| match self.round_breakable_placement(round) {
-                    Some(placement) => {
-                        !skip_placements.contains(&placement)
-                            && !breakables.is_some_and(|state| state.is_broken(placement))
-                    }
-                    None => false,
-                },
-            )?
-            else {
-                break;
-            };
+        while let Some(hit) = self.cast_ray_filtered(
+            origin,
+            direction,
+            max_dist,
+            category,
+            |tri| match self.triangle_breakable_placement(tri) {
+                Some(placement) => {
+                    !skip_placements.contains(&placement)
+                        && !breakables.is_some_and(|state| state.is_broken(placement))
+                }
+                None => false,
+            },
+            |round| match self.round_breakable_placement(round) {
+                Some(placement) => {
+                    !skip_placements.contains(&placement)
+                        && !breakables.is_some_and(|state| state.is_broken(placement))
+                }
+                None => false,
+            },
+        )? {
             let Some(placement) = self.ray_hit_breakable_placement(hit) else {
                 break;
             };
@@ -1334,5 +1330,38 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!((ray.distance - 6.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn cast_weapon_ray_pierces_more_than_sixteen_breakable_layers() {
+        let mut cache = fixture(true);
+        cache.header.breakable_model_shapes.insert(0, vec![0]);
+        cache.meshes = vec![wall(0.0, 30.0, TEAM0, 7)];
+        cache.models = vec![vec![Shape::Mesh {
+            mesh: wall(0.0, 0.0, TEAM0, 1),
+            mask: TEAM0,
+        }]];
+        cache.placements = (1..=20)
+            .map(|i| Placement {
+                model: 0,
+                group: 0,
+                translation: [0.0, 0.0, i as f32],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+                scale: [1.0; 3],
+            })
+            .collect();
+        let scene = CollisionScene::expanded_rays(&cache, &BTreeSet::new(), identity()).unwrap();
+        let state = BreakableState::new();
+
+        let hit = scene
+            .cast_weapon_ray(ORIGIN, FORWARD, 40.0, TEAM0, Some(&state))
+            .unwrap();
+        assert_eq!(hit.breakables.len(), 20);
+        for (i, &(dist, idx)) in hit.breakables.iter().enumerate() {
+            assert_eq!(idx, i);
+            assert!((dist - (i + 1) as f64).abs() < 1e-5);
+        }
+        let solid = hit.wall.expect("solid wall behind all 20 breakables");
+        assert!((solid.distance - 30.0).abs() < 1e-5);
     }
 }

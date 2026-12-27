@@ -12,11 +12,7 @@ use std::{
     fs,
     io::Write,
     path::Path,
-    sync::{
-        Mutex,
-        atomic::{AtomicUsize, Ordering},
-    },
-    thread,
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use lzma_rust2::{XzOptions, XzWriter};
@@ -35,7 +31,6 @@ pub const RAY_PROP_SCOPE: &str = "indexed-static-models";
 
 const ENTITY_CHUNK_TYPE: u64 = 0x0B;
 const COLLISION_CHUNK_TYPE: u64 = 0x11;
-const PRACTICE_RANGE_NAME: &str = "Practice Range";
 
 const KIND_SPHERE: u8 = 0;
 const KIND_CAPSULE: u8 = 1;
@@ -128,102 +123,84 @@ pub fn derive_with_progress(
         .collect();
     selected.sort_unstable();
 
+    type CollisionJob = (String, Vec<u8>, Vec<u8>);
     let props_index = PropsIndex::parse(&collision_props)?;
-    let mut model_cache: ModelCache = HashMap::new();
-    let mut jobs: Vec<(String, Vec<u8>, Vec<u8>)> = Vec::with_capacity(selected.len() * 2);
-
-    for map_guid in selected {
-        let map_hex = guid_hex(map_guid);
-        let name = if map_guid == PRACTICE_RANGE_MAP {
-            PRACTICE_RANGE_NAME.to_owned()
-        } else {
-            map_table
+    let prep_done = AtomicUsize::new(0);
+    let total_maps = selected.len().max(1);
+    progress.report(0, total_maps, "preparing map collision");
+    let per_map_jobs: Vec<Vec<CollisionJob>> =
+        crate::parallel::parallel_try_map_ordered(&selected, |_idx, &map_guid| -> Result<_> {
+            let mut local_cache: ModelCache = HashMap::new();
+            let map_hex = guid_hex(map_guid);
+            let name = map_table
                 .get(&map_hex)
                 .and_then(|row| row.get("name"))
                 .and_then(Json::as_str)
                 .filter(|s| !s.is_empty())
-                .map_or_else(|| format!("0x{map_guid:X}"), str::to_owned)
-        };
-        let ckey = keys_table
-            .get(&map_hex)
-            .and_then(|row| row.get("ckey"))
-            .and_then(Json::as_str)
-            .ok_or_else(|| asset_error(format!("missing collision ckey for {map_hex}")))?;
+                .map_or_else(|| format!("0x{map_guid:X}"), str::to_owned);
+            let ckey = keys_table
+                .get(&map_hex)
+                .and_then(|row| row.get("ckey"))
+                .and_then(Json::as_str)
+                .ok_or_else(|| asset_error(format!("missing collision ckey for {map_hex}")))?;
 
-        let chunk_bytes = install.raw(chunk_guid(map_guid))?;
-        let placed = if props_index.maps.contains(&map_guid) {
-            let entity_bytes = install.raw(entity_chunk_guid(map_guid))?;
-            prop_shapes::placements(&entity_bytes)
-        } else {
-            Vec::new()
-        };
-
-        for ray_geometry in [false, true] {
-            let (header_bytes, raw_payload) = prepare_map_payload(
-                install,
-                map_guid,
-                &name,
-                ckey,
-                &chunk_bytes,
-                &placed,
-                &props_index,
-                &mut model_cache,
-                ray_geometry,
-            )?;
-            let index = map_guid & 0xFFFF_FFFF;
-            let path = if ray_geometry {
-                format!("collision/{index:04X}.rays.col")
+            let chunk_bytes = install.raw(chunk_guid(map_guid))?;
+            let placed = if props_index.maps.contains(&map_guid) {
+                let entity_bytes = install.raw(entity_chunk_guid(map_guid))?;
+                prop_shapes::placements(&entity_bytes)
             } else {
-                format!("collision/{index:04X}.col")
+                Vec::new()
             };
-            jobs.push((path, header_bytes, raw_payload));
-        }
+
+            let mut local_jobs = Vec::with_capacity(2);
+            for ray_geometry in [false, true] {
+                let (header_bytes, raw_payload) = prepare_map_payload(
+                    install,
+                    map_guid,
+                    &name,
+                    ckey,
+                    &chunk_bytes,
+                    &placed,
+                    &props_index,
+                    &mut local_cache,
+                    ray_geometry,
+                )?;
+                let index = map_guid & 0xFFFF_FFFF;
+                let path = if ray_geometry {
+                    format!("collision/{index:04X}.rays.col")
+                } else {
+                    format!("collision/{index:04X}.col")
+                };
+                local_jobs.push((path, header_bytes, raw_payload));
+            }
+            let cur = prep_done.fetch_add(1, Ordering::Relaxed) + 1;
+            progress.report(
+                cur,
+                total_maps,
+                format!("prep {:04X}", map_guid & 0xFFFF_FFFF),
+            );
+            Ok(local_jobs)
+        })?;
+    let mut jobs: Vec<CollisionJob> = Vec::with_capacity(selected.len() * 2);
+    for pair in per_map_jobs {
+        jobs.extend(pair);
     }
 
     let total_jobs = jobs.len().max(1);
     progress.report(0, total_jobs, "compressing map .col");
-    let workers = thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(4)
-        .min(jobs.len().max(1));
-    let next = AtomicUsize::new(0);
     let completed = AtomicUsize::new(0);
-    let results: Vec<Mutex<Option<Result<Output>>>> =
-        (0..jobs.len()).map(|_| Mutex::new(None)).collect();
-
-    thread::scope(|scope| {
-        for _ in 0..workers {
-            let jobs_ref = &jobs;
-            let next_ref = &next;
-            let completed_ref = &completed;
-            let results_ref = &results;
-            scope.spawn(move || {
-                loop {
-                    let idx = next_ref.fetch_add(1, Ordering::Relaxed);
-                    if idx >= jobs_ref.len() {
-                        break;
-                    }
-                    let (ref path, ref header_bytes, ref raw_payload) = jobs_ref[idx];
-                    let res = compress_map_blob(header_bytes, raw_payload).map(|bytes| Output {
-                        path: path.clone(),
-                        bytes,
-                    });
-                    *results_ref[idx].lock().expect("result lock") = Some(res);
-                    let done = completed_ref.fetch_add(1, Ordering::Relaxed) + 1;
-                    progress.report(done, total_jobs, path.as_str());
-                }
-            });
-        }
-    });
-
-    let mut outputs = Vec::with_capacity(jobs.len());
-    for slot in results {
-        let res = slot
-            .into_inner()
-            .expect("result lock")
-            .expect("every job completed")?;
-        outputs.push(res);
-    }
+    let outputs: Vec<Output> = crate::parallel::parallel_try_map_ordered(
+        &jobs,
+        |_idx, (path, header_bytes, raw_payload)| -> Result<Output> {
+            let bytes = compress_map_blob(header_bytes, raw_payload)?;
+            let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+            progress.report(done, total_jobs, path.as_str());
+            Ok(Output {
+                path: path.clone(),
+                bytes,
+            })
+        },
+    )?;
 
     Ok(outputs)
 }

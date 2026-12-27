@@ -240,6 +240,18 @@ pub(super) fn collect_objective_placement_graphs(
                     }
                 }
             }
+        } else if field == "hero_target_console" {
+            if let Some(p) = val.get("placeable").and_then(Json::as_u64) {
+                placements.insert(p as u32);
+            }
+        } else if field == "practice_scene_placeables" {
+            if let Some(rows) = val.as_array() {
+                for row in rows {
+                    if let Some(p) = row.as_u64() {
+                        placements.insert(p as u32);
+                    }
+                }
+            }
         }
     }
     for placeable in placements {

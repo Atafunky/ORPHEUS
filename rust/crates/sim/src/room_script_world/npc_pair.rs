@@ -8,7 +8,6 @@ use serde_json::Value as Json;
 
 use super::RoomScriptWorld;
 use crate::{
-    game_content::is_junkenstein_mode,
     pve_encounter::messages::{
         BOSS_INTRO_ENDED, BOSS_INTRO_STARTED, DefenderMessage, DefenderSighting, SIGHTING,
         SIGHTING_TAGS, SightingSource,
@@ -89,7 +88,7 @@ impl RoomScriptWorld<'_> {
             return false;
         };
         site.entity == sub.entity
-            && is_junkenstein_mode(self.mode())
+            && self.env().has_encounter_mode
             && self
                 .graphs()
                 .enemy_body(sub.body_definition)
@@ -98,7 +97,7 @@ impl RoomScriptWorld<'_> {
 
     pub(super) fn npc_local_command_present(&self, site: Site) -> Option<bool> {
         let sub = self.subject_comp()?;
-        (site.entity == sub.entity && is_junkenstein_mode(self.mode())).then_some(false)
+        (site.entity == sub.entity && self.env().has_encounter_mode).then_some(false)
     }
 
     pub(super) fn npc_has_dynamic_map_rigid_bodies(&self, site: Site) -> Option<bool> {
@@ -185,6 +184,9 @@ impl RoomScriptWorld<'_> {
         frame: u32,
         ops: &[crate::script_init::VelocityOp],
     ) -> bool {
+        if ops.is_empty() {
+            return self.npc_admits_velocity_ops(site);
+        }
         let mut applied = false;
         for &op in ops {
             let change = crate::mover::VelocityChange::from_script_op(op);
@@ -207,10 +209,15 @@ impl RoomScriptWorld<'_> {
             .vitals_comp()
             .is_some_and(|v| v.vitals.death().is_some());
         let npc = self.npc_pair_mut()?;
-        if dead || npc.control_records.scripted_motion.is_some() {
+        if dead
+            || npc.control_records.scripted_motion.len()
+                >= super::components::MAX_SCRIPTED_MOTION_QUEUE
+        {
             return Some(false);
         }
-        npc.control_records.scripted_motion = Some((frame, motion));
+        npc.control_records
+            .scripted_motion
+            .push_back((frame, motion));
         Some(true)
     }
 
@@ -318,7 +325,7 @@ impl RoomScriptWorld<'_> {
     }
 
     pub(super) fn npc_entity_velocity(&self, entity: u32) -> VelocityQuery {
-        if !is_junkenstein_mode(self.mode()) {
+        if !self.env().has_encounter_mode {
             return VelocityQuery::Unavailable;
         }
         if entity == 0 {
@@ -398,7 +405,7 @@ impl RoomScriptWorld<'_> {
 
     pub(super) fn npc_team_members(&self, team: u8) -> Option<u32> {
         let npc = self.npc_pair()?;
-        is_junkenstein_mode(self.mode()).then(|| {
+        self.env().has_encounter_mode.then(|| {
             if team == 0 {
                 npc.control_records.defenders.len() as u32
             } else {
@@ -560,7 +567,7 @@ impl RoomScriptWorld<'_> {
         let Some(body) = self.subject_comp().map(|s| s.entity) else {
             return false;
         };
-        if site.entity != body || site.entity == source || !is_junkenstein_mode(self.mode()) {
+        if site.entity != body || site.entity == source || !self.env().has_encounter_mode {
             return false;
         }
         let paused = self
@@ -577,7 +584,7 @@ impl RoomScriptWorld<'_> {
 
     pub(super) fn npc_combat_targets(&self, site: Site, config: &Json) -> Option<Vec<u32>> {
         let sub = self.subject_comp()?;
-        if site.entity != sub.entity || !is_junkenstein_mode(self.mode()) {
+        if site.entity != sub.entity || !self.env().has_encounter_mode {
             return None;
         }
         let primary = &config["m_9C7BD8B8"];
@@ -625,7 +632,7 @@ impl RoomScriptWorld<'_> {
         let Some((body, controller)) = self.subject_comp().map(|s| (s.entity, s.controller)) else {
             return false;
         };
-        if site.entity != body || !is_junkenstein_mode(self.mode()) {
+        if site.entity != body || !self.env().has_encounter_mode {
             return false;
         }
         let Some(npc) = self.npc_pair_mut() else {
@@ -661,7 +668,7 @@ impl RoomScriptWorld<'_> {
         let Some(body) = self.subject_comp().map(|s| s.entity) else {
             return false;
         };
-        if !is_junkenstein_mode(self.mode()) || site.entity != body || message != SIGHTING {
+        if !self.env().has_encounter_mode || site.entity != body || message != SIGHTING {
             return false;
         }
         let contains = self
@@ -705,7 +712,7 @@ impl RoomScriptWorld<'_> {
         let Some((body, controller)) = self.subject_comp().map(|s| (s.entity, s.controller)) else {
             return false;
         };
-        let is_junk = is_junkenstein_mode(self.mode());
+        let is_junk = self.env().has_encounter_mode;
         if (site.entity, target, message) == (body, GAME_MODE_ENTITY, BOSS_INTRO_STARTED)
             && is_junk
             && parameters.len() == 1
@@ -773,7 +780,7 @@ impl RoomScriptWorld<'_> {
         let Some((body, controller)) = self.subject_comp().map(|s| (s.entity, s.controller)) else {
             return false;
         };
-        if (caller.entity, target) != (controller, body) || !is_junkenstein_mode(self.mode()) {
+        if (caller.entity, target) != (controller, body) || !self.env().has_encounter_mode {
             return false;
         }
         let Some(npc) = self.npc_pair_mut() else {
@@ -908,7 +915,7 @@ impl RoomScriptWorld<'_> {
         let Some(body) = self.subject_comp().map(|s| s.entity) else {
             return false;
         };
-        if site.entity != body || !is_junkenstein_mode(self.mode()) {
+        if site.entity != body || !self.env().has_encounter_mode {
             return false;
         }
         let aim = if let Some(degrees) = degrees {
@@ -979,24 +986,28 @@ impl RoomScriptWorld<'_> {
         let Some(body) = self.subject_comp().map(|s| s.entity) else {
             return false;
         };
-        if site.entity != body || !is_junkenstein_mode(self.mode()) {
+        if site.entity != body {
             return false;
         }
         let filter = if let Some(adjustment) = adjustment {
-            let Some(excluded_tags) = self
+            let excluded_tags = match self
                 .graphs()
                 .graph(site.graph)
                 .and_then(|graph| site.node.and_then(|pos| graph.node(pos)))
                 .and_then(|node| node.field("m_5CFFCBAE"))
-                .and_then(Json::as_array)
-                .filter(|tags| !tags.is_empty())
-                .and_then(|tags| {
-                    tags.iter()
+            {
+                Some(Json::Array(tags)) => {
+                    let Some(parsed) = tags
+                        .iter()
                         .map(|tag| asset_guid(tag).filter(|&guid| guid != 0))
                         .collect::<Option<Vec<_>>>()
-                })
-            else {
-                return false;
+                    else {
+                        return false;
+                    };
+                    parsed
+                }
+                None | Some(Json::Null) => Vec::new(),
+                Some(_) => return false,
             };
             Some(OutgoingDamageFilter {
                 adjustment,

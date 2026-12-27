@@ -84,6 +84,7 @@ pub struct PlayerBodyState {
     pub observer_create: Option<EntityUpdate>,
     pub respawn_at: Option<Duration>,
     pub(super) respawn_total_secs: f64,
+    pub(super) resurrect_pose: Option<([f64; 3], i32)>,
     pub last_buttons: u32,
     pub pending_pressed_buttons: u32,
     pub pending_released_buttons: u32,
@@ -136,6 +137,7 @@ impl PlayerBodyState {
             observer_create,
             respawn_at: None,
             respawn_total_secs: 0.0,
+            resurrect_pose: None,
             last_buttons: 0,
             pending_pressed_buttons: 0,
             pending_released_buttons: 0,
@@ -189,6 +191,11 @@ impl PlayerBodyState {
         self
     }
 
+    #[cfg(test)]
+    pub fn set_fixture_vitals(&mut self, vitals: Vitals) {
+        self.halted_vitals = Some(vitals);
+    }
+
     #[cfg(all(test, feature = "lua-mods"))]
     pub fn set_test_halted_vitals(&mut self, vitals: Vitals) {
         self.halted_vitals = Some(vitals);
@@ -209,7 +216,7 @@ impl PlayerBodyState {
         }
     }
 
-    pub(super) fn heal(&mut self, amount: f64) -> f64 {
+    pub(crate) fn heal(&mut self, amount: f64) -> f64 {
         match &mut self.runtime {
             Some(runtime) => runtime.heal(amount),
             None => self
@@ -537,6 +544,13 @@ impl RoomSimulation {
         if let Some(runtime) = state.runtime.as_mut() {
             if let Some(frame) = self.owner_startup_spatial_frame(owner) {
                 runtime.set_spatial_frame(frame);
+            }
+            if let Some(scale) = self.world.iter_entities().find_map(|e| {
+                e.get::<super::ecs_components::DuplicateStateComponent>()
+                    .filter(|d| d.owner == owner)
+                    .map(|d| d.ult_charge_scale)
+            }) {
+                runtime.set_ult_charge_scale(scale);
             }
             state.mover.set_authored_facing(runtime.authored_facing());
         }
@@ -1000,6 +1014,20 @@ impl RoomSimulation {
                 state.respawn_at = Some(due);
             }
         }
+    }
+
+    pub fn schedule_player_resurrect(&mut self, body: BodyId, position: [f64; 3], due: Duration) {
+        if let Some(state) = self.player_body_mut(body) {
+            if !state.alive() && state.respawn_at.is_none() {
+                let yaw = state.mover.pose().yaw;
+                state.resurrect_pose = Some((position, yaw));
+                state.respawn_at = Some(due);
+            }
+        }
+    }
+
+    pub fn take_player_resurrect_pose(&mut self, body: BodyId) -> Option<([f64; 3], i32)> {
+        self.player_body_mut(body)?.resurrect_pose.take()
     }
 
     pub fn pending_player_respawn(&self, body: BodyId) -> Option<Duration> {

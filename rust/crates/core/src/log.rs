@@ -96,8 +96,16 @@ pub fn set_log_file(path: impl AsRef<Path>) -> io::Result<PathBuf> {
     }
     if path.is_file() {
         let prev = rotated_prev_path(&path);
-        let _ = fs::remove_file(&prev);
-        let _ = fs::rename(&path, &prev);
+        if let Err(err) = fs::remove_file(&prev) {
+            if err.kind() != io::ErrorKind::NotFound {
+                eprintln!("log rotate remove {}: {err}", prev.display());
+            }
+        }
+        if let Err(err) = fs::rename(&path, &prev) {
+            if err.kind() != io::ErrorKind::NotFound {
+                eprintln!("log rotate rename {}: {err}", path.display());
+            }
+        }
     }
     let file = OpenOptions::new()
         .create(true)
@@ -173,8 +181,12 @@ pub fn emit(level: LogLevel, target: &str, args: fmt::Arguments<'_>) {
     eprintln!("{line}");
     if let Ok(mut slot) = LOG_FILE.lock() {
         if let Some((_, file)) = slot.as_mut() {
-            let _ = writeln!(file, "{line}");
-            let _ = file.flush();
+            if let Err(err) = writeln!(file, "{line}") {
+                eprintln!("log write failed: {err}");
+            }
+            if let Err(err) = file.flush() {
+                eprintln!("log flush failed: {err}");
+            }
         }
     }
 }
@@ -279,6 +291,8 @@ mod tests {
         assert!(first_body.contains("first run"), "{first_body}");
         assert!(second_body.contains("second run"), "{second_body}");
 
-        let _ = fs::remove_dir_all(&dir);
+        if let Err(err) = fs::remove_dir_all(&dir) {
+            eprintln!("test cleanup remove {}: {err}", dir.display());
+        }
     }
 }

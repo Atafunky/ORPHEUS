@@ -604,10 +604,12 @@ pub(super) fn build_world_query_table<'scope, 'env>(
         scope.create_function(move |lua, (origin, dir, max_dist): (Table, Table, f64)| {
             let origin = read_vec3_table(&origin)?;
             let dir = read_vec3_table(&dir)?;
-            let max_dist = if max_dist.is_finite() && max_dist > 0.0 {
-                max_dist.clamp(0.01, 500.0)
+            let max_dist = if max_dist.is_finite() && max_dist > 0.0 && max_dist <= 500.0 {
+                max_dist
             } else {
-                50.0
+                return Err(mlua::Error::RuntimeError(format!(
+                    "raycast max_dist must be finite and in (0, 500], got {max_dist}"
+                )));
             };
             let out = lua.create_table()?;
             if let Some(hit) = world.raycast(origin, dir, max_dist) {
@@ -639,10 +641,12 @@ pub(super) fn build_world_query_table<'scope, 'env>(
         scope.create_function(
             move |lua, (center, radius, team): (Table, f64, Option<i64>)| {
                 let center = read_vec3_table(&center)?;
-                let radius = if radius.is_finite() && radius >= 0.0 {
-                    radius.min(500.0)
+                let radius = if radius.is_finite() && (0.0..=500.0).contains(&radius) {
+                    radius
                 } else {
-                    0.0
+                    return Err(mlua::Error::RuntimeError(format!(
+                        "players_in_radius radius must be finite and in [0, 500], got {radius}"
+                    )));
                 };
                 let team = team.and_then(|t| u8::try_from(t).ok());
                 let list = lua.create_table()?;
@@ -987,21 +991,36 @@ pub(super) fn parse_single_action(table: &Table) -> Result<ModAction, ModScriptE
             scale: parse_bounded_scale_field(table, "scale")?,
         }),
         "play_emote" => {
-            let slot = parse_optional_u8_field(table, "slot")?.unwrap_or(0).min(3);
+            let slot = parse_optional_u8_field(table, "slot")?.unwrap_or(0);
+            if slot > 3 {
+                return Err(ModScriptError::InvalidAction(format!(
+                    "play_emote `slot` must be in 0..=3, got {slot}"
+                )));
+            }
             Ok(ModAction::PlayEmote {
                 entity: parse_u32_field(table, "entity")?,
                 slot,
             })
         }
         "play_voiceline" => {
-            let slot = parse_optional_u8_field(table, "slot")?.unwrap_or(0).min(3);
+            let slot = parse_optional_u8_field(table, "slot")?.unwrap_or(0);
+            if slot > 3 {
+                return Err(ModScriptError::InvalidAction(format!(
+                    "play_voiceline `slot` must be in 0..=3, got {slot}"
+                )));
+            }
             Ok(ModAction::PlayVoiceline {
                 entity: parse_u32_field(table, "entity")?,
                 slot,
             })
         }
         "place_spray" => {
-            let slot = parse_optional_u8_field(table, "slot")?.unwrap_or(0).min(3);
+            let slot = parse_optional_u8_field(table, "slot")?.unwrap_or(0);
+            if slot > 3 {
+                return Err(ModScriptError::InvalidAction(format!(
+                    "place_spray `slot` must be in 0..=3, got {slot}"
+                )));
+            }
             Ok(ModAction::PlaceSpray {
                 entity: parse_u32_field(table, "entity")?,
                 slot,

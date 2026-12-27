@@ -1078,13 +1078,16 @@ fn prepared_control_transitions_and_retires_each_native_presenter() {
         deliver(&mut world, &scene, 0, 218.0);
         let round = scene.control_round().unwrap();
         let actions = presentation::control::actions(
+            scene.objective_presentation().unwrap().0,
+            scene.map().mode_guid,
             &old_audio,
             &world.payload_audio.unwrap(),
             &old_mode,
             round,
             0.0,
             0.0,
-        );
+        )
+        .unwrap();
         let expected_actions = expected["round_end_mode_actions"].as_array().unwrap();
         assert_eq!(
             actions,

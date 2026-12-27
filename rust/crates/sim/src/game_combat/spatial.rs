@@ -254,6 +254,10 @@ impl RoomSpatialFrame {
         Some(self.script_targets.get(&entity)?.velocity)
     }
 
+    pub(crate) fn actor_knockback_scale(&self, entity: u32) -> Option<f64> {
+        self.knockback_scales.get(&entity).copied()
+    }
+
     pub(crate) fn actor_variable(&self, entity: u32, id: u32) -> Option<crate::script_wire::Value> {
         if let Some(target) = self.script_targets.get(&entity) {
             return target
@@ -573,6 +577,17 @@ impl RoomSpatialFrame {
     /// Opaque room-local identity from the same frozen actor admission as queries.
     pub(crate) fn actor_identity(&self, entity: u32) -> Option<u64> {
         Some(self.actor_sample(entity)?.1.entity.to_bits())
+    }
+
+    pub(crate) fn actor_aim_point(&self, entity: u32) -> Option<Vec3> {
+        let (candidate, _) = self.actor_sample(entity)?;
+        let target = self.actor_target_pose(entity, candidate.position);
+        let [_, top] = target.segment();
+        Some([
+            target.feet[0],
+            (target.feet[1] + target.eye).min(top[1]),
+            target.feet[2],
+        ])
     }
 
     pub(in crate::game_combat) fn actor_sample(

@@ -7,8 +7,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
+        let initial_filter = {
+            let primary = field(&node.fields, "m_filter");
+            if !primary.is_null() {
+                primary
+            } else {
+                field(&node.fields, "m_3D667CE3")
+            }
+        };
+        let is_hostile_filter = initial_filter.get("m_89831602").and_then(Json::as_u64) == Some(1)
+            || initial_filter.get("m_66747E7D").and_then(Json::as_u64) == Some(2);
         if field(&node.fields, "m_8DCA77B6").is_null()
             && !field(&node.fields, "m_05BE62DD").is_null()
+            && !is_hostile_filter
         {
             let radius = self
                 .creation_scalar(
@@ -25,22 +36,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return self.publish_tracked_targets(key, node, targets);
             }
         }
-        let Some(Value::Entity(origin)) = self.creation_scalar(
-            key.instance,
-            node,
-            field(&node.fields, "m_8DCA77B6"),
-            Value::Null,
-        )?
-        else {
+        let origin_field = field(&node.fields, "m_8DCA77B6");
+        let offset_field = field(&node.fields, "m_05BE62DD");
+        let origin = if origin_field.is_null() && !offset_field.is_null() {
+            0
+        } else if let Some(Value::Entity(origin)) =
+            self.creation_scalar(key.instance, node, origin_field, Value::Null)?
+        {
+            origin
+        } else {
             self.report(site, Issue::UnsupportedField("tracked target origin"));
             return Ok(());
         };
-        let Some(Value::Vector(offset)) = self.creation_scalar(
-            key.instance,
-            node,
-            field(&node.fields, "m_05BE62DD"),
-            Value::Vector([0.0; 3]),
-        )?
+        let Some(Value::Vector(offset)) =
+            self.creation_scalar(key.instance, node, offset_field, Value::Vector([0.0; 3]))?
         else {
             self.report(site, Issue::UnsupportedField("tracked target offset"));
             return Ok(());
@@ -88,10 +97,27 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             };
             return self.publish_tracked_targets(key, node, targets);
         }
+        let sight_origin_field = field(&node.fields, "m_D59188D5");
+        let sight_origin = if !visible || sight_origin_field.is_null() {
+            None
+        } else {
+            match self.evaluate(key.instance, node, sight_origin_field, None) {
+                Some(Value::Vector(v)) if v.iter().all(|a| a.is_finite()) => Some(v),
+                _ => return self.publish_tracked_targets(key, node, Vec::new()),
+            }
+        };
         let candidates: Option<Vec<crate::script_init::TrackedTarget>> = if visible {
             self.world
                 .swept_tracked_targets(
-                    site, origin, offset, None, false, radius, None, true, filter,
+                    site,
+                    origin,
+                    offset,
+                    None,
+                    false,
+                    radius,
+                    sight_origin,
+                    true,
+                    filter,
                 )
                 .or_else(|| {
                     self.world
@@ -225,66 +251,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         self.state_mut(key)
             .expect("tracked target state")
             .tracked_targets = targets;
-        self.register_tick(key, self.machine.now_ms);
-        Ok(())
-    }
-
-    pub(in crate::script_init) fn refresh_deadeye_effects(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-    ) -> Result<(), InitFault> {
-        const REAPPLY: u64 = 0x0240_0000_0000_000f;
-        let site = self.site(key.instance, node);
-        let effect_guid = node.field("m_A76A8CF6.m_A76A8CF6").and_then(asset_guid);
-        let target_graph = effect_guid
-            .and_then(|guid| self.world.status_script_graph(guid))
-            .or_else(|| self.graphs.deadeye_target_graph(REAPPLY));
-        let param_id = node
-            .field("m_params[0].m_B5051BCE")
-            .and_then(asset_guid)
-            .and_then(|guid| u32::try_from(guid & 0xffff_ffff).ok())
-            .unwrap_or(92);
-        let targets_field = field(&node.fields, "m_targets");
-        let raw_targets = if !targets_field.is_null() {
-            self.evaluate(key.instance, node, targets_field, Some(key))
-                .unwrap_or_else(|| stored(&self.machine.snapshot, VarKey::Entity(2551)))
-        } else {
-            stored(&self.machine.snapshot, VarKey::Entity(2551))
-        };
-        let selected = match (target_graph, raw_targets) {
-            (Some(graph), Value::Array(values)) if self.graphs.graph(graph).is_some() => values
-                .into_iter()
-                .filter_map(|value| match value {
-                    Value::Entity(entity) if self.world.entity_alive(site, entity) => Some(entity),
-                    _ => None,
-                })
-                .collect::<Vec<_>>(),
-            _ => Vec::new(),
-        };
-        self.retain_target_children(key, &selected)?;
-        if let Some(target_graph) = target_graph {
-            for entity in selected {
-                let Some(child) =
-                    self.ensure_target_child(key, entity, target_graph, false, None, || {
-                        Variables::from([
-                            (536, Value::Entity(entity)),
-                            (SCRIPT_SOURCE, Value::Entity(site.entity)),
-                        ])
-                    })?
-                else {
-                    continue;
-                };
-                self.machine.queue_entries_from(
-                    self.graphs,
-                    Some(child),
-                    Some(site.entity),
-                    REAPPLY,
-                    Variables::from([(param_id, Value::Entity(entity))]),
-                    self.machine.now_ms,
-                )?;
-            }
-        }
         self.register_tick(key, self.machine.now_ms);
         Ok(())
     }
@@ -782,17 +748,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        let generic_player = self.world.admits_generic_player_runtime(site);
         let target_field = field(&node.fields, "m_FA3ECC43");
-        let target_ok = (generic_player && target_field.is_null())
+        let target_ok = target_field.is_null()
             || matches!(
                 self.evaluate(id, node, target_field, None),
                 Some(Value::Entity(target)) if target == site.entity
             );
         if !target_ok {
-            if !generic_player {
-                self.report(site, Issue::UnsupportedField("health pool target"));
-            }
+            self.report(site, Issue::UnsupportedField("health pool target"));
             return Ok(());
         }
         if wave_bonus {
@@ -802,12 +765,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .evaluate(id, node, field(&node.fields, "m_amount"), Some(key))
             .and_then(pool_number)
         else {
-            if !generic_player {
-                self.report(site, Issue::UnsupportedField("health pool capacity"));
-            }
+            self.report(site, Issue::UnsupportedField("health pool capacity"));
             return Ok(());
         };
-        if generic_player && (!maximum.is_finite() || maximum <= 0.0) {
+        if !maximum.is_finite() || maximum < 0.0 {
+            self.report(site, Issue::UnsupportedField("health pool capacity"));
             return Ok(());
         }
         if let Some((kind, identifier)) = named_temporary_pool(node, key.raw) {
@@ -824,16 +786,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     .add_temporary_shield(site, identifier, maximum, stacked)
             };
             let Some(pool) = pool_opt else {
-                if !generic_player {
-                    self.report(
-                        site,
-                        Issue::UnsupportedField(if kind == PoolKind::Armour {
-                            "temporary armour registration"
-                        } else {
-                            "temporary shield registration"
-                        }),
-                    );
-                }
+                self.report(
+                    site,
+                    Issue::UnsupportedField(if kind == PoolKind::Armour {
+                        "temporary armour registration"
+                    } else {
+                        "temporary shield registration"
+                    }),
+                );
                 return Ok(());
             };
             self.state_mut(key).expect("active temporary shield").kind =
@@ -853,23 +813,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             maximum
         } else {
             let Some(current) = self.evaluate(id, node, initial, None).and_then(pool_number) else {
-                if !generic_player {
-                    self.report(site, Issue::UnsupportedField("health pool initial amount"));
-                }
+                self.report(site, Issue::UnsupportedField("health pool initial amount"));
                 return Ok(());
             };
             current
         };
         let Some(kind) = pool_kind(field(&node.fields, "m_7E8B666C")) else {
-            if !generic_player {
-                self.report(site, Issue::UnsupportedField("health pool kind"));
-            }
+            self.report(site, Issue::UnsupportedField("health pool kind"));
             return Ok(());
         };
         let Some(pool) = self.world.add_health_pool(site, kind, maximum, current) else {
-            if !generic_player {
-                self.report(site, Issue::UnsupportedField("health pool registration"));
-            }
+            self.report(site, Issue::UnsupportedField("health pool registration"));
             return Ok(());
         };
         self.state_mut(key).expect("active health pool").kind =

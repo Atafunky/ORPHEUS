@@ -47,17 +47,17 @@ impl Vm<'_, '_, '_> {
             "STU_6C7C71D8" => {
                 // Wall wing-span probe: `m_692B766F` = total flanking pillar count (e.g. 4),
                 // `m_8CAE4EBD` = half-span distance, `m_182435FB` / `m_2B8E9543` = +dir / -dir float counts.
-                let total_flanks = self
+                let _total_flanks = self
                     .evaluate(id, node, field(&node.fields, "m_692B766F"), None)
                     .and_then(pool_number)
-                    .filter(|v| v.is_finite() && *v > 0.0)
-                    .unwrap_or(4.0);
-                let half_max = (total_flanks * 0.5).max(1.0);
-                let half_span = self
+                    .filter(|v| v.is_finite() && *v > 0.0);
+                let Some(half_span) = self
                     .evaluate(id, node, field(&node.fields, "m_8CAE4EBD"), None)
                     .and_then(pool_number)
                     .filter(|v| v.is_finite() && *v > 0.1)
-                    .unwrap_or((half_max + 0.5) * 1.6);
+                else {
+                    return Ok(());
+                };
                 let probe_origin = [origin[0], origin[1] + 0.5, origin[2]];
                 let pos_hit = self
                     .world
@@ -88,11 +88,14 @@ impl Vm<'_, '_, '_> {
             "STU_41484EE1" => {
                 // Vertical pillar clearance probe: `m_AB733228` = input max height,
                 // `m_179FED70` = output unobstructed height float.
-                let max_height = self
+                let Some(max_height) = self
                     .evaluate(id, node, field(&node.fields, "m_AB733228"), None)
                     .and_then(pool_number)
                     .filter(|v| v.is_finite() && *v > 0.1)
-                    .unwrap_or(3.5);
+                else {
+                    self.report(site, Issue::UnsupportedField("pillar clearance height"));
+                    return Ok(());
+                };
                 let probe_origin = [origin[0], origin[1] + 0.1, origin[2]];
                 let hit = self
                     .world
@@ -115,15 +118,16 @@ impl Vm<'_, '_, '_> {
                 clear_height > 0.1
             }
             _ => {
-                let range = ["m_BA42208A", "m_5154A0FD", "m_width"]
+                let Some(range) = ["m_BA42208A", "m_5154A0FD", "m_width"]
                     .iter()
                     .find_map(|f| {
                         self.evaluate(id, node, field(&node.fields, f), None)
                             .and_then(pool_number)
                     })
                     .filter(|r| r.is_finite() && *r > 0.5)
-                    .unwrap_or(30.0)
-                    .clamp(1.0, 60.0);
+                else {
+                    return Ok(());
+                };
                 let hit = self
                     .world
                     .spatial_ray_cast(site, self.machine.frame, origin, direction, range)

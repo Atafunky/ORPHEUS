@@ -18,7 +18,7 @@ pub const STIMULUS_HERO_SELECT: u64 = 0x0ee0_0000_0000_002b;
 pub const STIMULUS_RESPAWN: u64 = 0x0ee0_0000_0000_002c;
 pub const STIMULUS_HELLO: u64 = 0x0ee0_0000_0000_01cf;
 pub const STIMULUS_THANKS: u64 = 0x0ee0_0000_0000_01d0;
-pub const STIMULUS_FALL_SCREAM: u64 = 0x0ee0_0000_0000_074e;
+pub const STIMULUS_FALL_SCREAM: u64 = 0x0ee0_0000_0000_001e;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct Guid(u64);
@@ -411,16 +411,18 @@ impl ActorVoiceCatalog {
     }
 
     fn options_in_set(&self, set: &Guid, requested: &[Guid]) -> Option<VoiceOptions<'_>> {
-        let lines_by_stimulus = self.sets.get(set)?;
+        let lines_by_stimulus = self.sets.get(set);
+        let state_by_stimulus = self.state_conditioned_sets.get(set);
         requested.iter().find_map(|&stimulus| {
-            let lines = lines_by_stimulus.get(&stimulus)?;
-            let state_conditioned = self
-                .state_conditioned_sets
-                .get(set)
+            let lines = lines_by_stimulus
                 .and_then(|map| map.get(&stimulus))
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
-            (!lines.is_empty()).then_some(VoiceOptions {
+            let state_conditioned = state_by_stimulus
+                .and_then(|map| map.get(&stimulus))
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            (!lines.is_empty() || !state_conditioned.is_empty()).then_some(VoiceOptions {
                 stimulus,
                 lines,
                 state_conditioned,
@@ -666,6 +668,40 @@ mod tests {
         assert_eq!(
             opts.choose_with_context(&state_ctx, &mut |_| 0),
             Some((0x0EE0_0000_0000_000B, 0x0760_0000_0000_0030))
+        );
+    }
+
+    #[test]
+    fn resolves_fall_scream_and_state_conditioned_only_stimulus() {
+        assert_eq!(STIMULUS_FALL_SCREAM, 0x0ee0_0000_0000_001e);
+        let json = r#"{
+            "heroes": { "0x02E0000000000002": "0x0750000000000001" },
+            "skins": {},
+            "criteria": {},
+            "sets": {},
+            "state_conditioned_sets": {
+                "0x0750000000000001": {
+                    "0x0EE000000000001E": [
+                        {
+                            "guid": "0x0760000000000099",
+                            "weight": 1.0,
+                            "criterion": "0x0D800000000005FC"
+                        }
+                    ]
+                }
+            }
+        }"#;
+        let catalog: ActorVoiceCatalog = serde_json::from_str(json).unwrap();
+        let opts = catalog
+            .stimulus_options(0x02E0_0000_0000_0002, 0, STIMULUS_FALL_SCREAM)
+            .expect("state_conditioned_sets-only stimulus must resolve");
+        let fall_ctx = VoiceContext {
+            active_statescript_criteria: &[0x0D80_0000_0000_05FC],
+            ..VoiceContext::default()
+        };
+        assert_eq!(
+            opts.choose_with_context(&fall_ctx, &mut |_| 0),
+            Some((STIMULUS_FALL_SCREAM, 0x0760_0000_0000_0099))
         );
     }
 }

@@ -162,6 +162,7 @@ impl Vitals {
     }
 
     /// Returns `(base_health, armor, shields, temp_shields, temp_armor, maximum)`.
+    #[cfg(any(test, feature = "inspector", feature = "test-support"))]
     pub(crate) fn pool_breakdown(&self) -> (f64, f64, f64, f64, f64, f64) {
         let mut base = 0.0;
         let mut armor = 0.0;

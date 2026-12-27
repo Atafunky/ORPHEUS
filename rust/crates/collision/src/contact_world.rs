@@ -133,7 +133,7 @@ impl StaticShape {
         })
     }
 
-    fn with_placement(mut self, placement: usize, breakable: Option<u32>) -> Self {
+    pub(crate) fn with_placement(mut self, placement: usize, breakable: Option<u32>) -> Self {
         self.placement = Some(placement);
         self.breakable_placement = breakable.map(|id| id as usize);
         self
@@ -481,7 +481,7 @@ impl ContactWorld {
         probe: MeshProbe<'_>,
         breakables: Option<&BreakableState>,
     ) -> Result<Option<WorldHit>, PointSetSize> {
-        self.sweep_with_skin(probe, SKIN, breakables, false)
+        self.sweep_with_skin(probe, SKIN, breakables, false, false)
     }
 
     /// Sweep only the current room layer. Map geometry is queried separately.
@@ -490,7 +490,7 @@ impl ContactWorld {
         probe: MeshProbe<'_>,
         breakables: Option<&BreakableState>,
     ) -> Result<Option<WorldHit>, PointSetSize> {
-        self.sweep_with_skin(probe, SKIN, breakables, true)
+        self.sweep_with_skin(probe, SKIN, breakables, true, false)
     }
 
     /// Sweep weapon geometry using its authored radius in place of movement padding.
@@ -504,7 +504,15 @@ impl ContactWorld {
         probe: MeshProbe<'_>,
         breakables: Option<&BreakableState>,
     ) -> Result<Option<WorldHit>, PointSetSize> {
-        self.sweep_with_skin(probe, 0.0, breakables, false)
+        self.sweep_with_skin(probe, 0.0, breakables, false, false)
+    }
+
+    /// Sweep movement geometry, also reporting shapes that already touch or overlap `probe.start`.
+    pub fn scene_sweep_touching(
+        &self,
+        probe: MeshProbe<'_>,
+    ) -> Result<Option<WorldHit>, PointSetSize> {
+        self.sweep_with_skin(probe, SKIN, None, false, true)
     }
 
     fn sweep_with_skin(
@@ -513,6 +521,7 @@ impl ContactWorld {
         skin: f32,
         breakables: Option<&BreakableState>,
         layer_only: bool,
+        hit_touching: bool,
     ) -> Result<Option<WorldHit>, PointSetSize> {
         if probe.points.is_empty() || probe.points.len() > usize::from(u8::MAX) {
             return Err(PointSetSize);
@@ -556,7 +565,7 @@ impl ContactWorld {
             let options = CastOptions {
                 translation,
                 max_fraction,
-                hit_touching: false,
+                hit_touching,
                 shrink: false,
             };
             let cast = |points, radius| {

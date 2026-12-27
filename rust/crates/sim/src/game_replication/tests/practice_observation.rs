@@ -303,6 +303,36 @@ fn prepared_pvp_nonlethal_hits_keep_both_owner_streams_running() {
 fn exercise_pvp_nonlethal_hits(scene: &mut PreparedScene, heroes: [u64; 2], damage: f64) {
     use crate::{game_clock::TICK_PERIOD, script_stream::OWNER_SETTLE_FRAMES, vitals::Death};
 
+    fn deliver_pvp_until(
+        world: &mut WorldDelivery,
+        scene: &mut PreparedScene,
+        egress: &mut GameEgress<Arc<Record>>,
+        tick: &mut u32,
+        team: u8,
+        ready: impl Fn(&WorldDelivery) -> bool,
+    ) -> bool {
+        for _ in 0..32 {
+            world.present(scene, *tick).unwrap();
+            world
+                .queue_custom_mode_presentation(scene, *tick, team, *tick * TICK_PERIOD)
+                .unwrap();
+            if ready(world) {
+                return true;
+            }
+            let (_, sent) = transmit(
+                world,
+                Some(scene.simulation_mut()),
+                egress,
+                *tick,
+                *tick - FIRST_TICK,
+            );
+            let receipt = egress.acknowledge(sent.sequence + 1, 1);
+            world.acknowledge(receipt, Duration::ZERO);
+            *tick += 1;
+        }
+        ready(world)
+    }
+
     let card = PlayerCard::default();
     let viewers = [0, 1].map(|team| PlayerAppearance {
         entity: crate::world::player_entity(usize::from(team)),
@@ -318,9 +348,14 @@ fn exercise_pvp_nonlethal_hits(scene: &mut PreparedScene, heroes: [u64; 2], dama
         let (world, egress) = &mut peers[index];
         let viewer = &viewers[index];
         world.start(scene, viewer, tick).unwrap();
-        assert!(deliver_until(world, scene, egress, &mut tick, |world| {
-            world.identity_ready(viewer.entity) && world.controller.latest_data() != 0
-        }));
+        assert!(deliver_pvp_until(
+            world,
+            scene,
+            egress,
+            &mut tick,
+            viewer.team,
+            |world| { world.identity_ready(viewer.entity) && world.controller.latest_data() != 0 }
+        ));
         world.queue_game_message(
             tick,
             tick * TICK_PERIOD,
@@ -333,9 +368,17 @@ fn exercise_pvp_nonlethal_hits(scene: &mut PreparedScene, heroes: [u64; 2], dama
             (1, false)
         );
         let id = world.active_body_id().unwrap();
-        assert!(deliver_until(world, scene, egress, &mut tick, |world| {
-            world.bound == Some(id) && world.body_script.as_ref().unwrap().stream.base().is_some()
-        }));
+        assert!(deliver_pvp_until(
+            world,
+            scene,
+            egress,
+            &mut tick,
+            viewer.team,
+            |world| {
+                world.bound == Some(id)
+                    && world.body_script.as_ref().unwrap().stream.base().is_some()
+            }
+        ));
         id
     });
     for (source, victim) in [(0, 1), (1, 0)] {
@@ -521,6 +564,7 @@ fn exercise_final_blow_effect(projectile: bool) {
                     definition: Some(template),
                     direct: Some(hit),
                     blast: None,
+                    sticks_on_impact: false,
                     terrain_rebound: None,
                 },
                 origin,
@@ -583,6 +627,54 @@ fn exercise_final_blow_effect(projectile: bool) {
         ));
     };
 
+    // Settle any spawn callouts (such as 0x01c7 pos=74's initial state) before
+    // capturing the baseline serial for the combat loss-recovery check.
+    let latest_runtime_serial = |scene: &PreparedScene| {
+        scene
+            .simulation()
+            .player_body(id)
+            .unwrap()
+            .runtime
+            .as_ref()
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .frame_actions
+            .back()
+            .map_or(0, |action| action.callout.serial)
+    };
+    for _ in 0..8 {
+        if acknowledged(&world) >= latest_runtime_serial(&scene) {
+            break;
+        }
+        start += 1;
+        advance(&mut world, &mut scene, start);
+        let sequence = start - FIRST_TICK;
+        let (_, frame) = transmit(
+            &mut world,
+            Some(scene.simulation_mut()),
+            &mut egress,
+            start,
+            sequence,
+        );
+        let report = egress.acknowledge(frame.sequence + 1, 1);
+        world.acknowledge(report, Duration::ZERO);
+    }
+    assert_eq!(acknowledged(&world), latest_runtime_serial(&scene));
+
+    let effect_guid = |snapshot: &crate::script_init::Snapshot,
+                       action: &crate::script_init::FrameAction| {
+        let inst = &snapshot.instances[&action.callout.instance];
+        assets
+            .graphs()
+            .graph(inst.graph)
+            .and_then(|g| g.node(action.callout.position))
+            .and_then(|n| n.fields.get("m_effect"))
+            .and_then(|e| e.get("m_effect"))
+            .and_then(crate::script_graph::asset_guid)
+    };
+    const FINAL_BLOW_EFFECT: u64 = 0x0300_0000_0000_00ee;
+
     let before = acknowledged(&world);
     let lethal_tick = start + OWNER_SETTLE_FRAMES + 4;
     for tick in start + 1..=lethal_tick + 8 {
@@ -601,11 +693,21 @@ fn exercise_final_blow_effect(projectile: bool) {
             .unwrap();
         let snapshot = runtime.snapshot().unwrap();
         assert!(snapshot.diagnostics.is_empty());
-        let actions = snapshot
+        let actions: Vec<_> = snapshot
             .frame_actions
             .iter()
-            .filter(|action| action.callout.serial > before);
-        assert_eq!(actions.count(), usize::from(tick >= lethal_tick));
+            .filter(|action| action.callout.serial > before)
+            .collect();
+        for action in &actions {
+            let eff = effect_guid(snapshot, action);
+            assert_eq!(
+                eff,
+                Some(FINAL_BLOW_EFFECT),
+                "unexpected post-settle action at tick={tick}: serial={} effect={eff:?}",
+                action.callout.serial
+            );
+        }
+        assert_eq!(actions.len(), usize::from(tick >= lethal_tick));
 
         let sequence = tick - FIRST_TICK;
         let (_, frame) = transmit(

@@ -43,7 +43,19 @@ fn npc_sweep_blocks_against_the_pose_already_resolved_by_player_input() {
     let npc = bots[0].entity;
     let capsule = bots[0].contact_capsule(&settings);
     let mut room = RoomSimulation::new(bots).unwrap();
-    room.enable_movement_contacts(false, Arc::new(MoverCatalog::default()));
+    room.enable_movement_contacts(
+        false,
+        Arc::new(MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ])),
+    );
     room.spawn_player_body(PlayerBodyState::new(
         player,
         6,
@@ -134,7 +146,19 @@ fn opposing_peers_sweep_against_committed_poses_in_the_same_tick() {
     // Either player can get the first turn under the room's round-robin scheduler.
     for order in [[0, 1], [1, 0]] {
         let mut room = RoomSimulation::new(vec![]).unwrap();
-        room.enable_movement_contacts(false, Arc::new(MoverCatalog::default()));
+        room.enable_movement_contacts(
+            false,
+            Arc::new(MoverCatalog::with_entries([
+                (
+                    crate::mover_settings::SOLDIER_BODY,
+                    crate::mover_settings::MoverSettings::default(),
+                ),
+                (
+                    0x0400_0000_0000_1403,
+                    crate::mover_settings::MoverSettings::default(),
+                ),
+            ])),
+        );
         for i in 0..2 {
             let id = ids[i];
             let mover = Mover::new(
@@ -235,8 +259,10 @@ fn movement_snapshot_honors_base_and_next_pose_contact_participation() {
     let mut bots = fixture_bots();
     Arc::get_mut(&mut bots[0].spawn).unwrap().body = input["disabled_npc_body"].as_u64().unwrap();
     Arc::get_mut(&mut bots[1].spawn).unwrap().body = input["enabled_npc_body"].as_u64().unwrap();
-    let enabled_npc = bots[1].contact_capsule(catalog.for_body(Some(bots[1].spawn.body)));
-    let disabled_npc = bots[0].contact_capsule(catalog.for_body(Some(bots[0].spawn.body)));
+    let enabled_npc =
+        bots[1].contact_capsule(catalog.require_for_body(bots[1].spawn.body).unwrap());
+    let disabled_npc =
+        bots[0].contact_capsule(catalog.require_for_body(bots[0].spawn.body).unwrap());
     let [disabled_npc_wire, enabled_npc_wire] = [bots[0].entity, bots[1].entity];
     let mut room = RoomSimulation::new(bots).unwrap();
     for (slot, (id, team, position)) in [
@@ -372,7 +398,6 @@ fn ally_separation_pushes_same_floor_allies_and_ignores_different_heights() {
     actors.insert(3, (Some(0), upper_floor_ally));
     let frame = MovementContactFrame {
         actors,
-        solid_walls: BTreeMap::new(),
         attached: std::collections::BTreeSet::new(),
     };
     let push = frame.ally_separation(1, 0, base);
@@ -406,7 +431,6 @@ fn ally_separation_uses_the_horizontal_slice_through_rounded_ends() {
         let other = CapsulePose { position, ..base };
         let frame = MovementContactFrame {
             actors: BTreeMap::from([(1, (Some(0), base)), (2, (Some(0), other))]),
-            solid_walls: BTreeMap::new(),
             attached: std::collections::BTreeSet::new(),
         };
         let push = frame.ally_separation(1, 0, base);

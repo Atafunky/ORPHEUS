@@ -187,6 +187,7 @@ pub(in crate::game_combat) fn request_frame(bodies: &[(u32, bool, bool)]) -> Roo
             .map(|(index, &(wire, health, messages))| (wire, target(index, health, messages)))
             .collect(),
         player_wires: HashMap::new(),
+        knockback_scales: HashMap::new(),
         placement_bodies: HashMap::new(),
         persistent_messages: Vec::new(),
         ground: Arc::new(fixture_ground()),

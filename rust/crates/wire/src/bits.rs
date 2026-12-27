@@ -12,6 +12,7 @@ pub enum BitError {
     ValueDoesNotFit { value: u64, width: usize },
     EndOfStream { requested: usize, remaining: usize },
     InvalidRange { position: usize, limit: usize },
+    NonFiniteFloat,
 }
 
 impl fmt::Display for BitError {
@@ -32,6 +33,7 @@ impl fmt::Display for BitError {
             Self::InvalidRange { position, limit } => {
                 write!(f, "invalid bit range from {position} to {limit}")
             }
+            Self::NonFiniteFloat => f.write_str("non-finite floating-point value"),
         }
     }
 }

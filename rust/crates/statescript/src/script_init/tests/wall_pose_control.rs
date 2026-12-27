@@ -11,10 +11,6 @@ impl World for PoseWorld {
         None
     }
 
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
-
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         Some([0.; 3])
     }

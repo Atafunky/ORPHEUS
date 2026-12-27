@@ -73,19 +73,30 @@ impl CorrectionHistory {
 
     /// Open or extend the server-only motion correction window through this frame's tail.
     pub fn server_motion(&mut self, frame: u32, frame_us: u32) {
-        self.motion_correction_window(frame.saturating_add(1), frame_us, false);
+        self.server_motion_with_tail(frame, frame_us, SERVER_MOTION_TAIL_US);
+    }
+
+    /// Open or extend the server-only motion correction window with an explicit tail duration.
+    pub fn server_motion_with_tail(&mut self, frame: u32, frame_us: u32, tail_us: u32) {
+        self.motion_correction_window(frame.saturating_add(1), frame_us, tail_us, false);
     }
 
     /// Correct a swept displacement starting with the pose where it actually moved.
     pub fn swept_motion(&mut self, first_moved_frame: u32, frame_us: u32) {
-        self.motion_correction_window(first_moved_frame, frame_us, true);
+        self.motion_correction_window(first_moved_frame, frame_us, SERVER_MOTION_TAIL_US, true);
     }
 
-    fn motion_correction_window(&mut self, first: u32, frame_us: u32, include_earlier_frame: bool) {
-        if frame_us == 0 {
+    fn motion_correction_window(
+        &mut self,
+        first: u32,
+        frame_us: u32,
+        tail_us: u32,
+        include_earlier_frame: bool,
+    ) {
+        if frame_us == 0 || tail_us == 0 {
             return;
         }
-        let through = first.saturating_add((SERVER_MOTION_TAIL_US - 1) / frame_us);
+        let through = first.saturating_add((tail_us - 1) / frame_us);
         self.impulse_correction = Some(match self.impulse_correction {
             Some((prev_first, prev_through)) => (
                 if include_earlier_frame {
@@ -101,67 +112,7 @@ impl CorrectionHistory {
 
     /// Open or extend a walking-ability correction window from `start_frame`.
     pub fn walking_ability_window(&mut self, start_frame: u32, frame_us: u32) {
-        self.motion_correction_window(start_frame, frame_us, true);
-    }
-
-    /// Scan up to 24 consecutive frames backward for ordinary grounded travel start.
-    /// Aborts if the body is driven or airborne so pogo springs stay intact.
-    pub fn ground_travel_start(
-        &self,
-        driven: bool,
-        wall_climbing: bool,
-        airborne: bool,
-    ) -> Option<u32> {
-        if driven || wall_climbing || airborne {
-            return None;
-        }
-        let newest = self.poses.back()?;
-        let newest_frame = newest.frame?;
-        let mut start = None;
-        let mut expected = newest_frame;
-        for pose in self.poses.iter().rev().take(24) {
-            let frame = pose.frame?;
-            if frame != expected || (pose.flags & 0x200) != 0 {
-                break;
-            }
-            let moving = pose.velocity.into_iter().any(|v| v.abs() > 0.05);
-            if moving || start.is_some() {
-                start = Some(frame);
-            }
-            expected = frame.saturating_sub(1);
-        }
-        start
-    }
-
-    /// Scan up to 12 consecutive frames backward for a settled rest after movement.
-    pub fn settled_aim_frame(&self, driven: bool) -> Option<u32> {
-        if driven {
-            return None;
-        }
-        let newest = self.poses.back()?;
-        let newest_frame = newest.frame?;
-        if (newest.flags & 0x200) != 0 || newest.velocity.into_iter().any(|v| v.abs() > 1e-4) {
-            return None;
-        }
-        let mut rest_frames = 0usize;
-        let mut first_rest = newest_frame;
-        let mut expected = newest_frame;
-        for pose in self.poses.iter().rev().take(12) {
-            let frame = pose.frame?;
-            if frame != expected || (pose.flags & 0x200) != 0 {
-                break;
-            }
-            let at_rest = pose.velocity.into_iter().all(|v| v.abs() <= 1e-4)
-                && pose.position == newest.position;
-            if at_rest {
-                rest_frames += 1;
-                first_rest = frame;
-                expected = frame.saturating_sub(1);
-            } else {
-                return (rest_frames >= 3).then_some(first_rest);
-            }
-        }
-        None
+        self.motion_correction_window(start_frame, frame_us, SERVER_MOTION_TAIL_US, true);
     }
 
     pub fn impulse_correction(&self) -> Option<(u32, u32)> {
@@ -211,18 +162,18 @@ impl CorrectionHistory {
     }
 
     pub fn candidate(&self, tick: u32, create_arrived: bool) -> Option<Correction> {
-        self.candidate_with_hero(tick, create_arrived, true)
+        self.candidate_with_mode(tick, create_arrived, true)
     }
 
-    /// Return a correction candidate only when `create_arrived` and either the hero
-    /// is always corrected or a server-only `impulse_correction` window is open.
-    pub fn candidate_with_hero(
+    /// Return a correction candidate only when `create_arrived` and either the
+    /// body mode always corrects or a server-only `impulse_correction` window is open.
+    pub fn candidate_with_mode(
         &self,
         tick: u32,
         create_arrived: bool,
-        hero_eligible: bool,
+        always_correct: bool,
     ) -> Option<Correction> {
-        if !create_arrived || (!hero_eligible && self.impulse_correction.is_none()) {
+        if !create_arrived || (!always_correct && self.impulse_correction.is_none()) {
             return None;
         }
         let (frame, pose) = self.snapshot_for(tick)?;

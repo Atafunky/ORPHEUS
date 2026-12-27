@@ -698,6 +698,7 @@ impl RoomSimulation {
         let mut dead_bodies = HashMap::new();
         let mut dead_voice = HashMap::new();
         let mut player_wires = HashMap::with_capacity(self.actors_index().players_by_wire.len());
+        let mut knockback_scales = HashMap::new();
         let actor_voice = queries.actor_voice.as_ref().map(Arc::clone);
         for (state, &entity) in self.states().zip(self.actors_index().by_wire.values()) {
             let state = state?;
@@ -736,6 +737,10 @@ impl RoomSimulation {
                 facts.insert(bot.entity, RoomEntityFacts { team, alive, tags });
             }
             if alive {
+                let kb_scale = bot.knockback_scale_at(frame);
+                if (kb_scale - 1.0).abs() > f64::EPSILON {
+                    knockback_scales.insert(bot.entity, kb_scale);
+                }
                 let pose = bot.movement(frame);
                 if let Some((capsules, actor_queries)) =
                     actor_capsules.as_mut().zip(actor_queries.as_ref())
@@ -849,6 +854,14 @@ impl RoomSimulation {
                 facts.insert(wire, RoomEntityFacts { team, alive, tags });
             }
             if alive {
+                let kb_scale = state
+                    .runtime
+                    .as_ref()
+                    .and_then(|runtime| runtime.movement_modifiers())
+                    .map_or(1.0, crate::mover_modifiers::knockback_scale_for);
+                if (kb_scale - 1.0).abs() > f64::EPSILON {
+                    knockback_scales.insert(wire, kb_scale);
+                }
                 let pose = state.mover.pose();
                 if let Some(capsules) = &mut actor_capsules {
                     capsules.insert(wire, state.target_pose());
@@ -957,6 +970,7 @@ impl RoomSimulation {
             dead_bodies,
             dead_voice,
             player_wires,
+            knockback_scales,
             placement_bodies: clearance::collect_placement_bodies(
                 &self.world,
                 &self.actors_index().players_by_wire,

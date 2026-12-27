@@ -10,9 +10,6 @@ impl World for TeleportWorld {
     fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
         None
     }
-    fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-        true
-    }
     fn queue_scripted_motion(
         &mut self,
         _site: Site,

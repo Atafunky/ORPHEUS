@@ -3,26 +3,20 @@ use crate::script_graph::{GraphStore, ProjectileDefinition, asset_guid};
 // Engine notifications consumed by retail projectile scripts. The script
 // chooses its timer, eligible shooter, explosion effects and target damage.
 pub(super) const LANDED: u64 = 0x0240_0000_0000_05d4;
-#[allow(dead_code)]
 pub(super) const DAMAGED: u64 = 0x0240_0000_0000_00c8;
 
-#[allow(dead_code)]
 pub(super) struct Fuse {
-    pub(super) graph: u32,
     pub(super) shot: bool,
+    #[cfg(test)]
     pub(super) landed: bool,
-    pub(super) token: Option<crate::game_projectiles::ProjectileToken>,
-    pub(super) stopped: bool,
 }
 
 impl Fuse {
-    pub(super) fn new(graph: u32) -> Self {
+    pub(super) fn new(_graph: u32) -> Self {
         Self {
-            graph,
             shot: false,
+            #[cfg(test)]
             landed: false,
-            token: None,
-            stopped: false,
         }
     }
 }

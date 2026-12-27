@@ -32,6 +32,8 @@ const STU_STAT: u32 = 0xC7BA_A017;
 #[derive(Serialize)]
 struct GameHero {
     name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    en_name: Option<String>,
     class: String,
     body: String,
 }
@@ -147,12 +149,17 @@ pub fn derive_with_progress(
             .string(hero.guid("m_0EDCE350"))
             .map(|value| value.trim_end_matches(' ').to_owned())
             .unwrap_or_default();
+        let en_name = install
+            .english_string(hero.guid("m_0EDCE350"))
+            .map(|value| value.trim_end_matches(' ').to_owned())
+            .filter(|value| !value.is_empty());
         let class = nullable_guid_name(hero.guid("m_category")).unwrap_or_default();
         let key = guid_hex(*guid);
         game_heroes.insert(
             key.clone(),
             GameHero {
                 name,
+                en_name,
                 class,
                 body: guid_hex(body),
             },

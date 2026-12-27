@@ -21,10 +21,6 @@ use crate::{
 /// Surface bit marking non-walkable geometry (`NOT_GROUND` in retail mover probes).
 pub const NOT_GROUND_SURFACE: u16 = 1;
 
-/// Default collision category mask for character movement (`0x08 | 0x10`).
-pub const DEFAULT_NAV_CATEGORY: u16 = 0x18;
-
-const EDGE_STEP: f64 = 0.25;
 const STEP_VERTICAL_SLACK: f64 = 0.05;
 const HEADROOM_FLOOR_EPSILON: f64 = 0.01;
 const MIN_CAPSULE_RADIUS: f32 = 0.02;
@@ -41,21 +37,13 @@ pub struct NavAgent {
     pub category: u16,
 }
 
-impl Default for NavAgent {
-    fn default() -> Self {
-        Self {
-            stand_radius: 0.5,
-            stand_height: 2.0,
-            stand_pogo: 0.5,
-            step_up: 0.6,
-            step_down: 0.5,
-            max_slope_deg: 45.0,
-            category: DEFAULT_NAV_CATEGORY,
-        }
-    }
-}
-
 impl NavAgent {
+    /// Incremental step distance derived from the agent's capsule radius so
+    /// sweeping never skips over thin walls or ledges wider than half a radius.
+    pub fn edge_step(&self) -> f64 {
+        (self.stand_radius * 0.5).max(0.05)
+    }
+
     pub fn is_valid(&self) -> bool {
         self.stand_radius.is_finite()
             && self.stand_height.is_finite()
@@ -317,7 +305,7 @@ pub fn capsule_clearance(
         let (cap_radius, cap_top, lift) = agent.capsule_dimensions();
         let start = agent.standing_origin(from, lift);
         let end = agent.standing_origin(to, lift);
-        match world.scene_sweep(MeshProbe {
+        match world.scene_sweep_touching(MeshProbe {
             points: &[[0.0, cap_radius, 0.0], [0.0, cap_top, 0.0]],
             radius: cap_radius,
             start,
@@ -350,8 +338,9 @@ pub fn walk_edge(
     {
         return EdgeQuery::Unknown;
     }
+    let edge_step = agent.edge_step();
     let distance = (target_x - start[0]).hypot(target_z - start[2]);
-    let count = (distance / EDGE_STEP).ceil().max(1.0) as usize;
+    let count = (distance / edge_step).ceil().max(1.0) as usize;
     let mut previous = start;
     for step in 1..=count {
         let fraction = step as f64 / count as f64;
@@ -366,8 +355,11 @@ pub fn walk_edge(
             previous[1] - agent.step_down - STEP_VERTICAL_SLACK,
         ) {
             GroundQuery::Walkable(hit) => hit.y,
-            GroundQuery::Unwalkable(_) | GroundQuery::NoSurface | GroundQuery::Unknown => {
+            GroundQuery::Unwalkable(_) | GroundQuery::NoSurface => {
                 return EdgeQuery::Blocked;
+            }
+            GroundQuery::Unknown => {
+                return EdgeQuery::Unknown;
             }
         };
         let next = [x, y, z];
@@ -424,8 +416,8 @@ const DIRECTIONS: [(i32, i32); 8] = [
     (-1, -1),
 ];
 
-fn address(x: i32, z: i32, y: f64) -> Address {
-    (x, z, (y * 4.0).round_ties_even() as i32)
+fn address(x: i32, z: i32, y: f64, vertical_bucket: f64) -> Address {
+    (x, z, (y / vertical_bucket).round_ties_even() as i32)
 }
 
 fn distance_3d(a: Vec3, b: Vec3) -> f64 {
@@ -451,11 +443,13 @@ fn smooth_path(
     scene: &CollisionScene,
     contacts: Option<&ContactWorld>,
     agent: &NavAgent,
+    options: &PathOptions,
     raw: &[Vec3],
 ) -> Vec<Vec3> {
     if raw.len() <= 2 {
         return raw.to_vec();
     }
+    let max_smooth_span = options.grid_step * 8.0;
     let mut out = Vec::with_capacity(raw.len());
     out.push(raw[0]);
     let mut anchor = 0;
@@ -463,7 +457,7 @@ fn smooth_path(
         let mut furthest = anchor + 1;
         for candidate in (anchor + 2..raw.len()).rev() {
             let target = raw[candidate];
-            if planar_distance(raw[anchor], target) <= 32.0 * EDGE_STEP {
+            if planar_distance(raw[anchor], target) <= max_smooth_span {
                 if let EdgeQuery::Walkable(landed) =
                     walk_edge(scene, contacts, agent, raw[anchor], target[0], target[2])
                 {
@@ -505,20 +499,26 @@ pub fn find_path(
         GroundQuery::Unwalkable(_) | GroundQuery::NoSurface => return PathQuery::NoPath,
         GroundQuery::Unknown => return PathQuery::Unknown,
     };
-    if capsule_clearance(scene, contacts, agent, start_point, start_point) != ClearanceQuery::Clear
-        || capsule_clearance(scene, contacts, agent, goal_point, goal_point)
-            != ClearanceQuery::Clear
-    {
-        return PathQuery::NoPath;
+    match capsule_clearance(scene, contacts, agent, start_point, start_point) {
+        ClearanceQuery::Clear => {}
+        ClearanceQuery::Blocked => return PathQuery::NoPath,
+        ClearanceQuery::Unknown => return PathQuery::Unknown,
+    }
+    match capsule_clearance(scene, contacts, agent, goal_point, goal_point) {
+        ClearanceQuery::Clear => {}
+        ClearanceQuery::Blocked => return PathQuery::NoPath,
+        ClearanceQuery::Unknown => return PathQuery::Unknown,
     }
     let vertical_limit = agent.step_up + agent.step_down + 0.25;
+    let vertical_bucket = agent.edge_step();
     if planar_distance(start_point, goal_point) <= options.goal_tolerance
         && (start_point[1] - goal_point[1]).abs() <= vertical_limit
     {
         return PathQuery::Found(vec![start_point]);
     }
-    if planar_distance(start_point, goal_point) <= 64.0 * EDGE_STEP {
-        if let EdgeQuery::Walkable(landed) = walk_edge(
+    let direct_limit = options.grid_step * 16.0;
+    if planar_distance(start_point, goal_point) <= direct_limit {
+        match walk_edge(
             scene,
             contacts,
             agent,
@@ -526,13 +526,17 @@ pub fn find_path(
             goal_point[0],
             goal_point[2],
         ) {
-            if (landed[1] - goal_point[1]).abs() <= vertical_limit {
-                return PathQuery::Found(vec![start_point, landed]);
+            EdgeQuery::Walkable(landed) => {
+                if (landed[1] - goal_point[1]).abs() <= vertical_limit {
+                    return PathQuery::Found(vec![start_point, landed]);
+                }
             }
+            EdgeQuery::Blocked => {}
+            EdgeQuery::Unknown => return PathQuery::Unknown,
         }
     }
 
-    let origin = address(0, 0, start_point[1]);
+    let origin = address(0, 0, start_point[1], vertical_bucket);
     let mut frontier = BinaryHeap::from([Reverse(QueueEntry {
         score: distance_3d(start_point, goal_point),
         cost: 0.0,
@@ -568,7 +572,7 @@ pub fn find_path(
         {
             if planar_left <= 1e-4 && (point[1] - goal_point[1]).abs() <= vertical_limit {
                 let raw = reconstruct_path(&visits, entry.address, None);
-                return PathQuery::Found(smooth_path(scene, contacts, agent, &raw));
+                return PathQuery::Found(smooth_path(scene, contacts, agent, options, &raw));
             }
             if let EdgeQuery::Walkable(landed) =
                 walk_edge(scene, contacts, agent, point, goal_point[0], goal_point[2])
@@ -576,14 +580,14 @@ pub fn find_path(
                 if (landed[1] - goal_point[1]).abs() <= vertical_limit {
                     let tail = (planar_distance(point, landed) > 1e-3).then_some(landed);
                     let raw = reconstruct_path(&visits, entry.address, tail);
-                    return PathQuery::Found(smooth_path(scene, contacts, agent, &raw));
+                    return PathQuery::Found(smooth_path(scene, contacts, agent, options, &raw));
                 }
             }
             if planar_left <= options.goal_tolerance
                 && (point[1] - goal_point[1]).abs() <= vertical_limit
             {
                 let raw = reconstruct_path(&visits, entry.address, None);
-                return PathQuery::Found(smooth_path(scene, contacts, agent, &raw));
+                return PathQuery::Found(smooth_path(scene, contacts, agent, options, &raw));
             }
         }
 
@@ -600,7 +604,7 @@ pub fn find_path(
             if nx.abs() > options.max_grid_radius || nz.abs() > options.max_grid_radius {
                 continue;
             }
-            let est_bucket = address(nx, nz, point[1]).2;
+            let est_bucket = address(nx, nz, point[1], vertical_bucket).2;
             if (-1..=1).any(|db| {
                 visits
                     .get(&(nx, nz, est_bucket + db))
@@ -620,7 +624,7 @@ pub fn find_path(
                 continue;
             }
             let cost = entry.cost + step_cost;
-            let next = address(nx, nz, neighbor[1]);
+            let next = address(nx, nz, neighbor[1], vertical_bucket);
             if visits
                 .get(&next)
                 .is_some_and(|old| old.visited || cost >= old.cost)
@@ -770,6 +774,20 @@ mod tests {
     use super::*;
     use crate::collision_cache::{CollisionCache, Mesh, Triangle};
 
+    const TEST_NAV_CATEGORY: u16 = 0x18;
+
+    fn test_agent() -> NavAgent {
+        NavAgent {
+            stand_radius: 0.5,
+            stand_height: 2.0,
+            stand_pogo: 0.5,
+            step_up: 0.6,
+            step_down: 0.5,
+            max_slope_deg: 45.0,
+            category: TEST_NAV_CATEGORY,
+        }
+    }
+
     fn quad_triangles(vertices: [[f32; 3]; 4], mask: u16, surface: u16) -> Mesh {
         Mesh {
             vertices: vertices.to_vec(),
@@ -824,7 +842,7 @@ mod tests {
                 [4.0, 0.0, 4.0],
                 [4.0, 0.0, -4.0],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             0,
         );
         // Gentle ramp: rises 2m over 4m in Z (26.56 deg < 45 deg).
@@ -835,7 +853,7 @@ mod tests {
                 [4.0, 2.0, 8.0],
                 [4.0, 0.0, 4.0],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             0,
         );
         // Steep slope: rises 4m over 2m in Z (63.4 deg > 45 deg).
@@ -846,7 +864,7 @@ mod tests {
                 [9.0, 4.0, 0.0],
                 [9.0, 0.0, -2.0],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             0,
         );
         // NOT_GROUND surface flag = 1.
@@ -857,7 +875,7 @@ mod tests {
                 [9.0, 0.0, 6.0],
                 [9.0, 0.0, 2.0],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             NOT_GROUND_SURFACE,
         );
         // Low ceiling at y = 1.2m over x in [-3.5, -2.0], z in [-3.5, -2.0].
@@ -868,11 +886,11 @@ mod tests {
                 [-2.0, 1.2, -2.0],
                 [-2.0, 1.2, -3.5],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             0,
         );
         let (scene, _) = build_scene_and_world(vec![flat, ramp, steep, non_ground, low_ceiling]);
-        let agent = NavAgent::default();
+        let agent = test_agent();
 
         match walkable_ground(&scene, &agent, 0.0, 0.0, 1.0, -1.0) {
             GroundQuery::Walkable(hit) => assert!((hit.y - 0.0).abs() < 1e-6),
@@ -926,7 +944,7 @@ mod tests {
                 [8.0, 0.0, 12.0],
                 [8.0, 0.0, -2.0],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             0,
         );
         let ramp = quad_triangles(
@@ -936,7 +954,7 @@ mod tests {
                 [6.0, 1.5, 16.0],
                 [6.0, 0.0, 12.0],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             0,
         );
         let upper = quad_triangles(
@@ -946,7 +964,7 @@ mod tests {
                 [6.0, 1.5, 20.0],
                 [6.0, 1.5, 16.0],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             0,
         );
         // Vertical wall blocking x in [-2.5..2.5] at z = 5.0 (height 0..3).
@@ -957,7 +975,7 @@ mod tests {
                 [2.5, 3.0, 5.0],
                 [2.5, 0.0, 5.0],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             0,
         );
         // Disconnected island at x in [-8..-4], z in [16..20], y = 0.0 (4m gap across z in [12..16]).
@@ -968,11 +986,11 @@ mod tests {
                 [-4.0, 0.0, 20.0],
                 [-4.0, 0.0, 16.0],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             0,
         );
         let (scene, world) = build_scene_and_world(vec![floor, ramp, upper, wall, island]);
-        let agent = NavAgent::default();
+        let agent = test_agent();
         let options = PathOptions::default();
 
         // Direct segment across z=5 is blocked by the wall.
@@ -1075,11 +1093,11 @@ mod tests {
                 [3.0, 0.0, 8.0],
                 [3.0, 0.0, -1.0],
             ],
-            DEFAULT_NAV_CATEGORY,
+            TEST_NAV_CATEGORY,
             0,
         );
         let (scene, world) = build_scene_and_world(vec![floor]);
-        let agent = NavAgent::default();
+        let agent = test_agent();
 
         let request = SpawnSearchRequest {
             origin: [0.0, 0.0, 0.0],

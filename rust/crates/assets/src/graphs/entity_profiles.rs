@@ -125,7 +125,7 @@ pub(super) fn derive_critical_profiles(
         let Some(root) = asset.root().filter(|r| r.class == 0x9972_0FE9) else {
             continue;
         };
-        let multiplier = root.stored(0x13B2_D647).and_then(as_f64).unwrap_or(2.0);
+        let multiplier = root.stored(0x13B2_D647).and_then(as_f64);
         let mut tag_multipliers = Vec::new();
         if let Some(rows) = root.stored(0xCF00_F267).and_then(as_array) {
             for row in rows {

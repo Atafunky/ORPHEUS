@@ -10,7 +10,7 @@ use serde_json::Value as Json;
 
 use super::RoomScriptWorld;
 use crate::{
-    game_content::{TUTORIAL_MODE, is_junkenstein_mode},
+    game_content::TUTORIAL_MODE,
     game_hitscan::direction_for_angles,
     pve_encounter::messages::{DefenderSighting, SIGHTING, SIGHTING_TAGS, SightingSource},
     script_expr::{EntityRelation, native_shape, valid_entity},
@@ -60,7 +60,7 @@ impl RoomScriptWorld<'_> {
             return 0;
         };
         let mut flags = sub.body_filter;
-        if is_junkenstein_mode(self.mode()) {
+        if self.env().has_encounter_mode {
             flags |= 1;
             if self
                 .vitals_comp()
@@ -170,20 +170,25 @@ impl RoomScriptWorld<'_> {
         let Some(frame) = self.spatial_frame() else {
             return LandingSelection::Point(pose.position);
         };
-        let origin = pose.eye_position.unwrap_or([
-            pose.position[0],
-            pose.position[1] + 1.5,
-            pose.position[2],
-        ]);
+        let Some(origin) = pose.eye_position else {
+            return LandingSelection::Invalid;
+        };
+        let target_pose = frame.actor_target_pose(site.entity, pose.position);
         let dir = direction_for_angles(pose.movement.yaw, pose.movement.pitch);
         let reach = 15.0;
         let vm_frame = pose.movement.frame.unwrap_or(0);
+        let max_slope_cos = pose
+            .mover_settings
+            .max_slope
+            .to_radians()
+            .clamp(0.0, 1.5707845)
+            .cos();
         let probe = match frame.ray_cast(site, vm_frame, origin, dir, reach).flatten() {
             Some(hit) => {
-                if hit.normal[1] >= 0.65 {
+                if hit.normal[1] >= max_slope_cos {
                     return LandingSelection::Point(hit.point);
                 }
-                let backoff = 0.95;
+                let backoff = target_pose.radius;
                 [
                     hit.point[0] + hit.normal[0] * backoff,
                     hit.point[1] + hit.normal[1] * backoff,
@@ -192,12 +197,12 @@ impl RoomScriptWorld<'_> {
             }
             None => crate::static_ray::along(origin, dir, reach),
         };
-        let down_origin = [probe[0], probe[1] + 1.5, probe[2]];
+        let down_origin = [probe[0], probe[1] + target_pose.eye, probe[2]];
         if let Some(floor) = frame
             .ray_cast(site, vm_frame, down_origin, [0.0, -1.0, 0.0], 25.0)
             .flatten()
         {
-            if floor.normal[1] >= 0.65 {
+            if floor.normal[1] >= max_slope_cos {
                 return LandingSelection::Point(floor.point);
             }
         }
@@ -350,6 +355,9 @@ impl RoomScriptWorld<'_> {
         if let Some(tags) = self.tags_mods_mut() {
             tags.pet_positions.remove(&pet_entity);
             tags.spawned_possessables.remove(&pet_entity);
+            if valid_entity(pet_entity) {
+                tags.bound_projectiles.insert(pet_entity);
+            }
         }
         let frame = self.env().spatial_frame.clone();
         if let (Some(frame), Some(outbox)) = (frame.as_deref(), self.requests_mut()) {
@@ -474,6 +482,26 @@ impl RoomScriptWorld<'_> {
             let removed = self
                 .tags_mods_mut()
                 .and_then(|t| t.active_auras.remove(&site));
+            let hack_params = (effect != 0 && param.is_none()).then(|| {
+                let forward = self
+                    .pose()
+                    .map(|p| direction_for_angles(p.movement.yaw, p.movement.pitch))
+                    .unwrap_or([0.0, 0.0, 1.0]);
+                let hack_range = self
+                    .graphs()
+                    .graph(site.graph)
+                    .and_then(|g| site.node.and_then(|pos| g.node(pos)))
+                    .and_then(|n| {
+                        n.field("m_radius.m_value")
+                            .or_else(|| n.field("m_FEC435C6.m_value"))
+                            .and_then(Json::as_f64)
+                    })
+                    .filter(|&r| r.is_finite() && r > 0.0)
+                    .unwrap_or(15.0);
+                let duration_ticks =
+                    (45.0 / crate::game_clock::TICK_PERIOD.as_secs_f64()).ceil() as u32;
+                (forward, hack_range, duration_ticks)
+            });
             if let (Some(frame), Some(outbox)) = (frame.as_deref(), self.requests_mut()) {
                 if let Some((prev, prev_effect, _)) = removed {
                     for prev_target in prev {
@@ -487,10 +515,15 @@ impl RoomScriptWorld<'_> {
                         }
                     }
                 }
-                if effect != 0 && param.is_none() {
-                    let _ = outbox
-                        .script_requests
-                        .queue_hack_health_pack(frame, entity, position);
+                if let Some((forward, hack_range, duration_ticks)) = hack_params {
+                    let _ = outbox.script_requests.queue_hack_health_pack(
+                        frame,
+                        entity,
+                        position,
+                        forward,
+                        hack_range,
+                        duration_ticks,
+                    );
                 }
             }
             return true;
@@ -568,7 +601,7 @@ impl RoomScriptWorld<'_> {
         else {
             return false;
         };
-        if is_junkenstein_mode(self.mode())
+        if self.env().has_encounter_mode
             && message == SIGHTING
             && self
                 .owner_input()
@@ -774,9 +807,8 @@ impl RoomScriptWorld<'_> {
                 }
             }
             EntityRelation::PossessedBody if !valid_entity(entity) => Some(0),
-            EntityRelation::ControllerBodyField if entity == sub.controller => Some(sub.entity),
             EntityRelation::ControllerBodyField
-                if entity == sub.entity || !valid_entity(entity) =>
+                if entity == sub.controller || entity == sub.entity || !valid_entity(entity) =>
             {
                 Some(0)
             }
@@ -886,6 +918,9 @@ impl RoomScriptWorld<'_> {
                 self.owner_native(site, inner)
             }
             "STU_37F20D24" => Some(Value::Asset(self.mode())),
+            "STU_ED807E07" if is_owner => Some(Value::Float(
+                crate::mover_settings::MoverSettings::default().run_forward,
+            )),
             "STU_A3DEF368"
                 if is_owner
                     && native_shape(config, "STU_A3DEF368", None)

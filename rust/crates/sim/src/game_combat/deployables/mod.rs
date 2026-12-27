@@ -13,9 +13,9 @@ use std::{
 };
 
 mod amplification;
-mod barriers;
+pub(in crate::game_combat) mod barriers;
 mod burn_zones;
-mod companion;
+mod duplicate;
 
 #[cfg(test)]
 pub use burn_zones::PersistentBurnZone;
@@ -171,7 +171,6 @@ pub(super) struct RoomPet {
     pub(super) receiver: Option<Arc<receivers::ReceiverShape>>,
     pub(super) control_mover: Option<crate::mover::Mover>,
     pub(super) control_frame_offset: Option<i64>,
-    pub(super) companion: Option<companion::Companion>,
     pub(super) relative_model_pose: Option<Movement>,
     pub(super) spawn_model_pose: Option<Movement>,
     pub(super) component: Option<Component>,
@@ -188,7 +187,6 @@ impl RoomPet {
         self.control_mover
             .as_ref()
             .map(crate::mover::Mover::pose)
-            .or_else(|| self.companion.as_ref().and_then(companion::Companion::pose))
             .or(self.relative_model_pose)
             .or(self.spawn_model_pose)
             .unwrap_or(Movement {
@@ -380,11 +378,6 @@ impl RoomSimulation {
                     pool_types_known: true,
                     dead: false,
                     placement_graphs: Vec::new(),
-                    admits_velocity_ops: false,
-                    admits_generic_runtime: true,
-                    admits_generic_beam: true,
-                    admits_dynamic_rigid_bodies_query: false,
-                    admits_local_command_query: false,
                     in_transfer_startup: false,
                     controller_on_fire: false,
                     voice_variant_counter: 0,
@@ -605,11 +598,6 @@ impl RoomSimulation {
                 pool_types_known: true,
                 dead: false,
                 placement_graphs: Vec::new(),
-                admits_velocity_ops: false,
-                admits_generic_runtime: true,
-                admits_generic_beam: true,
-                admits_dynamic_rigid_bodies_query: false,
-                admits_local_command_query: false,
                 in_transfer_startup: false,
                 controller_on_fire: false,
                 voice_variant_counter: 0,
@@ -1131,71 +1119,6 @@ impl RoomSimulation {
             pet_owner,
             None,
         )
-    }
-
-    #[allow(dead_code)]
-    pub(in crate::game_combat) fn has_projectile_fuse(&self, definition: u64) -> bool {
-        self.deployable_graphs().is_some_and(|(graphs, _)| {
-            graphs
-                .persistent_projectile(definition)
-                .and_then(|body| fuse::script(&graphs, body))
-                .is_some()
-        })
-    }
-
-    #[allow(dead_code)]
-    pub(in crate::game_combat) fn start_landed_fuse(&mut self, wire: u32, tick: u32) {
-        let Some(ecs_entity) = self.actors_index().deployable_entities.get(&wire).copied() else {
-            return;
-        };
-        if let Some(mut dep) = self.world.get_mut::<RoomDeployable>(ecs_entity) {
-            let dep = &mut *dep;
-            let owner = dep.owner;
-            let (fuse, vm) = (dep.fuse.as_mut(), dep.component.as_mut());
-            if let (Some(fuse), Some(vm)) = (fuse, vm) {
-                if !fuse.shot && !fuse.landed {
-                    fuse.landed = vm
-                        .queue_frame_message_from(
-                            tick.saturating_add(1),
-                            owner,
-                            fuse::LANDED,
-                            Variables::new(),
-                        )
-                        .is_ok_and(|queued| queued > 0);
-                }
-            }
-        }
-    }
-
-    pub(in crate::game_combat) fn despawn_room_pet(&mut self, pet_id: u32) {
-        let mut stack = vec![pet_id];
-        let mut seen = std::collections::HashSet::new();
-        while let Some(current) = stack.pop() {
-            if !seen.insert(current) {
-                continue;
-            }
-            let children: Vec<u32> = self
-                .iter_pets()
-                .filter(|(_, p)| p.parent_pet == Some(current) || p.owner == current)
-                .map(|(id, _)| id)
-                .collect();
-            stack.extend(children);
-            let child_deployables: Vec<u32> = self
-                .iter_deployables()
-                .filter(|(_, d)| d.owner == current)
-                .map(|(id, _)| id)
-                .collect();
-            for dep_id in child_deployables {
-                if self.remove_deployable_entity(dep_id).is_some() {
-                    Arc::make_mut(&mut self.actors_index_mut().retired_entity_ids).insert(dep_id);
-                    self.events_mut().retired_enemies.push(dep_id);
-                }
-            }
-            if self.remove_pet_entity(current).is_some() {
-                Arc::make_mut(&mut self.actors_index_mut().retired_entity_ids).insert(current);
-                self.events_mut().retired_enemies.push(current);
-            }
-        }
     }
 
     pub(in crate::game_combat) fn retire_requested_deployables(&mut self) {

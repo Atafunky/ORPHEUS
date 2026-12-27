@@ -822,6 +822,25 @@ impl RoomSimulation {
         self.services_mut().pvp_objective.as_mut()
     }
 
+    pub fn set_base_contacts(&mut self, base: Arc<crate::contact_world::ContactWorld>) {
+        self.services_mut().base_contacts = Some(base);
+    }
+
+    pub fn active_contact_world(&self) -> Option<Arc<crate::contact_world::ContactWorld>> {
+        let services = self.services();
+        services
+            .dynamic_wall_contacts
+            .as_ref()
+            .map(|c| Arc::clone(c.layer()))
+            .or_else(|| {
+                services
+                    .payload_contacts
+                    .as_ref()
+                    .map(|c| Arc::clone(c.world()))
+            })
+            .or_else(|| services.base_contacts.clone())
+    }
+
     pub fn set_payload_contacts(
         &mut self,
         base: Arc<crate::contact_world::ContactWorld>,
@@ -1324,6 +1343,7 @@ impl RoomSimulation {
                 }
             }
         }
+        self.sync_dynamic_wall_contacts(crate::game_clock::TICK_PERIOD.as_secs_f64())?;
         Ok(())
     }
 

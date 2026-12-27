@@ -181,7 +181,7 @@ impl GameConnections {
         let packet = entry
             .cipher
             .open(datagram)
-            .ok_or(Rejected::AuthenticationFailed)?;
+            .map_err(|_| Rejected::AuthenticationFailed)?;
         if admitted {
             if packet.flags & SYN == 0 {
                 return Err(Rejected::ExpectedSyn);

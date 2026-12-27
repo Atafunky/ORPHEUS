@@ -782,7 +782,24 @@ fn build_registration(
         graphs,
         npcs: None,
         heroes: Arc::new(HeroCatalog::default()),
-        movers: Arc::new(MoverCatalog::default()),
+        movers: Arc::new(MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_16be,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0000_0000_0000_0002,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ])),
         mode: FIXTURE_MODE,
         script,
         codecs: Some(codecs),
@@ -958,7 +975,24 @@ fn encounter_phases_and_vm_event_order_preserve_step_sequence() {
     let (mut room, graphs, codecs) = setup_registered_room();
     let collision = super::fixture_ground();
     let mover = MoverSettings::default();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &collision, None);
 
     let definition = NpcDefinition {
@@ -1071,7 +1105,24 @@ fn encounter_init_fault_retires_encounter_and_clears_boss_pause() {
     let (mut room, _graphs, _codecs) = setup_registered_room();
     let collision = super::fixture_ground();
     let mover = MoverSettings::default();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &collision, None);
 
     // Enter BOSS_PAUSE first.
@@ -1197,7 +1248,24 @@ fn set_gate_capacity_rejects_invalid_values_without_mutating_ecs_state() {
 #[test]
 fn finish_tick_catches_corrupted_ecs_gate_and_encounter_components_as_combat_error() {
     let collision = super::fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &collision, None);
 
     let (mut missing_gate_room, _graphs, _codecs) = setup_registered_room();

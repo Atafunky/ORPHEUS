@@ -31,6 +31,39 @@ pub(super) struct VoiceHost<'a, 'g, 'w, 'm> {
     pub(super) node: &'a Node,
 }
 
+/// Fold active `KNOCKBACK_SCALE` (slot 26) modifiers from the VM's live modifier table.
+/// Mirrors `orpheus_physics::mover_modifiers::knockback_scale_for`.
+fn active_knockback_scale(
+    modifiers: &BTreeMap<crate::script_modifiers::ModifierKey, crate::script_modifiers::Modifier>,
+) -> Option<f64> {
+    const KNOCKBACK_SCALE_SLOT: u8 = 26;
+    let mut entries: Vec<_> = modifiers
+        .values()
+        .copied()
+        .filter(|m| m.index == KNOCKBACK_SCALE_SLOT)
+        .collect();
+    if entries.is_empty() {
+        return None;
+    }
+    entries.sort_by(|left, right| {
+        if left.priority == right.priority {
+            std::cmp::Ordering::Equal
+        } else {
+            left.priority.total_cmp(&right.priority)
+        }
+    });
+    let scale = entries
+        .into_iter()
+        .fold(1.0, |value, modifier| match modifier.operation {
+            crate::script_modifiers::Operation::Add => value + modifier.value,
+            crate::script_modifiers::Operation::Multiply => value * modifier.value,
+            crate::script_modifiers::Operation::Set => modifier.value,
+            crate::script_modifiers::Operation::Minimum => value.min(modifier.value),
+            crate::script_modifiers::Operation::Maximum => value.max(modifier.value),
+        });
+    Some(scale.max(0.0))
+}
+
 impl VoiceHost<'_, '_, '_, '_> {
     fn check(&mut self) -> Result<Site, VoiceFault> {
         self.vm
@@ -764,6 +797,11 @@ impl Context for InstanceContext<'_> {
 
     fn entity_knockback_scale(&mut self, entity: u32) -> f64 {
         self.read_native = true;
+        if entity == self.site.entity {
+            if let Some(scale) = active_knockback_scale(&self.machine.movement_modifiers) {
+                return scale;
+            }
+        }
         self.world.entity_knockback_scale(self.site, entity)
     }
     fn entity_definition(&mut self, entity: u32) -> Option<u64> {

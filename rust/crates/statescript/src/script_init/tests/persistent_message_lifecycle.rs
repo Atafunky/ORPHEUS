@@ -61,9 +61,6 @@ impl World for MessageWorld {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
     fn room_actor_identity(&self, entity: u32) -> Option<u64> {
         self.identity(entity)
     }
@@ -72,6 +69,9 @@ impl World for MessageWorld {
     }
     fn persistent_message_policy(&self, _: Site) -> Option<PersistentMessagePolicy> {
         Some(PersistentMessagePolicy::DEDICATED_SERVER)
+    }
+    fn supports_recipient_set_messages(&self, _: Site) -> bool {
+        true
     }
     fn publish_persistent_message(&mut self, _: Site, record: PersistentMessageSender) -> bool {
         for &(entity, _) in &record.targets {

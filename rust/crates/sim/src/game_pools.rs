@@ -15,12 +15,6 @@ const HEALTH_VAR: u64 = 199;
 const ARMOUR_VAR: u64 = 1736;
 const SHIELDS_VAR: u64 = 221;
 
-pub const FALLBACK_POOLS: HealthPools = HealthPools {
-    health: 200.0,
-    armour: 0.0,
-    shields: 0.0,
-};
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HealthPools {
     pub health: f64,
@@ -66,8 +60,13 @@ impl PoolCatalog {
         self.by_hero.get(&hero).copied().flatten()
     }
 
-    pub fn body_pools(&self, hero: u64) -> HealthPools {
-        self.hero_pools(hero).unwrap_or(FALLBACK_POOLS)
+    pub fn require_hero_pools(&self, hero: u64) -> io::Result<HealthPools> {
+        self.hero_pools(hero).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("missing authored health pools for hero 0x{hero:016x}"),
+            )
+        })
     }
 }
 
@@ -238,18 +237,26 @@ mod tests {
             })
         );
         assert_eq!(pools.hero_pools(3), None);
-        assert_eq!(pools.body_pools(3), FALLBACK_POOLS);
-        assert_eq!(pools.body_pools(4), FALLBACK_POOLS);
+        assert_eq!(
+            pools.require_hero_pools(3).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert_eq!(
+            pools.require_hero_pools(4).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 
     #[test]
-    fn missing_common_graph_falls_back_but_invalid_schema_is_an_error() {
+    fn missing_common_graph_errors_on_require_and_invalid_schema_is_an_error() {
         let absent = store(Vec::new(), json!({}));
         assert_eq!(
             PoolCatalog::from_graphs(&absent)
                 .unwrap()
-                .body_pools(SOLDIER),
-            FALLBACK_POOLS
+                .require_hero_pools(SOLDIER)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidData
         );
         let invalid = store(
             vec![graph(json!({"m_publicSchema":{"m_entries":42}}))],
@@ -275,7 +282,14 @@ mod tests {
         let catalog = HeroCatalog::load(root.join("data/game_heroes_174.json")).unwrap();
         let graphs = GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap();
         let pools = PoolCatalog::from_graphs(&graphs).unwrap();
-        assert_eq!(pools.hero_pools(SOLDIER), Some(FALLBACK_POOLS));
+        assert_eq!(
+            pools.hero_pools(SOLDIER),
+            Some(HealthPools {
+                health: 200.0,
+                armour: 0.0,
+                shields: 0.0,
+            })
+        );
         assert_eq!(
             pools.hero_pools(0x02e0_0000_0000_0007).unwrap().armour,
             200.0

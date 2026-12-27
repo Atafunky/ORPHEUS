@@ -3,6 +3,7 @@
 //! Ports `tools/prepare_server_runtime.py` and the file inventory in `ow174/paths.py`.
 
 #![forbid(unsafe_code)]
+#![warn(clippy::let_underscore_must_use)]
 
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -338,12 +339,18 @@ impl Drop for OutputDirectory<'_> {
         if !self.complete {
             // Remove only files and empty directories created by this invocation.
             for file in self.files.iter().rev() {
-                let _ = fs::remove_file(file);
+                if let Err(err) = fs::remove_file(file) {
+                    eprintln!("rollback remove file {}: {err}", file.display());
+                }
             }
             for directory in self.directories.iter().rev() {
-                let _ = fs::remove_dir(directory);
+                if let Err(err) = fs::remove_dir(directory) {
+                    eprintln!("rollback remove dir {}: {err}", directory.display());
+                }
             }
-            let _ = fs::remove_dir(self.root);
+            if let Err(err) = fs::remove_dir(self.root) {
+                eprintln!("rollback remove root {}: {err}", self.root.display());
+            }
         }
     }
 }
@@ -563,7 +570,9 @@ mod tests {
     impl Drop for Fixture {
         fn drop(&mut self) {
             assert_eq!(self.root.parent(), Some(self.temp.as_path()));
-            let _ = fs::remove_dir_all(&self.root);
+            if let Err(err) = fs::remove_dir_all(&self.root) {
+                eprintln!("test cleanup remove {}: {err}", self.root.display());
+            }
         }
     }
 

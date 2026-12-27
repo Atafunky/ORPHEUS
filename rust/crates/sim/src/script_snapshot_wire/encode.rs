@@ -324,7 +324,7 @@ impl<'a> SnapshotEncoder<'a> {
         let known = base.instances.keys().copied().collect();
         let touched = BTreeSet::new();
         let mut delta = self.differences(base, current, &touched, &known)?;
-        let actions_batch = apply_callouts(base, current, &touched, stamp, &mut delta);
+        let actions_batch = apply_callouts(base, current, &touched, stamp, 1, &mut delta);
         delta.mounted_actions.extend(
             actions
                 .iter()
@@ -380,79 +380,6 @@ impl<'a> SnapshotEncoder<'a> {
         }
         self.delta_frame(current, &delta, DeltaKind::Observer { resend: true }, 16)
             .map(Some)
-    }
-
-    pub fn biotic_field_frame(&self, faded: bool) -> Result<BitWriter, SnapshotError> {
-        const BIOTIC_FIELD_ENTITY: u64 = 0x0400_0000_0000_08bc;
-        let is_biotic_field = |g: &Graph| {
-            g.state(2).is_some_and(|n| n.class == "STU_691BFA55")
-                && g.state(3)
-                    .is_some_and(|n| n.class == "STUStatescriptStateCosmeticEntity")
-                && g.state(5)
-                    .is_some_and(|n| n.class == "STUStatescriptStateDataFlowMapping")
-        };
-        let graph_index = self
-            .graphs
-            .entity_body(BIOTIC_FIELD_ENTITY)
-            .and_then(|body| {
-                body.graphs
-                    .iter()
-                    .filter_map(|binding| binding.graph)
-                    .find(|&idx| self.graphs.graph(idx).is_some_and(is_biotic_field))
-            })
-            .or_else(|| self.graphs.find_graph(is_biotic_field).map(|g| g.index))
-            .ok_or(SnapshotError::MissingGraph {
-                instance: 1,
-                graph: 0,
-            })?;
-        let graph = self.graph(1, graph_index)?;
-        let mut instance = ProjectedInstance {
-            graph: graph.index,
-            start_ms: 0,
-            parent: None,
-            source_entity: None,
-            variables: ProjectedVariables::default(),
-            states: BTreeMap::new(),
-            events: Vec::new(),
-            revision: 0,
-            variables_revision: 0,
-            time_dependent: true,
-        };
-        for (raw, class) in [
-            (2, "STU_691BFA55"),
-            (3, "STUStatescriptStateCosmeticEntity"),
-            (5, "STUStatescriptStateDataFlowMapping"),
-        ] {
-            if faded && raw == 5 {
-                continue;
-            }
-            let site = StateSite {
-                instance: 1,
-                graph: graph.index,
-                state: raw,
-            };
-            let node = graph
-                .state(usize::from(raw))
-                .filter(|node| node.class == class && graph.remote_positions().contains(&node.pos))
-                .ok_or(SnapshotError::MissingState(site))?;
-            let payload = if node.class == "STU_691BFA55" {
-                StatePayload::from([("counter".into(), Value::Integer(1))])
-            } else {
-                StatePayload::new()
-            };
-            instance.states.insert(
-                raw,
-                ProjectedState {
-                    active: true,
-                    payload,
-                    link: None,
-                    volley: None,
-                },
-            );
-        }
-        let mut wire = Instance::new(1, Layout::try_from(graph)?, None);
-        self.remote_states(1, graph, &instance, &mut wire)?;
-        Ok(script_wire::remote_full(&[wire], &Variables::new())?)
     }
 
     /// Encode the armed observer baseline from this projectile's own .003 script roots.
@@ -604,7 +531,14 @@ impl<'a> SnapshotEncoder<'a> {
             .checked_add(1)
             .ok_or(StreamError::ChunkExhausted)?;
         let mut delta = self.differences(base, snapshot, &touched, &known)?;
-        let actions = apply_callouts(base, snapshot, &touched, next_chunk, &mut delta);
+        let actions = apply_callouts(
+            base,
+            snapshot,
+            &touched,
+            next_chunk,
+            MAX_FRAME_ACTIONS,
+            &mut delta,
+        );
         if view == View::Observer && delta.keys.is_empty() {
             return Ok(None);
         }
@@ -1103,6 +1037,7 @@ fn apply_callouts<'s>(
     current: &'s ProjectedSnapshot,
     touched: &BTreeSet<ChangeKey>,
     next_chunk: u32,
+    max_actions: usize,
     delta: &mut SnapshotDelta<'_>,
 ) -> Vec<&'s FrameAction> {
     let mut selected = Vec::new();
@@ -1113,7 +1048,7 @@ fn apply_callouts<'s>(
         .iter()
         .filter(|action| action.callout.serial > base.callout)
     {
-        if selected.len() >= MAX_FRAME_ACTIONS {
+        if selected.len() >= max_actions {
             break;
         }
         let callout = action.callout;

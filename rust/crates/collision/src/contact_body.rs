@@ -174,6 +174,10 @@ impl CharacterBody {
         &self.world
     }
 
+    pub fn world_arc(&self) -> Arc<ContactWorld> {
+        Arc::clone(&self.world)
+    }
+
     /// The static collision category shared by this body and its query probes.
     pub fn collision_category(&self) -> u16 {
         self.category
@@ -291,6 +295,48 @@ impl CharacterBody {
         Ok(true)
     }
 
+    /// Resize the capsule, using the contact solver manifold to separate out of
+    /// adjacent static geometry up to `max_shift` meters when expanding in place
+    /// is blocked (e.g. leaving a compact hero mode next to a wall).
+    pub fn try_resize_with_separation(
+        &mut self,
+        radius: f32,
+        top: f32,
+        max_shift: f32,
+        actors: &[CapsulePose],
+    ) -> Result<Option<Vec3>, HullContactError> {
+        if self.try_resize_against(radius, top, actors)? {
+            return Ok(Some(self.pose.position));
+        }
+        if radius < SKIN || !max_shift.is_finite() || max_shift <= 0.0 {
+            return Ok(None);
+        }
+        let candidate = CapsulePose {
+            radius,
+            top,
+            ..self.pose
+        };
+        if !valid_placement(candidate) {
+            return Ok(None);
+        }
+        let mut probe = Self::new(Arc::clone(&self.world), candidate, self.category);
+        probe.breakables = self.breakables.clone();
+        let origin = self.pose.position;
+        let moved = probe.move_capsule_against([0.0; 3], 0.0, actors)?.position;
+        let shift = sub(moved, origin);
+        let dist_sq = dot(shift, shift);
+        if dist_sq > max_shift * max_shift || !moved.into_iter().all(f32::is_finite) {
+            return Ok(None);
+        }
+        if !probe.fits(radius, top)? || !clear_of_actors(probe.pose, actors) {
+            return Ok(None);
+        }
+        self.pose = probe.pose;
+        self.move_proxy(self.pose.bounds());
+        self.update_pairs();
+        Ok(Some(self.pose.position))
+    }
+
     pub fn fits(&self, radius: f32, top: f32) -> Result<bool, HullContactError> {
         let candidate = CapsulePose {
             radius,
@@ -333,18 +379,7 @@ impl CharacterBody {
         dt: f32,
         actors: &[CapsulePose],
     ) -> Result<BodyMove<'_>, HullContactError> {
-        self.move_capsule_inner::<false>(displacement, dt, actors, &[], &mut None)
-    }
-
-    /// Move against the map, hard solid-wall capsules, and soft hostile actor capsules.
-    pub fn move_capsule_with_blockers(
-        &mut self,
-        displacement: Vec3,
-        dt: f32,
-        solid_walls: &[CapsulePose],
-        soft_actors: &[CapsulePose],
-    ) -> Result<BodyMove<'_>, HullContactError> {
-        self.move_capsule_inner::<false>(displacement, dt, solid_walls, soft_actors, &mut None)
+        self.move_capsule_inner::<false>(displacement, dt, actors, &mut None)
     }
 
     /// Observe the first clipped solver sweep of this move.
@@ -367,15 +402,14 @@ impl CharacterBody {
         clip: &mut Option<SweepClip>,
     ) -> Result<BodyMove<'_>, HullContactError> {
         *clip = None;
-        self.move_capsule_inner::<true>(displacement, dt, actors, &[], clip)
+        self.move_capsule_inner::<true>(displacement, dt, actors, clip)
     }
 
     fn move_capsule_inner<const TRACE: bool>(
         &mut self,
         displacement: Vec3,
         dt: f32,
-        solid_walls: &[CapsulePose],
-        soft_actors: &[CapsulePose],
+        actors: &[CapsulePose],
         clip: &mut Option<SweepClip>,
     ) -> Result<BodyMove<'_>, HullContactError> {
         let rounds = self.budget;
@@ -408,11 +442,11 @@ impl CharacterBody {
                 }
             }
             let static_constraints = self.constraints.len();
-            if !solid_walls.is_empty() {
+            if !actors.is_empty() {
                 let bounds = expanded(self.pose.bounds(), TOUCH);
                 let low = bounds.low.map(f64::from);
                 let high = bounds.high.map(f64::from);
-                for actor in solid_walls {
+                for actor in actors {
                     if !overlaps(low, high, actor.bounds()) {
                         continue;
                     }
@@ -420,7 +454,11 @@ impl CharacterBody {
                     let separation = segment_separation(current.map(f64::from), a, b);
                     let distance = norm(separation);
                     if distance <= radius + f64::from(TOUCH) {
-                        let normal = actor_contact_normal(separation, distance);
+                        let normal = if distance == 0.0 {
+                            AXIS_CONTACT_NORMAL
+                        } else {
+                            separation.map(|axis| (axis / distance) as f32)
+                        };
                         // Cancel the static solver's penetration allowance for actors.
                         // Leave rounding clearance so a projected tangent can slide.
                         let position_dot = dot(normal, current);
@@ -431,48 +469,12 @@ impl CharacterBody {
                     }
                 }
             }
-            let hard_constraints = self.constraints.len();
-            let wall_normals: Vec<Vec3> = self.constraints[..hard_constraints]
-                .iter()
-                .map(|c| c.plane.normal)
-                .filter(|n| n[1].abs() < 0.5)
-                .collect();
-            if !soft_actors.is_empty() {
-                let bounds = expanded(self.pose.bounds(), TOUCH);
-                let low = bounds.low.map(f64::from);
-                let high = bounds.high.map(f64::from);
-                for actor in soft_actors {
-                    if !overlaps(low, high, actor.bounds()) {
-                        continue;
-                    }
-                    let (a, b, radius) = actor_exclusion(self.pose, *actor);
-                    let separation = segment_separation(current.map(f64::from), a, b);
-                    let distance = norm(separation);
-                    if distance <= radius + f64::from(TOUCH) {
-                        let normal = actor_contact_normal(separation, distance);
-                        if wall_normals.iter().any(|wn| dot(normal, *wn) < 0.25) {
-                            continue;
-                        }
-                        let position_dot = dot(normal, current);
-                        let rounding = f32::EPSILON * position_dot.abs().max(1.0);
-                        let offset = position_dot + ((radius - distance) as f32 + TOUCH + rounding);
-                        self.constraints
-                            .push(Constraint::soft(ContactPlane { normal, offset }, f32::MAX));
-                    }
-                }
-            }
             let (projected, passes) = project_target(target, &mut self.constraints);
             actor_contact |= self.constraints[static_constraints..]
                 .iter()
                 .any(|constraint| constraint.impulse > 0.0);
             passes_total += passes;
-            let (moved, actor_clipped) = self.set_position::<TRACE>(
-                projected,
-                solid_walls,
-                soft_actors,
-                &wall_normals,
-                clip,
-            )?;
+            let (moved, actor_clipped) = self.set_position::<TRACE>(projected, actors, clip)?;
             actor_contact |= actor_clipped;
             let step = sub(moved, current);
             current = moved;
@@ -488,7 +490,7 @@ impl CharacterBody {
         self.planes.clear();
         let mut touching = false;
         for constraint in &self.constraints {
-            if constraint.impulse > 0.0 && !constraint.soft {
+            if constraint.impulse > 0.0 {
                 touching = true;
                 if constraint.impulse < constraint.cap {
                     self.planes.push(constraint.plane);
@@ -552,9 +554,7 @@ impl CharacterBody {
     fn set_position<const TRACE: bool>(
         &mut self,
         target: Vec3,
-        solid_walls: &[CapsulePose],
-        soft_actors: &[CapsulePose],
-        wall_normals: &[Vec3],
+        actors: &[CapsulePose],
         clip: &mut Option<SweepClip>,
     ) -> Result<(Vec3, bool), HullContactError> {
         let swept = self.pose.swept_bounds(target);
@@ -581,32 +581,28 @@ impl CharacterBody {
         if translation != [0.0; 3] {
             for (id, contact) in &mut self.contacts {
                 if let Some(candidate) = contact.cast(self.pose, swept, translation)? {
-                    if candidate < 1.0 {
+                    if candidate.fraction < 1.0 {
                         if let Some(placement) =
                             self.world.shape(*id).and_then(|s| s.breakable_placement())
                         {
                             self.active_breakable_contacts
-                                .push((placement, [0.0, 0.0, 0.0]));
+                                .push((placement, candidate.normal));
                         }
                     }
-                    fraction = minps(fraction, candidate);
-                    if TRACE && candidate == fraction {
+                    fraction = minps(fraction, candidate.fraction);
+                    if TRACE && candidate.fraction == fraction {
                         proxy_id = Some(*id);
                     }
                 }
             }
-            if !solid_walls.is_empty() || !soft_actors.is_empty() {
+            if !actors.is_empty() {
                 let low = swept.low.map(f64::from);
                 let high = swept.high.map(f64::from);
                 let origin = self.pose.position.map(f64::from);
                 let delta = translation.map(f64::from);
                 let length = norm(delta);
                 let direction = delta.map(|axis| axis / length);
-                for (is_soft, actor) in solid_walls
-                    .iter()
-                    .map(|a| (false, a))
-                    .chain(soft_actors.iter().map(|a| (true, a)))
-                {
+                for actor in actors {
                     if !overlaps(low, high, actor.bounds()) {
                         continue;
                     }
@@ -618,25 +614,8 @@ impl CharacterBody {
                             {
                                 AXIS_CONTACT_NORMAL
                             } else {
-                                let raw = hit.normal.map(|axis| axis as f32);
-                                if raw[1] < -0.25 {
-                                    let horiz = hit.normal[0].hypot(hit.normal[2]);
-                                    if horiz > 1.0e-4 {
-                                        [
-                                            (hit.normal[0] / horiz) as f32,
-                                            0.0,
-                                            (hit.normal[2] / horiz) as f32,
-                                        ]
-                                    } else {
-                                        AXIS_CONTACT_NORMAL
-                                    }
-                                } else {
-                                    raw
-                                }
+                                hit.normal.map(|axis| axis as f32)
                             };
-                            if is_soft && wall_normals.iter().any(|wn| dot(outward, *wn) < 0.25) {
-                                return false;
-                            }
                             hit.distance != 0.0 || dot(outward, translation) < 0.0
                         })
                     {
@@ -660,34 +639,11 @@ impl CharacterBody {
             });
         }
         let moved = add(scale(translation, fraction), self.pose.position);
-        if moved.into_iter().all(f32::is_finite) {
-            self.teleport(moved);
+        if !moved.into_iter().all(f32::is_finite) {
+            return Err(HullContactError::NonFiniteSweep);
         }
+        self.teleport(moved);
         Ok((self.pose.position, actor_clipped))
-    }
-}
-
-fn actor_contact_normal(separation: [f64; 3], distance: f64) -> Vec3 {
-    if distance == 0.0 {
-        AXIS_CONTACT_NORMAL
-    } else {
-        let raw = separation.map(|axis| (axis / distance) as f32);
-        // Prevent an overlapping/higher-pogo actor from pushing a lower actor
-        // straight down through walkable ground or clipping upward launches.
-        if raw[1] < -0.25 {
-            let horiz = separation[0].hypot(separation[2]);
-            if horiz > 1.0e-4 {
-                [
-                    (separation[0] / horiz) as f32,
-                    0.0,
-                    (separation[2] / horiz) as f32,
-                ]
-            } else {
-                AXIS_CONTACT_NORMAL
-            }
-        } else {
-            raw
-        }
     }
 }
 
@@ -1356,5 +1312,77 @@ mod tests {
         assert!(body.try_resize(0.5, 0.55).unwrap());
         assert!(!body.try_resize(0.5, 1.0).unwrap());
         assert!(!body.fits(0.001, 1.0).unwrap());
+    }
+
+    #[test]
+    fn breakable_cast_records_nonzero_normal_and_rejects_non_finite_sweep() {
+        use crate::collision_cache::{Mesh, Triangle};
+        use crate::contact_world::{StaticGeometry, StaticShape};
+
+        let raw_mesh = Arc::new(Mesh {
+            vertices: vec![
+                [-5.0, -5.0, 2.0],
+                [5.0, -5.0, 2.0],
+                [5.0, 5.0, 2.0],
+                [-5.0, 5.0, 2.0],
+            ],
+            triangles: vec![
+                Triangle {
+                    corners: [0, 1, 2],
+                    wings: [-1; 3],
+                    mask: 0x18,
+                    surface: 0,
+                },
+                Triangle {
+                    corners: [0, 2, 3],
+                    wings: [-1; 3],
+                    mask: 0x18,
+                    surface: 0,
+                },
+            ],
+        });
+        let mesh = Arc::new(ContactMesh::new(raw_mesh, [1.0; 3], 0x18).unwrap());
+        let world = Arc::new(
+            ContactWorld::new(vec![
+                StaticShape::new(StaticGeometry::Mesh(mesh), None)
+                    .unwrap()
+                    .with_placement(0, Some(7)),
+            ])
+            .unwrap(),
+        );
+        let mut body = CharacterBody::new(world, standing([0.0, 0.0, 0.0]), 0x18);
+        body.move_capsule([0.0, 0.0, 3.0], 0.016).unwrap();
+        assert!(
+            !body.active_breakable_contacts.is_empty(),
+            "expected breakable contact to be recorded"
+        );
+        for &(placement, normal) in &body.active_breakable_contacts {
+            assert_eq!(placement, 7);
+            assert!(
+                normal.iter().all(|c| c.is_finite()),
+                "non-finite normal: {normal:?}"
+            );
+            let len = norm(normal.map(f64::from));
+            assert!(
+                len > 0.99 && len < 1.01,
+                "expected unit normal, got {normal:?} (len={len})"
+            );
+            assert!(
+                normal[2] < -0.9,
+                "expected normal pointing toward capsule (-Z), got {normal:?}"
+            );
+        }
+
+        let err = body
+            .move_capsule([f32::NAN, 0.0, 0.0], 0.016)
+            .err()
+            .expect("NaN sweep must fail");
+        assert_eq!(err, HullContactError::NonFiniteSweep);
+
+        let err = body
+            .move_capsule([0.0, f32::INFINITY, 0.0], 0.016)
+            .err()
+            .expect("Inf sweep must fail");
+        assert_eq!(err, HullContactError::NonFiniteSweep);
     }
 }

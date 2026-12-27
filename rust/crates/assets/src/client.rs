@@ -142,13 +142,16 @@ pub(crate) fn derive(install: &Install, _out: &Path) -> Result<Vec<Output>> {
 pub fn derive_from_program(program: &Path) -> Result<Vec<Output>> {
     let image = Image::read(program)?;
     let failed = |what: String| asset_error(format!("{}: {what}", program.display()));
-    let lobby = image.schemas(&LOBBY_PROTOCOLS);
-    let game = image.schemas(&GAME_PROTOCOLS);
-    for (link, schemas, protocols) in [
+    let lobby = image.extract_schemas(&LOBBY_PROTOCOLS);
+    let game = image.extract_schemas(&GAME_PROTOCOLS);
+    for (link, extracted, protocols) in [
         ("lobby", &lobby, &LOBBY_PROTOCOLS[..]),
         ("game", &game, &GAME_PROTOCOLS[..]),
     ] {
-        if let Some(missing) = protocols.iter().find(|crc| !schemas.contains_key(crc)) {
+        if let Some(missing) = protocols
+            .iter()
+            .find(|crc| !extracted.schemas.contains_key(crc))
+        {
             return Err(failed(format!(
                 "no {link} message of protocol {missing:08X}"
             )));
@@ -200,6 +203,11 @@ struct Field {
 }
 
 type Schemas = BTreeMap<u32, BTreeMap<u32, Vec<Field>>>;
+
+struct ExtractedSchemas {
+    schemas: Schemas,
+    header_prefixes: BTreeMap<u32, usize>,
+}
 
 const ITEM: usize = 0x30;
 const END: u32 = 17;
@@ -267,6 +275,54 @@ impl Image {
         let pointer = u64_at(&self.bytes, at)?;
         let offset = pointer.checked_sub(self.base)?;
         (offset < self.bytes.len() as u64).then_some(offset as usize)
+    }
+
+    fn extract_schemas(&self, protocols: &[u32]) -> ExtractedSchemas {
+        let schemas = self.schemas(protocols);
+        let header_prefixes = self.header_prefixes(&schemas);
+        ExtractedSchemas {
+            schemas,
+            header_prefixes,
+        }
+    }
+
+    /// Scan PE protocol registration records `(crc, base_id, end_id, flags)`.
+    /// Protocols with `flags == 2` carry a 4-byte header prefix between the
+    /// protocol wire byte and the message offset byte.
+    fn header_prefixes(&self, schemas: &Schemas) -> BTreeMap<u32, usize> {
+        let bounds: BTreeMap<u32, (u32, u32)> = schemas
+            .iter()
+            .filter_map(|(&crc, msgs)| {
+                let (&base, _) = msgs.first_key_value()?;
+                let (&hi, _) = msgs.last_key_value()?;
+                Some((crc, (base, hi)))
+            })
+            .collect();
+        let mut prefixes = BTreeMap::new();
+        for &(start, end) in &self.scan_ranges {
+            let lo = (start + 3) & !3;
+            let hi_off = end.min(self.bytes.len()).saturating_sub(16);
+            for at in (lo..hi_off).step_by(4) {
+                let (Some(crc), Some(base), Some(end_id), Some(flag)) = (
+                    self.u32(at),
+                    self.u32(at + 4),
+                    self.u32(at + 8),
+                    self.u32(at + 12),
+                ) else {
+                    break;
+                };
+                if let Some(&(expected_base, expected_hi)) = bounds.get(&crc) {
+                    if base == expected_base
+                        && end_id > expected_hi
+                        && end_id - base < 256
+                        && flag == 2
+                    {
+                        prefixes.entry(crc).or_insert(4);
+                    }
+                }
+            }
+        }
+        prefixes
     }
 
     fn schemas(&self, protocols: &[u32]) -> Schemas {
@@ -503,12 +559,25 @@ fn varint(out: &mut Vec<u8>, mut value: u64) {
     out.push(value as u8);
 }
 
-fn schemas_json(schemas: &Schemas) -> String {
+fn schemas_json(extracted: &ExtractedSchemas) -> String {
     let mut out = String::from("{");
-    for (number, (crc, messages)) in schemas.iter().enumerate() {
-        if number > 0 {
+    let mut first = true;
+    if !extracted.header_prefixes.is_empty() {
+        out.push_str("\"header_prefixes\": {");
+        for (idx, (crc, prefix)) in extracted.header_prefixes.iter().enumerate() {
+            if idx > 0 {
+                out.push_str(", ");
+            }
+            let _ = write!(out, "\"{crc:08X}\": {prefix}");
+        }
+        out.push('}');
+        first = false;
+    }
+    for (crc, messages) in &extracted.schemas {
+        if !first {
             out.push_str(", ");
         }
+        first = false;
         let _ = write!(out, "\"{crc:08X}\": {{");
         for (number, (id, fields)) in messages.iter().enumerate() {
             if number > 0 {
@@ -560,4 +629,46 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
 
 fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_schemas_emits_header_prefixes_for_prefixed_protocols() {
+        let base = 0x1_4000_0000u64;
+        let mut bytes = vec![0u8; 0x400];
+        // END field sentinel at offset 0x100
+        bytes[0x100 + 8..0x100 + 12].copy_from_slice(&END.to_le_bytes());
+
+        // Protocol 1 (0x1111_1111, base 100, end 101, flag 0 -> 0-byte prefix)
+        bytes[0x200..0x208].copy_from_slice(&(base + 0x100).to_le_bytes());
+        bytes[0x208..0x20C].copy_from_slice(&0x1111_1111u32.to_le_bytes());
+        bytes[0x20C..0x210].copy_from_slice(&100u32.to_le_bytes());
+        bytes[0x210..0x214].copy_from_slice(&101u32.to_le_bytes());
+        bytes[0x214..0x218].copy_from_slice(&0u32.to_le_bytes());
+
+        // Protocol 2 (0x2222_2222, base 500, end 501, flag 2 -> 4-byte prefix)
+        bytes[0x240..0x248].copy_from_slice(&(base + 0x100).to_le_bytes());
+        bytes[0x248..0x24C].copy_from_slice(&0x2222_2222u32.to_le_bytes());
+        bytes[0x24C..0x250].copy_from_slice(&500u32.to_le_bytes());
+        bytes[0x250..0x254].copy_from_slice(&501u32.to_le_bytes());
+        bytes[0x254..0x258].copy_from_slice(&2u32.to_le_bytes());
+
+        let image = Image {
+            base,
+            bytes,
+            scan_ranges: vec![(0x180, 0x300)],
+        };
+        let extracted = image.extract_schemas(&[0x1111_1111, 0x2222_2222]);
+        assert_eq!(extracted.header_prefixes.get(&0x1111_1111), None);
+        assert_eq!(extracted.header_prefixes.get(&0x2222_2222), Some(&4));
+
+        let json_text = schemas_json(&extracted);
+        let parsed: serde_json::Value = serde_json::from_str(&json_text).unwrap();
+        assert_eq!(parsed["header_prefixes"]["22222222"], serde_json::json!(4));
+        assert!(parsed["11111111"]["100"].is_array());
+        assert!(parsed["22222222"]["500"].is_array());
+    }
 }

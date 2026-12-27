@@ -26,12 +26,22 @@ pub(super) fn apply(input: &Path, xml_dir: &Path, bundle: &mut Value) -> Result<
         );
     }
 
-    for group in ["/bodies", "/entities", "/junkenstein/entities"] {
-        let Some(records) = bundle.pointer_mut(group) else {
-            if group != "/bodies" {
-                continue;
+    let mut groups: Vec<String> = Vec::new();
+    if let Some(root) = bundle.as_object() {
+        for (key, val) in root {
+            if key == "bodies" || key == "entities" {
+                groups.push(format!("/{key}"));
+            } else if val.get("entities").is_some_and(Value::is_object) {
+                groups.push(format!("/{key}/entities"));
             }
-            return at(input, Err(invalid("state graph bundle has no bodies")));
+        }
+    }
+    if !groups.iter().any(|g| g == "/bodies") {
+        return at(input, Err(invalid("state graph bundle has no bodies")));
+    }
+    for group in groups {
+        let Some(records) = bundle.pointer_mut(&group) else {
+            continue;
         };
         let records = at(
             input,

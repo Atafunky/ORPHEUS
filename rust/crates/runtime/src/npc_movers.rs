@@ -128,10 +128,12 @@ pub(super) fn enrich(
 ) -> Result<Vec<u8>, RuntimeError> {
     let mut table_value: Value = at(
         table,
-        serde_json::from_reader(fs::File::open(table).map_err(|e| RuntimeError::Io {
-            path: table.into(),
-            source: e,
-        })?)
+        serde_json::from_reader(std::io::BufReader::new(fs::File::open(table).map_err(
+            |e| RuntimeError::Io {
+                path: table.into(),
+                source: e,
+            },
+        )?))
         .map_err(invalid),
     )?;
     let records = at(
@@ -142,10 +144,12 @@ pub(super) fn enrich(
     )?;
     let catalog_value: Value = at(
         catalog,
-        serde_json::from_reader(fs::File::open(catalog).map_err(|e| RuntimeError::Io {
-            path: catalog.into(),
-            source: e,
-        })?)
+        serde_json::from_reader(std::io::BufReader::new(fs::File::open(catalog).map_err(
+            |e| RuntimeError::Io {
+                path: catalog.into(),
+                source: e,
+            },
+        )?))
         .map_err(invalid),
     )?;
     if catalog_value["format_version"].as_u64() != Some(1) {

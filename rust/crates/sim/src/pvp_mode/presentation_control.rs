@@ -9,45 +9,6 @@ const KIND: Value = Value::Asset(0x0d80_0000_0000_2fdb);
 const SUMMARY: u16 = 4;
 const RESULT_INTRO: u16 = 6;
 
-#[derive(Deserialize)]
-struct Phase {
-    #[serde(default)]
-    heading: u64,
-    mode: Vec<u16>,
-    #[serde(default)]
-    receivers: Vec<u16>,
-}
-
-#[derive(Deserialize)]
-struct ControlBindings {
-    waiting: Phase,
-    assemble: Phase,
-    setup: Phase,
-    unlock: Phase,
-    active: Phase,
-    round_result: Phase,
-    match_result: Phase,
-    summary_attachment: u16,
-    overtime: Vec<u16>,
-    overtime_countdown: u16,
-    result_intro_state: u16,
-    marker: u64,
-    assembly_music: u16,
-    setup_countdown: [u16; 5],
-    unlock_sound: u16,
-    score_sounds: [u16; 2],
-    round_result_actions: [u16; 2],
-    intermission_setup_music: u64,
-}
-
-fn control_bindings() -> &'static ControlBindings {
-    static PROFILE: OnceLock<ControlBindings> = OnceLock::new();
-    PROFILE.get_or_init(|| {
-        serde_json::from_str(include_str!("control_presentation.json"))
-            .expect("valid bundled control bindings")
-    })
-}
-
 fn submap(goal: &crate::game_content::MapObjective) -> Value {
     goal.submap_name
         .as_deref()
@@ -128,10 +89,11 @@ pub(crate) fn point(
             (0x1ddb, submap(&map.objectives[index])),
         ]),
     );
-    let capture = &bindings().capture;
+    let point_graph = resolve_graph(graphs, "capture point", is_capture_point_graph)?;
+    let (point_presenter, local_ui, waypoint_enum) = bindings::control_point_bindings(point_graph)?;
     out.mount(
         1,
-        resolve_graph(graphs, "capture point", is_capture_point_graph)?,
+        point_graph,
         None,
         Variables::from([
             (
@@ -152,15 +114,15 @@ pub(crate) fn point(
             (
                 0x3f75,
                 if waypoint {
-                    Value::Asset(control_bindings().marker)
+                    Value::Asset(waypoint_enum)
                 } else {
                     Value::Null
                 },
             ),
         ]),
         [
-            Some(plain(capture.point_presenter)),
-            waypoint.then(|| plain(capture.local_ui)),
+            Some(plain(point_presenter)),
+            waypoint.then(|| plain(local_ui)),
         ]
         .into_iter()
         .flatten(),
@@ -212,7 +174,9 @@ pub(crate) fn mode(
     } = hud;
     let (previous, previous_audio) = previous;
     let ObjectiveClock { now, remaining } = clock;
-    let config = control_bindings();
+    let config = bindings::control_bindings(graphs, mode_guid)?;
+    let root = mode_root(graphs, mode_guid)?;
+    let mode_cfg = bindings::control_mode_bindings(graphs, root)?;
     let phase = round.phase;
     let round_result = round.round_winner.is_some() && round.winner.is_none();
     let final_result = round.winner.is_some();
@@ -363,7 +327,6 @@ pub(crate) fn mode(
         config.overtime_countdown,
     );
 
-    let root = mode_root(graphs, mode_guid)?;
     let mut out = ProjectedSnapshot::scene(GAME_MODE_ENTITY, entity);
     out.mount(1, root, None, instance, states)
         .map_err(invalid)?;
@@ -373,6 +336,7 @@ pub(crate) fn mode(
     mount_receivers(
         graphs,
         root,
+        &mode_cfg,
         &mut out,
         phase_hud.attachment,
         phase_hud.receiver_inputs.clone(),
@@ -383,7 +347,16 @@ pub(crate) fn mode(
         phase == MatchPhase::Waiting,
     )?;
     if phase == MatchPhase::Complete && round_result {
-        let graph = child(graphs, root, config.summary_attachment)?;
+        let graph = child(graphs, root, config.summary_attachment).or_else(|_| {
+            root.nodes
+                .iter()
+                .filter_map(|n| n.state)
+                .find_map(|state| {
+                    let mid = child(graphs, root, state).ok()?;
+                    child(graphs, mid, config.summary_attachment).ok()
+                })
+                .ok_or_else(|| invalid("control mode graph missing round summary attachment"))
+        })?;
         out.mount(
             SUMMARY,
             graph,
@@ -481,8 +454,10 @@ pub(crate) fn mode(
     Ok(out)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn setup_music(
     graphs: &GraphStore,
+    mode_guid: u64,
     snapshot: &mut ProjectedSnapshot,
     previous: &ProjectedSnapshot,
     current: &super::super::AudioTimeline,
@@ -499,25 +474,25 @@ pub(crate) fn setup_music(
     }
     let start = old_clock > 10.0 && remaining <= 10.0 && remaining > 5.0;
     if start || previous.has_instance(CHECKPOINT_SOUND_INSTANCE) {
-        let action = mount_sound_effect(
-            graphs,
-            snapshot,
-            control_bindings().intermission_setup_music,
-        )?;
+        let config = bindings::control_bindings(graphs, mode_guid)?;
+        let action = mount_sound_effect(graphs, snapshot, config.intermission_setup_music)?;
         return Ok(start.then_some(action));
     }
     Ok(None)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn actions(
+    graphs: &GraphStore,
+    mode_guid: u64,
     old: &super::super::AudioTimeline,
     current: &super::super::AudioTimeline,
     old_view: &ProjectedSnapshot,
     round: &ControlRound,
     remaining: f64,
     old_clock: f64,
-) -> Vec<(u16, u16)> {
-    let config = control_bindings();
+) -> io::Result<Vec<(u16, u16)>> {
+    let config = bindings::control_bindings(graphs, mode_guid)?;
     let mut actions = Vec::new();
     if old.phase == current.phase {
         match current.phase {
@@ -555,5 +530,5 @@ pub(crate) fn actions(
     {
         actions.extend(config.round_result_actions);
     }
-    actions.into_iter().map(|position| (1, position)).collect()
+    Ok(actions.into_iter().map(|position| (1, position)).collect())
 }

@@ -27,6 +27,8 @@ use std::{
     collections::{BTreeMap, HashMap},
     fs::{self, File},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
+    thread,
 };
 
 pub use config::BuildInfo;
@@ -477,26 +479,92 @@ impl Game {
 
     /// Several assets, sorted by GUID, decoding each bundle once.
     pub fn read_all(&self, guids: &[u64]) -> Vec<Read> {
-        let mut out = Vec::with_capacity(guids.len());
+        let workers = derive_worker_count(guids.len());
+        self.read_all_with_threads(guids, workers)
+    }
+
+    /// Several assets, sorted by GUID, decoding each bundle once across at most
+    /// `max_threads` threads (including the calling thread).
+    pub fn read_all_with_threads(&self, guids: &[u64], max_threads: usize) -> Vec<Read> {
+        enum ReadJob {
+            Direct(u64),
+            Bundle(u64, Vec<(u64, u32)>),
+        }
+
         let mut by_bundle: BTreeMap<u64, Vec<(u64, u32)>> = BTreeMap::new();
+        let mut jobs: Vec<ReadJob> = Vec::new();
         for &guid in guids {
             match self.bundled.get(&guid) {
                 Some(&(bundle, offset)) => {
                     by_bundle.entry(bundle).or_default().push((guid, offset))
                 }
-                None => out.push((guid, self.read(guid))),
+                None => jobs.push(ReadJob::Direct(guid)),
             }
         }
         for (bundle, members) in by_bundle {
-            let container = self.read(bundle).map_err(|error| error.to_string());
-            for (guid, offset) in members {
-                let result = match &container {
-                    Ok(container) => self
-                        .record(guid)
-                        .and_then(|asset| slice(container, asset, offset)),
-                    Err(error) => Err(format(format!("bundle {}: {error}", guid_name(bundle)))),
-                };
-                out.push((guid, result));
+            jobs.push(ReadJob::Bundle(bundle, members));
+        }
+
+        let run_job = |job: &ReadJob, local: &mut Vec<Read>| match job {
+            ReadJob::Direct(guid) => local.push((*guid, self.read(*guid))),
+            ReadJob::Bundle(bundle, members) => {
+                let container = self.read(*bundle).map_err(|error| error.to_string());
+                for &(guid, offset) in members {
+                    let result = match &container {
+                        Ok(container) => self
+                            .record(guid)
+                            .and_then(|asset| slice(container, asset, offset)),
+                        Err(error) => {
+                            Err(format(format!("bundle {}: {error}", guid_name(*bundle))))
+                        }
+                    };
+                    local.push((guid, result));
+                }
+            }
+        };
+
+        let workers = max_threads.max(1).min(jobs.len().max(1));
+        let mut out = Vec::with_capacity(guids.len());
+        if jobs.len() < 4 || workers <= 1 {
+            for job in &jobs {
+                run_job(job, &mut out);
+            }
+        } else {
+            let next = AtomicUsize::new(0);
+            let buckets: Vec<Vec<Read>> = thread::scope(|scope| {
+                let mut handles = Vec::with_capacity(workers - 1);
+                for _ in 0..(workers - 1) {
+                    let jobs_ref = &jobs;
+                    let next_ref = &next;
+                    handles.push(scope.spawn(move || {
+                        let mut local = Vec::new();
+                        loop {
+                            let idx = next_ref.fetch_add(1, Ordering::Relaxed);
+                            let Some(job) = jobs_ref.get(idx) else {
+                                break;
+                            };
+                            run_job(job, &mut local);
+                        }
+                        local
+                    }));
+                }
+                let mut main_local = Vec::new();
+                loop {
+                    let idx = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(job) = jobs.get(idx) else {
+                        break;
+                    };
+                    run_job(job, &mut main_local);
+                }
+                let mut all = Vec::with_capacity(workers);
+                all.push(main_local);
+                for handle in handles {
+                    all.push(handle.join().expect("casc read_all worker panicked"));
+                }
+                all
+            });
+            for bucket in buckets {
+                out.extend(bucket);
             }
         }
         out.sort_unstable_by_key(|(guid, _)| *guid);
@@ -517,22 +585,95 @@ impl Game {
     /// Where each bundled asset sits. Bundles whose content can't be read
     /// are skipped, as in TACTLib.
     fn bundle_table(&self) -> Result<(BundleTable, Vec<(u64, Error)>)> {
+        type ParsedBundle = (u64, Result<Vec<(u64, u32)>>);
+        let bundles = self.guids(BUNDLE_TYPE);
+        let workers = derive_worker_count(bundles.len());
+        let next = AtomicUsize::new(0);
+
+        let parsed: Vec<ParsedBundle> = if bundles.len() < 4 || workers <= 1 {
+            bundles
+                .iter()
+                .map(|&bundle| {
+                    let result = self.read(bundle).and_then(|data| bundle::entries(&data));
+                    (bundle, result)
+                })
+                .collect()
+        } else {
+            let mut results: Vec<Option<ParsedBundle>> = (0..bundles.len()).map(|_| None).collect();
+            let buckets: Vec<Vec<(usize, ParsedBundle)>> = thread::scope(|scope| {
+                let mut handles = Vec::with_capacity(workers - 1);
+                for _ in 0..(workers - 1) {
+                    let bundles_ref = &bundles;
+                    let next_ref = &next;
+                    handles.push(scope.spawn(move || {
+                        let mut local = Vec::new();
+                        loop {
+                            let idx = next_ref.fetch_add(1, Ordering::Relaxed);
+                            let Some(&bundle) = bundles_ref.get(idx) else {
+                                break;
+                            };
+                            let result = self.read(bundle).and_then(|data| bundle::entries(&data));
+                            local.push((idx, (bundle, result)));
+                        }
+                        local
+                    }));
+                }
+                let mut main_local = Vec::new();
+                loop {
+                    let idx = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&bundle) = bundles.get(idx) else {
+                        break;
+                    };
+                    let result = self.read(bundle).and_then(|data| bundle::entries(&data));
+                    main_local.push((idx, (bundle, result)));
+                }
+                let mut all = Vec::with_capacity(workers);
+                all.push(main_local);
+                for handle in handles {
+                    all.push(handle.join().expect("casc bundle_table worker panicked"));
+                }
+                all
+            });
+            for bucket in buckets {
+                for (idx, item) in bucket {
+                    results[idx] = Some(item);
+                }
+            }
+            results
+                .into_iter()
+                .map(|slot| slot.expect("every bundle index processed"))
+                .collect()
+        };
+
         let mut table = HashMap::new();
         let mut unreadable = Vec::new();
-        for bundle in self.guids(BUNDLE_TYPE) {
-            let data = match self.read(bundle) {
-                Ok(data) => data,
+        for (bundle, result) in parsed {
+            match result {
+                Ok(entries) => {
+                    for (guid, offset) in entries {
+                        table.insert(guid, (bundle, offset));
+                    }
+                }
                 Err(error) => {
                     unreadable.push((bundle, error));
-                    continue;
                 }
-            };
-            for (guid, offset) in bundle::entries(&data)? {
-                table.insert(guid, (bundle, offset));
             }
         }
         Ok((table, unreadable))
     }
+}
+
+fn derive_worker_count(work_items: usize) -> usize {
+    let configured = std::env::var("ORPHEUS_DERIVE_THREADS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<usize>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| {
+            thread::available_parallelism()
+                .map(usize::from)
+                .unwrap_or(4)
+        });
+    configured.clamp(1, work_items.max(1))
 }
 
 fn root_entries(storage: &Storage) -> Result<Vec<manifest::RootEntry>> {
@@ -666,6 +807,14 @@ fn hex(key: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn assert_send_sync<T: Send + Sync>() {}
+
+    #[test]
+    fn storage_and_game_are_send_sync() {
+        assert_send_sync::<Storage>();
+        assert_send_sync::<Game>();
+    }
 
     #[test]
     fn guid_types_match_datatool_names() {

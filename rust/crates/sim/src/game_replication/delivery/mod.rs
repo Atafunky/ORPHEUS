@@ -131,6 +131,7 @@ fn acknowledged_contact(
     created.contains(&entity) && !pending_respawn.contains(&entity)
 }
 
+mod advance_command;
 mod body_lifecycle;
 mod bot_controllers;
 mod input_and_weapons;
@@ -360,18 +361,6 @@ impl WorldDelivery {
         team: u8,
     ) -> Vec<crate::contact_cache::CapsulePose> {
         frame.blockers_where(source, team, |entity| self.actor_contact_ready(entity))
-    }
-
-    pub(in crate::game_replication) fn owner_separated_blockers(
-        &self,
-        frame: &crate::game_combat::MovementContactFrame,
-        source: u32,
-        team: u8,
-    ) -> (
-        Vec<crate::contact_cache::CapsulePose>,
-        Vec<crate::contact_cache::CapsulePose>,
-    ) {
-        frame.separated_blockers_where(source, team, |entity| self.actor_contact_ready(entity))
     }
 
     pub fn owner_body_ready(&self, id: BodyId) -> bool {

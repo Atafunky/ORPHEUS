@@ -285,7 +285,7 @@ pub fn value_to_json(value: &Value) -> io::Result<Json> {
             let mut hex = String::with_capacity(bytes.len() * 2);
             for byte in bytes {
                 use std::fmt::Write as _;
-                let _ = write!(&mut hex, "{byte:02x}");
+                write!(&mut hex, "{byte:02x}").expect("writing to String is infallible");
             }
             let mut map = Map::new();
             map.insert("$bytes".into(), Json::String(hex));

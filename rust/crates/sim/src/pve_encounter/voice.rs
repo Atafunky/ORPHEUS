@@ -4,7 +4,8 @@ use orpheus_core::parse_guid;
 use std::{
     collections::BTreeMap,
     hash::{DefaultHasher, Hash, Hasher},
-    path::PathBuf,
+    io,
+    path::Path,
     sync::OnceLock,
 };
 
@@ -44,7 +45,6 @@ struct RawGateLineGroup {
 struct RawBarrierLine {
     hero: String,
     stimulus: String,
-    node: u16,
     line: u64,
     samples: u32,
     opponents: bool,
@@ -76,8 +76,6 @@ struct GateLineBinding {
 struct BarrierLineBinding {
     hero: u64,
     stimulus: u64,
-    #[allow(dead_code)]
-    node: u16,
     line: u64,
     samples: u32,
     opponents: bool,
@@ -94,112 +92,136 @@ struct EncounterVoiceTable {
     barrier_lines: Vec<BarrierLineBinding>,
 }
 
-fn load_pve_voice_json() -> String {
-    let candidates = [
-        std::env::var_os("ORPHEUS_RUNTIME_DIR").map(PathBuf::from),
-        orpheus_core::default_runtime_dir(),
-    ];
-    for dir in candidates.into_iter().flatten() {
-        let path = dir.join(orpheus_core::PVE_VOICE_REL);
-        if let Ok(text) = std::fs::read_to_string(path) {
-            return text;
-        }
+static VOICE_TABLE: OnceLock<EncounterVoiceTable> = OnceLock::new();
+
+fn parse_voice_table(raw_text: &str) -> io::Result<EncounterVoiceTable> {
+    let raw: RawVoiceTable = serde_json::from_str(raw_text).map_err(|e| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("pve_voice_174.json: {e}"),
+        )
+    })?;
+    let narration = raw
+        .narration
+        .into_iter()
+        .filter_map(|(k, v)| {
+            let code = u16::from_str_radix(k.trim_start_matches("0x"), 16).ok()?;
+            Some((STIMULUS | u64::from(code), v))
+        })
+        .collect();
+    let defeat_lines = raw
+        .defeat_lines
+        .into_iter()
+        .filter_map(|(k, v)| Some((parse_guid(&k)?, v)))
+        .collect();
+    let victory_lines = raw
+        .victory_lines
+        .into_iter()
+        .filter_map(|(k, v)| Some((parse_guid(&k)?, v)))
+        .collect();
+    let gate_lines = raw
+        .gate_lines
+        .into_iter()
+        .filter_map(|(k, g)| {
+            let stim = parse_guid(&k)?;
+            let by_attacker = g
+                .by_attacker
+                .into_iter()
+                .filter_map(|(hk, v)| Some((parse_guid(&hk)?, v)))
+                .collect();
+            Some((
+                stim,
+                GateLineBinding {
+                    default: g.default,
+                    by_attacker,
+                },
+            ))
+        })
+        .collect();
+    let body_voice_sets = raw
+        .body_voice_sets
+        .into_iter()
+        .filter_map(|(k, v)| {
+            Some((
+                parse_guid(&k)?,
+                BodyVoiceSetBinding {
+                    default_set: parse_guid(&v.default_set)?,
+                    theme_skin: parse_guid(&v.theme_skin)?,
+                    encounter_set: parse_guid(&v.encounter_set)?,
+                },
+            ))
+        })
+        .collect();
+    let body_intro_lines = raw
+        .body_intro_lines
+        .into_iter()
+        .filter_map(|(k, v)| Some((parse_guid(&k)?, v)))
+        .collect();
+    let barrier_lines = raw
+        .barrier_lines
+        .into_iter()
+        .filter_map(|b| {
+            Some(BarrierLineBinding {
+                hero: parse_guid(&b.hero)?,
+                stimulus: parse_guid(&b.stimulus)?,
+                line: b.line,
+                samples: b.samples,
+                opponents: b.opponents,
+            })
+        })
+        .collect();
+    Ok(EncounterVoiceTable {
+        narration,
+        defeat_lines,
+        victory_lines,
+        victory_default: raw.victory_default,
+        gate_lines,
+        body_voice_sets,
+        body_intro_lines,
+        barrier_lines,
+    })
+}
+
+/// Explicitly initialize the PvE voice table from runtime JSON (no fixture fallback).
+pub fn init_voice_table_from_json(raw_text: &str) -> io::Result<()> {
+    let table = parse_voice_table(raw_text)?;
+    if VOICE_TABLE.set(table).is_err() {
+        orpheus_core::log_warn!(
+            "pve_voice",
+            "voice table already initialized; ignoring duplicate load"
+        );
     }
-    include_str!("../../../../../fixtures/behavior/pve-voice-fallback-v1.json").to_owned()
+    Ok(())
+}
+
+/// Explicitly load the PvE voice table from `path` (fails if missing or corrupt).
+pub fn load_voice_table(path: &Path) -> io::Result<()> {
+    let raw_text = std::fs::read_to_string(path)?;
+    init_voice_table_from_json(&raw_text)
+}
+
+fn empty_voice_table() -> &'static EncounterVoiceTable {
+    static EMPTY: OnceLock<EncounterVoiceTable> = OnceLock::new();
+    EMPTY.get_or_init(|| EncounterVoiceTable {
+        narration: BTreeMap::new(),
+        defeat_lines: BTreeMap::new(),
+        victory_lines: BTreeMap::new(),
+        victory_default: (0, 0),
+        gate_lines: BTreeMap::new(),
+        body_voice_sets: BTreeMap::new(),
+        body_intro_lines: BTreeMap::new(),
+        barrier_lines: Vec::new(),
+    })
 }
 
 fn voice_table() -> &'static EncounterVoiceTable {
-    static TABLE: OnceLock<EncounterVoiceTable> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        let raw_text = load_pve_voice_json();
-        let raw: RawVoiceTable = serde_json::from_str(&raw_text)
-            .or_else(|_| {
-                serde_json::from_str(include_str!(
-                    "../../../../../fixtures/behavior/pve-voice-fallback-v1.json"
-                ))
-            })
-            .expect("valid pve_voice_174.json");
-        let narration = raw
-            .narration
-            .into_iter()
-            .filter_map(|(k, v)| {
-                let code = u16::from_str_radix(k.trim_start_matches("0x"), 16).ok()?;
-                Some((STIMULUS | u64::from(code), v))
-            })
-            .collect();
-        let defeat_lines = raw
-            .defeat_lines
-            .into_iter()
-            .filter_map(|(k, v)| Some((parse_guid(&k)?, v)))
-            .collect();
-        let victory_lines = raw
-            .victory_lines
-            .into_iter()
-            .filter_map(|(k, v)| Some((parse_guid(&k)?, v)))
-            .collect();
-        let gate_lines = raw
-            .gate_lines
-            .into_iter()
-            .filter_map(|(k, g)| {
-                let stim = parse_guid(&k)?;
-                let by_attacker = g
-                    .by_attacker
-                    .into_iter()
-                    .filter_map(|(hk, v)| Some((parse_guid(&hk)?, v)))
-                    .collect();
-                Some((
-                    stim,
-                    GateLineBinding {
-                        default: g.default,
-                        by_attacker,
-                    },
-                ))
-            })
-            .collect();
-        let body_voice_sets = raw
-            .body_voice_sets
-            .into_iter()
-            .filter_map(|(k, v)| {
-                Some((
-                    parse_guid(&k)?,
-                    BodyVoiceSetBinding {
-                        default_set: parse_guid(&v.default_set)?,
-                        theme_skin: parse_guid(&v.theme_skin)?,
-                        encounter_set: parse_guid(&v.encounter_set)?,
-                    },
-                ))
-            })
-            .collect();
-        let body_intro_lines = raw
-            .body_intro_lines
-            .into_iter()
-            .filter_map(|(k, v)| Some((parse_guid(&k)?, v)))
-            .collect();
-        let barrier_lines = raw
-            .barrier_lines
-            .into_iter()
-            .filter_map(|b| {
-                Some(BarrierLineBinding {
-                    hero: parse_guid(&b.hero)?,
-                    stimulus: parse_guid(&b.stimulus)?,
-                    node: b.node,
-                    line: b.line,
-                    samples: b.samples,
-                    opponents: b.opponents,
-                })
-            })
-            .collect();
-        EncounterVoiceTable {
-            narration,
-            defeat_lines,
-            victory_lines,
-            victory_default: raw.victory_default,
-            gate_lines,
-            body_voice_sets,
-            body_intro_lines,
-            barrier_lines,
-        }
-    })
+    #[cfg(test)]
+    if VOICE_TABLE.get().is_none() {
+        let _ = init_voice_table_from_json(include_str!(
+            "../../../../../fixtures/behavior/pve-voice-fallback-v1.json"
+        ));
+    }
+    VOICE_TABLE.get().unwrap_or_else(empty_voice_table)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

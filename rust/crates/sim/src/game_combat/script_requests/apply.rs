@@ -422,6 +422,7 @@ impl RoomSimulation {
                             if let Some((true, _, _)) =
                                 self.check_player_deflect(request.wire, in_dir)
                             {
+                                #[cfg(any(test, feature = "inspector", feature = "test-support"))]
                                 let defender_owner = self
                                     .resolve_player_owner(request.wire)
                                     .map_or(request.wire, |(o, _)| o);
@@ -570,16 +571,18 @@ impl RoomSimulation {
                         topic,
                         0x0240_0000_0000_0785 | 0x0240_0000_0000_1bbe | 0x0240_0000_0000_0959
                     )
-                    && self
-                        .world
-                        .query::<&super::super::ecs_components::ResurrectChannelComponent>()
-                        .iter(&self.world)
-                        .any(|ch| ch.healer == source.wire)
                 {
                     if let (Some(team), Some(pos)) =
                         (self.actor_team(source.wire), source.position(&self.world))
                     {
-                        if self
+                        let has_channel = self
+                            .world
+                            .query::<&super::super::ecs_components::ResurrectChannelComponent>()
+                            .iter(&self.world)
+                            .any(|ch| ch.healer == source.wire);
+                        if !has_channel {
+                            let _ = self.begin_resurrect_channel(source.wire, team, pos, tick, 109);
+                        } else if self
                             .try_resurrect_nearest_ally(source.wire, team, pos, tick, now)
                             .is_some()
                         {
@@ -708,9 +711,22 @@ impl RoomSimulation {
                     }
                 }
             }
-            ScriptEffect::HackHealthPack { position } => {
+            ScriptEffect::HackHealthPack {
+                position,
+                forward,
+                range,
+                duration_ticks,
+            } => {
                 if let Some(team) = self.actor_team(source.wire) {
-                    let _ = self.hack_health_pack(position, source.wire, team, tick);
+                    let _ = self.hack_health_pack(
+                        position,
+                        forward,
+                        range,
+                        duration_ticks,
+                        source.wire,
+                        team,
+                        tick,
+                    );
                 }
             }
             ScriptEffect::AttachAuraStatus {
@@ -1001,8 +1017,8 @@ impl RoomSimulation {
     pub fn take_player_cues(&mut self) -> Vec<PlayerRoomCue> {
         let mut cues = std::mem::take(&mut self.events_mut().player_cues);
         cues.retain(|cue| {
-            self.room_cue_source_current(cue.source)
-                && self.room_cue_listener_current(cue.owner, cue.listener)
+            let self_death = matches!(cue.notice, CombatNotice::Voice { speaker, listener, stimulus, .. } if speaker == listener && matches!(stimulus, crate::actor_voice::STIMULUS_FALL_SCREAM | 0x0ee0_0000_0000_0001));
+            self.room_cue_source_current(cue.source) && (self.room_cue_listener_current(cue.owner, cue.listener) || (self_death && self.player_body(cue.listener).is_some_and(|p| p.owner == cue.owner)))
         });
         cues
     }
@@ -1085,81 +1101,11 @@ impl RoomSimulation {
             let Some((owner, listener)) = self
                 .world
                 .get::<PlayerBodyState>(player_entity)
-                .filter(|player| player.id.entity == listener_wire && player.alive())
-                .map(|player| (player.owner, player.id))
-            else {
-                continue;
-            };
-            self.events_mut().player_cues.push(PlayerRoomCue {
-                owner,
-                listener,
-                source: RoomBodyIdentity {
-                    wire: listener_wire,
-                    generation: player_entity.to_bits(),
-                },
-                notice: CombatNotice::Voice {
-                    anchor: speaker_wire,
-                    speaker: speaker_wire,
-                    listener: listener_wire,
-                    stimulus,
-                    line,
-                },
-            });
-        }
-    }
-
-    pub(in super::super::super) fn record_boundary_fall_scream(
-        &mut self,
-        speaker_wire: u32,
-        frame: u32,
-    ) {
-        let Some(catalog) = self
-            .spatial()
-            .spatial_queries
-            .as_ref()
-            .and_then(|q| q.actor_voice.as_ref())
-        else {
-            return;
-        };
-        let Some(player_ent) = self
-            .actors_index()
-            .players_by_wire
-            .get(&speaker_wire)
-            .copied()
-        else {
-            return;
-        };
-        let Some((hero, skin)) = self
-            .world
-            .get::<PlayerBodyState>(player_ent)
-            .map(|p| (p.hero, p.selected_model.map_or(0, |(_, s)| s)))
-        else {
-            return;
-        };
-        let mut seed = frame as usize;
-        let Some((stimulus, line)) = catalog
-            .stimulus_options(hero, skin, crate::actor_voice::STIMULUS_FALL_SCREAM)
-            .and_then(|opts| {
-                opts.choose(&mut |count| {
-                    seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-                    (seed >> 16) % count
+                .filter(|p| {
+                    p.id.entity == listener_wire
+                        && (p.alive() || (killed && listener_wire == speaker_wire))
                 })
-            })
-        else {
-            return;
-        };
-        let listeners: Vec<(u32, Entity)> = self
-            .actors_index()
-            .players_by_wire
-            .iter()
-            .map(|(&w, &e)| (w, e))
-            .collect();
-        for (listener_wire, player_entity) in listeners {
-            let Some((owner, listener)) = self
-                .world
-                .get::<PlayerBodyState>(player_entity)
-                .filter(|player| player.id.entity == listener_wire && player.alive())
-                .map(|player| (player.owner, player.id))
+                .map(|p| (p.owner, p.id))
             else {
                 continue;
             };

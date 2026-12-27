@@ -283,9 +283,6 @@ impl World for DynamicSightWorld {
         );
         Some(self.ranked.iter().copied().take(query.limit).collect())
     }
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
     fn cone_targets_directed(
         &self,
         _: Site,
@@ -497,9 +494,6 @@ fn generic_trackers_preserve_native_relationship_or_after_spatial_candidates() {
         }
         fn entities_hostile(&self, _: Site, _: u32, _: u32, _: bool) -> Option<bool> {
             self.case["hostile"].as_bool()
-        }
-        fn admits_generic_player_runtime(&self, _: Site) -> bool {
-            true
         }
         fn cone_targets_directed(
             &self,

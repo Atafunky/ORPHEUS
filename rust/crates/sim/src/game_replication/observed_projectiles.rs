@@ -156,14 +156,13 @@ impl ProjectileView {
                     EntityUpdate {
                         entity,
                         operation: Some(Operation::Destroy),
-                        ch2: impact_info.and_then(|(frame, point)| match point {
-                            Some(pos) => projectile_wire::release_at(
-                                real_through.max(frame).saturating_add(4096),
-                                pos,
-                                1,
-                            )
-                            .ok(),
-                            None => projectile_wire::release(frame.saturating_add(4096), 1).ok(),
+                        ch2: impact_info.and_then(|(frame, point)| {
+                            let release = projectile_wire::release_frame(
+                                real_through.max(frame),
+                                projectile_wire::DEFAULT_RELEASE_HORIZON,
+                            );
+                            let pos = point.unwrap_or(self.shot.origin);
+                            projectile_wire::release_at(release, pos, 1).ok()
                         }),
                         ..Default::default()
                     },

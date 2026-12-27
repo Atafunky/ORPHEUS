@@ -4,7 +4,6 @@ use std::{io, sync::Arc};
 
 use crate::{
     game_combat::AppliedDamage,
-    game_content::is_junkenstein_mode,
     game_replication::OwnerRoomActivity,
     script_expr::{Scope, Variable},
     script_graph::{Body, GraphStore, asset_guid, graph_asset_index},
@@ -90,7 +89,9 @@ impl ChargeRoute {
                     damage_message: COMMON_DAMAGE_CHARGE_MESSAGE,
                     heal_message: Some(COMMON_HEAL_CHARGE_MESSAGE),
                     inhibited_by: None,
-                    require_encounter: is_junkenstein_mode(mode),
+                    require_encounter: graphs
+                        .mode_scripts(mode)
+                        .is_some_and(|s| s.is_pve_encounter()),
                 })
             } else {
                 Self::Disabled
@@ -164,7 +165,7 @@ fn discover_common_charge_graph(graphs: &GraphStore) -> Option<u32> {
 }
 
 impl ChargeBinding {
-    pub(super) fn admits_regular_room(self) -> bool {
+    pub(super) fn allows_regular_room(self) -> bool {
         !self.require_encounter
     }
 
@@ -217,7 +218,7 @@ impl PlayerBodyRuntime {
             return Ok(());
         };
         let active = active
-            && (!binding.admits_regular_room()
+            && (!binding.allows_regular_room()
                 || binding.activity_allows(self.env().room_activity));
         let enabled = Value::Bool(active && self.vitals_comp().vitals.death().is_none());
         let variable = Variable {

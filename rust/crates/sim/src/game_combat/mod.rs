@@ -150,10 +150,14 @@ const HEAL_PER_TICK: f64 = 35.0 * 0.016;
 pub struct PosedBioticField {
     pub shot: ShotEvent,
     pub feet: Vec3,
+    pub canister: u64,
+    pub definition: u64,
 }
 
 pub struct BioticField {
     centre: Vec3,
+    pub canister: u64,
+    pub definition: u64,
     clock: Option<(u32, u32)>,
 }
 
@@ -184,6 +188,17 @@ impl BioticField {
     pub fn new([x, y, z]: Vec3) -> Self {
         Self {
             centre: [x, y + 1.0, z],
+            canister: BIOTIC_CANISTER,
+            definition: BIOTIC_FIELD_ENTITY,
+            clock: None,
+        }
+    }
+
+    pub fn with_entities([x, y, z]: Vec3, canister: u64, definition: u64) -> Self {
+        Self {
+            centre: [x, y + 1.0, z],
+            canister,
+            definition,
             clock: None,
         }
     }
@@ -249,6 +264,7 @@ pub struct PosedProjectile {
     pub sticky_delay: Option<f64>,
     pub direct_effect: Option<u64>,
     pub blast_effect: Option<u64>,
+    pub direct_knockback: Option<crate::script_init::Knockback>,
     pub presentation: Option<Arc<ObservedShot>>,
 }
 
@@ -313,6 +329,7 @@ mod enemy;
 mod environment;
 mod ground_wave;
 mod health;
+pub(crate) use health::extract_wrapper_stun_seconds;
 mod health_events;
 pub mod impact_mine;
 pub mod mine_room;
@@ -390,6 +407,7 @@ pub struct RoomSpatialFrame {
     dead_bodies: HashMap<u32, DeadCombatBody>,
     dead_voice: HashMap<u32, script_requests::DeathVoiceBody>,
     player_wires: HashMap<u32, u32>,
+    knockback_scales: HashMap<u32, f64>,
     placement_bodies: HashMap<u32, Arc<orpheus_physics::contact_body::CharacterBody>>,
     persistent_messages: Vec<crate::script_init::PersistentMessageSender>,
     ground: Arc<CollisionScene>,

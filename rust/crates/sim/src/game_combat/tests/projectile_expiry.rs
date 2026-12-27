@@ -41,6 +41,7 @@ fn parent(owner: BodyId, direction: Vec3, lifetime: f64) -> AdmittedFlight {
             speed: 10.,
             lifetime,
             max_distance: None,
+            sticks_on_impact: false,
             terrain_rebound: None,
             terrain_radius: 0.,
             radius: 0.,
@@ -77,7 +78,20 @@ fn parent(owner: BodyId, direction: Vec3, lifetime: f64) -> AdmittedFlight {
 fn expiry_spawns_player_children_at_physical_point_once_with_distinct_tokens() {
     let case = contract();
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let owner = BodyId {
         entity: 77,
@@ -147,7 +161,20 @@ fn expiry_spawns_player_children_at_physical_point_once_with_distinct_tokens() {
 #[test]
 fn wall_and_actor_contact_do_not_emit_expiry_volley() {
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let owner = BodyId {
         entity: 77,

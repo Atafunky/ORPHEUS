@@ -477,8 +477,18 @@ fn increment_stat(profile: &mut Profile, key: &str, delta: i64) {
         .insert(key.into(), Json::from(current.saturating_add(delta)));
 }
 
+fn random_u64() -> u64 {
+    match getrandom::u64() {
+        Ok(bits) => bits,
+        Err(err) => {
+            orpheus_core::log_warn!("lobby_lootbox", "CSPRNG failed: {err}");
+            0
+        }
+    }
+}
+
 fn random_unit() -> f64 {
-    let bits = getrandom::u64().unwrap_or(0);
+    let bits = random_u64();
     // 53 random bits give a uniform f64 in [0.0, 1.0).
     ((bits >> 11) as f64) / ((1u64 << 53) as f64)
 }
@@ -487,7 +497,7 @@ fn choose(pool: &[u64]) -> Option<u64> {
     if pool.is_empty() {
         return None;
     }
-    let idx = (getrandom::u64().unwrap_or(0) as usize) % pool.len();
+    let idx = (random_u64() as usize) % pool.len();
     Some(pool[idx])
 }
 
@@ -518,7 +528,7 @@ fn roll_slot_rarities(always_legendary: bool) -> [&'static str; SLOTS_PER_BOX] {
         roll_rarity(false, false),
     ];
     for i in (1..SLOTS_PER_BOX).rev() {
-        let j = (getrandom::u64().unwrap_or(0) as usize) % (i + 1);
+        let j = (random_u64() as usize) % (i + 1);
         rarities.swap(i, j);
     }
     rarities

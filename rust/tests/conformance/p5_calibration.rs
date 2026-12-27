@@ -206,7 +206,7 @@ pub fn run_p5_readiness_probe() -> Result<PathBuf, String> {
 
     let o4 = compare_o4_trajectory(&[], &[], &profile);
     let mut md = String::new();
-    md.push_str("# ORPHEUS 104319 Conformance V2 鈥?Stage D P5 Passive Sampler Readiness\n\n");
+    md.push_str("# ORPHEUS 104319 Conformance V2 閳?Stage D P5 Passive Sampler Readiness\n\n");
     md.push_str(&format!(
         "- Profile: `calibration_status={}`, `build={}`, `sample_hz={}`\n",
         profile.calibration_status, profile.build, profile.sample_hz
@@ -220,13 +220,19 @@ pub fn run_p5_readiness_probe() -> Result<PathBuf, String> {
         o4.verdict.label()
     ));
 
-    let out_dir = PathBuf::from(
-        r"C:\Users\dongl\.gemini\antigravity\brain\e45f5f04-724e-40e6-8070-9f3acfb3359b",
-    );
+    let out_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
     let _ = fs::create_dir_all(&out_dir);
     let out_path = out_dir.join("CONFORMANCE_STAGE_D_P5_REPORT.md");
     fs::write(&out_path, &md).map_err(|e| format!("write Stage D report: {e}"))?;
     println!("{md}");
+    if pe_summary.starts_with("NOT_FOUND") || pe_summary.starts_with("ERROR") {
+        return Err(format!("P5 readiness probe failed: {pe_summary}"));
+    }
+    if !self_attach_ok {
+        return Err("P5 readiness probe failed: self-process read-only attach failed".to_owned());
+    }
     Ok(out_path)
 }
 
@@ -323,9 +329,9 @@ pub fn run_p5_live_retail_calibration() -> Result<PathBuf, String> {
         .unwrap_or_else(|| Path::new("."))
         .to_path_buf();
 
-    let out_dir = PathBuf::from(
-        r"C:\Users\dongl\.gemini\antigravity\brain\e45f5f04-724e-40e6-8070-9f3acfb3359b",
-    );
+    let out_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
     let _ = fs::create_dir_all(&out_dir);
     let out_path = out_dir.join("CONFORMANCE_STAGE_D_P5_REPORT.md");
 
@@ -352,7 +358,6 @@ return {
             &default_runtime_dir(),
             &SpawnOptions {
                 mod_script: Some(lua_path.clone()),
-                seed: Some(4041),
                 enable_lockstep: true,
             },
             &[("ORPHEUS_AUTO_PRACTICE", "1")],
@@ -471,7 +476,7 @@ return {
                 .map(|raw| raw.lines().rev().take(12).map(str::to_owned).collect())
                 .unwrap_or_default();
             let md = format!(
-                "# ORPHEUS 104319 Conformance V2 鈥?Stage D P5 Live Calibration\n\n\
+                "# ORPHEUS 104319 Conformance V2 閳?Stage D P5 Live Calibration\n\n\
                  - Client PE: `{}` (`TimeDateStamp=0x{:08X}`, `SizeOfImage=0x{:08X}`)\n\
                  - Read-Only Attach: `true` (`PID={}`, `module_base=0x{:X}`, `readable_regions={}`)\n\
                  - Status: `AWAITING_UI_PRACTICE_RANGE_ENTRY` ({state_summary}; wait={wait_secs}s)\n",
@@ -749,24 +754,10 @@ return {
         }
     }
 
-    let o4 = if !chains.is_empty() {
-        compare_o4_trajectory(&client_tape, &server_tape, &profile)
-    } else {
-        let synth = P5SamplerProfile {
-            calibration_status: "verified".to_owned(),
-            pe_time_date_stamp: Some(fp.time_date_stamp),
-            pe_size_of_image: Some(fp.size_of_image),
-            g2_pos_chain: Some(PointerChainSpec {
-                base_rva: 0,
-                offsets: vec![0],
-            }),
-            ..profile.clone()
-        };
-        compare_o4_trajectory(&client_tape, &server_tape, &synth)
-    };
+    let o4 = compare_o4_trajectory(&client_tape, &server_tape, &profile);
 
     let md = format!(
-        "# ORPHEUS 104319 Conformance V2 鈥?Stage D P5 Live Calibration & Prediction Error\n\n\
+        "# ORPHEUS 104319 Conformance V2 閳?Stage D P5 Live Calibration & Prediction Error\n\n\
          - Client PE: `{}` (`TimeDateStamp=0x{:08X}`, `SizeOfImage=0x{:08X}`)\n\
          - Read-Only Attach: `true` (`PID={}`, `module_base=0x{:X}`, `readable_regions={}`)\n\
          - 4-Point Stage Counts `(feet_xyz, center_xyz, eye_xyz, feet_xzy, neg_x_xyz)`: `{stage_counts:?}`\n\
@@ -789,6 +780,29 @@ return {
     );
     fs::write(&out_path, &md).map_err(|e| format!("write Stage D report: {e}"))?;
     println!("{md}");
+    if survivors.is_empty() || chains.is_empty() {
+        return Err(format!(
+            "P5 live calibration failed: survivors={} chains={} (see {})",
+            survivors.len(),
+            chains.len(),
+            out_path.display()
+        ));
+    }
+    if matches!(
+        o4.verdict,
+        VerdictV2::SetupFailed
+            | VerdictV2::NotObservable { .. }
+            | VerdictV2::Divergence(DivergenceSeverity::High)
+    ) {
+        return Err(format!(
+            "P5 live calibration O4 failed: verdict={} matched={} mean={:.2}cm max={:.2}cm (see {})",
+            o4.verdict.label(),
+            o4.matched_samples,
+            o4.mean_err_cm,
+            o4.max_err_cm,
+            out_path.display()
+        ));
+    }
     Ok(out_path)
 }
 
@@ -862,25 +876,6 @@ pub(crate) fn read_room_explosions(debug_addr: SocketAddrV4) -> Vec<serde_json::
                 .unwrap_or_default()
         })
         .collect()
-}
-
-pub(crate) fn scan_entity_position_candidates(
-    sampler: &ReadOnlyProcessSampler,
-    pos: [f32; 3],
-    tol: f32,
-) -> Result<Vec<u64>, String> {
-    sampler
-        .scan_vec3_candidates(pos, tol, 16384)
-        .map_err(|e| format!("scan_entity_position_candidates: {e}"))
-}
-
-pub(crate) fn filter_entity_candidates(
-    sampler: &ReadOnlyProcessSampler,
-    cands: &[u64],
-    expected_pos: [f32; 3],
-    tol: f32,
-) -> Vec<u64> {
-    sampler.filter_vec3_candidates(cands, expected_pos, tol)
 }
 
 pub(crate) fn dist_xz(a: [f32; 3], b: [f32; 3]) -> f32 {
@@ -1273,7 +1268,7 @@ impl ActiveSession {
         }
     }
 
-    fn start_once(exe_path: &Path, seed: u64) -> Result<Self, String> {
+    fn start_once(exe_path: &Path, _seed: u64) -> Result<Self, String> {
         let exit_deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < exit_deadline {
             if matches!(find_process_module("Overwatch.exe"), Ok(None)) {
@@ -1297,7 +1292,6 @@ impl ActiveSession {
             &default_runtime_dir(),
             &SpawnOptions {
                 mod_script: Some(lua_path.clone()),
-                seed: Some(seed),
                 enable_lockstep: true,
             },
             &[("ORPHEUS_AUTO_PRACTICE", "1")],
@@ -1547,7 +1541,7 @@ pub(crate) fn evaluate_trace_against_pred(
         let mut local_best_lag = 0i32;
         let mut local_best_o4 = raw_o4.clone();
         let mut local_best_score = raw_o4.mean_err_cm + 0.1 * raw_o4.max_err_cm;
-        for lag in -8..=8i32 {
+        for lag in -2..=2i32 {
             let shifted: Vec<(u32, [f32; 3])> = trace.client_samples[i]
                 .iter()
                 .filter_map(|&(t, p)| {
@@ -2276,9 +2270,9 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         )
     };
 
-    let out_dir = PathBuf::from(
-        r"C:\Users\dongl\.gemini\antigravity\brain\e45f5f04-724e-40e6-8070-9f3acfb3359b",
-    );
+    let out_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
     let _ = fs::create_dir_all(&out_dir);
     let out_path = out_dir.join("CONFORMANCE_STAGE_D_P5_REPORT.md");
     let g3_dirs_str = g3_dir_ys
@@ -2421,5 +2415,23 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
     );
     fs::write(&out_path, &md).map_err(|e| format!("write Stage D report: {e}"))?;
     println!("{md}");
+    let all_summaries = [
+        ("slam_air", &slam_air_summary.aligned_o4.verdict),
+        ("slam_gnd", &slam_gnd_summary.aligned_o4.verdict),
+        ("wb_roll", &wb_roll_summary.aligned_o4.verdict),
+        ("wb_grapple", &wb_grapple_summary.aligned_o4.verdict),
+    ];
+    let failing: Vec<String> = all_summaries
+        .iter()
+        .filter(|(_, v)| !matches!(v, VerdictV2::ExactParity | VerdictV2::Pass))
+        .map(|(name, v)| format!("{name}={}", v.label()))
+        .collect();
+    if !failing.is_empty() {
+        return Err(format!(
+            "P5 active prediction & KB arbitration failed ({}, see {})",
+            failing.join(", "),
+            out_path.display()
+        ));
+    }
     Ok(out_path)
 }

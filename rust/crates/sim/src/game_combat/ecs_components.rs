@@ -44,13 +44,16 @@ pub(crate) struct WitchStaffLinkComponent {
     pub(crate) instance: u16,
 }
 
-/// Active Echo Duplicate transform attached to the owning player entity.
+/// Active body transform (duplicate) attached to the owning player entity.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DuplicateStateComponent {
     pub(crate) owner: u32,
     pub(crate) original_body: u64,
     pub(crate) expires_tick: u32,
     pub(crate) pre_duplicate_hp: f64,
+    pub(crate) ult_charge_scale: f64,
+    pub(crate) revert_floor_hp: Option<f64>,
+    pub(crate) revert_invuln_ticks: u32,
 }
 
 /// Active Mercy Resurrect channel (5m initiate, 7m tether break, anti-reuse soul anchor consumed).
@@ -65,10 +68,12 @@ pub(crate) struct ResurrectChannelComponent {
 
 /// Pending body revert queued when a duplicated or possessed alternate body expires/reverts.
 /// Spawned as an ECS entity so it survives body replacement until consumed.
-#[derive(Component, Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PendingDuplicateRevertComponent {
     pub(crate) owner: u32,
     pub(crate) original_body: u64,
+    pub(crate) revert_floor_hp: Option<f64>,
+    pub(crate) revert_invuln_ticks: u32,
 }
 
 /// Practice Range post-ult 2s (125-tick) auto-refill tracker on player entities.
@@ -149,13 +154,8 @@ impl super::RoomSimulation {
         });
     }
 
-    pub(crate) fn insert_active_duplicate(
-        &mut self,
-        owner: u32,
-        original_body: u64,
-        expires_tick: u32,
-        pre_duplicate_hp: f64,
-    ) {
+    pub(crate) fn insert_active_duplicate(&mut self, dup: DuplicateStateComponent) {
+        let owner = dup.owner;
         let stale: Vec<bevy_ecs::entity::Entity> = self
             .world
             .iter_entities()
@@ -172,21 +172,11 @@ impl super::RoomSimulation {
         }
         if let Some(handle) = self.actors_index().players_by_owner.get(&owner).copied() {
             if let Ok(mut e) = self.world.get_entity_mut(handle.entity) {
-                e.insert(DuplicateStateComponent {
-                    owner,
-                    original_body,
-                    expires_tick,
-                    pre_duplicate_hp,
-                });
+                e.insert(dup);
                 return;
             }
         }
-        self.world.spawn(DuplicateStateComponent {
-            owner,
-            original_body,
-            expires_tick,
-            pre_duplicate_hp,
-        });
+        self.world.spawn(dup);
     }
 
     pub(crate) fn remove_active_duplicate(
@@ -210,6 +200,16 @@ impl super::RoomSimulation {
     }
 
     pub(crate) fn insert_pending_duplicate_revert(&mut self, owner: u32, original_body: u64) {
+        self.insert_pending_duplicate_revert_with_hp(owner, original_body, None, 0);
+    }
+
+    pub(crate) fn insert_pending_duplicate_revert_with_hp(
+        &mut self,
+        owner: u32,
+        original_body: u64,
+        revert_floor_hp: Option<f64>,
+        revert_invuln_ticks: u32,
+    ) {
         let stale: Vec<bevy_ecs::entity::Entity> = self
             .world
             .iter_entities()
@@ -225,16 +225,34 @@ impl super::RoomSimulation {
         self.world.spawn(PendingDuplicateRevertComponent {
             owner,
             original_body,
+            revert_floor_hp,
+            revert_invuln_ticks,
         });
     }
 
-    pub(crate) fn remove_pending_duplicate_revert(&mut self, owner: u32) -> Option<u64> {
-        let (entity, body) = self.world.iter_entities().find_map(|e| {
+    pub(crate) fn remove_pending_duplicate_revert_entry(
+        &mut self,
+        owner: u32,
+    ) -> Option<PendingDuplicateRevertComponent> {
+        let (entity, pending) = self.world.iter_entities().find_map(|e| {
             let p = e.get::<PendingDuplicateRevertComponent>()?;
-            (p.owner == owner).then_some((e.id(), p.original_body))
+            (p.owner == owner).then_some((e.id(), *p))
         })?;
         let _ = self.world.despawn(entity);
-        Some(body)
+        Some(pending)
+    }
+
+    pub(crate) fn remove_pending_duplicate_revert_with_hp(
+        &mut self,
+        owner: u32,
+    ) -> Option<(u64, Option<f64>)> {
+        self.remove_pending_duplicate_revert_entry(owner)
+            .map(|p| (p.original_body, p.revert_floor_hp))
+    }
+
+    pub(crate) fn remove_pending_duplicate_revert(&mut self, owner: u32) -> Option<u64> {
+        self.remove_pending_duplicate_revert_with_hp(owner)
+            .map(|(body, _)| body)
     }
 
     pub(crate) fn has_any_witch_staff_links(&self) -> bool {

@@ -69,9 +69,16 @@ impl RoomSimulation {
         let ffa = queries.free_for_all();
         let all_weapon_targets = self.weapon_targets(queries, context.tick)?;
         let mut killed_in_tick: Vec<u32> = Vec::new();
+        let mut applied_volley_impulses: std::collections::HashSet<(u32, u32, u16, u32, u32)> =
+            std::collections::HashSet::new();
         let mut candidates: Vec<(u32, crate::game_hitscan::HurtPose)> =
             Vec::with_capacity(all_weapon_targets.len());
         for entity in order {
+            let volley_key = self
+                .world
+                .get::<AdmittedFlight>(entity)
+                .and_then(|active| active.flight.source_volley)
+                .map(|sv| (sv.entity, sv.graph, sv.raw_state, sv.frame));
             let original_owner = owner;
             let (source, team) = self
                 .world
@@ -389,6 +396,7 @@ impl RoomSimulation {
                         context.tick,
                     );
                     let blocked_damage = proj_barrier_damage;
+                    #[cfg(any(test, feature = "inspector", feature = "test-support"))]
                     let defender_owner = self
                         .resolve_player_owner(defender)
                         .map_or(defender, |(o, _)| o);
@@ -843,7 +851,15 @@ impl RoomSimulation {
                             impact.distance
                         ));
                         if let Some(delta) = impact.impulse {
-                            self.queue_combat_impulse(impact.entity, context.tick, delta)?;
+                            let allow = match volley_key {
+                                Some((ve, vg, vs, vf)) => {
+                                    applied_volley_impulses.insert((ve, vg, vs, vf, impact.entity))
+                                }
+                                None => true,
+                            };
+                            if allow {
+                                self.queue_combat_impulse(impact.entity, context.tick, delta)?;
+                            }
                         }
                         let is_ally_heal = policy.healing
                             || (policy.affects_allies
@@ -856,13 +872,10 @@ impl RoomSimulation {
                             }
                             _ => direct_effect.or(blast_effect),
                         };
-                        // A declared recipient graph owns the status lifecycle. Legacy
-                        // flights may carry only the old physical control descriptor.
+                        // A declared recipient graph owns the status lifecycle.
                         let stun = stun.filter(|_| {
                             !effect_guid.is_some_and(|effect| {
-                                crate::script_control::LEGACY_PROJECTILE_CONTROL
-                                    .has_effect_marker(&crate::script_wire::Value::Asset(effect))
-                                    && self.config().status_scripts.graph_for(effect).is_some()
+                                self.config().status_scripts.graph_for(effect).is_some()
                             })
                         });
                         if impact.damage == 0.0 {
@@ -1002,31 +1015,65 @@ impl RoomSimulation {
                                 killed_in_tick.push(impact.entity);
                             }
                             if let Some(stun) = stun {
-                                if let Some(state) = self.state_mut(impact.entity)? {
-                                    let mut control_allowed = true;
-                                    let reaction =
-                                        hit_effect.filter(|_| !state.bot.dead).and_then(|caller| {
-                                            state
-                                                .enemy
-                                                .as_mut()
-                                                .filter(|enemy| enemy.fault.is_none())
-                                                .map(|enemy| (caller, enemy))
-                                        });
-                                    if let Some((caller, enemy)) = reaction {
-                                        match enemy.scripts.apply_legacy_projectile_control(
-                                            &enemy.graphs,
-                                            &enemy.binding,
-                                            caller,
-                                        ) {
-                                            Ok(allowed) => control_allowed = allowed,
-                                            Err(error) => {
-                                                control_allowed = false;
-                                                enemy.halt(&mut state.bot, error);
-                                            }
+                                let status_graph = effect_guid
+                                    .or_else(|| {
+                                        let caller = hit_effect?;
+                                        let (store, _) =
+                                            self.config().script_graphs.as_ref()?;
+                                        let node = store
+                                            .graph(caller.graph)?
+                                            .node(caller.node?)?;
+                                        let v = node
+                                            .field("m_D2D11CE9.m_modifyHealth.m_277A4ECA.m_A76A8CF6")
+                                            .or_else(|| {
+                                                node.field(
+                                                    "m_6396149F.m_modifyHealth.m_277A4ECA.m_A76A8CF6",
+                                                )
+                                            })?;
+                                        crate::script_graph::asset_guid(v)
+                                    })
+                                    .and_then(|g| self.config().status_scripts.graph_for(g));
+                                let excluded_by_tag = status_graph
+                                    .zip(self.config().script_graphs.as_ref())
+                                    .is_some_and(|(graph_id, (store, _))| {
+                                        let excluded_tags =
+                                            status_graph_excluded_target_tags(store, graph_id);
+                                        if excluded_tags.is_empty() {
+                                            return false;
                                         }
-                                    }
-                                    if control_allowed {
-                                        state.bot.stun_for(context.tick, stun.ticks);
+                                        self.actors_index()
+                                            .by_wire
+                                            .get(&impact.entity)
+                                            .and_then(|&entity| self.world.get::<BotState>(entity))
+                                            .is_some_and(|state| {
+                                                let tags = state.target_tags();
+                                                excluded_tags
+                                                    .iter()
+                                                    .any(|&tag| tags.presence(tag) == Some(true))
+                                            })
+                                    });
+                                if !excluded_by_tag {
+                                    self.apply_actor_stun(impact.entity, context.tick, stun.ticks);
+                                }
+                                if let Some(graph_id) = status_graph {
+                                    if effect_guid.is_some() && !excluded_by_tag {
+                                        self.attach_control_script(
+                                            impact.entity,
+                                            Some(graph_id),
+                                            owner.entity,
+                                            super::status_scripts::Control::Stun,
+                                            context.tick,
+                                            stun.ticks,
+                                        );
+                                    } else {
+                                        self.run_status_script(
+                                            impact.entity,
+                                            super::status_scripts::StatusScriptOp::Attach {
+                                                graph: graph_id,
+                                                source: owner.entity,
+                                                parameters: None,
+                                            },
+                                        );
                                     }
                                 }
                             }
@@ -1117,4 +1164,68 @@ impl RoomSimulation {
         }
         Ok((outcomes, hits))
     }
+}
+
+fn status_graph_excluded_target_tags(
+    store: &crate::script_graph::GraphStore,
+    root_graph_id: u32,
+) -> Vec<u64> {
+    let mut tags = Vec::new();
+    let mut visited = Vec::with_capacity(8);
+    let mut queue = std::collections::VecDeque::from([root_graph_id]);
+    while let Some(graph_id) = queue.pop_front() {
+        if visited.len() >= 8 || visited.contains(&graph_id) {
+            continue;
+        }
+        visited.push(graph_id);
+        let Some(graph) = store.graph(graph_id) else {
+            continue;
+        };
+        for node in &graph.nodes {
+            if node.class == "STUStatescriptActionPlayScript" {
+                let target_guid = node
+                    .field("m_69F4B52C.m_6525E98B.m_graph")
+                    .or_else(|| node.field("m_script.m_graph"))
+                    .and_then(crate::script_graph::asset_guid);
+                if let Some(target_guid) = target_guid {
+                    let next_id = (target_guid & 0xFFFF) as u32;
+                    if !visited.contains(&next_id) {
+                        queue.push_back(next_id);
+                    }
+                }
+            }
+            let Some(condition) = node.field("m_condition") else {
+                continue;
+            };
+            if condition.get("$").and_then(serde_json::Value::as_str) != Some("STU_AC829876") {
+                continue;
+            }
+            let Some(excluded) = condition.pointer("/m_filter/m_8B2A4DF3") else {
+                continue;
+            };
+            let push_tag = |value: &serde_json::Value, out: &mut Vec<u64>| {
+                if value.get("$").and_then(serde_json::Value::as_str) == Some("STU_357DABBB")
+                    && let Some(tag) = value
+                        .get("m_7D7C86A1")
+                        .and_then(crate::script_graph::asset_guid)
+                    && !out.contains(&tag)
+                {
+                    out.push(tag);
+                }
+            };
+            if excluded.get("$").and_then(serde_json::Value::as_str) == Some("STU_06610EBC") {
+                if let Some(items) = excluded
+                    .get("m_configVars")
+                    .and_then(serde_json::Value::as_array)
+                {
+                    for item in items {
+                        push_tag(item, &mut tags);
+                    }
+                }
+            } else {
+                push_tag(excluded, &mut tags);
+            }
+        }
+    }
+    tags
 }

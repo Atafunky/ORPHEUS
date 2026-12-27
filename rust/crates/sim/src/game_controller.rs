@@ -166,8 +166,8 @@ impl Controller {
                     .get(&0)
                     .or_else(|| mode.teams.get(&1))
                     .and_then(|team| team.controller)
+                    .or_else(|| mode.teams.values().find_map(|team| team.controller))
             })
-            .or_else(|| fallback_pvp_controller_graph(graphs))
             .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::NotFound,
@@ -612,18 +612,6 @@ fn subscript_children<'a>(
         })
 }
 
-fn fallback_pvp_controller_graph(graphs: &GraphStore) -> Option<u32> {
-    graphs
-        .find_graph(|graph| {
-            presence_bit(graph, ALLOW_SELECT).is_ok()
-                && subscript_children(graphs, graph).any(|(_, client_only, child)| {
-                    client_only && child.nodes.iter().any(|node| node.class == "STU_9D7BF987")
-                })
-        })
-        .or_else(|| graphs.find_graph(|graph| presence_bit(graph, ALLOW_SELECT).is_ok()))
-        .map(|graph| graph.index)
-}
-
 /// Owner payload of a `switch` state (after the active bit).
 fn switch_payload(current: bool) -> BitWriter {
     let mut out = BitWriter::new();
@@ -847,7 +835,7 @@ mod tests {
         let graphs =
             GraphStore::load(runtime.join("data").join("game_graphs_174.json.gz")).unwrap();
         let practice = Controller::load(&graphs, PRACTICE_RANGE_MODE).unwrap();
-        let pvp = Controller::load(&graphs, 0).unwrap();
+        let pvp = Controller::load(&graphs, 0x0230_0000_0000_0016).unwrap();
         let open = ControllerFrame {
             select_open: true,
             skins: true,

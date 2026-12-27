@@ -760,7 +760,13 @@ fn patrol_and_scripted_return_share_navigation_around_wide_wall() {
     let mut returning = walker(destination);
     Arc::get_mut(&mut returning.spawn).unwrap().route.clear();
     returning.position = start;
-    let movers = crate::mover_settings::MoverCatalog::default();
+    let movers = crate::mover_settings::MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            MoverSettings::default(),
+        ),
+        (TRAINING_BODY, MoverSettings::default()),
+    ]);
     let queries = crate::scene_assets::BotQueries::new(false, &movers, &scene, Some(&world));
     let mut crossed = false;
     let tick_budget = input["tick_budget"].as_u64().unwrap() as u32;
@@ -790,7 +796,10 @@ fn patrol_and_scripted_return_share_navigation_around_wide_wall() {
     let patrol = PatrolScript::load().unwrap();
     let mut crossed = false;
     for tick in 1..=tick_budget {
-        if patrol_bot.step_combat_motion(tick, &settings, &mut ground) {
+        if patrol_bot
+            .step_combat_motion(tick, &settings, &mut ground)
+            .unwrap()
+        {
             continue;
         }
         let prior = patrol_bot.position;
@@ -1050,13 +1059,13 @@ fn idle_bot_combat_impulse_uses_capsule_and_ticks_once() {
     );
     let start = bot.position;
     bot.queue_velocity_changes(vec![(12, VelocityChange::Impulse([3.0, 7.0, 0.0]))]);
-    assert!(!bot.step_combat_motion(11, &settings, &mut floor));
-    assert!(bot.step_combat_motion(12, &settings, &mut floor));
+    assert!(!bot.step_combat_motion(11, &settings, &mut floor).unwrap());
+    assert!(bot.step_combat_motion(12, &settings, &mut floor).unwrap());
     let first = bot.position;
     assert!(first[0] > start[0] && first[1] > start[1]);
-    assert!(bot.step_combat_motion(12, &settings, &mut floor));
+    assert!(bot.step_combat_motion(12, &settings, &mut floor).unwrap());
     assert_eq!(bot.position, first);
-    assert!(bot.step_combat_motion(13, &settings, &mut floor));
+    assert!(bot.step_combat_motion(13, &settings, &mut floor).unwrap());
     assert!(bot.position[1] > first[1]);
     assert!(bot.velocity_changes.is_empty());
 }
@@ -1074,11 +1083,11 @@ fn airborne_knockback_catches_up_across_skipped_ticks_and_lands() {
         floor,
     );
     bot.queue_velocity_changes(vec![(12, VelocityChange::Impulse([4.0, 7.0, 0.0]))]);
-    assert!(bot.step_combat_motion(12, &settings, &mut floor));
+    assert!(bot.step_combat_motion(12, &settings, &mut floor).unwrap());
     assert!(bot.position[1] > 0.0, "bot must lift off on tick 12");
 
     // Simulate a server scheduling hiccup jumping 80 ticks ahead in one call.
-    let _ = bot.step_combat_motion(92, &settings, &mut floor);
+    let _ = bot.step_combat_motion(92, &settings, &mut floor).unwrap();
     assert!(
         (bot.position[1] - 0.0).abs() <= 0.03,
         "airborne bot must catch up and land smoothly on floor, got y={}",
@@ -1115,12 +1124,15 @@ fn grounded_bot_moves_once_per_small_horizontal_impulse() {
     for tick in contract.arrival_ticks {
         let old = bot.position;
         bot.queue_velocity_changes(vec![(tick, VelocityChange::Impulse(contract.impulse))]);
-        assert!(bot.step_combat_motion(tick, &settings, &mut floor));
+        assert!(bot.step_combat_motion(tick, &settings, &mut floor).unwrap());
         let next = bot.position;
         assert!(next[0] > old[0] && next[0] - old[0] <= contract.max_travel_per_tick);
         assert_eq!(bot.velocity, [0.0; 3]);
-        assert!(bot.step_combat_motion(tick, &settings, &mut floor));
-        assert!(!bot.step_combat_motion(tick + 1, &settings, &mut floor));
+        assert!(bot.step_combat_motion(tick, &settings, &mut floor).unwrap());
+        assert!(
+            !bot.step_combat_motion(tick + 1, &settings, &mut floor)
+                .unwrap()
+        );
         assert_eq!(bot.position, next);
     }
 }
@@ -1141,7 +1153,7 @@ fn grounded_velocity_below_movement_precision_releases_npc_steering() {
     bot.attach_collision(&settings, Arc::clone(&room), 0x18, floor);
     bot.velocity = residue;
     bot.combat_motion_tick = Some(tick - 1);
-    assert!(!bot.step_combat_motion(tick, &settings, &mut floor));
+    assert!(!bot.step_combat_motion(tick, &settings, &mut floor).unwrap());
     assert!(!bot.has_combat_motion());
     assert_eq!(bot.velocity, [0.0; 3]);
     let patrol = PatrolScript::load().unwrap();
@@ -1155,7 +1167,11 @@ fn grounded_velocity_below_movement_precision_releases_npc_steering() {
     airborne.attach_collision(&settings, room, 0x18, |_, _, _, _| None);
     airborne.velocity = residue;
     airborne.combat_motion_tick = Some(tick - 1);
-    assert!(airborne.step_combat_motion(tick, &settings, &mut |_, _, _, _| None));
+    assert!(
+        airborne
+            .step_combat_motion(tick, &settings, &mut |_, _, _, _| None)
+            .unwrap()
+    );
     assert!(airborne.has_combat_motion());
     assert!(airborne.velocity[1] < 0.0);
 }
@@ -1226,7 +1242,7 @@ fn bot_contact_separation_does_not_become_knockback_velocity() {
     let start = bot.position;
     bot.set_movement_blockers(12, vec![overlapping]);
     bot.queue_velocity_changes(vec![(12, VelocityChange::Impulse(input.impulse))]);
-    assert!(bot.step_combat_motion(12, &settings, &mut floor));
+    assert!(bot.step_combat_motion(12, &settings, &mut floor).unwrap());
     assert!(
         bot.position[0] < start[0] - input.minimum_separation,
         "{:?}",
@@ -1238,7 +1254,7 @@ fn bot_contact_separation_does_not_become_knockback_velocity() {
         bot.velocity
     );
     let displaced_x = bot.position[0];
-    assert!(bot.step_combat_motion(13, &settings, &mut floor));
+    assert!(bot.step_combat_motion(13, &settings, &mut floor).unwrap());
     assert!(
         (bot.position[0] - displaced_x).abs() < input.horizontal_tolerance,
         "{:?}",
@@ -1260,7 +1276,7 @@ fn stationary_bot_returns_to_anchor_and_restores_spawn_yaw_after_impulse() {
     );
     bot.queue_velocity_changes(vec![(12, VelocityChange::Impulse([6.0, 0.0, 0.0]))]);
     for tick in 12..=40 {
-        if !bot.step_combat_motion(tick, &settings, &mut floor) {
+        if !bot.step_combat_motion(tick, &settings, &mut floor).unwrap() {
             break;
         }
     }
@@ -1307,7 +1323,7 @@ fn same_tick_helix_impulses_merge_without_stacking() {
         (12, VelocityChange::Impulse([4.0, 6.0, 0.0])),
         (12, VelocityChange::Impulse([4.0, 6.0, 0.0])),
     ]);
-    assert!(bot.step_combat_motion(12, &settings, &mut floor));
+    assert!(bot.step_combat_motion(12, &settings, &mut floor).unwrap());
     assert!(bot.velocity[0] <= 4.0 + 1.0e-4, "{:?}", bot.velocity);
     assert!(bot.velocity[1] <= 6.0 + 1.0e-4, "{:?}", bot.velocity);
 }
@@ -1327,7 +1343,7 @@ fn combat_motion_applies_status_set_velocity_and_rejoin_backs_off() {
     assert!(bot.has_combat_motion());
     bot.clear_script_velocity_changes();
     assert!(bot.has_combat_motion());
-    assert!(bot.step_combat_motion(12, &settings, &mut floor));
+    assert!(bot.step_combat_motion(12, &settings, &mut floor).unwrap());
     assert!(
         bot.position[2] < 10.0 - 0.1,
         "SetVelocity knockback should move bot along -Z, got {:?}",
@@ -1399,7 +1415,7 @@ fn stock_bot_gravity_modifiers_suspend_then_slam_and_expire() {
     assert_eq!(bot.movement(start + 1).gravity, 0.0);
     bot.queue_status_velocity_changes(vec![(start + 1, VelocityChange::Impulse(impulse))]);
     for tick in start + 1..=transition {
-        assert!(bot.step_combat_motion(tick, &settings, &mut floor));
+        assert!(bot.step_combat_motion(tick, &settings, &mut floor).unwrap());
     }
     assert!(
         bot.position[1] > 0.5,
@@ -1415,7 +1431,7 @@ fn stock_bot_gravity_modifiers_suspend_then_slam_and_expire() {
         settings.gravity_scale * 4.0
     );
     for tick in transition + 1..=expire {
-        bot.step_combat_motion(tick, &settings, &mut floor);
+        let _ = bot.step_combat_motion(tick, &settings, &mut floor).unwrap();
     }
     assert!(
         bot.velocity[1] < 0.0 || bot.position[1] == 0.0,

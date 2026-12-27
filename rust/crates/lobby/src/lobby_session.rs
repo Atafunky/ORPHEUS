@@ -118,7 +118,12 @@ impl<'a> LobbySession<'a> {
     ) -> io::Result<Option<Self>> {
         let peer_addr = stream.peer_addr()?;
         let local = peer_addr.ip().is_loopback();
-        let peer_ipv4 = extract_ipv4(peer_addr).unwrap_or(Ipv4Addr::LOCALHOST);
+        let Some(peer_ipv4) = extract_ipv4(peer_addr) else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the lobby handshake requires IPv4",
+            ));
+        };
         let SocketAddr::V4(address) = stream.local_addr()? else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,

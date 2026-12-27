@@ -48,6 +48,7 @@ impl Harness {
         let hero = Hero {
             guid: 0x0400_0000_0000_0055,
             name: "Fixture".into(),
+            en_name: None,
             role: "Damage".into(),
             body: body_asset,
         };

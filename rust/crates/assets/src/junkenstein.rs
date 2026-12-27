@@ -12,9 +12,7 @@ use orpheus_stu::{Asset, Object, Types, Value};
 use serde_json::{Map, Value as Json, json};
 use sha2::{Digest, Sha256};
 
-use crate::{
-    Install, Output, Result, asset_error, guid_from_parts, guid_hex, guid_name, guid_type,
-};
+use crate::{Install, Output, Result, asset_error, guid_hex, guid_name, guid_type};
 
 pub const JUNKENSTEIN_NPCS: &str = "data/junkenstein/junkenstein-npcs.json";
 pub const JUNKENSTEIN_MAP_WORLD: &str = "data/junkenstein/junkenstein-map-world.json";
@@ -22,18 +20,13 @@ pub const JUNKENSTEIN_MAP_WORLD: &str = "data/junkenstein/junkenstein-map-world.
 const JUNKENSTEIN_MAP_INDEX: u64 = 0x06C9;
 const JUNKENSTEIN_ENTITY_CHUNK: u64 = 0x0DD0_000B_0000_0000 | JUNKENSTEIN_MAP_INDEX;
 
+const HERO_TYPE: u16 = 0x075;
 const STU_HERO: u32 = 0x7C34_57DC;
 const STU_STATESCRIPT_COMPONENT: u32 = 0xFD02_4F42;
 const STU_HEALTH_POOL: u32 = 0x8CC3_BD5A;
 const STU_ACTION_SET_VAR: u32 = 0x7500_1A77;
 const STU_CONFIG_VAR_DYNAMIC: u32 = 0x4B09_3107;
 const STU_ENTITY_DEFINITION: u32 = 0x73BB_2F3A;
-
-const NPC_SELECTIONS: [(&str, u64, &str); 3] = [
-    ("1", 0x175, "Zomnic"),
-    ("2", 0x176, "Shock-Tire"),
-    ("3", 0x177, "Zombardier"),
-];
 
 pub fn derive(install: &Install, _out: &Path) -> Result<Vec<Output>> {
     let npcs = derive_npcs(install)?;
@@ -44,12 +37,140 @@ pub fn derive(install: &Install, _out: &Path) -> Result<Vec<Output>> {
     ])
 }
 
+fn collect_stu_guids(
+    asset: &Asset,
+    val: &Value,
+    depth: usize,
+    graphs: &mut Vec<u64>,
+    heroes: &mut HashSet<u64>,
+) {
+    if depth > 12 {
+        return;
+    }
+    match val {
+        Value::Guid(g) if *g != 0 => match guid_type(*g) {
+            0x01B => graphs.push(*g),
+            HERO_TYPE => {
+                heroes.insert(*g);
+            }
+            _ => {}
+        },
+        Value::Instance(idx) => {
+            if let Some(obj) = asset.instances.get(*idx).and_then(Option::as_ref) {
+                for (_, f) in obj.fields.iter().take(obj.stored) {
+                    collect_stu_guids(asset, f, depth + 1, graphs, heroes);
+                }
+            }
+        }
+        Value::Object(obj) => {
+            for (_, f) in obj.fields.iter().take(obj.stored) {
+                collect_stu_guids(asset, f, depth + 1, graphs, heroes);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_stu_guids(asset, item, depth + 1, graphs, heroes);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn junkenstein_referenced_heroes(install: &Install) -> HashSet<u64> {
+    let mut visited = HashSet::new();
+    let mut queue = Vec::new();
+    let mut heroes = HashSet::new();
+    for mode in [0x0230_0000_0000_0003u64, 0x0230_0000_0000_002Au64] {
+        if let Ok(asset) = install.stu(mode) {
+            for inst in asset.instances.iter().flatten() {
+                for (_, f) in inst.fields.iter().take(inst.stored) {
+                    collect_stu_guids(&asset, f, 0, &mut queue, &mut heroes);
+                }
+            }
+        }
+    }
+    while let Some(graph_guid) = queue.pop() {
+        let key = graph_guid & 0xFFFF_FFFF_FFFF;
+        if !visited.insert(key) {
+            continue;
+        }
+        let Ok(asset) = install.stu(graph_guid) else {
+            continue;
+        };
+        for inst in asset.instances.iter().flatten() {
+            for (_, f) in inst.fields.iter().take(inst.stored) {
+                collect_stu_guids(&asset, f, 0, &mut queue, &mut heroes);
+            }
+        }
+    }
+    heroes
+}
+
+fn discover_npc_heroes(install: &Install) -> Vec<(u64, String)> {
+    let referenced_heroes = junkenstein_referenced_heroes(install);
+    let hero_guids = install.guids(HERO_TYPE);
+    let mut found = Vec::new();
+    for (hero_guid, res) in install.stu_all(&hero_guids) {
+        if !referenced_heroes.is_empty() && !referenced_heroes.contains(&hero_guid) {
+            continue;
+        }
+        let Ok(asset) = res else {
+            continue;
+        };
+        let Some(hero_obj) = asset.instance(STU_HERO) else {
+            continue;
+        };
+        // Only non-playable encounter NPC heroes.
+        if hero_obj.u64("m_62746D34").unwrap_or(0) != 0 {
+            continue;
+        }
+        let body_guid = hero_obj.guid("m_gameplayEntity");
+        if body_guid == 0 || guid_type(body_guid) != 0x003 {
+            continue;
+        }
+        let Ok(body_asset) = install.stu(body_guid) else {
+            continue;
+        };
+        let has_health_pool = body_asset
+            .instance(STU_STATESCRIPT_COMPONENT)
+            .and_then(|script| match script.get("m_B634821A") {
+                Some(Value::Array(graphs)) => Some(graphs.iter().any(|gv| {
+                    let Some(entry_obj) = body_asset.resolve(gv) else {
+                        return false;
+                    };
+                    let gg = entry_obj.guid("m_graph");
+                    gg != 0
+                        && install.stu(gg).is_ok_and(|ga| {
+                            ga.instances
+                                .iter()
+                                .flatten()
+                                .any(|inst| inst.class == STU_HEALTH_POOL)
+                        })
+                })),
+                _ => None,
+            })
+            .unwrap_or(false);
+        if !has_health_pool {
+            continue;
+        }
+        let name_guid = hero_obj.guid("m_name");
+        let name = install
+            .english_string(name_guid)
+            .or_else(|| install.string(name_guid))
+            .unwrap_or_else(|| guid_hex(hero_guid));
+        found.push((hero_guid, name));
+    }
+    found.sort_by_key(|(guid, _)| *guid & 0xFFFF_FFFF_FFFF);
+    found
+}
+
 fn derive_npcs(install: &Install) -> Result<Json> {
-    let mut rows = Vec::with_capacity(NPC_SELECTIONS.len());
+    let selections = discover_npc_heroes(install);
+    let mut rows = Vec::with_capacity(selections.len());
     let mut sources = Map::new();
 
-    for &(key, hero_index, name) in &NPC_SELECTIONS {
-        let hero_guid = guid_from_parts(0x075, hero_index);
+    for (pos, (hero_guid, name)) in selections.into_iter().enumerate() {
+        let key = (pos + 1).to_string();
         let hero_raw = install.raw(hero_guid)?;
         sources.insert(guid_name(hero_guid), Json::String(sha256_hex(&hero_raw)));
         let hero_asset = orpheus_stu::read(&hero_raw)

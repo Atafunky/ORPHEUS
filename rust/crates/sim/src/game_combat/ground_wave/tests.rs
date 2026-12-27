@@ -66,7 +66,20 @@ fn room(floor: CollisionScene) -> (RoomSimulation, Vec<u32>) {
     let ids = bots.iter().map(|b| b.entity).collect();
     let mut room = RoomSimulation::new(bots).unwrap();
     room.enable_spatial_queries(false, Arc::new(floor), RoomSpatialNeeds::Queries);
-    room.enable_spatial_actor_rays(Arc::new(MoverCatalog::default()));
+    room.enable_spatial_actor_rays(Arc::new(MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ])));
     room.prepare_spatial_frame(1).unwrap();
     (room, ids)
 }
@@ -373,7 +386,11 @@ fn shockwave_wire_projection_emits_traveled_distance_and_networked_action_effect
                     "pos": 1, "uid": 1, "rid": 1, "remote": 1, "state": 0,
                     "client_only": 0, "server_only": 0,
                     "class": "STUStatescriptStateShockwave",
-                    "fields": { "m_2BBEEAB8": true }
+                    "fields": {
+                        "m_2BBEEAB8": true,
+                        "m_3418CEA4": { "$": "STUConfigVarBool", "m_value": true },
+                        "m_8A2905A0": { "$": "STUConfigVarDynamic", "m_identifier": 100 }
+                    }
                 },
                 {
                     "pos": 2, "uid": 2, "rid": 2, "remote": 2, "state": null,
@@ -414,8 +431,8 @@ fn shockwave_wire_projection_emits_traveled_distance_and_networked_action_effect
         fn position(&mut self, _: u32) -> Option<Vec3> {
             None
         }
-        fn admits_generic_player_runtime(&self, _: crate::script_init::Site) -> bool {
-            true
+        fn shockwave_targets(&mut self, _: crate::script_init::Site, _: f64) -> Option<Vec<u32>> {
+            Some(Vec::new())
         }
     }
     let mut world = GenericWorld;

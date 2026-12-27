@@ -13,7 +13,6 @@ use crate::{
     game_replication::BodyStep,
     mover::{Mover, sample_movement_flags},
     scene_assets::MOVER_CATEGORY,
-    script_control::LEGACY_PROJECTILE_CONTROL,
     script_expr::to_float,
     script_init::{Site, TargetTagEffect},
     script_wire::Value,
@@ -188,6 +187,15 @@ fn legacy_engine_table_is_available_only_in_encounter_modes() {
         crate::game_content::JUNKENSTEIN_REVENGE,
         crate::game_content::JUNKENSTEIN_ENDLESS,
     ] {
+        let bundle = serde_json::json!({
+            "version": 1, "graphs": [], "bodies": {}, "missing": [],
+            "mode_rulesets": [{
+                "mode": format!("0x{mode:016X}"),
+                "engine_settings": [{"id": 0xe1c1_e402u32, "value": 128}],
+            }],
+        });
+        runtime.env_mut().graphs =
+            Arc::new(GraphStore::from_json(&serde_json::to_vec(&bundle).unwrap()).unwrap());
         runtime.env_mut().mode = mode;
         assert_eq!(
             crate::script_init::World::engine_setting(
@@ -326,9 +334,29 @@ fn owner_reports_absent_host_contexts_only_for_valid_own_body() {
 }
 
 #[test]
-fn cassidy_fan_rules_follow_junkenstein_and_practice_range_defaults() {
+fn cassidy_fan_rules_read_strictly_from_authored_mode_rulesets() {
     let (factory, spawn) = fixture_body_factory();
     let mut runtime = factory.start(spawn).unwrap();
+    let bundle = serde_json::json!({
+        "version": 1, "graphs": [], "bodies": {}, "missing": [],
+        "mode_rulesets": [
+            {
+                "mode": format!("0x{:016X}", crate::game_content::JUNKENSTEIN_REVENGE),
+                "rules": [
+                    {"id": 0x2819, "value": 1.0},
+                    {"id": 0x290c, "value": true},
+                ],
+            },
+            {
+                "mode": format!("0x{:016X}", PRACTICE_RANGE_MODE),
+                "rules": [
+                    {"id": 0x290c, "value": true},
+                ],
+            },
+        ],
+    });
+    runtime.env_mut().graphs =
+        Arc::new(GraphStore::from_json(&serde_json::to_vec(&bundle).unwrap()).unwrap());
     runtime.subject_comp_mut().hero = CASSIDY;
     runtime.env_mut().mode = crate::game_content::JUNKENSTEIN_REVENGE;
     assert_eq!(
@@ -352,6 +380,9 @@ fn cassidy_fan_rules_follow_junkenstein_and_practice_range_defaults() {
         Some(Value::Bool(true))
     );
     assert_eq!(runtime.script_world().ruleset(0x290b), None);
+    // Unconfigured mode must return None (no static fallback table).
+    runtime.env_mut().mode = 0x0230_0000_0000_9999;
+    assert_eq!(runtime.script_world().ruleset(0x290c), None);
 }
 
 #[test]
@@ -378,6 +409,7 @@ fn declared_compatibility_charge_uses_its_mode_root_and_room_activity() {
     let hero = Hero {
         guid: 0x02e0_0000_0000_af12,
         name: "Fixture".into(),
+        en_name: None,
         role: "Damage".into(),
         body: 0x0400_0000_0000_af12,
     };
@@ -393,7 +425,11 @@ fn declared_compatibility_charge_uses_its_mode_root_and_room_activity() {
             Arc::clone(&codecs),
             mode,
             &hero,
-            None,
+            Some(crate::game_pools::HealthPools {
+                health: 200.0,
+                armour: 0.0,
+                shields: 0.0,
+            }),
             false,
             (spawn, setup.clone()),
         )
@@ -585,6 +621,7 @@ fn charge_admission_preserves_profile_scope_and_requires_a_live_instance_for_cre
         let hero = Hero {
             guid: hero_guid,
             name: "CommonChargeFixture".into(),
+            en_name: None,
             role: "Damage".into(),
             body,
         };
@@ -614,7 +651,7 @@ fn charge_admission_preserves_profile_scope_and_requires_a_live_instance_for_cre
             "version": 1, "missing": [],
             "mode_scripts": {
                 format!("0x{mode:016X}"): {
-                    "pve": is_junkenstein_mode(mode),
+                    "pve": matches!(mode, crate::game_content::JUNKENSTEIN_REVENGE | crate::game_content::JUNKENSTEIN_ENDLESS),
                     "scripted_loading": false,
                     "teams": { "0": { "body": "0x0580000000000CA5" } }
                 }
@@ -638,7 +675,11 @@ fn charge_admission_preserves_profile_scope_and_requires_a_live_instance_for_cre
             codecs,
             mode,
             &hero,
-            None,
+            Some(crate::game_pools::HealthPools {
+                health: 200.0,
+                armour: 0.0,
+                shields: 0.0,
+            }),
             false,
             (spawn, OwnerBodySetup::default()),
         )
@@ -771,6 +812,7 @@ fn declared_charge_root_uses_settled_health_events_without_legacy_credit() {
     let hero = Hero {
         guid: CASSIDY,
         name: "Configured charge fixture".into(),
+        en_name: None,
         role: "Damage".into(),
         body: parse_guid(BODY).unwrap(),
     };
@@ -787,7 +829,11 @@ fn declared_charge_root_uses_settled_health_events_without_legacy_credit() {
             codecs,
             JUNKENSTEIN_REVENGE,
             &hero,
-            None,
+            Some(crate::game_pools::HealthPools {
+                health: 200.0,
+                armour: 0.0,
+                shields: 0.0,
+            }),
             false,
             (spawn, setup.clone()),
         )
@@ -811,7 +857,11 @@ fn declared_charge_root_uses_settled_health_events_without_legacy_credit() {
             codecs,
             JUNKENSTEIN_REVENGE,
             &hero,
-            None,
+            Some(crate::game_pools::HealthPools {
+                health: 200.0,
+                armour: 0.0,
+                shields: 0.0,
+            }),
             false,
             (spawn, setup.clone()),
         ),
@@ -1165,12 +1215,13 @@ fn swept_displacement_requests_belong_to_the_live_player_body() {
     assert_eq!(
         body.script_world()
             .queue_scripted_motion(site, 32, alternate),
-        Some(false)
+        Some(true)
     );
     assert_eq!(
         body.take_scripted_motion(),
         Some((31, ScriptedMotion::Sweep(displacement)))
     );
+    assert_eq!(body.take_scripted_motion(), Some((32, alternate)));
     assert_eq!(body.take_scripted_motion(), None);
     assert_eq!(
         body.script_world()
@@ -1772,12 +1823,17 @@ fn typed_health_queries_read_the_live_distribution_after_damage() {
     let maximum = "STU_68883EAC";
     let unsupported = |class: &str| Err(EvalError::UnsupportedConfig(class.into()));
 
+    factory.pools = None;
     let mut unknown = factory.start(spawn).unwrap();
     assert_eq!(
         evaluate(&mut unknown, &query(current, 0)),
         unsupported(current)
     );
-    factory.pools = Some(FALLBACK_POOLS);
+    factory.pools = Some(crate::game_pools::HealthPools {
+        health: 200.0,
+        armour: 0.0,
+        shields: 0.0,
+    });
     let mut single = factory.start(spawn).unwrap();
     let hit = crate::vitals::Death {
         time: 0.0,
@@ -1962,6 +2018,7 @@ fn body_factory_preparation_retains_distinct_startup_failures() {
     let hero = Hero {
         guid: 1,
         name: "Synthetic".into(),
+        en_name: None,
         role: "Fixture".into(),
         body: 2,
     };
@@ -2000,7 +2057,11 @@ fn body_factory_preparation_retains_distinct_startup_failures() {
             Arc::clone(&fixture.codecs),
             3,
             &hero,
-            None,
+            Some(crate::game_pools::HealthPools {
+                health: 200.0,
+                armour: 0.0,
+                shields: 0.0,
+            }),
             false,
             (probe, OwnerBodySetup::default()),
         )
@@ -2284,9 +2345,20 @@ fn authored_body_activity_reads_room_bootstrap_and_current_generation() {
     assert_activity(&inactive, &expected["inactive_at_startup"]);
 
     let mut scene = PreparedScene::fixture_for_bots(vec![]);
+    scene.fixture_set_movers(crate::mover_settings::MoverCatalog::with_entries([
+        (
+            0x0400_0000_0000_F823,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_F872,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]));
     let hero = Hero {
         guid: factory.hero,
         name: "Activity probe".into(),
+        en_name: None,
         role: "Damage".into(),
         body: 0x0400_0000_0000_F823,
     };
@@ -2468,10 +2540,21 @@ fn owner_startup_reads_the_frozen_room_frame_before_body_attachment() {
     let hero = Hero {
         guid: factory.hero,
         name: "Startup fixture".into(),
+        en_name: None,
         role: "Damage".into(),
         body: 0x0400_0000_0000_F872,
     };
     let mut scene = PreparedScene::fixture_for_bots(vec![]);
+    scene.fixture_set_movers(crate::mover_settings::MoverCatalog::with_entries([
+        (
+            0x0400_0000_0000_F823,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_F872,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]));
     scene.simulation_mut().enable_spatial_queries(
         false,
         ground,
@@ -3321,7 +3404,7 @@ fn authored_player_facing_claims_seed_the_mover_and_release_with_runtime() {
 fn authored_pose_queries_read_live_player_position_and_aim_outside_encounter_mode() {
     let (factory, spawn) = fixture_body_factory();
     let mut runtime_tmp = factory.start(spawn).unwrap();
-    assert!(!is_junkenstein_mode(runtime_tmp.env().mode));
+    assert!(!runtime_tmp.env().has_encounter_mode);
     let current = [0.0, 1.5, -6.25];
     runtime_tmp.pose_mut().position = current;
     runtime_tmp.pose_mut().movement.yaw = 16_384;
@@ -3529,6 +3612,7 @@ fn owner_mode_entity_query_reads_the_active_mode_at_any_script_site() {
     assert_eq!(evaluate(&mut runtime, &malformed), unsupported);
 
     runtime.env_mut().mode = JUNKENSTEIN_REVENGE;
+    runtime.env_mut().has_encounter_mode = true;
     assert_eq!(evaluate(&mut runtime, &exists), known_absent);
     assert_eq!(evaluate(&mut runtime, &stored), known_absent);
     assert_eq!(runtime.script_world().native(foreign_site, &exists), None);
@@ -3536,6 +3620,7 @@ fn owner_mode_entity_query_reads_the_active_mode_at_any_script_site() {
     assert_eq!(evaluate(&mut runtime, &malformed), unsupported);
 
     runtime.env_mut().mode = input["unknown_mode"].as_u64().unwrap();
+    runtime.env_mut().has_encounter_mode = false;
     assert_eq!(evaluate(&mut runtime, &exists), unsupported);
     assert_eq!(
         evaluate(&mut runtime, &stored),
@@ -3795,7 +3880,23 @@ fn authored_flashbang_duration_follows_both_mode_branches() {
     use serde_json::json;
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let graphs = GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap();
-    let config = LEGACY_PROJECTILE_CONTROL.duration(&graphs).unwrap();
+    let duration_var = 0x0d80_0000_0000_00d7_u64;
+    let config = graphs
+        .graphs()
+        .filter(|g| g.index == 0x0228)
+        .flat_map(|g| &g.nodes)
+        .filter_map(|n| {
+            n.field("m_69F4B52C.m_6525E98B.m_1EB5A024")
+                .and_then(Json::as_array)
+        })
+        .flatten()
+        .find(|row| {
+            row.get("m_0D09D2D9")
+                .and_then(crate::script_graph::asset_guid)
+                == Some(duration_var)
+        })
+        .and_then(|row| row.get("m_value"))
+        .unwrap();
     for (flag, ticks) in [(false, 50), (true, 107)] {
         let (_, spawn) = fixture_body_factory();
         let mut runtime = fixture_volley_factory(29, true, fixture_projectile_fields(40.0))
@@ -4222,11 +4323,6 @@ fn spawn_test_ecs(
                 pool_types_known: true,
                 dead: false,
                 placement_graphs: Vec::new(),
-                admits_velocity_ops: true,
-                admits_generic_runtime: true,
-                admits_generic_beam: true,
-                admits_dynamic_rigid_bodies_query: true,
-                admits_local_command_query: true,
                 in_transfer_startup: false,
                 controller_on_fire: false,
                 voice_variant_counter: 0,
@@ -4682,10 +4778,7 @@ fn prepared_wheel_packet_bindings_reach_both_authored_handlers() {
             }));
             assert_eq!(
                 snapshot.diagnostics.iter().any(|diagnostic| {
-                    diagnostic.issue
-                        == crate::script_init::Issue::UnsupportedField(
-                            "view target query unavailable",
-                        )
+                    diagnostic.issue == crate::script_init::Issue::ObservationUnavailable
                 }),
                 !with_room,
                 "{:?}",
@@ -7079,6 +7172,7 @@ fn pet_body_runtime_reports_controller_as_pet_owner_for_component_72() {
     let hero = crate::game_heroes::Hero {
         guid: 0x02E0_0000_0000_007A,
         name: "D.Va".to_string(),
+        en_name: None,
         role: "Tank".to_string(),
         body: body_guid,
     };
@@ -7181,6 +7275,7 @@ fn movement_blocker_spawn_factory(roots: Vec<Root>) -> PlayerBodyFactory {
     let hero = Hero {
         guid: 0x02e0_0000_0000_af12,
         name: "Fixture".into(),
+        en_name: None,
         role: "Damage".into(),
         body: 0x0400_0000_0000_af12,
     };

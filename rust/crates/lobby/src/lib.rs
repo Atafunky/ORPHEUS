@@ -6,11 +6,10 @@
 //! rooms to simulation rooms via `match_handoff`.
 
 #![forbid(unsafe_code)]
+#![warn(clippy::let_underscore_must_use)]
 
 pub(crate) use orpheus_content::{SettingRow, catalog};
-pub(crate) use orpheus_core::{
-    FREE_FOR_ALL_TEAM, PRACTICE_RANGE_MODE, seat as room_primitives, service_tcp,
-};
+pub(crate) use orpheus_core::{FREE_FOR_ALL_TEAM, seat as room_primitives, service_tcp};
 #[cfg(test)]
 pub(crate) use orpheus_wire::{jam_cipher, jam_framing};
 pub(crate) use orpheus_wire::{jam_codec, jam_handshake};

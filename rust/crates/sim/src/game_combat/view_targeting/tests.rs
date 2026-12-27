@@ -52,7 +52,16 @@ fn view_query_ranks_visible_actors_and_rejects_unavailable_profiles() {
     .unwrap();
     let mut room = RoomSimulation::new(Vec::new()).unwrap();
     room.enable_spatial_queries(false, Arc::new(ground), RoomSpatialNeeds::Queries);
-    room.enable_spatial_actor_rays(Arc::new(MoverCatalog::default()));
+    room.enable_spatial_actor_rays(Arc::new(MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ])));
     let add_actor = |room: &mut RoomSimulation, slot, entry: &Json| {
         let (entity, team, position): (u32, u8, [f64; 3]) =
             serde_json::from_value(entry.clone()).unwrap();
@@ -188,7 +197,16 @@ fn native_signed_health_ranking_selects_the_wounded_actor_and_keeps_component_pe
         Arc::new(crate::game_combat::tests::fixture_ground()),
         RoomSpatialNeeds::Queries,
     );
-    room.enable_spatial_actor_rays(Arc::new(MoverCatalog::default()));
+    room.enable_spatial_actor_rays(Arc::new(MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ])));
     let source = fixture["query"]["source"].as_u64().unwrap() as u32;
     for (slot, (entity, z)) in [(source, 0.), (9501, 6.), (9502, 6.)]
         .into_iter()

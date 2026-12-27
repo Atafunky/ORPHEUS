@@ -130,7 +130,16 @@ fn hostile_actor_contact_corrects_ordinary_movement_with_or_without_an_owner_scr
         .unwrap();
         room.enable_movement_contacts(
             false,
-            Arc::new(crate::mover_settings::MoverCatalog::default()),
+            Arc::new(crate::mover_settings::MoverCatalog::with_entries([
+                (
+                    crate::mover_settings::SOLDIER_BODY,
+                    crate::mover_settings::MoverSettings::default(),
+                ),
+                (
+                    0x0400_0000_0000_1403,
+                    crate::mover_settings::MoverSettings::default(),
+                ),
+            ])),
         );
         world.acknowledge(
             outcome(Arc::new(record(id.entity, Delivery::CreateBody(id))), true),
@@ -387,10 +396,11 @@ fn solo_owner_input_uses_the_npc_pose_committed_earlier_in_the_same_tick() {
         world.acknowledge(outcome(create, true), Duration::ZERO);
         assert!(world.actor_contact_ready(wire));
 
+        let movers = scene.fixture_movers();
         let room = scene.simulation_mut();
         world.input.processed = Some(tick - 1);
         activate_script(&mut world, room, id, 7, Arc::default());
-        room.enable_movement_contacts(false, Arc::default());
+        room.enable_movement_contacts(false, movers);
         room.prepare_npc_movement_frame(tick).unwrap();
         if move_npc {
             let before = room.movement_contact_frame().unwrap();
@@ -824,17 +834,23 @@ fn owner_runtime_stop_releases_continuous_movement_within_a_recovered_batch() {
             world.input.processed = world.started;
             let mut runtime = synthetic_owner(owner.entity, case.spawn_frame, Arc::clone(&fault));
             runtime.move_request = continuous_drive.then_some((case.destination, case.drive_speed));
-            runtime.ball_roll_speed = (!continuous_drive).then_some(case.roll_speed);
+            let base_settings = MoverSettings {
+                gravity_scale: 0.0,
+                run_forward: case.normal_speed,
+                accel_air: 500.0,
+                decel_air_base: 1.0,
+                decel_air_per_speed: 0.0,
+                ..MoverSettings::default()
+            };
+            runtime.mover_override = (!continuous_drive).then_some(MoverSettings {
+                run_forward: case.roll_speed,
+                run_backward: case.roll_speed,
+                run_strafe: case.roll_speed,
+                ..base_settings
+            });
             activate_synthetic_runtime(&mut world, scene.simulation_mut(), owner, 7, runtime);
             scene.simulation_mut().player_body_mut(owner).unwrap().mover = Mover::new(
-                MoverSettings {
-                    gravity_scale: 0.0,
-                    run_forward: case.normal_speed,
-                    accel_air: 500.0,
-                    decel_air_base: 1.0,
-                    decel_air_per_speed: 0.0,
-                    ..MoverSettings::default()
-                },
+                base_settings,
                 Arc::new(ContactWorld::new(Vec::new()).unwrap()),
                 [0.0; 3],
                 0,
@@ -1117,7 +1133,16 @@ fn player_displacement_uses_room_actor_contacts_for_the_authoritative_pose() {
         .unwrap();
         room.enable_movement_contacts(
             false,
-            Arc::new(crate::mover_settings::MoverCatalog::default()),
+            Arc::new(crate::mover_settings::MoverCatalog::with_entries([
+                (
+                    crate::mover_settings::SOLDIER_BODY,
+                    crate::mover_settings::MoverSettings::default(),
+                ),
+                (
+                    0x0400_0000_0000_1403,
+                    crate::mover_settings::MoverSettings::default(),
+                ),
+            ])),
         );
         room.prepare_movement_frame(101).unwrap();
         let mover = &mut room.player_body_mut(id).unwrap().mover;

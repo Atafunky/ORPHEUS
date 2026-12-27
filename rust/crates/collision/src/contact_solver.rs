@@ -25,18 +25,6 @@ pub(crate) struct Constraint {
     pub(crate) plane: ContactPlane,
     pub(crate) impulse: f32,
     pub(crate) cap: f32,
-    pub(crate) soft: bool,
-}
-
-impl Constraint {
-    pub(crate) fn soft(plane: ContactPlane, cap: f32) -> Self {
-        Self {
-            plane,
-            impulse: 0.0,
-            cap,
-            soft: true,
-        }
-    }
 }
 
 impl From<ContactPlane> for Constraint {
@@ -45,7 +33,6 @@ impl From<ContactPlane> for Constraint {
             plane,
             impulse: 0.0,
             cap: f32::MAX,
-            soft: false,
         }
     }
 }

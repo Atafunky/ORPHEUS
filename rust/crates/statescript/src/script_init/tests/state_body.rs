@@ -13,8 +13,9 @@ impl World for BodyHost {
         Some(self.loaded)
     }
 
-    fn observe_local_game_message(&mut self, site: Site, _: u64) {
+    fn observe_local_game_message(&mut self, site: Site, _: u64) -> bool {
         self.outputs.push((site.instance, site.node.unwrap()));
+        true
     }
 
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {

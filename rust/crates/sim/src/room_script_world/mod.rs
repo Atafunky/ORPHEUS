@@ -10,6 +10,7 @@
 
 mod ai_and_director;
 pub(crate) mod components;
+mod context;
 mod native_and_vars;
 mod npc_pair;
 mod npc_pair_queries;
@@ -62,68 +63,6 @@ pub(crate) struct PlacementDispatch {
 }
 
 impl<'w> RoomScriptWorld<'w> {
-    pub(crate) fn new(world: &'w mut EcsWorld, subject: Entity) -> Self {
-        Self {
-            world,
-            subject,
-            healing_allowed: true,
-            synchronized_publication: None,
-            viewer_team: None,
-            placement_dispatches: None,
-            nested_graph_scopes: None,
-        }
-    }
-
-    pub(crate) fn with_nested_graph_scopes(
-        mut self,
-        scopes: Option<&'w BTreeMap<u32, Arc<BTreeSet<u16>>>>,
-    ) -> Self {
-        self.nested_graph_scopes = scopes;
-        self
-    }
-
-    pub(crate) fn with_placement_dispatches(
-        mut self,
-        dispatches: &'w mut Vec<PlacementDispatch>,
-    ) -> Self {
-        self.placement_dispatches = Some(dispatches);
-        self
-    }
-
-    pub(crate) fn with_healing_allowed(mut self, allowed: bool) -> Self {
-        self.healing_allowed = allowed;
-        self
-    }
-
-    pub(crate) fn with_synchronized_publication(mut self, topic: u64) -> Self {
-        self.synchronized_publication = Some(topic);
-        self
-    }
-
-    pub(crate) fn with_viewer_team(mut self, team: i8) -> Self {
-        self.viewer_team = Some(team);
-        self
-    }
-
-    pub(super) fn env(&self) -> &ScriptEnvResource {
-        self.world.resource::<ScriptEnvResource>()
-    }
-
-    pub(super) fn graphs(&self) -> &GraphStore {
-        &self.env().graphs
-    }
-
-    pub(super) fn mode(&self) -> u64 {
-        self.env().mode
-    }
-
-    pub(super) fn spatial_frame(&self) -> Option<&RoomSpatialFrame> {
-        self.world
-            .get::<components::RoomPublicationSample>(self.subject)
-            .map(|sample| sample.spatial.as_ref())
-            .or_else(|| self.env().spatial_frame.as_deref())
-    }
-
     pub(super) fn publication_subject(&self) -> Option<&RoomPublicationSubject> {
         self.world.get::<RoomPublicationSubject>(self.subject)
     }
@@ -232,7 +171,7 @@ impl<'w> RoomScriptWorld<'w> {
 }
 
 impl World for RoomScriptWorld<'_> {
-    fn admits_rail_speed(&self, site: Site) -> bool {
+    fn has_rail_speed(&self, site: Site) -> bool {
         self.world
             .get::<RoomRailDrive>(self.subject)
             .is_some_and(|drive| {
@@ -276,9 +215,6 @@ impl World for RoomScriptWorld<'_> {
         delta: [f64; 3],
     ) -> bool {
         self.ecs_apply_velocity_impulse(site, frame, vertical, delta)
-    }
-    fn admits_velocity_ops(&self, site: Site) -> bool {
-        self.ecs_admits_velocity_ops(site)
     }
     fn apply_velocity_ops(&mut self, site: Site, frame: u32, ops: &[VelocityOp]) -> bool {
         self.ecs_apply_velocity_ops(site, frame, ops)
@@ -331,7 +267,7 @@ impl World for RoomScriptWorld<'_> {
     fn request_possess_entity(&mut self, site: Site, target: u32) -> bool {
         self.ecs_request_possess_entity(site, target)
     }
-    fn observe_local_game_message(&mut self, site: Site, message: u64) {
+    fn observe_local_game_message(&mut self, site: Site, message: u64) -> bool {
         self.ecs_observe_local_game_message(site, message)
     }
     fn duplicate_target_entity(&mut self, site: Site, target: u32) -> bool {
@@ -366,9 +302,6 @@ impl World for RoomScriptWorld<'_> {
     ) -> Option<[f64; 3]> {
         self.ecs_execute_recall(site, frame, lookback_secs, duration_secs)
     }
-    fn set_ball_roll_state(&mut self, site: Site, active: bool, max_speed: f64) -> bool {
-        self.ecs_set_ball_roll_state(site, active, max_speed)
-    }
     fn summoner_beam_damage(&mut self, site: Site, target: u32, amount: f64) -> bool {
         self.ecs_summoner_beam_damage(site, target, amount)
     }
@@ -381,29 +314,54 @@ impl World for RoomScriptWorld<'_> {
         }
         self.ecs_has_dynamic_map_rigid_bodies(site)
     }
-    fn admits_dynamic_physics_explosion(&self, site: Site) -> bool {
+    fn can_simulate_physics_explosion(&self, site: Site) -> bool {
         self.admits_dynamic_definition_source(site)
             && dynamic_definitions::has_live_bodies(self.world) == Some(true)
     }
     fn apply_physics_explosion(&mut self, site: Site, request: PhysicsExplosion) -> bool {
-        self.admits_dynamic_physics_explosion(site)
+        self.can_simulate_physics_explosion(site)
             && dynamic_definitions::apply_explosion(self.world, request)
     }
-    fn break_breakables_in_sphere(&mut self, _site: Site, center: [f64; 3], radius: f64) {
+    fn can_break_breakables(&self, site: Site) -> bool {
+        self.spatial_frame().is_some()
+            && self.subject_comp().is_some_and(|s| site.entity == s.entity)
+    }
+    fn break_breakables_in_sphere(&mut self, _site: Site, center: [f64; 3], radius: f64) -> bool {
         if let Some(frame) = self.spatial_frame() {
             frame.break_in_sphere(center, radius);
+            return true;
         }
+        false
     }
     fn objective_route_active(&self, site: Site) -> Option<bool> {
         self.ecs_objective_route_active(site)
     }
-    fn admits_definition_retirement(&self, site: Site) -> bool {
-        self.admits_dynamic_definition_source(site)
-    }
-    fn retire_definition(&mut self, site: Site, entity: u32) {
-        if self.admits_dynamic_definition_source(site) {
+    fn retire_definitions(&mut self, site: Site, entities: &[u32]) -> bool {
+        if !self.admits_dynamic_definition_source(site) {
+            // NPC pairs retire via `request_corpse_retirement` so their teardown hooks run.
+            if self.npc_pair().is_some() {
+                return false;
+            }
+            // Non-NPC subjects may treat an empty retirement set as a no-op or retire
+            // themselves (never a foreign entity).
+            if self.subject_comp().is_some_and(|s| site.entity == s.entity)
+                && (entities.is_empty()
+                    || (entities.iter().all(|&e| e == site.entity)
+                        && entities
+                            .iter()
+                            .all(|&e| dynamic_definitions::exists(self.world, e) != Some(false))))
+            {
+                for &entity in entities {
+                    dynamic_definitions::retire(self.world, entity);
+                }
+                return true;
+            }
+            return false;
+        }
+        for &entity in entities {
             dynamic_definitions::retire(self.world, entity);
         }
+        true
     }
     fn request_corpse_retirement(&mut self, site: Site, entity: u32, phase_exit: bool) -> bool {
         self.ecs_request_corpse_retirement(site, entity, phase_exit)
@@ -1014,7 +972,7 @@ impl World for RoomScriptWorld<'_> {
     ) -> Option<Option<SpatialRayHit>> {
         self.ecs_profiled_static_ray(site, origin, direction, max_distance, category)
     }
-    fn admits_profiled_radius_targets(&self, site: Site) -> bool {
+    fn has_profiled_radius_targets(&self, site: Site) -> bool {
         self.publication_subject()
             .is_some_and(|subject| subject.wire == site.entity)
     }
@@ -1044,7 +1002,7 @@ impl World for RoomScriptWorld<'_> {
         radius: f64,
         profile: u64,
     ) -> Option<Vec<TrackedTarget>> {
-        self.admits_profiled_radius_targets(site).then_some(())?;
+        self.has_profiled_radius_targets(site).then_some(())?;
         let frame = self.spatial_frame()?;
         let frame_time = frame.script_sample_time_ms();
         let expected = self
@@ -1096,7 +1054,7 @@ impl World for RoomScriptWorld<'_> {
         self.ecs_local_command_present(site)
     }
     fn native(&mut self, site: Site, config: &Json) -> Option<Value> {
-        if self.admits_rail_speed(site)
+        if self.has_rail_speed(site)
             && crate::script_expr::native_shape(config, "STU_B182C5C9", None)
         {
             // Retail's native query returns the midpoint without a match balance record.
@@ -1175,16 +1133,25 @@ impl World for RoomScriptWorld<'_> {
     fn combat_targets(&self, site: Site, config: &Json) -> Option<Vec<u32>> {
         self.ecs_combat_targets(site, config)
     }
-    fn admits_target_tag_action(&self, site: Site) -> bool {
-        self.admits_dynamic_definition_source(site)
+    fn add_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> Option<bool> {
+        if !self.admits_dynamic_definition_source(site) {
+            return None;
+        }
+        Some(
+            crate::script_expr::valid_entity(entity)
+                && tag != 0
+                && dynamic_definitions::set_tag(self.world, entity, tag, true),
+        )
     }
-    fn add_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> bool {
-        self.admits_dynamic_definition_source(site)
-            && dynamic_definitions::set_tag(self.world, entity, tag, true)
-    }
-    fn remove_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> bool {
-        self.admits_dynamic_definition_source(site)
-            && dynamic_definitions::set_tag(self.world, entity, tag, false)
+    fn remove_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> Option<bool> {
+        if !self.admits_dynamic_definition_source(site) {
+            return None;
+        }
+        Some(
+            crate::script_expr::valid_entity(entity)
+                && tag != 0
+                && dynamic_definitions::set_tag(self.world, entity, tag, false),
+        )
     }
     fn live_tag_targets(&self, site: Site, tag: u64) -> Option<Vec<u32>> {
         if !self.admits_dynamic_definition_source(site) {
@@ -1403,6 +1370,16 @@ impl World for RoomScriptWorld<'_> {
             site, criterion, speaker, subject, audience, choose,
         )
     }
+    fn queue_owner_death_voice(
+        &mut self,
+        site: Site,
+        criterion: u64,
+        subject: Option<u32>,
+        audience: Option<&[u32]>,
+        choose: &mut dyn FnMut(usize) -> usize,
+    ) {
+        self.ecs_queue_owner_death_voice(site, criterion, subject, audience, choose)
+    }
     fn placement_session_actors(&self, source: Site) -> Option<Vec<u32>> {
         let sample = self.placement_sample(source)?;
         Some(
@@ -1441,37 +1418,50 @@ impl World for RoomScriptWorld<'_> {
         self.synchronized_publication == Some(topic)
     }
 
-    fn admits_graph_node(&self, _: Site, node: &crate::script_graph::Node) -> bool {
-        self.world
-            .get::<ExternalPlacementContact>(self.subject)
-            .is_none()
-            || !matches!(
-                node.class.as_str(),
-                "STU_913C09E4" | "STUStatescriptStateCreateEntity" | "STU_E3CEF6B9"
-            )
-    }
-
     fn nested_graph_scope(&self, graph: u32) -> Option<Arc<BTreeSet<u16>>> {
         self.nested_graph_scopes?.get(&graph).cloned()
     }
 
-    fn admits_generic_player_runtime(&self, site: Site) -> bool {
-        self.publication_subject()
-            .is_some_and(|s| s.wire == site.entity)
-            || self
-                .subject_comp()
-                .is_some_and(|s| s.admits_generic_player_runtime(site))
-    }
-    fn admits_target_status(&self, site: Site, effect: u64) -> bool {
-        effect != 0
-            && (self.admits_generic_player_runtime(site)
-                || self.subject_comp().is_some_and(|s| {
-                    site.entity == s.entity && !s.placement_graphs.contains(&site.graph)
-                }))
+    fn supports_recipient_set_messages(&self, site: Site) -> bool {
+        self.publication_subject().is_some()
+            || self.subject_comp().is_some_and(|s| site.entity == s.entity)
     }
 
-    fn set_target_status(&mut self, site: Site, effect: u64, targets: &[u32], params: Variables) {
-        self.ecs_set_target_aura(site, targets, effect, None, &params, 0);
+    fn on_placement_confirmed(
+        &mut self,
+        site: Site,
+        point: [f64; 3],
+        facing: [f64; 3],
+    ) -> Option<(u64, Variables)> {
+        let graph = self.graphs().graph(site.graph)?;
+        let node = graph.node(site.node?)?;
+        let message_id = node.game_message_id()?;
+        let mut params = Variables::new();
+        let param_entries = node.fields.get("m_params")?.as_array()?;
+        let mut vectors = [point, facing].into_iter();
+        for entry in param_entries {
+            let key = entry
+                .get("m_0D09D2D9")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as u32)?;
+            if let Some(vec_val) = vectors.next() {
+                params.insert(key, Value::Vector(vec_val));
+            }
+        }
+        Some((message_id, params))
+    }
+
+    fn set_target_status(
+        &mut self,
+        site: Site,
+        effect: u64,
+        targets: &[u32],
+        params: Variables,
+    ) -> bool {
+        self.ecs_set_target_aura(site, targets, effect, None, &params, 0)
+    }
+    fn status_script_graph(&self, effect: u64) -> Option<u32> {
+        self.env().status_scripts.graph_for(effect)
     }
     fn write_foreign_entity_variable(
         &mut self,

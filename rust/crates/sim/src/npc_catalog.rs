@@ -102,11 +102,14 @@ impl NpcCatalog {
                 .ok_or_else(|| invalid("NPC definition requires full hero and body GUIDs"))
         };
         for row in catalog.definitions {
-            if row.key.len() != 1
-                || !matches!(row.key.as_bytes()[0], b'1'..=b'9')
+            if row.key.is_empty()
+                || !row.key.bytes().all(|b| b.is_ascii_digit())
+                || row.key.parse::<u32>().ok().is_none_or(|n| n == 0)
                 || !keys.insert(row.key)
             {
-                return Err(invalid("NPC catalog requires unique selection keys 1..9"));
+                return Err(invalid(
+                    "NPC catalog requires unique positive numeric selection keys",
+                ));
             }
             let definition = NpcDefinition {
                 hero: asset(&row.hero, 0x02e0)?,

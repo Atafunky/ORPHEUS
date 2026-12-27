@@ -208,7 +208,16 @@ fn run_projectile(blocked: bool) {
     let case = fixture();
     let (mut room, ids) = setup(&case);
     let ground = wall(&case, blocked);
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut context = ShotContext {
         team: 1,
@@ -227,6 +236,7 @@ fn run_projectile(blocked: bool) {
             radius: 0.,
             terrain_radius: 0.,
             definition: Some(0x0400_0000_0000_072c),
+            sticks_on_impact: false,
             terrain_rebound: None,
             direct: Some(HitDefinition {
                 tags: HitTags::EMPTY,
@@ -345,7 +355,16 @@ fn deflect_hitscan_resolves_the_aimed_third_actor_and_obeys_walls() {
         let case = fixture();
         let (mut room, ids) = setup(&case);
         let ground = wall(&case, blocked);
-        let movers = MoverCatalog::default();
+        let movers = MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ]);
         let queries = BotQueries::new(false, &movers, &ground, None);
         let mut origin: Vec3 = serde_json::from_value(case["input"]["shooter"].clone()).unwrap();
         origin[1] += 1.;
@@ -404,7 +423,16 @@ fn deflect_npc_projectile_uses_the_same_aimed_trajectory_and_wall_limit() {
         let case = fixture();
         let (mut room, ids) = setup(&case);
         let ground = wall(&case, blocked);
-        let movers = MoverCatalog::default();
+        let movers = MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ]);
         let queries = BotQueries::new(false, &movers, &ground, None);
         let mut point: Vec3 = serde_json::from_value(case["input"]["shooter"].clone()).unwrap();
         point[1] += 1.;
@@ -415,6 +443,7 @@ fn deflect_npc_projectile_uses_the_same_aimed_trajectory_and_wall_limit() {
                 max_distance: None,
                 radius: 0.,
                 terrain_radius: 0.,
+                sticks_on_impact: false,
                 terrain_rebound: None,
                 definition: Some(0x0400_0000_0000_072c),
                 direct: Some(HitDefinition {
@@ -484,7 +513,16 @@ fn projectile_absorption_ends_token_without_damage_splash_status_or_impact_spawn
     // absorption hook ever executes impact delivery before retiring the shot.
     room.player_body_mut(ids[2]).unwrap().team = 0;
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut launch = flight_fixture(ids[0], 60.);
     let token = launch.token;
@@ -502,6 +540,7 @@ fn projectile_absorption_ends_token_without_damage_splash_status_or_impact_spawn
             max_distance: None,
             radius: 0.,
             terrain_radius: 0.,
+            sticks_on_impact: false,
             terrain_rebound: None,
             definition: Some(0x0400_0000_0000_072c),
             direct: Some(hit),

@@ -32,7 +32,7 @@ fn prepared_payload_rider_stays_on_live_cart() {
         .game_map(0x0800_0000_0000_02c3, MODE_ESCORT, "Escort", false, &[6, 6])
         .unwrap();
     let mut scene = assets.prepare_custom(map, 0, START_IMMEDIATELY).unwrap();
-    let base = *scene.movers.for_body(Some(SOLDIER_BODY));
+    let base = *scene.movers.require_for_body(SOLDIER_BODY).unwrap();
     let category = mover_category(scene.map(), 1);
     let probe = GroundProbe::new(&base).unwrap();
     let rays = Arc::clone(&scene.ground);
@@ -42,8 +42,9 @@ fn prepared_payload_rider_stays_on_live_cart() {
         let (room, queries) = scene.bot_simulation();
         room.finish_tick(&queries, frame, now).unwrap();
     };
-    for (frame, ms) in [(1, 0), (2, 30_000), (3, 75_000), (4, 75_016)] {
-        room_tick(&mut scene, frame, ms);
+    let base_tick = crate::game_clock::FIRST_TICK;
+    for (offset, ms) in [(0, 0), (1, 30_000), (2, 75_000), (3, 75_016)] {
+        room_tick(&mut scene, base_tick + offset, ms);
     }
     let start = scene.payload_round().unwrap().pose();
     let contacts = scene.simulation().payload_contacts().unwrap();
@@ -112,7 +113,7 @@ fn prepared_payload_rider_stays_on_live_cart() {
             .step(
                 rays.triangles(),
                 Command {
-                    frame: 4,
+                    frame: base_tick + 3,
                     ..Command::default()
                 },
                 0.016,
@@ -142,7 +143,7 @@ fn prepared_payload_rider_stays_on_live_cart() {
                     SOLDIER,
                     mover,
                     None,
-                    4,
+                    base_tick + 3,
                     None,
                 ))
                 .unwrap();
@@ -150,8 +151,9 @@ fn prepared_payload_rider_stays_on_live_cart() {
         })
         .collect();
     let mut max_error = 0.0_f64;
-    for frame in 5..=4 + ticks {
-        room_tick(&mut scene, frame, 75_016 + 16 * u64::from(frame - 4));
+    for offset in 4..=3 + ticks {
+        let frame = base_tick + offset;
+        room_tick(&mut scene, frame, 75_016 + 16 * u64::from(offset - 3));
         let cart_pose = scene.payload_round().unwrap().pose();
         for &(rider, anchor) in &riders {
             let expected = RiderCarry::world_target(cart_pose, anchor);

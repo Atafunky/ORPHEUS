@@ -33,6 +33,7 @@ pub struct DeadeyeTarget {
 }
 
 impl DeadeyeScene {
+    #[cfg(test)]
     pub(crate) fn shot_direction(&self, origin: Vec3, entity: u32) -> Option<Vec3> {
         let target = self
             .targets

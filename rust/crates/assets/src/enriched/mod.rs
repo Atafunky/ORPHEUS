@@ -21,10 +21,8 @@ use serde::Serialize;
 use serde_json::{Map as JsonMap, Value as JsonValue, json};
 
 use crate::{
-    Install, Output, Result, asset_error, guid_from_parts, guid_hex, guid_type,
-    model::{
-        Mat4, Skeleton, chunks, parse_animation_first_frames, parse_model_bounds, parse_model_stu,
-    },
+    Install, Output, Result, guid_hex, guid_type,
+    model::{Mat4, Skeleton, chunks, parse_animation_first_frames, parse_model_stu},
 };
 
 pub const EMOTE_ALIASES: &str = "data/emote_aliases_174.json";
@@ -36,7 +34,7 @@ pub const COMBAT_HURT_VOLUMES: &str = "data/combat_hurt_volumes.json";
 pub const COMBAT_VOICE: &str = "data/combat_voice_174.json";
 pub const MAP_ENVIRONMENT: &str = "data/map_environment_174.json";
 
-const MAP_ENVIRONMENT_DEFAULTS: &str = include_str!("../../data/map_environment_defaults.json");
+use self::map_env::derive_map_environment;
 
 const TARGET_BUILD: u32 = 104_319;
 const CATEGORY_TYPE: u64 = 0x0280_0000_0000_0000;
@@ -51,9 +49,7 @@ const GENERIC_SETTINGS_TYPE: u16 = 0x054;
 const VOICE_SET_TYPE: u16 = 0x05F;
 const VOICE_LINE_TYPE: u16 = 0x06F;
 const HERO_TYPE: u16 = 0x075;
-const MAP_HEADER_TYPE: u16 = 0x09F;
 const UNLOCK_TYPE: u16 = 0x0A5;
-const MAP_CHUNK_TYPE: u16 = 0x0BC;
 
 const STU_HERO: u32 = 0x7C34_57DC;
 const STU_UNLOCK_EMOTE: u32 = 0x0B51_7D2E;
@@ -99,22 +95,6 @@ const STIMULUS_SEVERE_HURT: u64 = 0x0EE0_0000_0000_0004;
 const STIMULUS_DEATH: u64 = 0x0EE0_0000_0000_0001;
 const EFFORT_CRITERION: u64 = 0x0D80_0000_0000_191E;
 
-const PRACTICE_BOT_BODIES: [u64; 6] = [
-    0x0400_0000_0000_1403,
-    0x0400_0000_0000_143E,
-    0x0400_0000_0000_146E,
-    0x0400_0000_0000_14A9,
-    0x0400_0000_0000_14D2,
-    0x0400_0000_0000_14ED,
-];
-const PRACTICE_MOVER_BOT_BODIES: [u64; 4] = [
-    0x0400_0000_0000_1403,
-    0x0400_0000_0000_143E,
-    0x0400_0000_0000_146E,
-    0x0400_0000_0000_14ED,
-];
-const DVA_MEKA_BODY: u64 = 0x0400_0000_0000_0407;
-
 fn r3(v: f64) -> f64 {
     let rounded = (v * 1000.0).round_ties_even() / 1000.0;
     if rounded == 0.0 { 0.0 } else { rounded }
@@ -146,16 +126,32 @@ pub fn derive_with_progress(
     out: &Path,
     progress: crate::ProgressCtx<'_>,
 ) -> Result<Vec<Output>> {
+    progress.report(0, 4, "emotes, hurt volumes, voice, map env");
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let results = crate::parallel::parallel_try_map_ordered(
+        &[0u8, 1, 2, 3],
+        |_idx, &task| -> Result<Vec<Output>> {
+            let res = match task {
+                0 => derive_emotes_and_timings(install)?,
+                1 => vec![derive_combat_hurt_volumes(install, out)?],
+                2 => vec![derive_combat_voice(install)?],
+                _ => vec![derive_map_environment(install)?],
+            };
+            let n = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            let label = match task {
+                0 => "emotes & timings",
+                1 => "combat hurt volumes",
+                2 => "combat voice",
+                _ => "map environment",
+            };
+            progress.report(n, 4, label);
+            Ok(res)
+        },
+    )?;
     let mut outputs = Vec::with_capacity(8);
-    progress.report(0, 4, "emotes & timings");
-    outputs.extend(derive_emotes_and_timings(install)?);
-    progress.report(1, 4, "combat hurt volumes");
-    outputs.push(derive_combat_hurt_volumes(install, out)?);
-    progress.report(2, 4, "combat voice");
-    outputs.push(derive_combat_voice(install)?);
-    progress.report(3, 4, "map environment");
-    outputs.push(derive_map_environment(install)?);
-    progress.report(4, 4, "enriched catalogs");
+    for batch in results {
+        outputs.extend(batch);
+    }
     Ok(outputs)
 }
 
@@ -613,14 +609,7 @@ fn derive_emotes_and_timings(install: &Install) -> Result<Vec<Output>> {
         }
     }
 
-    let mut greeting_aliases: BTreeSet<String> = [
-        "0x0C800000000002DE".to_owned(),
-        "0x0C800000000001EE".to_owned(),
-        "0x0C80000000000175".to_owned(),
-    ]
-    .into_iter()
-    .collect();
-    greeting_aliases.extend(non_looping_state_anim_aliases(install));
+    let greeting_aliases = non_looping_state_anim_aliases(install);
     let mut greeting_durations: BTreeMap<String, BTreeMap<String, BTreeMap<String, f64>>> =
         BTreeMap::new();
     let entity_guids = install.guids(ENTITY_TYPE);
@@ -699,18 +688,25 @@ fn load_mover_dims(
                     let Some(body_guid) = parse_hex_guid(key) else {
                         continue;
                     };
-                    let sh = read_f64(val, "stand_height", "height", 1.75);
-                    let sr = read_f64(val, "stand_radius", "radius", 0.50);
-                    let ch = read_f64(val, "crouch_height", "crouched_height", sh * 0.64);
-                    let cr = read_f64(val, "crouch_radius", "crouched_radius", sr);
-                    if sh > 0.3 && sr > 0.1 {
+                    let (Some(sh), Some(sr), Some(ch), Some(cr)) = (
+                        opt_f64(val, "stand_height", "height"),
+                        opt_f64(val, "stand_radius", "radius"),
+                        opt_f64(val, "crouch_height", "crouched_height"),
+                        opt_f64(val, "crouch_radius", "crouched_radius"),
+                    ) else {
+                        continue;
+                    };
+                    if [sh, sr, ch, cr]
+                        .into_iter()
+                        .all(|v| v.is_finite() && v > 0.0)
+                    {
                         movers.insert(
                             body_guid,
                             MoverDims {
                                 stand_h: sh,
                                 stand_r: sr,
-                                crouch_h: ch.max(0.3),
-                                crouch_r: cr.max(0.1),
+                                crouch_h: ch,
+                                crouch_r: cr,
                             },
                         );
                     }
@@ -724,7 +720,7 @@ fn load_mover_dims(
 
     let f32_dec = |v: f32| -> f64 { format!("{v}").parse::<f64>().unwrap_or(f64::from(v)) };
     let mut targets: BTreeSet<u64> = playable_bodies.clone();
-    targets.extend(PRACTICE_MOVER_BOT_BODIES);
+    targets.extend(install.guids(ENTITY_TYPE));
     let target_list: Vec<u64> = targets.into_iter().collect();
     for (body_guid, result) in install.stu_all(&target_list) {
         let Ok(asset) = result else {
@@ -733,18 +729,31 @@ fn load_mover_dims(
         let Some(comp) = asset.instance(STU_CHARACTER_MOVER) else {
             continue;
         };
-        let sh = f32_dec(comp.f32("m_1972C687").unwrap_or(1.75));
-        let sr = f32_dec(comp.f32("m_7A70E3E3").unwrap_or(0.50));
-        let ch = f32_dec(comp.f32("m_03E04168").unwrap_or((sh * 0.64) as f32));
-        let cr = f32_dec(comp.f32("m_915FF368").unwrap_or(sr as f32));
-        if sh > 0.3 && sr > 0.1 {
+        let (Some(sh_raw), Some(sr_raw), Some(ch_raw), Some(cr_raw)) = (
+            comp.f32("m_1972C687"),
+            comp.f32("m_7A70E3E3"),
+            comp.f32("m_03E04168"),
+            comp.f32("m_915FF368"),
+        ) else {
+            continue;
+        };
+        let (sh, sr, ch, cr) = (
+            f32_dec(sh_raw),
+            f32_dec(sr_raw),
+            f32_dec(ch_raw),
+            f32_dec(cr_raw),
+        );
+        if [sh, sr, ch, cr]
+            .into_iter()
+            .all(|v| v.is_finite() && v > 0.0)
+        {
             movers.insert(
                 body_guid,
                 MoverDims {
                     stand_h: sh,
                     stand_r: sr,
-                    crouch_h: ch.max(0.3),
-                    crouch_r: cr.max(0.1),
+                    crouch_h: ch,
+                    crouch_r: cr,
                 },
             );
         }
@@ -998,18 +1007,18 @@ fn find_first_anim_guid(asset: &Asset, data: &Object, node: Option<&Object>, dep
     0
 }
 
-fn try_compute_idle_bone_world(
-    install: &Install,
-    blend_tree_set_guid: u64,
+mod blend_pose;
+use self::blend_pose::{
+    CROUCH_ANIM_CATEGORY, SENTRY_ANIM_CATEGORY, STU_BALL_ROLL_STATE, STU_STATESCRIPT_STATE_ANIM,
+    find_anim_guid_for_alias, find_anim_guid_for_category, find_anim_guid_for_category_in_set,
+    find_root_anim_alias,
+};
+
+pub(super) fn compute_bone_world_from_tracks(
     skel: &Skeleton,
     bind_world: &[Mat4],
-) -> Option<Vec<Mat4>> {
-    let anim_guid = find_idle_animation_guid(install, blend_tree_set_guid);
-    if anim_guid == 0 {
-        return None;
-    }
-    let bytes = install.game().read(anim_guid).ok()?;
-    let tracks = parse_animation_first_frames(&bytes)?;
+    tracks: &HashMap<u32, crate::model::BoneFirstFrame>,
+) -> Vec<Mat4> {
     let count = skel.bones_abs;
     let mut world = vec![Mat4::IDENTITY; count];
     let mut computed = vec![false; count];
@@ -1087,9 +1096,34 @@ fn try_compute_idle_bone_world(
     }
 
     for i in 0..count {
-        resolve(i, 0, skel, bind_world, &tracks, &mut world, &mut computed);
+        resolve(i, 0, skel, bind_world, tracks, &mut world, &mut computed);
     }
-    Some(world)
+    world
+}
+
+pub(super) fn try_compute_pose_bone_world(
+    install: &Install,
+    anim_guid: u64,
+    skel: &Skeleton,
+    bind_world: &[Mat4],
+) -> Option<Vec<Mat4>> {
+    if anim_guid == 0 {
+        return None;
+    }
+    let bytes = install.game().read(anim_guid).ok()?;
+    let tracks = parse_animation_first_frames(&bytes)?;
+    Some(compute_bone_world_from_tracks(skel, bind_world, &tracks))
+}
+
+fn try_compute_idle_bone_world(
+    install: &Install,
+    blend_tree_set_guid: u64,
+    skel: &Skeleton,
+    bind_world: &[Mat4],
+) -> (u64, Option<Vec<Mat4>>) {
+    let anim_guid = find_idle_animation_guid(install, blend_tree_set_guid);
+    let world = try_compute_pose_bone_world(install, anim_guid, skel, bind_world);
+    (anim_guid, world)
 }
 
 fn valid_vec(v: [f32; 3]) -> bool {
@@ -1106,8 +1140,8 @@ mod details;
 pub use details::derive_wheel_assets;
 use details::*;
 
-const GRAPH_TYPE: u16 = 0x027;
-const STU_STATESCRIPT_STATE_ANIM: u32 = 0xCA60_E86E;
+const GRAPH_TYPE: u16 = 0x01B;
+const STU_CONFIG_VAR_ANIM_ALIAS: u32 = 0x0167_6947;
 
 fn non_looping_state_anim_aliases(install: &Install) -> BTreeSet<String> {
     let mut aliases = BTreeSet::new();
@@ -1116,23 +1150,12 @@ fn non_looping_state_anim_aliases(install: &Install) -> BTreeSet<String> {
             continue;
         };
         for inst in asset.instances.iter().flatten() {
-            if inst.class != STU_STATESCRIPT_STATE_ANIM {
+            if inst.class != STU_CONFIG_VAR_ANIM_ALIAS {
                 continue;
             }
-            let looping = inst
-                .get("m_looping")
-                .or_else(|| inst.stored(0x6E3E_73F7))
-                .is_some_and(|v| {
-                    matches!(v, Value::Int(i) if *i != 0) || matches!(v, Value::UInt(u) if *u != 0)
-                });
-            if looping {
-                continue;
-            }
-            for field in ["m_animAlias", "m_animation", "m_alias"] {
-                let alias = inst.guid(field);
-                if (alias >> 48) == 0x0C80 && (alias & 0xFFFF_FFFF) != 0 {
-                    aliases.insert(guid_hex(alias));
-                }
+            let alias = inst.guid("m_animAlias");
+            if (alias >> 48) == 0x0C80 && (alias & 0xFFFF_FFFF) != 0 {
+                aliases.insert(guid_hex(alias));
             }
         }
     }
@@ -1169,6 +1192,9 @@ pub fn copy_body_animation_aliases(
     added
 }
 
+mod kill_volumes;
+mod map_env;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1196,5 +1222,72 @@ mod tests {
             2.0
         );
         assert!(!existing["0x0400000000000002"].contains_key("0x0C800000000004EB"));
+    }
+
+    #[test]
+    #[ignore = "requires local 104319 Overwatch install in ORPHEUS_GAME_DIR"]
+    fn live_104319_enriched_invariants() {
+        let dir = std::env::var_os("ORPHEUS_GAME_DIR").expect("set ORPHEUS_GAME_DIR");
+        let install = Install::open_any_locale(Path::new(&dir)).expect("open install");
+        let out_dir = tempfile::tempdir().expect("tempdir");
+
+        let map_env_out = derive_map_environment(&install).expect("derive map_environment");
+        let map_doc: JsonValue = serde_json::from_slice(&map_env_out.bytes).expect("parse map_env");
+        let maps = map_doc["maps"].as_object().expect("maps object");
+        let jump_pads: usize = maps
+            .values()
+            .filter_map(|m| m["jump_pads"].as_array())
+            .map(Vec::len)
+            .sum();
+        let moving_platforms: usize = maps
+            .values()
+            .filter_map(|m| m["moving_platforms"].as_array())
+            .map(Vec::len)
+            .sum();
+        let lethal_volumes: usize = maps
+            .values()
+            .filter_map(|m| m["lethal_volumes"].as_array())
+            .map(Vec::len)
+            .sum();
+        assert!(
+            jump_pads >= 11,
+            "expected >= 11 CASC jump pads, got {jump_pads}"
+        );
+        assert!(
+            moving_platforms >= 1,
+            "expected >= 1 CASC moving platform, got {moving_platforms}"
+        );
+        assert!(
+            lethal_volumes >= 149,
+            "expected >= 149 CASC lethal OBB volumes, got {lethal_volumes}"
+        );
+
+        let hurt_out = derive_combat_hurt_volumes(&install, out_dir.path())
+            .expect("derive combat_hurt_volumes");
+        let hurt_doc: JsonValue = serde_json::from_slice(&hurt_out.bytes).expect("parse hurt");
+        let bodies = hurt_doc["bodies"].as_object().expect("bodies object");
+        let crouched = bodies
+            .values()
+            .filter(|b| b.get("crouched").is_some())
+            .count();
+        let ball = bodies.values().filter(|b| b.get("ball").is_some()).count();
+        let sentry = bodies
+            .values()
+            .filter(|b| b.get("sentry").is_some())
+            .count();
+        assert!(
+            crouched >= 30,
+            "expected >= 30 crouched bodies, got {crouched}"
+        );
+        assert!(ball >= 1, "expected >= 1 ball-form body, got {ball}");
+        assert!(sentry >= 1, "expected >= 1 sentry-form body, got {sentry}");
+        for (bid, b) in bodies {
+            if let Some(ball_pose) = b.get("ball") {
+                assert!(
+                    ball_pose["head"].is_null(),
+                    "ball form for {bid} must protect head (head: null)"
+                );
+            }
+        }
     }
 }

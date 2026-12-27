@@ -15,7 +15,7 @@ use crate::{
 use bevy_ecs::entity::Entity;
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
-pub(super) const MAX_BODY_SCRIPT_REQUESTS: usize = 64;
+pub(super) const MAX_BODY_SCRIPT_REQUESTS: usize = 128;
 
 #[derive(Clone, Copy)]
 pub(super) struct ActorHealthSnapshot {
@@ -83,7 +83,6 @@ pub(super) struct RoomScriptTarget {
 
 pub enum ActorVoiceQuery {
     Criterion(u64),
-    #[allow(dead_code)]
     OwnerDeath(u64),
     EquippedEffect(u64),
     Stimulus(u64),
@@ -403,6 +402,9 @@ enum ScriptEffect {
     },
     HackHealthPack {
         position: Vec3,
+        forward: Vec3,
+        range: f64,
+        duration_ticks: u32,
     },
     AttachAuraStatus {
         site: crate::script_init::Site,
@@ -892,27 +894,6 @@ impl RoomScriptRequests {
         self.queue_voice_delivery(frame, source, speaker, targets, cue, false)
     }
 
-    #[allow(dead_code)]
-    pub fn queue_death_voice(
-        &mut self,
-        frame: &RoomSpatialFrame,
-        source: u32,
-        criterion: u64,
-        subject: Option<u32>,
-        audience: Option<&[u32]>,
-        choose: &mut dyn FnMut(usize) -> usize,
-    ) {
-        if let Some((cue, listeners)) = frame.actor_voice_request_with_audience(
-            source,
-            ActorVoiceQuery::OwnerDeath(criterion),
-            subject,
-            audience,
-            choose,
-        ) {
-            self.queue_voice_delivery(frame, source, source, &listeners, cue, true);
-        }
-    }
-
     fn queue_voice_delivery(
         &mut self,
         frame: &RoomSpatialFrame,
@@ -1120,8 +1101,20 @@ impl RoomScriptRequests {
         frame: &RoomSpatialFrame,
         owner_wire: u32,
         position: Vec3,
+        forward: Vec3,
+        range: f64,
+        duration_ticks: u32,
     ) -> bool {
-        self.queue(frame, owner_wire, ScriptEffect::HackHealthPack { position })
+        self.queue(
+            frame,
+            owner_wire,
+            ScriptEffect::HackHealthPack {
+                position,
+                forward,
+                range,
+                duration_ticks,
+            },
+        )
     }
 
     fn queue(&mut self, frame: &RoomSpatialFrame, wire: u32, effect: ScriptEffect) -> bool {
@@ -1240,6 +1233,84 @@ impl super::RoomSimulation {
                     });
             }
         }
+    }
+
+    pub(in super::super) fn record_boundary_fall_scream(
+        &mut self,
+        speaker_wire: u32,
+        frame: u32,
+    ) -> bool {
+        let Some(catalog) = self
+            .spatial()
+            .spatial_queries
+            .as_ref()
+            .and_then(|q| q.actor_voice.as_ref())
+        else {
+            return false;
+        };
+        let Some(player_ent) = self
+            .actors_index()
+            .players_by_wire
+            .get(&speaker_wire)
+            .copied()
+        else {
+            return false;
+        };
+        let Some((hero, skin)) = self
+            .world
+            .get::<PlayerBodyState>(player_ent)
+            .map(|p| (p.hero, p.selected_model.map_or(0, |(_, s)| s)))
+        else {
+            return false;
+        };
+        let mut seed = frame as usize;
+        let Some((stimulus, line)) = catalog
+            .stimulus_options(hero, skin, crate::actor_voice::STIMULUS_FALL_SCREAM)
+            .and_then(|opts| {
+                opts.choose(&mut |count| {
+                    seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    (seed >> 16) % count
+                })
+            })
+        else {
+            return false;
+        };
+        let listeners: Vec<(u32, Entity)> = self
+            .actors_index()
+            .players_by_wire
+            .iter()
+            .map(|(&w, &e)| (w, e))
+            .collect();
+        let mut emitted = false;
+        for (listener_wire, player_entity) in listeners {
+            let Some((owner, listener)) = self
+                .world
+                .get::<PlayerBodyState>(player_entity)
+                .filter(|p| {
+                    p.id.entity == listener_wire && (p.alive() || listener_wire == speaker_wire)
+                })
+                .map(|p| (p.owner, p.id))
+            else {
+                continue;
+            };
+            self.events_mut().player_cues.push(super::PlayerRoomCue {
+                owner,
+                listener,
+                source: RoomBodyIdentity {
+                    wire: listener_wire,
+                    generation: player_entity.to_bits(),
+                },
+                notice: CombatNotice::Voice {
+                    anchor: speaker_wire,
+                    speaker: speaker_wire,
+                    listener: listener_wire,
+                    stimulus,
+                    line,
+                },
+            });
+            emitted = true;
+        }
+        emitted
     }
 }
 

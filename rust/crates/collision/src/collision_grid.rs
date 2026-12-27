@@ -133,10 +133,11 @@ impl ColumnGrid {
     /// Visit candidates in first-column order, with oversized geometry at the
     /// end of the first column. Regular IDs may recur in later columns.
     pub(crate) fn visit(&self, range: ColumnRange, mut consider: impl FnMut(u32)) {
-        let _ = self.try_visit(range, |id| {
+        let outcome = self.try_visit(range, |id| {
             consider(id);
             ControlFlow::Continue(())
         });
+        debug_assert!(outcome.is_continue());
     }
 
     pub(crate) fn try_visit(

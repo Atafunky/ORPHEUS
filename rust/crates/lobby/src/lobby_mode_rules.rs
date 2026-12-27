@@ -430,7 +430,11 @@ mod tests {
             ("damage".into(), 3.into()),
             ("support".into(), 4.into()),
         ]);
-        profile.matches.insert("tank".into(), 5.into());
+        profile.matches.extend([
+            ("tank".into(), 5.into()),
+            ("damage".into(), 3.into()),
+            ("support".into(), 4.into()),
+        ]);
         profile.wins.insert("open".into(), 11.into());
         let got = career_stats(&profile, &heroes, &items, SEASON).unwrap();
         let all = IndexMap::from([

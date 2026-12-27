@@ -327,9 +327,10 @@ fn authored_route_door_receives_directed_publication_and_restores_defaults() {
     const TOPIC: u64 = 0x0240_0000_0000_0702;
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let data = runtime.join("data");
-    let maps: Json =
-        serde_json::from_reader(std::fs::File::open(data.join("game_maps_174.json")).unwrap())
-            .unwrap();
+    let maps: Json = serde_json::from_reader(std::io::BufReader::new(
+        std::fs::File::open(data.join("game_maps_174.json")).unwrap(),
+    ))
+    .unwrap();
     let door = maps["0x08000000000002C3"]["escort_room_placeables"]
         .as_array()
         .unwrap()

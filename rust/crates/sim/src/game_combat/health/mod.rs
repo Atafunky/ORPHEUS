@@ -90,22 +90,7 @@ impl RoomSimulation {
             primary.filter(|&primary| primary != body_template)
         });
         if let Some(dup) = self.remove_active_duplicate(owner) {
-            if let Some(state) = self.player_body_mut(id) {
-                if let Some(rt) = state.runtime.as_deref_mut() {
-                    rt.set_ult_charge_scale(1.0);
-                }
-                let floor_hp = dup.pre_duplicate_hp.max(100.0);
-                let cur = state.vitals().map_or(0.0, |v| v.total());
-                if cur < floor_hp {
-                    let _ = state.heal(floor_hp - cur);
-                }
-            }
-            let until = tick.saturating_add(30);
-            if let Some(mut entry) = self.actor_status_mut(id.entity) {
-                entry.invulnerable_until =
-                    Some(entry.invulnerable_until.map_or(until, |c| c.max(until)));
-            }
-            self.insert_pending_duplicate_revert(owner, dup.original_body);
+            self.finish_body_duplicate_revert(owner, dup, tick);
             return true;
         }
         let Some(revert_body) = possessed_revert else {
@@ -492,24 +477,30 @@ impl RoomSimulation {
                         named_pool_losses: outcome.named_pool_losses,
                     };
                     if outcome.dealt > 0.0 || outcome.killed {
-                        if boundary && outcome.killed {
-                            self.record_boundary_fall_scream(wire, source.frame);
+                        let screamed = boundary
+                            && outcome.killed
+                            && self.record_boundary_fall_scream(wire, source.frame);
+                        if !screamed {
+                            self.record_actor_hurt_voice(
+                                wire,
+                                false,
+                                source.killer,
+                                critical,
+                                outcome.killed,
+                                source.frame,
+                            );
                         }
-                        self.record_actor_hurt_voice(
-                            wire,
-                            false,
-                            source.killer,
-                            critical,
-                            outcome.killed,
-                            source.frame,
-                        );
                     }
-                    let reverted = if boundary {
-                        let _ = self.remove_active_duplicate(owner);
-                        let _ = self.remove_pending_duplicate_revert(owner);
-                        false
+                    let reverted = if outcome.killed {
+                        if boundary {
+                            let _ = self.remove_active_duplicate(owner);
+                            let _ = self.remove_pending_duplicate_revert(owner);
+                            false
+                        } else {
+                            self.try_revert_dying_player_body(owner, id, source.frame)
+                        }
                     } else {
-                        self.try_revert_dying_player_body(owner, id, source.frame)
+                        false
                     };
                     if outcome.killed && !reverted {
                         let death_pos = self
@@ -792,9 +783,6 @@ impl RoomSimulation {
         let Some(graph_id) = self.config().status_scripts.graph_for(effect_guid) else {
             return;
         };
-        if !self.admits_projectile_control(target_wire, effect_guid) {
-            return;
-        }
         let graphs_and_mode = self
             .config()
             .script_graphs
@@ -1294,7 +1282,7 @@ impl RoomSimulation {
 
 /// Inspect a retail effect wrapper graph for a `STUStatescriptActionPlayScript`
 /// overriding the authored stun/control duration variable (`0x0D800000000000D7`).
-fn extract_wrapper_stun_seconds(
+pub(crate) fn extract_wrapper_stun_seconds(
     graphs: &crate::script_graph::GraphStore,
     mode: u64,
     wrapper_graph: u32,

@@ -332,7 +332,9 @@ pub(crate) fn close_stale_same_install(exe: &Path, patience: Duration) {
                 cmd.arg("/F");
             }
             cmd.args(["/PID", &pid.to_string()]);
-            let _ = cmd.output();
+            if let Err(err) = cmd.output() {
+                eprintln!("[win_inject] taskkill PID {pid} failed: {err}");
+            }
         }
         let deadline = Instant::now()
             + if force {
@@ -362,6 +364,7 @@ pub(crate) fn wait_and_inject(
     let clean_path = Path::new(clean);
     let wide_dll = wide_nul(OsStr::new(clean));
 
+    let mut last_err = None;
     let deadline = Instant::now() + Duration::from_millis(u64::from(timeout_ms));
     let load_lib = loop {
         if let Some(status) = child.try_wait()? {
@@ -372,13 +375,16 @@ pub(crate) fn wait_and_inject(
         match resolve_remote_load_library(pid) {
             Ok(addr) => break addr,
             Err(err) if Instant::now() < deadline => {
-                let _ = err;
+                last_err = Some(err);
                 thread::sleep(Duration::from_millis(40));
             }
             Err(err) => {
+                let detail = last_err
+                    .map(|prev| format!("{err} (previous: {prev})"))
+                    .unwrap_or_else(|| err.to_string());
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    format!("timed out waiting for Overwatch.exe loader initialization: {err}"),
+                    format!("timed out waiting for Overwatch.exe loader initialization: {detail}"),
                 ));
             }
         }

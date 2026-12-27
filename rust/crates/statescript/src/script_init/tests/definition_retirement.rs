@@ -10,11 +10,9 @@ impl World for Definitions {
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         None
     }
-    fn admits_definition_retirement(&self, _: Site) -> bool {
+    fn retire_definitions(&mut self, _: Site, entities: &[u32]) -> bool {
+        self.0.extend_from_slice(entities);
         true
-    }
-    fn retire_definition(&mut self, _: Site, entity: u32) {
-        self.0.push(entity);
     }
     fn request_corpse_retirement(&mut self, _: Site, _: u32, _: bool) -> bool {
         panic!("definition retirement reached the corpse service")

@@ -21,10 +21,6 @@ impl World for TagWorld {
     fn set_target_tag_effect(&mut self, _: Site, effect: TargetTagEffect, _: bool) -> bool {
         effect.entity == self.target
     }
-
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
 }
 
 #[test]

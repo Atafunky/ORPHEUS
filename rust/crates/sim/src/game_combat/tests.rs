@@ -1479,7 +1479,36 @@ fn room_messages_and_host_health_events_reach_npc_bodies_on_their_next_frames() 
     let receiver = spawn(Arc::clone(&graphs));
     let excluded_sender = spawn(tagged_graphs);
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let needs = graphs.room_spatial_needs();
     assert_eq!(needs, crate::script_graph::RoomSpatialNeeds::EntityTags);
@@ -1825,7 +1854,36 @@ fn npc_health_updates_keep_cleared_pool_slots_in_later_snapshots() {
         .unwrap();
     room.activate_combat();
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let finish = |room: &mut RoomSimulation, offset| {
         room.finish_tick(
@@ -2750,6 +2808,7 @@ pub(super) fn flight_fixture(owner: BodyId, speed: f64) -> AdmittedFlight {
             speed,
             lifetime: 0.04,
             max_distance: None,
+            sticks_on_impact: false,
             terrain_rebound: None,
             terrain_radius: 0.0,
             radius: 0.0,
@@ -2848,7 +2907,40 @@ fn owner_splash_uses_the_same_calibrated_shape_as_other_targets() {
         "version": 1, "bodies": {(format!("0x{body_template:016X}")): calibrated["hurt_profile"]}
     }).to_string()).unwrap();
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            body_template,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None).with_hurt_volumes(&catalog);
     let (outcomes, hits) = room
         .advance_projectiles(&queries, 7, owner, vec![launch], FIXTURE_CONTEXT, |_| true)
@@ -3093,6 +3185,7 @@ fn pull_only_travel_field_terminal_lifecycle_observation() {
                 speed: 100.0,
                 lifetime: if impact { 1.0 } else { 0.016 },
                 max_distance: None,
+                sticks_on_impact: false,
                 terrain_rebound: None,
                 terrain_radius: 0.0,
                 radius: 0.0,
@@ -3117,7 +3210,36 @@ fn pull_only_travel_field_terminal_lifecycle_observation() {
         .unwrap();
         launch.flight.script_entity = Some(wire);
         let ground = Arc::new(fixture_ground());
-        let movers = Arc::new(MoverCatalog::default());
+        let movers = Arc::new(MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0050_0102,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0050_0202,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0052_0402,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_16be,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0000_0000_0000_0002,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ]));
         room.enable_spatial_queries(false, Arc::clone(&ground), RoomSpatialNeeds::Queries);
         room.enable_movement_contacts(false, Arc::clone(&movers));
         let queries = BotQueries::new(false, &movers, &ground, Some(&contacts));
@@ -3228,7 +3350,36 @@ fn requested_projectile_pull_moves_only_hostile_after_delay() {
         .unwrap();
     }
     let ground = Arc::new(fixture_ground());
-    let movers = Arc::new(MoverCatalog::default());
+    let movers = Arc::new(MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]));
     room.enable_spatial_queries(false, Arc::clone(&ground), RoomSpatialNeeds::Queries);
     room.enable_movement_contacts(false, Arc::clone(&movers));
     let queries = BotQueries::new(false, &movers, &ground, Some(&contacts));
@@ -3327,7 +3478,36 @@ fn requested_projectile_pull_timeout_retires_after_inclusive_boundary() {
     ))
     .unwrap();
     let ground = Arc::new(fixture_ground());
-    let movers = Arc::new(MoverCatalog::default());
+    let movers = Arc::new(MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]));
     room.enable_spatial_queries(false, Arc::clone(&ground), RoomSpatialNeeds::Queries);
     room.enable_movement_contacts(false, Arc::clone(&movers));
     let queries = BotQueries::new(false, &movers, &ground, Some(&contacts));
@@ -3374,7 +3554,36 @@ fn requested_projectile_pull_respects_temporary_cc_immunity() {
     ))
     .unwrap();
     let ground = Arc::new(fixture_ground());
-    let movers = Arc::new(MoverCatalog::default());
+    let movers = Arc::new(MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]));
     room.enable_spatial_queries(false, Arc::clone(&ground), RoomSpatialNeeds::Queries);
     room.enable_movement_contacts(false, Arc::clone(&movers));
     let queries = BotQueries::new(false, &movers, &ground, Some(&contacts));
@@ -3578,6 +3787,7 @@ fn retained_scripted_projectile_applies_terminal_hit_once() {
             speed: 100.0,
             lifetime: 1.0,
             max_distance: None,
+            sticks_on_impact: false,
             terrain_rebound: None,
             terrain_radius: 0.0,
             radius: 0.0,
@@ -3608,7 +3818,36 @@ fn retained_scripted_projectile_applies_terminal_hit_once() {
         ordinal: 0,
     });
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let (_, mut hits) = room
         .advance_projectiles(&queries, 7, owner, vec![launch], FIXTURE_CONTEXT, |_| true)
@@ -3667,7 +3906,36 @@ fn projectile_stun_applies_only_to_surviving_hits_and_expires_exclusively() {
         placements: vec![],
     };
     let ground = CollisionScene::movement_probe(&cache, &Default::default()).unwrap();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     assert_eq!(Stun::from_seconds(f64::from(0.8f32)).unwrap().ticks, 50);
     assert_eq!(Stun::from_seconds(f64::from(1.7f32)).unwrap().ticks, 107);
@@ -3690,6 +3958,7 @@ fn projectile_stun_applies_only_to_surviving_hits_and_expires_exclusively() {
                 speed: 100.0,
                 lifetime: 1.0,
                 max_distance: None,
+                sticks_on_impact: false,
                 terrain_rebound: None,
                 terrain_radius: 0.0,
                 radius: 0.0,
@@ -3733,7 +4002,36 @@ fn a_thrown_mine_deploys_on_world_contact_and_expires_silently() {
     let bots = fixture_bots();
     let mut room = RoomSimulation::new(bots).unwrap();
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let owner = BodyId {
         entity: 0xa000_0101,
@@ -3750,6 +4048,7 @@ fn a_thrown_mine_deploys_on_world_contact_and_expires_silently() {
         speed: 100.0,
         lifetime: 1.0,
         max_distance: None,
+        sticks_on_impact: false,
         terrain_rebound: None,
         terrain_radius: 0.0,
         radius: 0.0,
@@ -3883,7 +4182,36 @@ fn npc_weapons_share_calibrated_body_contact_and_target_admission() {
     .unwrap();
     let volumes = HurtVolumeCatalog::from_json(&contract.volumes.to_string()).unwrap();
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     for case in contract.cases {
         let bots = fixture_bots();
         let source = bots[0].entity;
@@ -3919,6 +4247,7 @@ fn npc_weapons_share_calibrated_body_contact_and_target_admission() {
                 max_distance: None,
                 radius: 0.0,
                 terrain_radius: 0.0,
+                sticks_on_impact: false,
                 terrain_rebound: None,
                 definition: None,
                 direct: Some(definition),
@@ -3964,7 +4293,36 @@ fn projectile_flights_keep_peer_generation_and_report_terminal_outcomes() {
     use crate::mover_settings::MoverCatalog;
 
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut simulation = RoomSimulation::new(Vec::new()).unwrap();
     let mut context = FIXTURE_CONTEXT;
@@ -4051,7 +4409,36 @@ fn broken_bot_indexes_are_errors_and_do_not_partially_respawn_a_batch() {
 
     let context = FIXTURE_CONTEXT;
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut simulation = RoomSimulation::new(fixture_bots()).unwrap();
     let first = BOT_ENTITY;
@@ -4106,7 +4493,36 @@ fn missing_flight_component_is_explicit_and_retirement_is_idempotent() {
     use crate::mover_settings::MoverCatalog;
 
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut simulation = RoomSimulation::new(Vec::new()).unwrap();
     let owner = BodyId {
@@ -4148,7 +4564,36 @@ fn stale_generation_does_not_retire_or_advance_the_replacement_flight() {
     use crate::mover_settings::MoverCatalog;
 
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut simulation = RoomSimulation::new(Vec::new()).unwrap();
     let owner = BodyId {
@@ -4711,7 +5156,36 @@ fn debug_physics_records_hitscan_rays_and_enforces_ring_cap() {
         placements: vec![],
     };
     let ground = CollisionScene::movement_probe(&cache, &Default::default()).unwrap();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
 
     let bots = fixture_bots();
@@ -5195,6 +5669,7 @@ fn spatial_frame_honors_weapon_terrain_category() {
             },
         )]),
         player_wires: HashMap::new(),
+        knockback_scales: HashMap::new(),
         persistent_messages: Vec::new(),
         ground,
         breakables: None,
@@ -5515,7 +5990,36 @@ fn live_room_interactive_props_authored_blast_breakables_and_pvp_objective() {
     let scene =
         Arc::new(CollisionScene::expanded_rays(&cache, &BTreeSet::new(), identity).unwrap());
     let breakables = Arc::new(BreakableState::new());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &scene, None)
         .with_combat_geometry(&scene, None)
         .with_breakables(&breakables);
@@ -5653,6 +6157,7 @@ fn live_room_interactive_props_authored_blast_breakables_and_pvp_objective() {
                 knockback: None,
                 detonate_on_expiry: false,
             }),
+            sticks_on_impact: false,
             terrain_rebound: None,
         },
         [0.0, 1.0, 0.0],
@@ -5719,7 +6224,36 @@ fn live_room_lua_mods_apply_rules_hooks_actions_and_hot_reload() {
     let bot_entity = bots[0].entity;
     let mut room = RoomSimulation::new(bots).unwrap();
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     room.enable_spatial_queries(false, Arc::clone(&ground), RoomSpatialNeeds::Queries);
     room.attach_mod_host(
@@ -5956,7 +6490,36 @@ fn lua_mod_abi_v2_dance_party_chat_bots_status_and_voice_cues() {
     let initial_bot_yaw = bots[0].yaw;
     let mut room = RoomSimulation::new(bots).unwrap();
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     room.enable_spatial_queries(false, Arc::clone(&ground), RoomSpatialNeeds::Queries);
     room.set_mod_world_assets(Arc::clone(&heroes), Arc::clone(&ground));
@@ -6438,7 +7001,36 @@ fn workshop_and_lua_super_mods_coexist_without_conflict() {
     );
     let mut room = RoomSimulation::new(Vec::new()).unwrap();
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0102,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     room.set_workshop_heroes(Arc::clone(&heroes));
     room.attach_workshop_program(workshop_program);
@@ -6633,7 +7225,6 @@ fn pet_and_deployable_spatial_targets_expose_absent_instead_of_unavailable_scrip
             receiver: None,
             control_mover: None,
             control_frame_offset: None,
-            companion: None,
             relative_model_pose: None,
             spawn_model_pose: None,
             component: None,
@@ -7046,6 +7637,16 @@ fn temporary_control_waits_for_pet_create_and_baseline_ack_before_switching_comp
         create,
         ..
     } = control_fixture();
+    scene.fixture_set_movers(crate::mover_settings::MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_00aa_0172,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]));
     let card = PlayerCard::default();
     let viewer = PlayerAppearance {
         entity: controller,
@@ -7134,6 +7735,16 @@ fn temporary_control_cycle_parks_owner_steers_pet_and_returns_possession() {
         controller,
         create,
     } = control_fixture();
+    scene.fixture_set_movers(crate::mover_settings::MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_00aa_0172,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]));
     let card = PlayerCard::default();
     let viewer = PlayerAppearance {
         entity: controller,

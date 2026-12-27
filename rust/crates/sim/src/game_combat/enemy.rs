@@ -298,7 +298,10 @@ impl EnemyState {
         paused: bool,
         defenders: &[crate::script_enemy::EnemyTarget],
     ) -> io::Result<()> {
-        if !crate::pve_encounter::navigation::is_pursuit_boss(self.binding.hero) {
+        if !crate::pve_encounter::navigation::is_pursuit_boss(self.binding.hero)
+            || self.scripts.has_ally_heal_beam()
+            || self.scripts.has_dual_beam_pursuit()
+        {
             return Ok(());
         }
         let Some(pursuit) = self.boss_pursuit.as_mut() else {

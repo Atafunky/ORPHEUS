@@ -15,10 +15,6 @@ use crate::p5_calibration::{
 };
 use crate::v2_cases::{HeroRosterEntry, load_all_v2_cases, load_hero_roster_from_v2};
 
-const CASSIDY_GUID: &str = "0x02E0000000000042";
-const HANZO_GUID: &str = "0x02E0000000000005";
-const WRECKING_BALL_GUID: &str = "0x02E00000000001CA";
-
 const OPEN_SPOT: [f32; 3] = [54.565, 1.0, 42.148];
 const PR_WAYPOINTS: [[f32; 3]; 3] = [
     [46.565, 1.0, 42.148],
@@ -88,7 +84,11 @@ fn probe_single_hero_live(
     idx_in_batch: usize,
     fp: &PeFingerprint,
 ) -> Result<HeroLiveP5Summary, String> {
-    if !hero.hero_guid.eq_ignore_ascii_case(CASSIDY_GUID) || idx_in_batch > 0 {
+    if !hero
+        .hero_guid
+        .eq_ignore_ascii_case(&crate::roster::hero_guid_hex("cassidy"))
+        || idx_in_batch > 0
+    {
         sess.cur_entity = swap_hero_and_wait(
             sess.debug_addr,
             &sess.lua_path,
@@ -105,7 +105,9 @@ fn probe_single_hero_live(
     )?;
 
     // Slot 1: Walk + Jump (Hanzo includes second Space for Lunge)
-    let is_hanzo = hero.hero_guid.eq_ignore_ascii_case(HANZO_GUID);
+    let is_hanzo = hero
+        .hero_guid
+        .eq_ignore_ascii_case(&crate::roster::hero_guid_hex("hanzo"));
     let mut w_dn = false;
     let mut j1_dn = false;
     let mut j2_dn = false;
@@ -186,7 +188,10 @@ fn probe_single_hero_live(
 
     // H4: Wrecking Ball RMB leaves him in Ball Roll form; exit back to Crab
     // form via a brief LShift tap before measuring E (Adaptive Shield).
-    if hero.hero_guid.eq_ignore_ascii_case(WRECKING_BALL_GUID) {
+    if hero
+        .hero_guid
+        .eq_ignore_ascii_case(&crate::roster::hero_guid_hex("wrecking_ball"))
+    {
         let mut exit_dn = false;
         let _ = record_closed_loop_trace(sess, &cands, OPEN_SPOT, 550, |ms, g| {
             if (60..180).contains(&ms) && !exit_dn {
@@ -252,7 +257,10 @@ fn probe_single_hero_live(
     slots.push(summarize_slot("ability1_lshift", &shift_sum));
 
     // Wrecking Ball extra Crouch Piledriver probe
-    if hero.hero_guid.eq_ignore_ascii_case(WRECKING_BALL_GUID) {
+    if hero
+        .hero_guid
+        .eq_ignore_ascii_case(&crate::roster::hero_guid_hex("wrecking_ball"))
+    {
         let mut c_w = false;
         let mut c_sp = false;
         let mut c_ctrl = false;
@@ -377,9 +385,10 @@ pub fn run_live_p5_full_32_heroes_prediction_scan() -> Result<PathBuf, String> {
     let v2_files = load_all_v2_cases()?;
     let hero_roster = load_hero_roster_from_v2(&v2_files)?;
 
-    let out_dir = PathBuf::from(
-        r"C:\Users\dongl\.gemini\antigravity\brain\e45f5f04-724e-40e6-8070-9f3acfb3359b",
-    );
+    let out_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
+    let _ = fs::create_dir_all(&out_dir);
     let json_path = out_dir.join("scratch").join("p5_full32_results.json");
     let filter_ids: Option<Vec<String>> = std::env::var("ORPHEUS_P5_HERO_FILTER")
         .ok()
@@ -520,6 +529,38 @@ pub fn run_live_p5_full_32_heroes_prediction_scan() -> Result<PathBuf, String> {
 
     let diff_path = write_unified_diff_report(&out_dir, &suite)?;
     println!("{p5_md}");
+    let mut failures = Vec::new();
+    for h in &suite.heroes {
+        if let Some(err) = &h.error {
+            failures.push(format!("{}: error={err}", h.hero_name));
+            continue;
+        }
+        if h.slots.is_empty() {
+            failures.push(format!("{}: no slots measured", h.hero_name));
+            continue;
+        }
+        for s in &h.slots {
+            if s.verdict == "SETUP_FAILED" || s.matched_samples == 0 {
+                failures.push(format!(
+                    "{}/{}: {} (matched={})",
+                    h.hero_name, s.slot, s.verdict, s.matched_samples
+                ));
+            } else if s.aligned_mean_cm > 20.0 || s.aligned_max_cm > 50.0 {
+                failures.push(format!(
+                    "{}/{}: O4 exceeded (mean={:.1}cm > 20.0cm or max={:.1}cm > 50.0cm)",
+                    h.hero_name, s.slot, s.aligned_mean_cm, s.aligned_max_cm
+                ));
+            }
+        }
+    }
+    if !failures.is_empty() {
+        return Err(format!(
+            "P5 full-32 scan failed ({} failures, see {}):\n{}",
+            failures.len(),
+            p5_report_path.display(),
+            failures.join("\n")
+        ));
+    }
     Ok(diff_path)
 }
 

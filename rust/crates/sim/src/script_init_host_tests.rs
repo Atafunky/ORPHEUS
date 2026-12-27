@@ -160,16 +160,36 @@ impl World for RifleWorld {
         Some(0)
     }
 
-    fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-        true
-    }
-
     fn for_code_transport(&self, _site: Site) -> Option<bool> {
         Some(false)
     }
 
     fn local_combat_context_available(&self, _site: Site) -> Option<bool> {
         Some(false)
+    }
+
+    fn local_command_present(&self, _site: Site) -> Option<bool> {
+        Some(false)
+    }
+
+    fn has_dynamic_map_rigid_bodies(&self, _site: Site) -> Option<bool> {
+        Some(false)
+    }
+
+    fn voice_category_service_available(&self, _site: Site) -> Option<bool> {
+        Some(false)
+    }
+
+    fn player_stats_service_available(&self, _site: Site) -> Option<bool> {
+        Some(false)
+    }
+
+    fn spatial_binding_owner_available(&self, _site: Site) -> Option<bool> {
+        Some(false)
+    }
+
+    fn accepts_client_self_message(&self, _site: Site, topic: u64) -> bool {
+        !self.0.has_server_message_receiver(topic)
     }
 
     fn outline_context_available(&self, _site: Site) -> Option<bool> {
@@ -186,6 +206,16 @@ impl World for RifleWorld {
             air_ticks: 0,
             pose_frame: None,
         })
+    }
+
+    fn add_health_pool(
+        &mut self,
+        _site: Site,
+        _kind: crate::script_runtime::PoolKind,
+        _maximum: f64,
+        _current: f64,
+    ) -> Option<u32> {
+        Some(1)
     }
 
     fn set_target_tag_effect(
@@ -383,6 +413,7 @@ mod tests {
                             speed: 50.0,
                             lifetime: 2.0,
                             max_distance: None,
+                            sticks_on_impact: false,
                             terrain_rebound: None,
                             terrain_radius: 0.0,
                             radius: 0.0,

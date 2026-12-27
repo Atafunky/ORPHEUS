@@ -228,6 +228,14 @@ impl QueueCatalog {
         self.cards.get(&card_guid)
     }
 
+    pub fn mode_name(&self, mode_guid: u64) -> Option<&str> {
+        self.cards
+            .values()
+            .flat_map(|card| card.rulesets.iter())
+            .find(|rs| rs.mode_guid == mode_guid && !rs.mode_name.is_empty())
+            .map(|rs| rs.mode_name.as_str())
+    }
+
     pub fn len(&self) -> usize {
         self.cards.len()
     }

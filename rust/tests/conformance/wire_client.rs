@@ -9,13 +9,10 @@ use sha2::Sha256;
 
 use orpheus::bnet_session_key::session_key;
 use orpheus::game_messages::{self, EncodedMessage, Message};
-use orpheus::game_parameters::{
-    CLIENT_GAME_MESSAGE, CLIENT_WHEEL_ACTION, CLOSE_TARGET_HERO, OPEN_OR_CLOSE, OPEN_TARGET_HERO,
-    PICK_HERO, PICK_TARGET_HERO,
-};
+use orpheus::game_parameters::{CLIENT_GAME_MESSAGE, OPEN_OR_CLOSE, PICK_HERO};
 use orpheus::lobby_custom_room::{
     CREATE_GAME, CUSTOM_GAMES, CUSTOM_LOBBY, GAME_REQUEST, JOIN_MATCH_LOBBY, MATCH_LOBBY_OUT,
-    MOVE_PLAYER, ROOM_ACTION,
+    ROOM_ACTION,
 };
 use orpheus::lobby_login::{LOGIN_MESSAGE, OUT_CONNECT};
 use orpheus::match_handoff::{HANDOFF, HANDOFF_MESSAGE, Handoff, MATCH_LOBBY};
@@ -195,19 +192,6 @@ impl LobbyClient {
         )?;
         let _ = self.read_msg(MATCH_LOBBY, ROOM_JOINED, Duration::from_secs(15))?;
         let _ = self.read_msg(MATCH_LOBBY, ROOM_ROSTER, Duration::from_secs(15))?;
-        Ok(())
-    }
-
-    pub fn move_to_team(&mut self, account_val: Value, team: u8, slot: u8) -> Result<(), String> {
-        self.send(
-            GAME_REQUEST,
-            MOVE_PLAYER,
-            Fields::from([
-                (0x78, account_val),
-                (0x89, Value::Unsigned(u64::from(team))),
-                (0x8a, Value::Unsigned(u64::from(slot))),
-            ]),
-        )?;
         Ok(())
     }
 
@@ -628,7 +612,7 @@ impl GameClient {
                     let pkt = client
                         .cipher
                         .open(&buf[..n])
-                        .ok_or_else(|| "open SYN|ACK failed".to_owned())?;
+                        .map_err(|e| format!("open SYN|ACK failed: {e}"))?;
                     if pkt.kind == KIND_CONTROL && (pkt.flags & (SYN | ACK)) == (SYN | ACK) {
                         client.window.accept(pkt.seq);
                         client.send_packet(ACK, Vec::new())?;
@@ -782,22 +766,6 @@ impl GameClient {
         self.send_game_msg(OPEN_OR_CLOSE, vec![u8::from(open)])
     }
 
-    pub fn send_target_hero_console(&mut self, hero_guid: u64) -> Result<(), String> {
-        self.send_game_msg(OPEN_TARGET_HERO, Vec::new())?;
-        self.send_game_msg(PICK_TARGET_HERO, hero_guid.to_le_bytes().to_vec())?;
-        self.send_game_msg(CLOSE_TARGET_HERO, Vec::new())
-    }
-
-    pub fn send_wheel_action(&mut self, action_guid: u64) -> Result<(), String> {
-        self.queue_game_message(
-            CLIENT_WHEEL_ACTION,
-            Fields::from([
-                (0x78, Value::Unsigned(action_guid)),
-                (0x80, Value::Bool(true)),
-            ]),
-        )
-    }
-
     pub fn send_reliable_only(&mut self) -> Result<(), String> {
         if self.queued_reliable.is_empty() && self.queued_unreliable.is_empty() {
             return Ok(());
@@ -901,7 +869,7 @@ impl GameClient {
                 let pkt = self
                     .cipher
                     .open(&buf[..n])
-                    .ok_or_else(|| "open frame failed".to_owned())?;
+                    .map_err(|e| format!("open frame failed: {e}"))?;
                 self.window.accept(pkt.seq);
                 if pkt.kind == KIND_FRAME && !pkt.payload.is_empty() {
                     self.decode_world_frame(&pkt.payload);
@@ -955,6 +923,13 @@ impl GameClient {
             self.send_frame_with_messages(buttons, move_x, move_y, yaw, pitch)?;
             std::thread::sleep(Duration::from_millis(16));
             let _ = self.poll_drain();
+        }
+        let elapsed = self.telemetry.server_tick.saturating_sub(start_tick);
+        if elapsed < ticks {
+            return Err(format!(
+                "pump_ticks timed out: server_tick advanced {elapsed}/{ticks} (start={start_tick}, now={})",
+                self.telemetry.server_tick
+            ));
         }
         Ok(())
     }
@@ -1013,7 +988,9 @@ impl GameClient {
     }
 
     fn decode_world_frame(&mut self, payload: &[u8]) {
-        let _ = apply_world_frame_payload(&mut self.telemetry, &self.schemas, payload);
+        if let Err(err) = apply_world_frame_payload(&mut self.telemetry, &self.schemas, payload) {
+            eprintln!("[wire_client] world frame decode error: {err}");
+        }
     }
 }
 
@@ -2051,19 +2028,14 @@ pub fn pump_ticks_pair(
         let _ = a.poll_drain();
         let _ = b.poll_drain();
     }
+    let a_elapsed = a.telemetry.server_tick.saturating_sub(a_start);
+    let b_elapsed = b.telemetry.server_tick.saturating_sub(b_start);
+    if a_elapsed < ticks || b_elapsed < ticks {
+        return Err(format!(
+            "pump_ticks_pair timed out: a={a_elapsed}/{ticks}, b={b_elapsed}/{ticks}"
+        ));
+    }
     Ok(())
-}
-
-pub fn format_script_chunks_debug(chunks: &[RawScriptChunk]) -> String {
-    chunks
-        .iter()
-        .take(4)
-        .map(|c| {
-            let hex: String = c.data.iter().take(8).map(|b| format!("{b:02x}")).collect();
-            format!("(f={},s={},w={},hex={hex})", c.first, c.span, c.width)
-        })
-        .collect::<Vec<_>>()
-        .join(",")
 }
 
 pub fn classify_controller_select_open(

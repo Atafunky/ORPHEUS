@@ -506,6 +506,10 @@ fn room_respawn_waits_for_death_notice_admission_then_replaces_the_body_once() {
                 "lethal_volumes":[{
                     "min":death_position.map(|axis| axis - 1.0),
                     "max":death_position.map(|axis| axis + 1.0)
+                }],
+                "player_respawns":[{
+                    "mode":format!("0x{mode_guid:016X}"),
+                    "delay_ms":delay.as_millis() as u64
                 }]
             }
         }})

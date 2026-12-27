@@ -28,8 +28,7 @@ use crate::{
     game_bots::{Bot, BotCatalog, BotWalk},
     game_combat::{ENCOUNTER_INSTANCE, EncounterRegistration, GateState, RoomSimulation},
     game_content::{
-        GameMap, JUNKENSTEIN_GATE, JunkensteinCard, PRACTICE_RANGE_MAP, PRACTICE_RANGE_MODE,
-        SceneCollision,
+        GameMap, JunkensteinCard, PRACTICE_RANGE_MAP, PRACTICE_RANGE_MODE, SceneCollision,
     },
     game_controller::Controller,
     game_heroes::{Hero, HeroCatalog},
@@ -246,7 +245,7 @@ struct SceneCacheKey {
 }
 
 const MAX_CACHED_SCENES: usize = 4;
-const MAX_CACHED_COLLISIONS: usize = 16;
+const MAX_CACHED_COLLISIONS: usize = 64;
 
 type SceneCacheEntries = Vec<(SceneCacheKey, Arc<SharedSceneAssets>)>;
 
@@ -312,6 +311,7 @@ pub struct SharedSceneAssets {
 
 pub struct SceneAssets {
     junkenstein_validation: Option<crate::pve_encounter::validation::JunkensteinValidation>,
+    runtime_root: PathBuf,
     collision: PathBuf,
     trace_contacts: bool,
     shared: Arc<SharedSceneAssets>,
@@ -342,6 +342,31 @@ pub use self::prepared::PreparedScene;
 pub(crate) use self::queries::BotQueries;
 
 impl SceneAssets {
+    /// Fail-fast completeness self-check confirming every playable hero can be
+    /// traced to authored graph body, health pool, and mover entries.
+    pub fn validate_completeness(&self) -> io::Result<()> {
+        if self.heroes.heroes().next().is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "hero catalog is empty",
+            ));
+        }
+        for hero in self.heroes.heroes() {
+            if hero.body == 0 || !self.graphs.bodies().contains_key(&hero.body) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "hero 0x{:016x} has no authored graph body 0x{:016x}",
+                        hero.guid, hero.body
+                    ),
+                ));
+            }
+            let _ = self.pools.require_hero_pools(hero.guid)?;
+            let _ = self.movers.require_for_body(hero.body)?;
+        }
+        Ok(())
+    }
+
     pub fn set_junkenstein_validation(
         &mut self,
         settings: crate::pve_encounter::validation::JunkensteinValidation,
@@ -359,6 +384,7 @@ impl SceneAssets {
             if let Some((_, shared)) = guard.iter().find(|(k, _)| k == key) {
                 return Ok(Self {
                     junkenstein_validation: None,
+                    runtime_root: runtime.to_path_buf(),
                     collision: runtime.join("collision"),
                     trace_contacts: false,
                     shared: Arc::clone(shared),
@@ -373,6 +399,14 @@ impl SceneAssets {
         let pools = Arc::new(PoolCatalog::from_graphs(&graphs)?);
         let mut combat_voice = CombatVoiceCatalog::load(runtime.join(COMBAT_VOICE_CATALOG))?;
         combat_voice.bind_multikill_exclusions(&graphs);
+        let pve_voice_path = runtime.join(orpheus_core::PVE_VOICE_REL);
+        if pve_voice_path.is_file() {
+            crate::pve_encounter::voice::load_voice_table(&pve_voice_path)?;
+        }
+        let npc_profiles_path = runtime.join(orpheus_core::NPC_PROFILES_REL);
+        if npc_profiles_path.is_file() {
+            crate::pve_encounter::navigation::load_npc_profiles(&npc_profiles_path)?;
+        }
         let mut movers = MoverCatalog::load(data.join("game_movers_174.json"))?;
         movers.bind_model_eye_heights(&graphs);
         let shared = Arc::new(SharedSceneAssets {
@@ -416,6 +450,7 @@ impl SceneAssets {
         }
         Ok(Self {
             junkenstein_validation: None,
+            runtime_root: runtime.to_path_buf(),
             collision: runtime.join("collision"),
             trace_contacts: false,
             shared,
@@ -692,61 +727,24 @@ impl SceneAssets {
         } else {
             (None, SpawnAnchors::default())
         };
-        let mut bots = self.bots.make(map.map_guid, |body| {
-            let settings = self.movers.for_body(Some(body));
-            BotWalk::from_mover(
+        let mut bots = self.bots.try_make(map.map_guid, |body| {
+            let settings = self.movers.require_for_body(body)?;
+            Ok::<_, io::Error>(BotWalk::from_mover(
                 settings.run_forward,
                 settings.accel_ground,
                 settings.decel_ground_base,
-            )
-        });
+            ))
+        })?;
         let practice_target_setup = map.hero_target_spawn.and_then(|spawn| {
             let mut heroes: Vec<_> = self
                 .heroes
                 .heroes()
-                .map(|hero| {
-                    (
-                        hero.guid,
-                        hero.body,
-                        hero.name.clone(),
-                        self.pools.body_pools(hero.guid),
-                    )
+                .filter_map(|hero| {
+                    let pools = self.pools.hero_pools(hero.guid)?;
+                    Some((hero.guid, hero.body, hero.name.clone(), pools))
                 })
                 .collect();
-            fn json_has_var_id(v: &serde_json::Value, id: u64) -> bool {
-                match v {
-                    serde_json::Value::Object(m) => {
-                        m.get("m_identifier").and_then(|x| x.as_u64()) == Some(id)
-                            || m.values().any(|c| json_has_var_id(c, id))
-                    }
-                    serde_json::Value::Array(a) => a.iter().any(|c| json_has_var_id(c, id)),
-                    _ => false,
-                }
-            }
-            fn json_find_stu_hero(v: &serde_json::Value) -> Option<u64> {
-                match v {
-                    serde_json::Value::Object(m) => {
-                        let cls = m
-                            .get("$")
-                            .or_else(|| m.get("class"))
-                            .and_then(|c| c.as_str());
-                        if cls == Some("STU_4867E869") {
-                            let s = m.get("m_hero")?.as_str()?;
-                            return u64::from_str_radix(s.trim_start_matches("0x"), 16).ok();
-                        }
-                        m.values().find_map(json_find_stu_hero)
-                    }
-                    serde_json::Value::Array(a) => a.iter().find_map(json_find_stu_hero),
-                    _ => None,
-                }
-            }
-            let default_target = self.graphs.graphs().find_map(|g| {
-                g.nodes
-                    .iter()
-                    .any(|n| json_has_var_id(&n.fields, 25456))
-                    .then_some(())?;
-                g.nodes.iter().find_map(|n| json_find_stu_hero(&n.fields))
-            });
+            let default_target = prepared::find_default_practice_target_hero(&self.graphs);
             heroes.sort_by_key(|(guid, _, _, _)| (Some(*guid) != default_target, *guid));
             let (hero, body, name, pools) = heroes.first()?.clone();
             let entity = bots
@@ -755,7 +753,7 @@ impl SceneAssets {
                 .max()
                 .unwrap_or(crate::game_bots::BOT_ENTITY.saturating_sub(1))
                 .saturating_add(1);
-            let settings = self.movers.for_body(Some(body));
+            let settings = self.movers.for_body(body)?;
             let walk = crate::game_bots::BotWalk::from_mover(
                 settings.run_forward,
                 settings.accel_ground,
@@ -791,7 +789,7 @@ impl SceneAssets {
             for bot in bots.iter_mut().filter(|bot| !bot.spawn.route.is_empty()) {
                 let category = mover_category(&map, bot.spawn.team);
                 bot.attach_scene_collision(
-                    self.movers.for_body(Some(bot.spawn.body)),
+                    self.movers.require_for_body(bot.spawn.body)?,
                     Some(ground.as_ref()),
                     Arc::clone(world),
                     category,
@@ -877,10 +875,8 @@ impl SceneAssets {
         simulation.enable_authored_hit_feedback(1.0);
         simulation.enable_authored_elimination_feedback();
         simulation.set_map_guid(map.map_guid);
-        let mut environment = self.environment.for_map(map.map_guid);
-        if ground.triangles().triangle_count() > 0 {
-            environment.use_collision_fallback(ground.triangles().lowest());
-        }
+        let environment = self.environment.for_map(map.map_guid);
+        let mut environment = environment;
         environment.ultimate_station = environment
             .ultimate_station
             .filter(|station| station.enabled(map.mode_guid));
@@ -921,6 +917,9 @@ impl SceneAssets {
             )?;
         }
         simulation.mount_route_gate_effects(&self.graphs, route_gate_effects)?;
+        if let Some(base) = &contacts {
+            simulation.set_base_contacts(Arc::clone(base));
+        }
         if let (Some(route), Some(base)) = (&map.payload_route, &contacts) {
             simulation.set_payload_contacts(Arc::clone(base), route)?;
         }
@@ -1009,6 +1008,13 @@ impl SceneAssets {
                 .register_junkenstein_gate(gate, Arc::clone(&junkenstein_anchors))
                 .map_err(io::Error::other)?;
         }
+        let map_hex = format!("{:04X}", map.map_guid & 0xFFFF);
+        let navigation = orpheus_physics::nav_pathfinding::NavigationWorld::load_for_map(
+            &self.runtime_root,
+            &map_hex,
+        )
+        .ok()
+        .map(Arc::new);
         let mut scene = PreparedScene {
             map,
             custom_slot,
@@ -1018,6 +1024,7 @@ impl SceneAssets {
             combat_rays,
             combat_sweeps,
             contacts,
+            navigation,
             breakables,
             fracture_zones,
             controller,
@@ -1203,7 +1210,11 @@ impl SceneAssets {
             self.pools.hero_pools(hero.guid),
             controller_on_fire,
         )
-        .map(|factory| factory.with_anim_timing(self.anim_timing.clone()))
+        .map(|factory| {
+            factory
+                .with_anim_timing(self.anim_timing.clone())
+                .with_status_scripts(Arc::clone(&self.status_scripts))
+        })
         .map_err(|source| SceneOwnerPreparationError::Body(Box::new(source)))
     }
 
@@ -1310,189 +1321,8 @@ fn junkenstein_ready_binding(graphs: &GraphStore) -> io::Result<(u64, u32)> {
     Ok((message, u32::from(parameter as u16)))
 }
 
-fn read_junkenstein_map(
-    path: &Path,
-    map: &GameMap,
-    graphs: &GraphStore,
-) -> io::Result<(JunkensteinGate, SpawnAnchors)> {
-    let data: serde_json::Value =
-        serde_json::from_reader(BufReader::new(File::open(path)?)).map_err(invalid)?;
-    let guid = |value: &serde_json::Value| value.as_str().and_then(parse_guid);
-    if data["version"].as_u64() != Some(1) || guid(&data["map"]) != Some(map.map_guid) {
-        return Err(invalid(
-            "Junkenstein placement data identifies a different map or format",
-        ));
-    }
-    if !map.placeables.contains(&JUNKENSTEIN_GATE) {
-        return Err(invalid(
-            "Junkenstein mode is missing the castle gate placement",
-        ));
-    }
-    let record = map
-        .first_entity
-        .and_then(|first| JUNKENSTEIN_GATE.checked_sub(first))
-        .ok_or_else(|| invalid("Junkenstein map has no valid first ENTITY index"))?;
-    let entry = &data["entities"][record as usize];
-    let definition = &entry["definition"];
-    if entry["index"].as_u64() != Some(u64::from(record))
-        || guid(definition) != Some(0x0400_0000_0000_16f6)
-        || entry["record_metadata"]
-            .as_str()
-            .filter(|hex| hex.len() == 88)
-            .and_then(|hex| hex.get(72..76))
-            != Some("0000")
-    {
-        return Err(invalid(
-            "Junkenstein gate record is not the authored server placement",
-        ));
-    }
-    let components =
-        data["definitions"][definition.as_str().expect("validated GUID")]["components"]["entries"]
-            .as_array()
-            .ok_or_else(|| invalid("Junkenstein gate has no definition components"))?;
-    let tags = components.iter().filter_map(|row| {
-        let value = &row["value"];
-        (value["$"] == "STUTargetTagComponent").then_some(&value["m_targetTags"])
-    });
-    let placed = entry["components"]
-        .as_array()
-        .ok_or_else(|| invalid("Junkenstein gate has no placed components"))?;
-    let placed_tags = placed.iter().filter_map(|row| {
-        (row["class"] == "STUTargetTagInstanceData").then_some(&row["fields"]["m_targetTags"])
-    });
-    let tags: Vec<_> = tags.collect();
-    let placed_tags: Vec<_> = placed_tags.collect();
-    if tags.len() != 1
-        || placed_tags.len() > 1
-        || placed_tags
-            .iter()
-            .any(|tags| !tags.is_null() && !tags.as_array().is_some_and(Vec::is_empty))
-        || !tags[0].as_array().is_some_and(|tags| {
-            tags.iter()
-                .any(|tag| guid(tag) == Some(JunkensteinGate::TAG))
-        })
-    {
-        return Err(invalid(
-            "Junkenstein gate is missing its unique definition tag",
-        ));
-    }
-    let script = placed
-        .iter()
-        .find(|row| row["class"] == "STUStatescriptComponentInstanceData")
-        .and_then(|row| guid(&row["fields"]["m_6D10093E"][0]["m_graph"]));
-    let Some(graph) = script
-        .filter(|raw| raw >> 48 == 0x0580)
-        .and_then(|raw| u32::try_from(raw & 0xffff_ffff).ok())
-        .filter(|&graph| graphs.graph(graph).is_some())
-    else {
-        return Err(invalid(
-            "Junkenstein gate is missing its authored StateScript graph",
-        ));
-    };
-    let position: [f32; 3] = serde_json::from_value(entry["position"].clone()).map_err(invalid)?;
-    if position.iter().any(|coordinate| !coordinate.is_finite()) {
-        return Err(invalid("Junkenstein gate has an invalid position"));
-    }
-    let gate = JunkensteinGate {
-        entity: 0x8000_0000 | JUNKENSTEIN_GATE,
-        position: position.map(f64::from),
-        graph,
-    };
-    let anchors = read_spawn_anchors(&data, map)?;
-    if anchors.targets(JunkensteinGate::TAG) != Some(&[gate.entity]) {
-        return Err(invalid(
-            "Junkenstein gate tag does not uniquely resolve to its placement",
-        ));
-    }
-    Ok((gate, anchors))
-}
-
-fn read_spawn_anchors(data: &serde_json::Value, map: &GameMap) -> io::Result<SpawnAnchors> {
-    let mut anchors = SpawnAnchors::default();
-    let first = map.first_entity.expect("validated first entity");
-    for &flat in &map.placeables {
-        let Some(index) = flat.checked_sub(first) else {
-            continue;
-        };
-        let placement = &data["entities"][index as usize];
-        let Some(definition) = placement["definition"].as_str() else {
-            continue;
-        };
-        let defaults = data["definitions"][definition]["components"]["entries"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|row| &row["value"])
-            .filter(|row| row["$"] == "STUTargetTagComponent")
-            .collect::<Vec<_>>();
-        let overrides = placement["components"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|row| row["class"] == "STUTargetTagInstanceData")
-            .map(|row| &row["fields"])
-            .collect::<Vec<_>>();
-        let valid_components = defaults.len() == 1 && overrides.len() <= 1;
-        let tags = |rows: Vec<&serde_json::Value>| -> BTreeSet<u64> {
-            rows.into_iter()
-                .flat_map(|row| row["m_targetTags"].as_array().into_iter().flatten())
-                .filter_map(|value| value.as_str().and_then(parse_guid))
-                .collect()
-        };
-        let defaults = tags(defaults);
-        let overrides = tags(overrides);
-        if defaults.is_empty() && overrides.is_empty() {
-            continue;
-        }
-        let entity = 0x8000_0000 | flat;
-        let valid_tags = valid_components && (defaults.is_empty() || overrides.is_empty());
-        for &tag in defaults.union(&overrides) {
-            let targets = anchors
-                .tagged
-                .entry(tag)
-                .or_insert_with(|| Some(Vec::new()));
-            if !valid_tags {
-                *targets = None;
-            } else if let Some(targets) = targets {
-                targets.push(entity);
-            }
-        }
-        let position: [f32; 3] =
-            serde_json::from_value(placement["position"].clone()).map_err(invalid)?;
-        let rotation: [f32; 4] =
-            serde_json::from_value(placement["rotation"].clone()).map_err(invalid)?;
-        let [x, y, z, w] = rotation.map(f64::from);
-        let forward = [
-            2.0 * (x * z + w * y),
-            2.0 * (y * z - w * x),
-            1.0 - 2.0 * (x * x + y * y),
-        ]
-        .map(|value| f64::from(value as f32));
-        if placement["index"].as_u64() != Some(u64::from(index))
-            || placement["record_metadata"]
-                .as_str()
-                .filter(|hex| hex.len() == 88)
-                .and_then(|hex| hex.get(72..76))
-                != Some("0000")
-            || position.iter().any(|axis| !axis.is_finite())
-            || rotation
-                .iter()
-                .any(|axis| !(-1.0001..=1.0001).contains(axis))
-        {
-            return Err(invalid(
-                "Junkenstein tagged placement has an invalid transform",
-            ));
-        }
-        anchors.transforms.insert(
-            entity,
-            SpawnAnchor {
-                position: position.map(f64::from),
-                forward,
-            },
-        );
-    }
-    Ok(anchors)
-}
+use self::spawn_anchors::read_junkenstein_map;
+mod spawn_anchors;
 
 fn invalid(error: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())

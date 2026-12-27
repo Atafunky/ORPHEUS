@@ -17,11 +17,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             _ => self.world.position(site.entity).unwrap_or([0.0; 3]),
         };
-        let radius = self
+        let Some(radius) = self
             .evaluate(id, node, field(&node.fields, "m_radius"), None)
             .and_then(pool_number)
             .filter(|r| r.is_finite() && *r > 0.0)
-            .unwrap_or(6.0);
+        else {
+            self.report(site, Issue::UnsupportedField("spatial query radius"));
+            return Ok(());
+        };
         static ANY_FILTER: std::sync::LazyLock<Json> =
             std::sync::LazyLock::new(|| serde_json::json!({ "m_66747E7D": 0, "m_89831602": 0 }));
         let targets = self
@@ -32,7 +35,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         // as an INPUT variable (damage = var[476] = 30), NOT an output array! Overwriting
         // `m_C33731A1` with `Value::Array` corrupted `var[476]` and crashed `0043:10`.
         if node.class == "STU_B5C87F3D" {
-            self.world.break_breakables_in_sphere(site, center, radius);
+            let _broken = self.world.break_breakables_in_sphere(site, center, radius);
         } else if let Ok(Some(out_var)) = script_expr::lvalue(field(&node.fields, "m_C33731A1")) {
             let val = Value::Array(targets.into_iter().map(Value::Entity).collect());
             self.write(source_key(id, out_var), val)?;
@@ -48,18 +51,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        let radius_hint = self
+        let radius = self
             .evaluate(id, node, field(&node.fields, "m_radius"), None)
             .and_then(pool_number)
-            .filter(|r| r.is_finite() && *r > 0.0)
-            .unwrap_or(4.0)
-            .clamp(0.25, 40.0);
-        if let Some(c) = match self.evaluate(id, node, field(&node.fields, "m_position"), None) {
-            Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
-            Some(Value::Entity(e)) if script_expr::valid_entity(e) => self.world.position(e),
-            _ => self.world.position(site.entity),
-        } {
-            self.world.break_breakables_in_sphere(site, c, radius_hint);
+            .filter(|r| r.is_finite() && *r > 0.0);
+        if let (Some(radius_hint), Some(c)) = (
+            radius,
+            match self.evaluate(id, node, field(&node.fields, "m_position"), None) {
+                Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
+                Some(Value::Entity(e)) if script_expr::valid_entity(e) => self.world.position(e),
+                _ => self.world.position(site.entity),
+            },
+        ) {
+            let _broken = self.world.break_breakables_in_sphere(site, c, radius_hint);
         }
         // Static room geometry has no dynamic rigid bodies. Actor knockback is
         // authored separately through ModifyHealth on the same landing.
@@ -68,7 +72,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         }
         // A missing dynamic operand must not turn into a hit at the origin
         // or a radial push in place of a directed one.
-        let dynamic = self.world.admits_dynamic_physics_explosion(site);
+        let dynamic = self.world.can_simulate_physics_explosion(site);
         let center = match self.evaluate(id, node, field(&node.fields, "m_position"), None) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
             Some(Value::Entity(e)) if script_expr::valid_entity(e) => self.world.position(e),
@@ -80,14 +84,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             None if dynamic => return Ok(()),
             None => [0.0; 3],
         };
-        let radius = self
-            .evaluate(id, node, field(&node.fields, "m_radius"), None)
-            .and_then(pool_number)
-            .filter(|r| r.is_finite() && *r > 0.0);
-        if dynamic && radius.is_none() {
+        let Some(radius) = radius else {
             return Ok(());
-        }
-        let radius = radius.unwrap_or(4.0).clamp(0.25, 40.0);
+        };
         let mut scalar = |name| {
             let raw = field(&node.fields, name);
             self.evaluate(id, node, raw, None)
@@ -211,15 +210,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .or_else(|| self.world.forward(site.entity))
                 .unwrap_or([0.0, 0.0, 1.0]),
         };
-        let range = ["m_range", "m_distance", "m_maxDistance", "m_244723D6"]
+        let Some(range) = ["m_range", "m_distance", "m_maxDistance", "m_244723D6"]
             .iter()
             .find_map(|f| {
                 self.evaluate(id, node, field(&node.fields, f), None)
                     .and_then(pool_number)
             })
             .filter(|r| r.is_finite() && *r > 0.0)
-            .unwrap_or(100.0)
-            .clamp(0.25, 250.0);
+        else {
+            return Ok(());
+        };
         let hit = self
             .world
             .spatial_ray_cast(site, self.machine.frame, origin, direction, range)
@@ -459,435 +459,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             state.kind = StateKind::YawSteer(cfg);
         }
         if let Ok(Some(out_var)) = script_expr::lvalue(field(&node.fields, "m_9F17FE89")) {
-            let _ = self.write(source_key(id, out_var), Value::Float(0.0));
-        }
-        Ok(())
-    }
-
-    pub(in crate::script_init) fn begin_kinematics_control(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-        mode: u8,
-    ) -> Result<(), InitFault> {
-        let id = key.instance;
-        let site = self.site(id, node);
-        match mode {
-            1 => {
-                // `STU_C1BA7545`: 3D Free Flight (Mercy Valkyrie / Echo Flight / Sigma Flux)
-                let speed_scale = self
-                    .evaluate(id, node, field(&node.fields, "m_2166C07A"), None)
-                    .and_then(pool_number)
-                    .filter(|s| s.is_finite() && *s > 0.1)
-                    .map(|s| {
-                        if s > 3.5 {
-                            (s / 5.5).clamp(0.5, 2.5)
-                        } else {
-                            s.clamp(0.5, 2.5)
-                        }
-                    })
-                    .unwrap_or(1.35);
-                self.machine.movement_modifiers.insert(
-                    ModifierKey {
-                        instance: id,
-                        state: key.raw,
-                        slot: 0,
-                    },
-                    Modifier {
-                        index: SPEED_SLOT,
-                        operation: Operation::Multiply,
-                        value: narrow(speed_scale),
-                        priority: 0.0,
-                    },
-                );
-                self.register_tick(key, self.machine.now_ms);
-            }
-            2 => {
-                // `STU_582E0D5F`: 3rd-person camera offset/orbit state (e.g. Wrecking Ball Roll
-                // `1203:STU_582E0D5F`, Reinhardt Shield, Brigitte Shield) — client-side camera
-                // framing only; must NOT alter movement speed.
-            }
-            3 => {
-                // `STU_FBFF5DE7`: Wall-collision detector during Charge / Rocket Punch / Wall-Slam.
-                // Initialize output boolean (`m_26DA7CF8`) to false on entry so stale hits do not leak.
-                if let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_26DA7CF8")) {
-                    let _ = self.write(source_key(id, output), Value::Bool(false));
-                }
-                self.tick_kinematics_control(key, node, 3)?;
-                self.register_tick(key, self.machine.now_ms);
-            }
-            4 => {
-                // `STU_4773DA56`: Client-replicated pose/camera registration state during Charge /
-                // Rocket Punch dash. Its lifetime is owned by the graph's state group (`m_0B1AA8CA`).
-            }
-            6 => {
-                // `STU_54A1A6B6`: Wall-vault / double-jump impulse (Hanzo / Genji)
-                let mag = self
-                    .evaluate(id, node, field(&node.fields, "m_B4B3486A"), None)
-                    .and_then(pool_number)
-                    .filter(|v| v.is_finite() && *v > 0.0)
-                    .unwrap_or(6.5)
-                    .clamp(1.0, 22.0);
-                let dir = match self.evaluate(id, node, field(&node.fields, "m_5CF4834B"), None) {
-                    Some(Value::Vector(v))
-                        if v.iter().all(|c| c.is_finite()) && v.iter().any(|c| c.abs() > 1e-3) =>
-                    {
-                        v
-                    }
-                    _ => [0.0, 1.0, 0.0],
-                };
-                let len = dir[0].hypot(dir[1]).hypot(dir[2]).max(1e-4);
-                let vec = [
-                    dir[0] / len * mag,
-                    (dir[1] / len * mag).max(mag * 0.5),
-                    dir[2] / len * mag,
-                ];
-                let _ = self.world.apply_velocity_ops(
-                    site,
-                    self.machine.frame,
-                    &[crate::script_init::VelocityOp::AddVector(vec)],
-                );
-            }
-            7 => {
-                // `STU_EF4C12FB`: Directional dash / glide
-                let speed = self
-                    .evaluate(id, node, field(&node.fields, "m_speed"), None)
-                    .and_then(pool_number)
-                    .filter(|v| v.is_finite() && *v > 0.0)
-                    .unwrap_or(14.0)
-                    .clamp(1.0, 35.0);
-                let dir = match self.evaluate(id, node, field(&node.fields, "m_direction"), None) {
-                    Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => v,
-                    _ => self
-                        .world
-                        .authored_forward(site.entity)
-                        .unwrap_or([0.0, 0.0, 1.0]),
-                };
-                let len = dir[0].hypot(dir[1]).hypot(dir[2]).max(1e-4);
-                let vel = [
-                    dir[0] / len * speed,
-                    dir[1] / len * speed,
-                    dir[2] / len * speed,
-                ];
-                let op = if (dir[1] / len).abs() <= 1e-4 {
-                    crate::script_init::VelocityOp::SetHorizontalVector([vel[0], vel[2]])
-                } else {
-                    crate::script_init::VelocityOp::SetVector(vel)
-                };
-                let _ = self
-                    .world
-                    .apply_velocity_ops(site, self.machine.frame, &[op]);
-                self.register_tick(key, self.machine.now_ms);
-            }
-            _ => {
-                // `STU_6154B909` (Meteor Strike `0x0C51:70` sky targeting) vs
-                // `STU_D09BD154` / `STU_1E356736` (Seismic Slam / Air arc control)
-                let _ = self.evaluate(id, node, field(&node.fields, "m_4999D53A"), None);
-                let _ = self.evaluate(id, node, field(&node.fields, "m_62F6795F"), None);
-                if node.class == "STU_6154B909" {
-                    let min_y = self
-                        .evaluate(id, node, field(&node.fields, "m_2A7E6E17"), None)
-                        .and_then(pool_number)
-                        .filter(|v| v.is_finite())
-                        .unwrap_or(-1000.0);
-                    let stay_under_roof =
-                        match self.evaluate(id, node, field(&node.fields, "m_4999D53A"), None) {
-                            Some(Value::Bool(b)) => b,
-                            Some(Value::Integer(i)) => i != 0,
-                            Some(Value::Float(f)) => f > 0.5,
-                            _ => true,
-                        };
-                    let max_climb_height = self
-                        .evaluate(id, node, field(&node.fields, "m_62F6795F"), None)
-                        .and_then(pool_number)
-                        .filter(|v| v.is_finite() && *v > 0.0)
-                        .unwrap_or(6.0);
-                    let _ = self.world.set_surface_target_mode(
-                        site,
-                        Some(crate::script_init::SurfaceTargetMode {
-                            min_y,
-                            stay_under_roof,
-                            max_climb_height,
-                        }),
-                    );
-                    self.register_tick(key, self.machine.now_ms);
-                } else {
-                    let target_pt =
-                        match self.evaluate(id, node, field(&node.fields, "m_2A7E6E17"), None) {
-                            Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
-                            _ => None,
-                        };
-                    let pos = self.world.position(site.entity);
-                    let dir = target_pt
-                        .zip(pos)
-                        .and_then(|(dst, src)| {
-                            let dx = dst[0] - src[0];
-                            let dz = dst[2] - src[2];
-                            let hlen = dx.hypot(dz);
-                            (hlen > 0.25).then_some([dx / hlen, dst[1] - src[1], dz / hlen])
-                        })
-                        .or_else(|| self.world.authored_forward(site.entity))
-                        .or_else(|| self.world.forward(site.entity))
-                        .unwrap_or([0.0, 0.0, 1.0]);
-                    let hlen = dir[0].hypot(dir[2]).max(1e-4);
-                    let airborne = self
-                        .world
-                        .movement_sample(site)
-                        .is_some_and(|sample| sample.air_ticks > 0);
-                    let vel = if airborne {
-                        [dir[0] / hlen * 18.0, -13.5, dir[2] / hlen * 18.0]
-                    } else {
-                        [dir[0] / hlen * 15.0, 6.2, dir[2] / hlen * 15.0]
-                    };
-                    let _ = self.world.apply_velocity_ops(
-                        site,
-                        self.machine.frame,
-                        &[crate::script_init::VelocityOp::SetVector(vel)],
-                    );
-                    self.register_tick(key, self.machine.now_ms);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    #[inline(never)]
-    pub(in crate::script_init) fn tick_kinematics_control(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-        mode: u8,
-    ) -> Result<(), InitFault> {
-        let id = key.instance;
-        let site = self.site(id, node);
-        match mode {
-            1 => {
-                // 3D Flight vertical control: Jump rises, Crouch descends, otherwise hover cleanly.
-                // Preserve initial upward launch boost during the first 350ms when neither
-                // Jump nor Crouch is held.
-                let buttons = self.machine.command_buttons;
-                let elapsed_ms = self
-                    .state(key)
-                    .map_or(0, |s| self.machine.now_ms.saturating_sub(s.start_ms));
-                let vy = if buttons & 0x0040 != 0 {
-                    Some(6.5)
-                } else if buttons & 0x0080 != 0 {
-                    Some(-6.5)
-                } else if elapsed_ms >= 350 {
-                    Some(0.0)
-                } else {
-                    None
-                };
-                if let Some(vy) = vy {
-                    let _ = self.world.apply_velocity_ops(
-                        site,
-                        self.machine.frame,
-                        &[crate::script_init::VelocityOp::SetSpeed {
-                            axis: crate::script_init::VelocityAxis::Vertical,
-                            value: vy,
-                        }],
-                    );
-                }
-            }
-            3 => {
-                // `STU_FBFF5DE7`: Wall-collision detector (`m_B1003775` travel direction,
-                // `m_3A5CB679` probe distance, `m_87A4D0AD` max wall normal angle in degrees,
-                // `m_26DA7CF8` boolean output variable such as local var 559 on Rocket Punch).
-                let max_angle_deg = self
-                    .evaluate(id, node, field(&node.fields, "m_87A4D0AD"), None)
-                    .and_then(pool_number)
-                    .filter(|a| a.is_finite() && *a > 0.0)
-                    .unwrap_or(45.0)
-                    .clamp(5.0, 89.0);
-                let probe_dist = self
-                    .evaluate(id, node, field(&node.fields, "m_3A5CB679"), None)
-                    .and_then(pool_number)
-                    .filter(|d| d.is_finite() && *d > 0.0)
-                    .unwrap_or(1.0)
-                    .clamp(0.35, 6.0);
-                let dir = match self.evaluate(id, node, field(&node.fields, "m_B1003775"), None) {
-                    Some(Value::Vector(v))
-                        if v.iter().all(|c| c.is_finite()) && v[0].hypot(v[2]) > 1e-4 =>
-                    {
-                        Some(v)
-                    }
-                    _ => self
-                        .world
-                        .forward(site.entity)
-                        .or_else(|| self.world.authored_forward(site.entity)),
-                };
-                let mut wall_hit = false;
-                if let (Some(pos), Some(fwd)) = (self.world.position(site.entity), dir) {
-                    let hlen = fwd[0].hypot(fwd[2]);
-                    if hlen > 1e-4 {
-                        let unit = [fwd[0] / hlen, 0.0, fwd[2] / hlen];
-                        let geom = self.world.hook_pull_geometry(site);
-                        let radius = geom.map_or(0.5, |g| g.radius);
-                        let step_h = geom.map_or(0.55, |g| g.step_down.clamp(0.35, 0.65));
-                        let eff_dist = if probe_dist < radius {
-                            radius + 0.25
-                        } else {
-                            probe_dist
-                        };
-                        let origin = [pos[0], pos[1] + 0.8, pos[2]];
-                        if let Some(Some(hit)) = self.world.spatial_ray_cast(
-                            site,
-                            self.machine.frame,
-                            origin,
-                            unit,
-                            eff_dist,
-                        ) {
-                            let nhlen = hit.normal[0].hypot(hit.normal[2]);
-                            if hit.normal[1] < 0.45 && nhlen > 1e-4 {
-                                let cos_inc =
-                                    -(unit[0] * hit.normal[0] + unit[2] * hit.normal[2]) / nhlen;
-                                if cos_inc >= max_angle_deg.to_radians().cos() {
-                                    // Low curbs (<= step_h) are stepped over; taller walls trigger slam.
-                                    let curb = [pos[0], pos[1] + step_h + 0.1, pos[2]];
-                                    let step_clear = self
-                                        .world
-                                        .spatial_ray_cast(
-                                            site,
-                                            self.machine.frame,
-                                            curb,
-                                            unit,
-                                            eff_dist,
-                                        )
-                                        .flatten()
-                                        .is_none();
-                                    if !step_clear {
-                                        wall_hit = true;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_26DA7CF8")) {
-                    let _ = self.write(source_key(id, output), Value::Bool(wall_hit));
-                }
-            }
-            4 => {
-                // `STU_4773DA56`: Client-replicated dash camera/pose registration state.
-            }
-            7 => {
-                // Sustained directional dash
-                if let Some(Value::Vector(dir)) =
-                    self.evaluate(id, node, field(&node.fields, "m_direction"), None)
-                {
-                    let speed = self
-                        .evaluate(id, node, field(&node.fields, "m_speed"), None)
-                        .and_then(pool_number)
-                        .filter(|v| v.is_finite() && *v > 0.0)
-                        .unwrap_or(14.0)
-                        .clamp(1.0, 35.0);
-                    let len = dir[0].hypot(dir[1]).hypot(dir[2]).max(1e-4);
-                    let vel = [
-                        dir[0] / len * speed,
-                        dir[1] / len * speed,
-                        dir[2] / len * speed,
-                    ];
-                    let _ = self.world.apply_velocity_ops(
-                        site,
-                        self.machine.frame,
-                        &[crate::script_init::VelocityOp::SetVector(vel)],
-                    );
-                }
-            }
-            _ => {
-                if node.class == "STU_6154B909" {
-                    let min_y = self
-                        .evaluate(id, node, field(&node.fields, "m_2A7E6E17"), None)
-                        .and_then(pool_number)
-                        .filter(|v| v.is_finite())
-                        .unwrap_or(-1000.0);
-                    let stay_under_roof =
-                        match self.evaluate(id, node, field(&node.fields, "m_4999D53A"), None) {
-                            Some(Value::Bool(b)) => b,
-                            Some(Value::Integer(i)) => i != 0,
-                            Some(Value::Float(f)) => f > 0.5,
-                            _ => true,
-                        };
-                    let max_climb_height = self
-                        .evaluate(id, node, field(&node.fields, "m_62F6795F"), None)
-                        .and_then(pool_number)
-                        .filter(|v| v.is_finite() && *v > 0.0)
-                        .unwrap_or(6.0);
-                    let _ = self.world.set_surface_target_mode(
-                        site,
-                        Some(crate::script_init::SurfaceTargetMode {
-                            min_y,
-                            stay_under_roof,
-                            max_climb_height,
-                        }),
-                    );
-                    return Ok(());
-                }
-                // Seismic Slam / Air arc control: steer forward and finish on ground contact.
-                let target_pt =
-                    match self.evaluate(id, node, field(&node.fields, "m_2A7E6E17"), None) {
-                        Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
-                        _ => None,
-                    };
-                let pos = self.world.position(site.entity);
-                let target_dist = target_pt
-                    .zip(pos)
-                    .map(|(dst, src)| (dst[0] - src[0]).hypot(dst[2] - src[2]));
-                let reached_target = target_dist.is_some_and(|d| d <= 0.75);
-                let dir = target_pt
-                    .zip(pos)
-                    .and_then(|(dst, src)| {
-                        let dx = dst[0] - src[0];
-                        let dz = dst[2] - src[2];
-                        let hlen = dx.hypot(dz);
-                        (hlen > 0.25).then_some([dx / hlen, 0.0, dz / hlen])
-                    })
-                    .or_else(|| self.world.forward(site.entity))
-                    .or_else(|| self.world.authored_forward(site.entity))
-                    .unwrap_or([0.0, 0.0, 1.0]);
-                let hlen = dir[0].hypot(dir[2]).max(1e-4);
-                let _ = self.world.apply_velocity_ops(
-                    site,
-                    self.machine.frame,
-                    &[crate::script_init::VelocityOp::SetHorizontalVector(
-                        if reached_target {
-                            [0.0, 0.0]
-                        } else {
-                            [dir[0] / hlen * 14.5, dir[2] / hlen * 14.5]
-                        },
-                    )],
-                );
-                let started_ms = self
-                    .state(key)
-                    .map_or(self.machine.now_ms, |state| state.start_ms);
-                let elapsed_ms = self.machine.now_ms.saturating_sub(started_ms);
-                let grounded_now = self
-                    .world
-                    .movement_sample(site)
-                    .is_some_and(|sample| sample.air_ticks == 0)
-                    || pos.is_some_and(|p| {
-                        self.world
-                            .spatial_ray_cast(
-                                site,
-                                self.machine.frame,
-                                [p[0], p[1] + 0.35, p[2]],
-                                [0.0, -1.0, 0.0],
-                                0.42,
-                            )
-                            .flatten()
-                            .is_some()
-                    });
-                if (elapsed_ms >= 112 && (grounded_now || reached_target)) || elapsed_ms >= 1400 {
-                    let _ = self.world.apply_velocity_ops(
-                        site,
-                        self.machine.frame,
-                        &[crate::script_init::VelocityOp::SetHorizontalVector([
-                            0.0, 0.0,
-                        ])],
-                    );
-                    self.post(id, Event::Finish(key.raw))?;
-                }
-            }
+            self.write(source_key(id, out_var), Value::Float(0.0))?;
         }
         Ok(())
     }
@@ -971,13 +543,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => v,
             _ => [0.0; 3],
         };
-        let radius = self
+        let Some(radius) = self
             .evaluate(id, node, field(&node.fields, "m_radius"), None)
             .or_else(|| self.evaluate(id, node, field(&node.fields, "m_21A537D3"), None))
             .and_then(pool_number)
             .filter(|r| r.is_finite() && *r > 0.0)
-            .unwrap_or(3.0)
-            .clamp(0.25, 30.0);
+        else {
+            return Ok(());
+        };
         static HOSTILE_PROX_FILTER: std::sync::LazyLock<Json> =
             std::sync::LazyLock::new(|| serde_json::json!({ "m_66747E7D": 2, "m_89831602": 1 }));
         let hits = self
@@ -1075,29 +648,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     }
 
     #[inline(never)]
-    pub(in crate::script_init) fn begin_ux_presenter(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-    ) -> Result<(), InitFault> {
-        let id = key.instance;
-        for fname in [
-            "m_entityID",
-            "m_58492C31",
-            "m_F56F4985",
-            "m_4777D5EE",
-            "m_83DD0ED5",
-            "m_45017CEA",
-        ] {
-            let f = field(&node.fields, fname);
-            if !f.is_null() {
-                let _ = self.evaluate(id, node, f, None);
-            }
-        }
-        Ok(())
-    }
-
-    #[inline(never)]
     pub(in crate::script_init) fn begin_sync_vars(
         &mut self,
         key: StateKey,
@@ -1140,277 +690,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         Ok(())
     }
 
-    #[inline(never)]
-    pub(in crate::script_init) fn begin_hero_override(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-    ) -> Result<(), InitFault> {
-        let id = key.instance;
-        for fname in ["m_entity", "m_hero", "m_C16F72F6"] {
-            let f = field(&node.fields, fname);
-            if !f.is_null() {
-                let _ = self.evaluate(id, node, f, None);
-            }
-        }
-        Ok(())
-    }
-
-    #[inline(never)]
-    pub(in crate::script_init) fn begin_ai_tactic(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-    ) -> Result<(), InitFault> {
-        let id = key.instance;
-        for fname in [
-            "m_89AABA94",
-            "m_radius",
-            "m_height",
-            "m_AE1D56F0",
-            "m_BE0AB214",
-            "m_F4B6197E",
-            "m_CA523921",
-        ] {
-            let f = field(&node.fields, fname);
-            if !f.is_null() {
-                let _ = self.evaluate(id, node, f, None);
-            }
-        }
-        Ok(())
-    }
-
-    #[inline(never)]
-    pub(in crate::script_init) fn begin_field_driven_state(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-        depth: usize,
-    ) -> Result<(), InitFault> {
-        let id = key.instance;
-        let site = self.site(id, node);
-        let generic_player = self.world.admits_generic_player_runtime(site);
-        if let Some(msg) = node.game_message_id() {
-            if let Some(params) = self.game_message_parameters(id, node)? {
-                let _ = self.world.route_game_message(site, msg, &params);
-            }
-        }
-        let target_entity = ["m_entity", "m_target"]
-            .into_iter()
-            .find_map(|fname| {
-                let f = field(&node.fields, fname);
-                if f.is_null() {
-                    return None;
-                }
-                match self.evaluate(id, node, f, None) {
-                    Some(Value::Entity(e)) if script_expr::valid_entity(e) => Some(e),
-                    _ => None,
-                }
-            })
-            .unwrap_or(site.entity);
-        let val_cfg = field(&node.fields, "m_value");
-        if !val_cfg.is_null() {
-            if let Some(val) = self.evaluate(id, node, val_cfg, None) {
-                for dst in ["m_out_Var", "m_26E3B366"] {
-                    if let Ok(Some(lval)) = script_expr::lvalue(field(&node.fields, dst)) {
-                        if target_entity == site.entity {
-                            self.write(source_key(id, lval), val.clone())?;
-                        } else if lval.scope == Scope::Entity {
-                            let _ = self.world.write_foreign_entity_variable(
-                                site,
-                                target_entity,
-                                lval.id,
-                                val.clone(),
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        for fname in [
-            "m_targets",
-            "m_AC2333F7",
-            "m_effect",
-            "m_amount",
-            "m_index",
-            "m_priority",
-        ] {
-            let f = field(&node.fields, fname);
-            if !f.is_null() {
-                let _ = self.evaluate(id, node, f, None);
-            }
-        }
-        let cond_cfg = field(&node.fields, "m_condition");
-        if generic_player && !cond_cfg.is_null() {
-            if let Some(cond) = self.evaluate(id, node, cond_cfg, Some(key)) {
-                let plug_name = if script_expr::truthy(&cond) {
-                    "m_truePlug"
-                } else {
-                    "m_falsePlug"
-                };
-                if node.links(plug_name).next().is_some() {
-                    self.follow(id, node, plug_name, Some(key), depth)?;
-                }
-            }
-        }
-        // Arm authored duration timers when no parent-owned/position timer was already armed
-        // and the state has an `m_onFinishedPlug` continuation.
-        if generic_player
-            && crate::script_init::shapes::parent_owned_graph_duration(node).is_none()
-            && crate::script_init::shapes::timed_position_duration(node).is_none()
-            && node.links("m_onFinishedPlug").next().is_some()
-        {
-            for dur_field in [
-                "m_timeout",
-                "m_duration",
-                "m_length",
-                "m_time",
-                "m_playOverDuration",
-            ] {
-                let cfg = field(&node.fields, dur_field);
-                if cfg.is_null() {
-                    continue;
-                }
-                if let Some(secs) = self
-                    .evaluate(id, node, cfg, None)
-                    .and_then(pool_number)
-                    .filter(|s| s.is_finite() && *s > 0.0 && *s < 2_147_483.0)
-                {
-                    let delay_ms = (secs * 1000.0).round() as u64;
-                    if delay_ms > 0 {
-                        self.post_after(id, delay_ms, Event::Timer(key.raw, 1))?;
-                    }
-                    break;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    #[inline(never)]
-    pub(in crate::script_init) fn run_retail_action(
-        &mut self,
-        id: u16,
-        node: &Node,
-        caller: Option<StateKey>,
-        depth: usize,
-        behavior: crate::script_init::vm::retail_catalog::RetailActionBehavior,
-    ) -> Result<bool, InitFault> {
-        use crate::script_init::vm::retail_catalog::RetailActionBehavior;
-        let site = self.site(id, node);
-        match behavior {
-            RetailActionBehavior::RemoteSetVar => {
-                // `STU_0BDBC7B2`: write `m_value` into `m_out_Var` on `m_entity` (or self).
-                let target_entity =
-                    match self.evaluate(id, node, field(&node.fields, "m_entity"), caller) {
-                        Some(Value::Entity(e)) if script_expr::valid_entity(e) => e,
-                        _ => site.entity,
-                    };
-                if let Some(val) = self.evaluate(id, node, field(&node.fields, "m_value"), caller) {
-                    if let Ok(Some(out_var)) = script_expr::lvalue(field(&node.fields, "m_out_Var"))
-                    {
-                        if target_entity == site.entity {
-                            self.write(source_key(id, out_var), val)?;
-                        } else if out_var.scope == Scope::Entity {
-                            let _ = self.world.write_foreign_entity_variable(
-                                site,
-                                target_entity,
-                                out_var.id,
-                                val,
-                            );
-                        }
-                    }
-                }
-            }
-            RetailActionBehavior::SendGameMessage => {
-                // `STU_1470EF32` / message-bearing actions: dispatch authored GameMessage + params.
-                if let Some(msg) = node.game_message_id() {
-                    if let Some(params) = self.game_message_parameters(id, node)? {
-                        let _ = self.world.route_game_message(site, msg, &params);
-                        let _ = self.machine.queue_entries_from(
-                            self.graphs,
-                            None,
-                            Some(site.entity),
-                            msg,
-                            params,
-                            self.machine.now_ms,
-                        )?;
-                    }
-                }
-            }
-            RetailActionBehavior::EffectTrigger => {
-                // `STU_E0687628`: evaluate effect asset & emit contact effect if targets resolve.
-                let effect_guid = self
-                    .evaluate(id, node, field(&node.fields, "m_AC2333F7"), caller)
-                    .or_else(|| self.evaluate(id, node, field(&node.fields, "m_effect"), caller))
-                    .and_then(|v| match v {
-                        Value::Asset(g) if g != 0 => Some(g),
-                        _ => None,
-                    });
-                if let Some(guid) = effect_guid {
-                    let targets =
-                        match self.evaluate(id, node, field(&node.fields, "m_targets"), caller) {
-                            Some(Value::Array(items)) => items
-                                .into_iter()
-                                .filter_map(|v| match v {
-                                    Value::Entity(e) if script_expr::valid_entity(e) => Some(e),
-                                    _ => None,
-                                })
-                                .collect(),
-                            Some(Value::Entity(e)) if script_expr::valid_entity(e) => vec![e],
-                            _ => vec![site.entity],
-                        };
-                    let _ = self
-                        .world
-                        .emit_contact_effect(site, site.entity, guid, &targets);
-                }
-            }
-            RetailActionBehavior::EntityCommand => {
-                // Evaluate target entity / team / slot / value fields.
-                for fname in [
-                    "m_targets",
-                    "m_entityID",
-                    "m_entity",
-                    "m_target",
-                    "m_67465E75",
-                    "m_slot",
-                    "m_value",
-                ] {
-                    let f = field(&node.fields, fname);
-                    if !f.is_null() {
-                        let _ = self.evaluate(id, node, f, caller);
-                    }
-                }
-            }
-            RetailActionBehavior::FieldDrivenAction => {
-                // Introspect generic authored fields: write `m_out_Var`/`m_value`, branch `m_condition`.
-                let val_cfg = field(&node.fields, "m_value");
-                if !val_cfg.is_null() {
-                    if let Some(val) = self.evaluate(id, node, val_cfg, caller) {
-                        for dst in ["m_out_Var", "m_26E3B366"] {
-                            if let Ok(Some(lval)) = script_expr::lvalue(field(&node.fields, dst)) {
-                                self.write(source_key(id, lval), val.clone())?;
-                            }
-                        }
-                    }
-                }
-                let cond_cfg = field(&node.fields, "m_condition");
-                if !cond_cfg.is_null() {
-                    if let Some(cond) = self.evaluate(id, node, cond_cfg, caller) {
-                        let branch = if truthy(&cond) {
-                            "m_truePlug"
-                        } else {
-                            "m_falsePlug"
-                        };
-                        self.follow(id, node, branch, caller, depth)?;
-                    }
-                }
-            }
-        }
-        self.follow(id, node, "m_outPlug", caller, depth)?;
-        Ok(true)
-    }
-
     pub(in crate::script_init) fn set_move_request(
         &mut self,
         key: StateKey,
@@ -1429,59 +708,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     movement: Some((destination, speed)),
                 };
             }
-        }
-    }
-}
-
-pub(super) fn adjust_timed_move_destination(position: [f64; 3], destination: &mut [f64; 3]) {
-    if destination[1] <= position[1] + 0.8 {
-        return;
-    }
-    let dx = destination[0] - position[0];
-    let dz = destination[2] - position[2];
-    let hdist = dx.hypot(dz);
-    if hdist > 0.65 {
-        let pull = 0.5 / hdist;
-        destination[0] -= dx * pull;
-        destination[2] -= dz * pull;
-    }
-    destination[1] -= 1.4;
-}
-
-pub(in crate::script_init) fn apply_move_to_surface_offset(
-    vm: &mut Vm<'_, '_, '_>,
-    key: StateKey,
-    node: &Node,
-    destination: &mut [f64; 3],
-) {
-    let normal_cfg = field(&node.fields, "m_7183E9CE");
-    let offset_cfg = field(&node.fields, "m_86EA271E");
-    if normal_cfg.is_null() || offset_cfg.is_null() {
-        return;
-    }
-    let Some(Value::Vector(normal)) = vm.evaluate(key.instance, node, normal_cfg, None) else {
-        return;
-    };
-    let Some(offset) = vm
-        .evaluate(key.instance, node, offset_cfg, None)
-        .and_then(pool_number)
-        .filter(|o| o.is_finite() && *o > 0.0)
-    else {
-        return;
-    };
-    let len = normal[0].hypot(normal[1]).hypot(normal[2]);
-    if !len.is_finite() || len <= 1e-4 {
-        return;
-    }
-    let [nx, ny, nz] = normal.map(|c| c / len);
-    destination[0] += nx * offset;
-    destination[2] += nz * offset;
-    let site = vm.site(key.instance, node);
-    if let Some(pos) = vm.world.position(site.entity) {
-        if destination[1] > pos[1] + 0.8 {
-            destination[1] -= offset.clamp(0.5, 1.4);
-        } else if ny.abs() > 1e-4 {
-            destination[1] += ny * offset;
         }
     }
 }

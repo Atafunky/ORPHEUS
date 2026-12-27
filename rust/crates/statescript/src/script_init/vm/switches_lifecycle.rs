@@ -429,7 +429,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     };
                 }
                 self.world.set_captured_aim_lock(site, Some(degrees))
-            } else if pitch_only_lock && self.world.admits_generic_player_runtime(site) {
+            } else if pitch_only_lock {
                 let deg = match self.evaluate_at_with_initial(
                     site,
                     field(&node.fields, "m_AB37A892"),
@@ -443,9 +443,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.world.set_pitch_lock(site, Some(deg));
                 self.register_tick(key, self.machine.now_ms);
                 true
-            } else if (!locks_aim || is_cone_clamp)
-                && self.world.admits_generic_player_runtime(site)
-            {
+            } else if !locks_aim || is_cone_clamp {
                 // Cone-limited (`0x0D06:81`) or non-locking (`m_93CDFD2F == 0`, e.g. D.Va `0x026A:17`)
                 // aim states link in `CinematicAim` without hard-locking server `mover.cinematic_aim`.
                 true
@@ -484,11 +482,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 && !field(&node.fields, "m_AB37A892").is_null();
             if captured_aim_lock_shape(node) {
                 self.world.set_captured_aim_lock(site, None);
-            } else if pitch_only_lock && self.world.admits_generic_player_runtime(site) {
+            } else if pitch_only_lock {
                 self.world.set_pitch_lock(site, None);
-            } else if !((!locks_aim || is_cone_clamp)
-                && self.world.admits_generic_player_runtime(site))
-            {
+            } else if locks_aim && !is_cone_clamp {
                 self.world.set_cinematic_aim_lock(site, false);
             }
         }
@@ -688,6 +684,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.world.set_deflect_state(self.site(id, node), None);
             }
             StateKind::TargetAura { effect } => {
+                if self
+                    .state(key)
+                    .is_some_and(|s| !s.target_children.is_empty())
+                {
+                    self.retain_target_children(key, &[])?;
+                }
                 self.clear_target_aura(self.site(id, node), effect);
             }
             StateKind::WallClimb => {
@@ -707,19 +709,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.destroy(child)?;
             }
             StateKind::BallRoll { .. } => {
-                self.world
-                    .set_ball_roll_state(self.site(id, node), false, 0.0);
                 self.machine
                     .movement_modifiers
                     .retain(|entry, _| entry.instance != key.instance || entry.state != key.raw);
             }
-            StateKind::KinematicsControl { .. } => {
+            StateKind::FreeFlight => {
+                self.machine
+                    .movement_modifiers
+                    .retain(|entry, _| entry.instance != key.instance || entry.state != key.raw);
+            }
+            StateKind::SurfaceTargetControl => {
                 self.world
                     .set_surface_target_mode(self.site(id, node), None);
-                self.machine
-                    .movement_modifiers
-                    .retain(|entry, _| entry.instance != key.instance || entry.state != key.raw);
             }
+            StateKind::WallCollisionDetector
+            | StateKind::DirectionalDash
+            | StateKind::MotionCurveControl => {}
             StateKind::CameraOrbit(_) => {}
             StateKind::ModifierControl { blocks_input: true } => {
                 self.machine.control_blocked = false;
@@ -745,7 +750,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             StateKind::WitchStaffEffect => {
                 self.world.set_witch_staff_effect(self.site(id, node), None);
             }
-            StateKind::DeadeyeEffects | StateKind::TrackEntities { .. } => {
+            StateKind::TrackEntities { .. } => {
                 self.retain_target_children(key, &[])?;
             }
             StateKind::SubScript { child: Some(child) } => self.destroy(child)?,
@@ -1160,18 +1165,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         .expect("deflect state");
                     self.world.set_deflect_state(self.site(id, node), None);
                 } else if let StateKind::TargetAura { effect } = kind {
+                    if self
+                        .state(key)
+                        .is_some_and(|s| !s.target_children.is_empty())
+                    {
+                        self.retain_target_children(key, &[])?;
+                    }
                     let node = self
                         .graph(id)
                         .state(usize::from(raw))
                         .expect("target aura state");
                     self.clear_target_aura(self.site(id, node), effect);
                 } else if matches!(kind, StateKind::BallRoll { .. }) {
-                    let node = self
-                        .graph(id)
-                        .state(usize::from(raw))
-                        .expect("ball roll state");
-                    self.world
-                        .set_ball_roll_state(self.site(id, node), false, 0.0);
+                    // BallRoll state is dropped from self.machine.states; no external flag needed.
                 } else if matches!(kind, StateKind::ModifierControl { blocks_input: true }) {
                     self.machine.control_blocked = false;
                 } else if matches!(kind, StateKind::EntityStatus { mode: 1 }) {

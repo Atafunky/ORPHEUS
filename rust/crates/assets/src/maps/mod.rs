@@ -215,6 +215,8 @@ fn build_all(install: &Install) -> Result<BuiltMaps> {
 
     let mut combined_maps = Map::new();
 
+    let mut graph_roots: BTreeSet<u32> = BTreeSet::new();
+
     // 1a. Practice Range (0688)
     if let Some(p_header) = all_headers
         .iter()
@@ -241,6 +243,27 @@ fn build_all(install: &Install) -> Result<BuiltMaps> {
         }
         if let Some(console) = target_console {
             entry.insert("hero_target_console".into(), console);
+        }
+        collect_objective_placement_graphs(&entry, parsed, &def_cache, &mut graph_roots);
+        if let Some(mirrored) = entry.get("mirrored").and_then(Json::as_array) {
+            for val in mirrored {
+                let Some(placeable) = val.as_u64() else {
+                    continue;
+                };
+                let Some(offset) = (placeable as u32).checked_sub(parsed.first_entity) else {
+                    continue;
+                };
+                let Some(entity) = parsed.entities.get(offset as usize) else {
+                    continue;
+                };
+                let def_idx = (entity.definition & 0xFFFF_FFFF) as u32;
+                if let Some(bindings) = def_cache.script_bindings.get(&def_idx) {
+                    graph_roots.extend(bindings.keys().copied());
+                }
+                for &graph in graph_vars(&entity.components).keys() {
+                    graph_roots.insert(graph);
+                }
+            }
         }
         combined_maps.insert(guid_hex(PRACTICE_RANGE_MAP), Json::Object(entry));
     }
@@ -288,6 +311,40 @@ fn build_all(install: &Install) -> Result<BuiltMaps> {
                 ));
             }
             entry.insert("spawns".into(), Json::Array(pve_spawns));
+        }
+        // Include mirrored entities carrying scripted encounter graphs (e.g. the gate)
+        // in `placeables` / `placeables_by_mode` so map loading mounts them consistently.
+        let mut scripted_placeables: Vec<u32> = Vec::new();
+        for (number, entity) in parsed.entities.iter().enumerate() {
+            if entity.client_id != 0 {
+                continue;
+            }
+            if graph_vars(&entity.components).contains_key(&0x0CA7) {
+                scripted_placeables.push(parsed.first_entity + number as u32);
+            }
+        }
+        if !scripted_placeables.is_empty() {
+            if let Some(arr) = entry.get_mut("placeables").and_then(Json::as_array_mut) {
+                for &p in &scripted_placeables {
+                    if !arr.iter().any(|v| v.as_u64() == Some(u64::from(p))) {
+                        arr.push(json!(p));
+                    }
+                }
+                arr.sort_by_key(|v| v.as_u64().unwrap_or(0));
+            }
+            if let Some(by_mode) = entry
+                .get_mut("placeables_by_mode")
+                .and_then(Json::as_object_mut)
+            {
+                for arr in by_mode.values_mut().filter_map(Json::as_array_mut) {
+                    for &p in &scripted_placeables {
+                        if !arr.iter().any(|v| v.as_u64() == Some(u64::from(p))) {
+                            arr.push(json!(p));
+                        }
+                    }
+                    arr.sort_by_key(|v| v.as_u64().unwrap_or(0));
+                }
+            }
         }
         combined_maps.insert(guid_hex(JUNKENSTEIN_MAP), Json::Object(entry));
     }
@@ -360,7 +417,6 @@ fn build_all(install: &Install) -> Result<BuiltMaps> {
         }
     }
 
-    let mut graph_roots: BTreeSet<u32> = BTreeSet::new();
     for (&map_guid, header) in &pvp {
         let parsed = &parsed_maps[&map_guid];
         let mut entry = build_map_entry(

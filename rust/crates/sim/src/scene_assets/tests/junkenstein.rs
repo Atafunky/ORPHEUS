@@ -378,7 +378,7 @@ fn configured_normal_validation_changes_gate_capacity_and_scopes_immunity() {
     let file = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(
         file.path(),
-        br#"{"invulnerable_cassidy":true,"gate_capacity":1000000000}"#,
+        br#"{"protected_hero":"0x02E0000000000042","gate_capacity":1000000000}"#,
     )
     .unwrap();
     assets.set_junkenstein_validation(JunkensteinValidation::load(file.path()).unwrap());
@@ -524,7 +524,7 @@ pub(super) fn verify_normal_cassidy_damage_and_charge(heroes: &[u64], variants: 
         for &(secondary, head) in variants {
             scene.reset_test_bodies();
             let mover = Mover::new(
-                *scene.movers.for_body(Some(cassidy.body)),
+                *scene.movers.require_for_body(cassidy.body).unwrap(),
                 Arc::clone(scene.contacts.as_ref().unwrap()),
                 [74.0, 12.6, -105.0],
                 0,
@@ -1221,7 +1221,7 @@ fn normal_cassidy_roll_moves_without_stopping_the_owner_vm() {
             scene.player_spawn_mover(cassidy.body, 0).unwrap()
         } else {
             Mover::new(
-                *scene.movers.for_body(Some(cassidy.body)),
+                *scene.movers.require_for_body(cassidy.body).unwrap(),
                 Arc::clone(&contacts),
                 [0.0; 3],
                 yaw,
@@ -1479,7 +1479,7 @@ fn normal_cassidy_charges_locks_and_fires_the_authored_deadeye() {
         .expect("the Normal Cassidy spawn faces castle geometry");
     let bot_catalog = BotCatalog::from_json(
         &serde_json::json!({
-            "heroes": {"0x01": {"name": "Fixture body", "body": "0x02", "health": 1000}},
+            "heroes": {"0x01": {"name": "Fixture body", "body": format!("0x{:016X}", cassidy.body), "health": 1000}},
             "maps": {"0x03": {"hints": {}, "spawners": [
                 {"hero": "0x01", "team": 1, "position": off_axis,
                  "rotation": [0, 0, 0, 1], "graphs": []},

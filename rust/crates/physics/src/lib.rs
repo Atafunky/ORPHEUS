@@ -2,6 +2,7 @@
 //! posture/ground kinematics, owner correction history, and `0x12` navigation chunk loaders.
 
 #![forbid(unsafe_code)]
+#![warn(clippy::let_underscore_must_use)]
 
 pub use orpheus_collision::{
     collision_cache, collision_index, collision_scene, contact_body, contact_cache, contact_gjk,

@@ -543,7 +543,7 @@ fn prepared_worker_delivers_stock_biotic_canister_and_field() {
 #[test]
 #[ignore = "requires the prepared 104319 Junkenstein map, collision and graph data"]
 fn junkenstein_worker_delivers_castle_gate_and_mode_frame() {
-    use crate::game_content::{JUNKENSTEIN_GATE, JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog};
+    use crate::game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog};
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let data = runtime.join("data");
     let schemas = Arc::new(Schemas::load(data.join("game_schemas_174.json")).unwrap());
@@ -563,6 +563,7 @@ fn junkenstein_worker_delivers_castle_gate_and_mode_frame() {
             )
             .unwrap();
         let scene = assets.prepare_junkenstein(map, card, 0).unwrap();
+        let gate_entity = scene.junkenstein_gate().unwrap().entity;
         // Verify that encrypted delivery preserves the complete prepared HUD.
         // Authored descriptor/parent structure is covered by the all-card test.
         let expected_mode = (
@@ -608,7 +609,7 @@ fn junkenstein_worker_delivers_castle_gate_and_mode_frame() {
             let packet = client.receive();
             assert!(client.window.accept(packet.seq));
             for record in world_records(&schemas, &packet) {
-                if record.entity == (0x8000_0000 | JUNKENSTEIN_GATE) && record.is_create() {
+                if record.entity == gate_entity && record.is_create() {
                     gate_created = true;
                 }
                 controller_ready |= record.entity == player_entity(0) && record.script.is_some();

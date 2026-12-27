@@ -14,9 +14,6 @@ impl World for Capture {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-    fn admits_generic_player_runtime(&self, site: Site) -> bool {
-        site.entity == self.creator
-    }
     fn creation_primary_possessor(&mut self, site: Site, entity: u32) -> Option<u32> {
         (!self.unavailable && site.entity == self.creator && entity == self.creator)
             .then_some(self.controller)

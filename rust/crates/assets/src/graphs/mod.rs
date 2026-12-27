@@ -40,62 +40,10 @@ const TARGET_TAG: u16 = 0x06C;
 const HERO: u16 = 0x075;
 const MODE: u16 = 0x0C5;
 const RULESET_SCHEMA: u16 = 0x0C6;
+const GENERIC_SETTINGS: u16 = 0x054;
 const INDEX: u64 = 0xFFFF_FFFF_FFFF;
 
 const STU_STATESCRIPT_COMPONENT: u32 = 0xFD02_4F42;
-
-const ROOT_GRAPHS: [u64; 25] = [
-    0x13C1, // Practice Range controller
-    0x0C90, // PvP controller
-    0x288A, // hero select host
-    0x288B, // hero select screen
-    0x288D, // hero select team list
-    0x20E4, // weapon and ability HUD
-    0x13C0, // Practice Range mode
-    0x0F4A, // PvP mode
-    0x0E8E, // Assault capture point
-    0x0B78, // Assault capture outline and waypoint
-    0x1225, // Escort payload
-    0x0C78, // Payload gate impact animation
-    0x0D32, // Escort spawn doors
-    0x19FA, // Eichenwalde checkpoint gate debris
-    0x0E41, // Eichenwalde gate rubble animation
-    0x00F6, // Spawn-room no-entry sign
-    0x0FA8, // Spawn-room barrier
-    0x0D73, // Spawn-room visibility overlay
-    0x0EC2, // Control mode
-    0x027F, // PvP victory and defeat presentation
-    0x224E, // One-shot objective capture effect
-    0x0C8E, // PvP mode body
-    0x0258, // Biotic Field
-    0x151A, // Minefield deployed mine
-    0x261E, // Minefield deployed mine companion graph
-];
-
-const PRACTICE_STATUS_ROOTS: [u64; 8] = [
-    0x0D62, 0x01CE, 0x0216, 0x0217, 0x0046, 0x265F, 0x298B, 0x26F8,
-];
-
-const RULESET_MODES: [u64; 7] = [
-    0x0230_0000_0000_0018, // Practice Range
-    0x0230_0000_0000_0003, // Junkenstein
-    0x0230_0000_0000_002A, // Junkenstein Endless
-    0x0230_0000_0000_0014, // Assault
-    0x0230_0000_0000_0015, // Escort
-    0x0230_0000_0000_0016, // Hybrid
-    0x0230_0000_0000_0017, // Control
-];
-
-const JUNKENSTEIN_ENEMIES: [(u64, u64, u64); 8] = [
-    (0x175, 0x16BE, 0x16C0), // Zomnic
-    (0x176, 0x16D6, 0x16D7), // Shock-Tire
-    (0x177, 0x171C, 0x171D), // Zombardier
-    (0x002, 0x0022, 0x1958), // Reaper
-    (0x004, 0x00E4, 0x172E), // Mercy / The Witch
-    (0x016, 0x26F0, 0x1DD3), // Symmetra
-    (0x040, 0x028F, 0x1959), // Roadhog
-    (0x065, 0x0380, 0x16FB), // Junkrat
-];
 
 const LAYOUT: [&str; 4] = ["m_pos", "m_displayName", "m_comment", "m_F008EA57"];
 const NODE_KEYS: [(&str, &str); 6] = [
@@ -187,16 +135,20 @@ pub fn derive_with_progress(
         queue.extend(used);
     }
 
-    // 4. Base BFS graph closure
+    // 4. Base BFS graph closure seeded strictly from CASC modes, AI spawners,
+    //    map placement roots, generic settings, and hero/entity script components.
     progress.report(1, 8, "base graph closure");
-    for root in ROOT_GRAPHS {
+    let map_roots: BTreeSet<u64> = maps::map_graph_roots(install)?
+        .into_iter()
+        .map(u64::from)
+        .collect();
+    let settings_roots = collect_settings_graph_roots(install);
+    let mut root_graphs: BTreeSet<u64> = BTreeSet::new();
+    root_graphs.extend(&ai_roots);
+    root_graphs.extend(&mode_roots);
+    root_graphs.extend(&map_roots);
+    for &root in &root_graphs {
         queue.push_back(root);
-    }
-    for root in &ai_roots {
-        queue.push_back(*root);
-    }
-    for root in &mode_roots {
-        queue.push_back(*root);
     }
 
     let mut graphs: BTreeMap<u64, Json> = BTreeMap::new();
@@ -218,22 +170,14 @@ pub fn derive_with_progress(
         graphs.insert(index, record);
     }
 
-    let mut root_graphs: BTreeSet<u64> = ROOT_GRAPHS.into_iter().collect();
-    root_graphs.extend(&ai_roots);
-    root_graphs.extend(&mode_roots);
-
     // 5. Placed map objective/room graph roots closure
     progress.report(2, 8, "map & status graphs");
-    let map_roots: BTreeSet<u64> = maps::map_graph_roots(install)?
-        .into_iter()
-        .map(u64::from)
-        .collect();
     let mut unused_edges = BTreeMap::new();
     import_graph_dependencies(&assets, &map_roots, &mut graphs, &mut unused_edges)?;
 
     // 6. Status script roots closure -> `status_graph_dependencies`
     let mut status_roots = read_status_roots(&out.join(STATUS_SCRIPTS))?;
-    status_roots.extend(PRACTICE_STATUS_ROOTS);
+    status_roots.extend(&settings_roots);
     let mut status_edges: BTreeMap<String, Vec<u64>> = BTreeMap::new();
     let status_added =
         import_graph_dependencies(&assets, &status_roots, &mut graphs, &mut status_edges)?;
@@ -264,9 +208,10 @@ pub fn derive_with_progress(
         &mut projectile_edges,
     )?;
 
-    // 9. Junkenstein encounter overlay
+    // 9. Encounter overlay derived from CASC mode/map graphs and non-playable STUHero references
     progress.report(4, 8, "encounter overlays");
-    let junkenstein = prepare_junkenstein(&assets, &bodies, &mut graphs, &mut missing)?;
+    let junkenstein =
+        prepare_junkenstein(install, out, &assets, &bodies, &mut graphs, &mut missing)?;
 
     // 9b. Transitive closure of all 0x0400... (.003) entities & .01B graphs referenced by graphs
     import_referenced_entities(&assets, &bodies, &mut entities, &mut graphs, &mut missing)?;

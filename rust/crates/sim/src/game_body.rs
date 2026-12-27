@@ -81,7 +81,12 @@ pub fn body_create_with_pet_owner(
     pet_owner: Option<u32>,
 ) -> EntityUpdate {
     let health = input.vitals.map_or_else(
-        || pools.body_pools(input.hero.guid).vitals().component(),
+        || {
+            pools
+                .hero_pools(input.hero.guid)
+                .map_or_else(Vitals::empty, crate::game_pools::HealthPools::vitals)
+                .component()
+        },
         Vitals::component,
     );
     let mut components = vec![
@@ -163,6 +168,7 @@ mod tests {
         let hero = Hero {
             guid: SOLDIER,
             name: "Soldier: 76".into(),
+            en_name: None,
             role: "Damage".into(),
             body: 0x0400_0000_0000_03cf,
         };
@@ -210,7 +216,7 @@ mod tests {
                     guid: THEME,
                     golden: true,
                 },
-                vitals: None,
+                vitals: Some(&Vitals::new(200.0, 0.0, 0.0)),
             },
             BodyView::Owner {
                 pose: Some(pose),
@@ -261,6 +267,7 @@ mod tests {
         let hero = Hero {
             guid: REINHARDT,
             name: "Reinhardt".into(),
+            en_name: None,
             role: "Tank".into(),
             body: 0x0400_0000_0000_0024,
         };

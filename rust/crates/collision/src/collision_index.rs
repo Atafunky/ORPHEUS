@@ -250,7 +250,7 @@ impl TriangleIndex {
             return found;
         };
         let mut seen = HashSet::new();
-        let _ = self.grid.try_visit(range, |number| {
+        let flow = self.grid.try_visit(range, |number| {
             let candidate = &self.triangles[number as usize];
             if candidate.triangle.mask & category != 0
                 && candidate.bounds.overlaps(bounds)
@@ -263,6 +263,7 @@ impl TriangleIndex {
             }
             ControlFlow::Continue(())
         });
+        debug_assert!(flow.is_continue() || found.len() == limit);
         found
     }
 

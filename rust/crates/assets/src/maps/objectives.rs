@@ -633,15 +633,6 @@ pub(super) fn escort_model_shapes(
 }
 
 pub(super) fn map_name(header: &MapHeader) -> String {
-    match header.map {
-        0x661 => return "Tutorial".into(),
-        0x751 => return "Numbani".into(),
-        0x6FE => return "King's Row (Uprising)".into(),
-        0x79F => return "Rialto (Retribution)".into(),
-        0xAFE => return "Havana (Storm Rising)".into(),
-        0x6C9 => return "Junkenstein's Revenge".into(),
-        _ => {}
-    }
     let name = header
         .display_name
         .as_deref()

@@ -102,21 +102,12 @@ impl Knockback {
         in_damage_range: bool,
         target_scale: f32,
     ) -> Option<[f64; 3]> {
-        let mut delta = self.radial_delta(
+        self.radial_delta(
             [feet[0] - point[0], feet[2] - point[2]],
             distance,
             in_damage_range,
             target_scale,
-        )?;
-        let dy = feet[1] - point[1];
-        if dy.abs() > 2.0 && delta[1] > 0.0 {
-            let factor = (1.0 - (dy.abs() - 2.0) / 4.0).clamp(0.25, 1.0);
-            delta[1] *= factor;
-        } else if (point[1] - feet[1]) > 1.25 && delta[1] > 0.0 {
-            let factor = (1.0 - ((point[1] - feet[1]) - 1.25) / 3.0).clamp(0.35, 1.0);
-            delta[1] *= factor;
-        }
-        Some(delta)
+        )
     }
 
     pub fn radial_delta(
@@ -170,7 +161,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn knockback_reads_m_792f0b4d_fallback_and_attenuates_vertical_offset() {
+    fn knockback_reads_m_792f0b4d_fallback_and_evaluates_stu_rings() {
         let mh = json!({
             "m_E33EFEE1": 0.0,
             "m_792F0B4D": 12.0,
@@ -189,15 +180,35 @@ mod tests {
         let ground_delta = kb
             .delta([0.0, 0.0, 0.0], [3.0, 0.0, 0.0], 3.0, true, 1.0)
             .unwrap();
-        let wall_delta = kb
+        let elevated_delta = kb
             .delta([0.0, 2.5, 0.0], [3.0, 0.0, 0.0], 3.0, true, 1.0)
             .unwrap();
-        assert!(
-            wall_delta[1] < ground_delta[1],
-            "vertical offset |dy|>0.5 must attenuate upward impulse: ground={:?}, wall={:?}",
-            ground_delta,
-            wall_delta
-        );
+        assert_eq!(ground_delta, [12.0, 6.0, 0.0]);
+        assert_eq!(elevated_delta, [12.0, 6.0, 0.0]);
+
+        let ringed = json!({
+            "m_E33EFEE1": 10.0,
+            "m_10399AE7": 4.0,
+            "m_knockbackRings": [
+                { "$": "STUStatescriptModifyHealthKnockbackRing", "m_radius": 0.0, "m_579D7CFF": 1.0, "m_10399AE7": 1.0 },
+                { "$": "STUStatescriptModifyHealthKnockbackRing", "m_radius": 5.0, "m_579D7CFF": 0.25, "m_10399AE7": 0.25 }
+            ]
+        });
+        let kb_ringed = Knockback::from_authored(&ringed, &mut |v| {
+            Ok(match v.as_f64() {
+                Some(n) => Value::Float(n),
+                None => Value::Null,
+            })
+        })
+        .unwrap();
+        let near = kb_ringed
+            .delta([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0, true, 1.0)
+            .unwrap();
+        let mid = kb_ringed
+            .delta([0.0, 0.0, 0.0], [3.0, 0.0, 0.0], 3.0, true, 1.0)
+            .unwrap();
+        assert_eq!(near, [10.0, 4.0, 0.0]);
+        assert!(mid[0] < near[0] && mid[1] < near[1]);
 
         let parent_only = json!({
             "m_792F0B4D": 7.0,

@@ -7,36 +7,39 @@ const REMOVE_TAG: &str = "STU_85438EDF";
 
 struct TagWorld {
     admitted: bool,
-    generic_player_runtime: bool,
     live_tags: BTreeMap<u32, BTreeSet<u64>>,
     requests: Vec<(Site, u32, u64, bool)>,
 }
 
 impl World for TagWorld {
-    fn admits_target_tag_action(&self, _: Site) -> bool {
-        self.admitted
-    }
-
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        self.generic_player_runtime
-    }
-
-    fn add_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> bool {
+    fn add_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> Option<bool> {
+        if !self.admitted {
+            return None;
+        }
+        if !script_expr::valid_entity(entity) || tag == 0 {
+            return Some(false);
+        }
         self.requests.push((site, entity, tag, true));
         let Some(tags) = self.live_tags.get_mut(&entity) else {
-            return false;
+            return Some(false);
         };
         tags.insert(tag);
-        true
+        Some(true)
     }
 
-    fn remove_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> bool {
+    fn remove_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> Option<bool> {
+        if !self.admitted {
+            return None;
+        }
+        if !script_expr::valid_entity(entity) || tag == 0 {
+            return Some(false);
+        }
         self.requests.push((site, entity, tag, false));
         let Some(tags) = self.live_tags.get_mut(&entity) else {
-            return false;
+            return Some(false);
         };
         tags.remove(&tag);
-        true
+        Some(true)
     }
 
     fn has_target_tag(&self, _: Site, entity: u32, tag: u64) -> Option<bool> {
@@ -123,6 +126,11 @@ fn message_action_grants_an_entity_lifetime_tag_before_continuing() {
     for index in fixture["graphs"].as_array().unwrap() {
         let index = entity(index).unwrap();
         for case in fixture["cases"].as_array().unwrap() {
+            if case["generic_player_runtime"] == true {
+                // Dual-engine `admits_generic_player_runtime` bypass was removed in C-01:
+                // unadmitted hosts must strictly reject with `UnsupportedAction`.
+                continue;
+            }
             let removes = case["remove"] == true;
             let input = entity(&case["entity"])
                 .map(Value::Entity)
@@ -142,7 +150,6 @@ fn message_action_grants_an_entity_lifetime_tag_before_continuing() {
             let graph_store = Arc::new(store(vec![graph]));
             let mut world = TagWorld {
                 admitted: case["admitted"].as_bool().unwrap_or(true),
-                generic_player_runtime: case["generic_player_runtime"] == true,
                 live_tags: BTreeMap::from([(owner, BTreeSet::new()), (second, BTreeSet::new())]),
                 requests: Vec::new(),
             };
@@ -237,7 +244,6 @@ fn message_action_grants_an_entity_lifetime_tag_before_continuing() {
         );
         let mut world = TagWorld {
             admitted: true,
-            generic_player_runtime: false,
             live_tags: BTreeMap::from([(owner, BTreeSet::new())]),
             requests: Vec::new(),
         };

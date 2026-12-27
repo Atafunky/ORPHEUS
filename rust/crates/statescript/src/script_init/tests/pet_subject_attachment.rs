@@ -16,9 +16,6 @@ fn create_subject_is_independent_of_authored_hardpoint_and_support_attachment() 
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
             None
         }
-        fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-            true
-        }
         fn spawn_pet(&mut self, _site: Site, spawn: PetSpawn) -> Option<u32> {
             self.0.push(spawn);
             Some(500)

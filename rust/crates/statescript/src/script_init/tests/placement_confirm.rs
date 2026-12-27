@@ -21,12 +21,20 @@ impl World for PlacementWorld {
         None
     }
 
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
-
     fn select_landing(&mut self, _: Site) -> LandingSelection {
         self.landing
+    }
+
+    fn on_placement_confirmed(
+        &mut self,
+        _: Site,
+        point: [f64; 3],
+        facing: [f64; 3],
+    ) -> Option<(u64, Variables)> {
+        let mut params = Variables::new();
+        params.insert(0x04e7, Value::Vector(point));
+        params.insert(0x006f, Value::Vector(facing));
+        Some((0x0240_0000_0000_0bfe, params))
     }
 }
 

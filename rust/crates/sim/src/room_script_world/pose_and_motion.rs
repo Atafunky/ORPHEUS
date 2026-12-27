@@ -30,7 +30,7 @@ impl RoomScriptWorld<'_> {
         let Some(sub) = self.subject_comp() else {
             return false;
         };
-        if !sub.admits_velocity_ops || site.entity != sub.entity || sub.dead {
+        if site.entity != sub.entity || sub.dead {
             return false;
         }
         if self
@@ -69,7 +69,7 @@ impl RoomScriptWorld<'_> {
         let Some(sub) = self.subject_comp() else {
             return false;
         };
-        if !sub.admits_velocity_ops || site.entity != sub.entity || sub.dead {
+        if site.entity != sub.entity || sub.dead {
             return false;
         }
         if self
@@ -110,7 +110,7 @@ impl RoomScriptWorld<'_> {
         let Some(sub) = self.subject_comp() else {
             return false;
         };
-        if !sub.admits_velocity_ops || site.entity != sub.entity || sub.dead {
+        if site.entity != sub.entity || sub.dead {
             return false;
         }
         if !vertical.is_finite() {
@@ -140,12 +140,15 @@ impl RoomScriptWorld<'_> {
         let Some(sub) = self.subject_comp() else {
             return false;
         };
-        sub.admits_velocity_ops
-            && site.entity == sub.entity
+        site.entity == sub.entity
             && !sub.dead
             && self
                 .vitals_comp()
                 .is_none_or(|v| v.vitals.death().is_none())
+            && self
+                .world
+                .get::<super::components::ScriptMotionOutboxComponent>(self.subject)
+                .is_some()
     }
 
     pub(super) fn ecs_apply_velocity_ops(
@@ -166,6 +169,9 @@ impl RoomScriptWorld<'_> {
         let Some(outbox) = self.motion_outbox_mut() else {
             return false;
         };
+        if ops.is_empty() {
+            return true;
+        }
         let mut applied = false;
         for &op in ops {
             let change = VelocityChange::from_script_op(op);
@@ -192,9 +198,10 @@ impl RoomScriptWorld<'_> {
         let Some(sub) = self.subject_comp() else {
             return false;
         };
-        if !sub.admits_generic_player_runtime(site) || !distance.is_finite() || distance <= 0.0 {
+        if self.is_live_rigid_subject(site) || !distance.is_finite() || distance <= 0.0 {
             return false;
         }
+        let _ = sub;
         let Some(pose) = self.pose() else {
             return false;
         };
@@ -236,7 +243,12 @@ impl RoomScriptWorld<'_> {
         let Some(outbox) = self.motion_outbox_mut() else {
             return false;
         };
-        outbox.scripted_motion = Some((frame, ScriptedMotion::Teleport(reloc)));
+        if outbox.scripted_motion.len() >= super::components::MAX_SCRIPTED_MOTION_QUEUE {
+            return false;
+        }
+        outbox
+            .scripted_motion
+            .push_back((frame, ScriptedMotion::Teleport(reloc)));
         true
     }
 
@@ -261,10 +273,10 @@ impl RoomScriptWorld<'_> {
                 .vitals_comp()
                 .is_some_and(|v| v.vitals.death().is_some());
         let outbox = self.motion_outbox_mut()?;
-        if dead || outbox.scripted_motion.is_some() {
+        if dead || outbox.scripted_motion.len() >= super::components::MAX_SCRIPTED_MOTION_QUEUE {
             return Some(false);
         }
-        outbox.scripted_motion = Some((frame, motion));
+        outbox.scripted_motion.push_back((frame, motion));
         Some(true)
     }
 
@@ -282,7 +294,8 @@ impl RoomScriptWorld<'_> {
         };
         let pos = pose.position;
         pose.recall_history.push_back((frame, pos, hp));
-        let max_ticks = (window_secs * 62.5).ceil().max(1.0) as u32;
+        let ticks_per_sec = 1.0 / crate::game_clock::TICK_PERIOD.as_secs_f64();
+        let max_ticks = (window_secs * ticks_per_sec).ceil().max(1.0) as u32;
         while pose
             .recall_history
             .front()
@@ -296,28 +309,43 @@ impl RoomScriptWorld<'_> {
     pub(super) fn ecs_execute_recall(
         &mut self,
         site: Site,
-        _frame: u32,
-        _lookback_secs: f64,
+        frame: u32,
+        lookback_secs: f64,
         duration_secs: f64,
     ) -> Option<[f64; 3]> {
+        if !lookback_secs.is_finite() || lookback_secs <= 0.0 {
+            return None;
+        }
         let sub = self.subject_comp()?;
         if site.entity != sub.entity {
             return None;
         }
         let entity = sub.entity;
         let pose = self.pose_mut()?;
-        let trail: Vec<(u32, [f64; 3])> = pose
-            .recall_history
-            .iter()
-            .rev()
-            .map(|&(f, p, _)| (f, p))
-            .collect();
-        let recorded_hp = pose.recall_history.front().map(|x| x.2)?;
-        let dest = trail.last().map(|&(_, p)| p)?;
+        let ticks_per_sec = 1.0 / crate::game_clock::TICK_PERIOD.as_secs_f64();
+        let lookback_ticks = (lookback_secs * ticks_per_sec).round().max(1.0) as u32;
+        let cutoff_frame = frame.saturating_sub(lookback_ticks);
+        // Select samples within `[cutoff_frame, frame]`; if every sample is older
+        // than `cutoff_frame`, anchor to the newest sample at or before it.
+        let window: Vec<(u32, [f64; 3], f64)> = {
+            let recent: Vec<_> = pose
+                .recall_history
+                .iter()
+                .copied()
+                .filter(|&(f, _, _)| f >= cutoff_frame)
+                .collect();
+            if !recent.is_empty() {
+                recent
+            } else {
+                pose.recall_history.back().copied().into_iter().collect()
+            }
+        };
+        let &(_, dest, recorded_hp) = window.first()?;
+        let trail: Vec<(u32, [f64; 3])> = window.iter().rev().map(|&(f, p, _)| (f, p)).collect();
         pose.recall_history.clear();
-        let total_ticks = (duration_secs * 62.5).round().max(1.0) as u32;
-        let entry_ticks = (0.1_f64 * 62.5).round() as u32;
-        let exit_ticks = (0.1_f64 * 62.5).round() as u32;
+        let total_ticks = (duration_secs * ticks_per_sec).round().max(1.0) as u32;
+        let entry_ticks = (0.1_f64 * ticks_per_sec).round() as u32;
+        let exit_ticks = (0.1_f64 * ticks_per_sec).round() as u32;
         pose.blink_sweep = None;
         pose.recall_rewind = Some(super::components::RecallRewindState {
             trail,
@@ -431,7 +459,11 @@ impl RoomScriptWorld<'_> {
             if let Some(mut outbox) =
                 world.get_mut::<super::components::ScriptMotionOutboxComponent>(entity)
             {
-                outbox.scripted_motion = Some((frame, ScriptedMotion::Teleport(reloc)));
+                if outbox.scripted_motion.len() < super::components::MAX_SCRIPTED_MOTION_QUEUE {
+                    outbox
+                        .scripted_motion
+                        .push_back((frame, ScriptedMotion::Teleport(reloc)));
+                }
             }
         }
         true
@@ -461,31 +493,13 @@ impl RoomScriptWorld<'_> {
             if let Some(mut outbox) =
                 world.get_mut::<super::components::ScriptMotionOutboxComponent>(entity)
             {
-                if outbox.scripted_motion.is_none() {
-                    outbox.scripted_motion = Some((frame, ScriptedMotion::Sweep(displacement)));
+                if outbox.scripted_motion.len() < super::components::MAX_SCRIPTED_MOTION_QUEUE {
+                    outbox
+                        .scripted_motion
+                        .push_back((frame, ScriptedMotion::Sweep(displacement)));
                 }
             }
         }
-        true
-    }
-
-    pub(super) fn ecs_set_ball_roll_state(
-        &mut self,
-        site: Site,
-        active: bool,
-        max_speed: f64,
-    ) -> bool {
-        let Some(sub) = self.subject_comp() else {
-            return false;
-        };
-        if site.entity != sub.entity {
-            return false;
-        }
-        let Some(tags) = self.tags_mods_mut() else {
-            return false;
-        };
-        tags.ball_roll_speed =
-            (active && max_speed.is_finite() && max_speed > 0.0).then_some(max_speed);
         true
     }
 
@@ -676,13 +690,13 @@ impl RoomScriptWorld<'_> {
         if entity == GAME_MODE_ENTITY {
             return Some(self.graphs().mode_variables(self.mode()).is_some());
         }
-        if crate::script_expr::valid_entity(entity)
-            && self.spatial_frame().is_some_and(|frame| {
-                frame.has_script_target(entity)
-                    || frame.candidates().iter().any(|c| c.entity == entity)
-            })
-        {
-            return Some(true);
+        if crate::script_expr::valid_entity(entity) {
+            if let Some(frame) = self.spatial_frame() {
+                return Some(
+                    frame.has_script_target(entity)
+                        || frame.candidates().iter().any(|c| c.entity == entity),
+                );
+            }
         }
         None
     }
@@ -884,6 +898,25 @@ impl RoomScriptWorld<'_> {
     ) -> Option<[f64; 3]> {
         let sub = self.subject_comp()?;
         if entity != sub.entity {
+            if let Some(deadeye) = self
+                .owner_input()
+                .map(|o| &o.deadeye_scene)
+                .filter(|d| !d.targets.is_empty())
+            {
+                if let Some(target) = deadeye.targets.iter().find(|t| t.entity == entity) {
+                    if let Some(eye) = self.ecs_body_eye_position(sub.entity) {
+                        if !deadeye.aim_point_visible(eye, target.pose) {
+                            return None;
+                        }
+                    }
+                    let [_, top] = target.pose.segment();
+                    return Some([
+                        target.pose.feet[0],
+                        (target.pose.feet[1] + target.pose.eye).min(top[1]),
+                        target.pose.feet[2],
+                    ]);
+                }
+            }
             return self.spatial_frame()?.actor_hardpoint_fallback_position(
                 self.graphs(),
                 entity,
@@ -918,11 +951,41 @@ impl RoomScriptWorld<'_> {
         }
         let sub = self.subject_comp()?;
         if entity != sub.entity {
-            return self.spatial_frame()?.actor_hardpoint_position(
-                self.graphs(),
-                entity,
-                hardpoint,
-            );
+            const AIM_HARDPOINT: u64 = 0x0DC0_0000_0000_0001;
+            let self_eye = self.ecs_body_eye_position(sub.entity);
+            if let Some(deadeye) = self
+                .owner_input()
+                .map(|o| &o.deadeye_scene)
+                .filter(|d| !d.targets.is_empty())
+            {
+                if let Some(target) = deadeye.targets.iter().find(|t| t.entity == entity) {
+                    if let Some(eye) = self_eye {
+                        if !deadeye.aim_point_visible(eye, target.pose) {
+                            return None;
+                        }
+                    }
+                    let [_, top] = target.pose.segment();
+                    return Some([
+                        target.pose.feet[0],
+                        (target.pose.feet[1] + target.pose.eye).min(top[1]),
+                        target.pose.feet[2],
+                    ]);
+                }
+            }
+            let frame = self.spatial_frame()?;
+            if hardpoint == AIM_HARDPOINT {
+                if let Some(eye) = self_eye {
+                    frame.target_aim_direction(eye, entity)?;
+                }
+            }
+            return frame
+                .actor_hardpoint_position(self.graphs(), entity, hardpoint)
+                .or_else(|| {
+                    if hardpoint != AIM_HARDPOINT {
+                        return None;
+                    }
+                    frame.actor_aim_point(entity)
+                });
         }
         if self
             .vitals_comp()
@@ -1065,5 +1128,84 @@ impl RoomScriptWorld<'_> {
         (site.entity == sub.entity)
             .then(|| self.pose().map(|p| p.collision_category))
             .flatten()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::room_script_world::components::{ScriptPoseComponent, ScriptSubjectComponent};
+
+    #[test]
+    fn ecs_execute_recall_honors_lookback_secs() {
+        let entity = 0xa000_0042;
+        let site = Site {
+            entity,
+            instance: 1,
+            graph: 1,
+            node: Some(1),
+        };
+        let make_world = || {
+            let mut world = bevy_ecs::world::World::new();
+            world.insert_resource(
+                crate::room_script_world::components::ScriptEnvResource::new(
+                    std::sync::Arc::new(
+                        crate::script_graph::GraphStore::from_json(
+                            br#"{"version":1,"missing":[],"bodies":{},"graphs":[]}"#,
+                        )
+                        .unwrap(),
+                    ),
+                    0,
+                ),
+            );
+            let mut pose = ScriptPoseComponent::default();
+            // Record samples at t=0s (frame 0), t=1s (frame 62), t=2s (frame 125), t=3s (frame 187).
+            pose.recall_history.push_back((0, [0.0, 0.0, 0.0], 50.0));
+            pose.recall_history.push_back((62, [10.0, 0.0, 0.0], 100.0));
+            pose.recall_history
+                .push_back((125, [20.0, 0.0, 0.0], 150.0));
+            pose.recall_history
+                .push_back((187, [30.0, 0.0, 0.0], 200.0));
+            let subject = world
+                .spawn((
+                    ScriptSubjectComponent {
+                        entity,
+                        ..Default::default()
+                    },
+                    pose,
+                ))
+                .id();
+            (world, subject)
+        };
+
+        let (mut world_short, subject_short) = make_world();
+        let dest_short = RoomScriptWorld::new(&mut world_short, subject_short)
+            .ecs_execute_recall(site, 187, 1.0, 0.5);
+        assert_eq!(dest_short, Some([20.0, 0.0, 0.0]));
+        assert_eq!(
+            world_short
+                .get::<ScriptPoseComponent>(subject_short)
+                .unwrap()
+                .recall_rewind
+                .as_ref()
+                .unwrap()
+                .target_hp,
+            150.0
+        );
+
+        let (mut world_long, subject_long) = make_world();
+        let dest_long = RoomScriptWorld::new(&mut world_long, subject_long)
+            .ecs_execute_recall(site, 187, 3.0, 0.5);
+        assert_eq!(dest_long, Some([0.0, 0.0, 0.0]));
+        assert_eq!(
+            world_long
+                .get::<ScriptPoseComponent>(subject_long)
+                .unwrap()
+                .recall_rewind
+                .as_ref()
+                .unwrap()
+                .target_hp,
+            50.0
+        );
     }
 }

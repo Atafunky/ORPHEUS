@@ -53,7 +53,6 @@ pub(crate) struct RayAmplification {
 }
 
 impl RayAmplification {
-    #[allow(dead_code)]
     pub(crate) fn is_empty(&self) -> bool {
         self.modifiers.is_empty()
     }

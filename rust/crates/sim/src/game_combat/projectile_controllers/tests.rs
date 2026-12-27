@@ -90,7 +90,16 @@ fn controlled_flight_preserves_native_presentation_until_pull_cleanup() {
     ))
     .unwrap();
     let ground = super::super::tests::fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut context = ShotContext {
         team: 0,
@@ -265,7 +274,16 @@ fn termination_continuation_holds_the_native_alias_until_authored_retirement() {
         ))
         .unwrap();
         let ground = super::super::tests::fixture_ground();
-        let movers = MoverCatalog::default();
+        let movers = MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ]);
         let queries = BotQueries::new(false, &movers, &ground, None);
         if !expired {
             let reach = projectile.ballistics.speed * crate::game_clock::TICK_PERIOD.as_secs_f64();

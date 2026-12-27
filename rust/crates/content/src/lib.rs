@@ -2,10 +2,12 @@
 //! cosmetic themes, and arcade card descriptors for build 104319.
 
 #![forbid(unsafe_code)]
+#![warn(clippy::let_underscore_must_use)]
 
 pub mod career;
 pub mod catalog;
 pub mod game_heroes;
+pub mod game_modes;
 pub mod game_progression;
 pub mod skin_resolver;
 

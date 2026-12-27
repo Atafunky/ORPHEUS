@@ -21,6 +21,23 @@ const STU_MODEL: u32 = 0x871B_D3D0;
 const BUILD: u32 = 104_319;
 const DEFAULT_SKIN: &str = "0x0000000000000000";
 
+/// Parse axis-aligned bounds `(min, max)` from a `.00C` model's `MDLC` chunk.
+pub(crate) fn parse_model_mdlc_bounds(data: &[u8]) -> Option<([f32; 3], [f32; 3])> {
+    let ch = chunks(data)?;
+    let mdlc = ch.get(b"MDLC")?;
+    if mdlc.len() < 28 {
+        return None;
+    }
+    let f = |off: usize| f32::from_le_bytes(mdlc[off..off + 4].try_into().expect("four bytes"));
+    let min = [f(0), f(4), f(8)];
+    let max = [f(16), f(20), f(24)];
+    if (0..3).all(|i| min[i].is_finite() && max[i].is_finite() && min[i] < max[i]) {
+        Some((min, max))
+    } else {
+        None
+    }
+}
+
 /// Top-level chunks of a `teChunkedData` file (`0x00C` model), keyed by reversed
 /// 4-byte ASCII tag (e.g. `*b"mskl"`, `*b"MSTU"`, `*b"MDLC"`).
 pub(crate) fn chunks(data: &[u8]) -> Option<HashMap<[u8; 4], &[u8]>> {
@@ -337,18 +354,6 @@ pub(crate) fn parse_model_stu(chunk: &[u8]) -> Option<Asset> {
     let size = usize::try_from(i64::from_le_bytes(chunk[8..16].try_into().ok()?)).ok()?;
     let end = offset.checked_add(size)?;
     orpheus_stu::read(chunk.get(offset..end)?).ok()
-}
-
-/// Read the `MDLC` chunk's 16-float `BoundingBox` header.
-pub(crate) fn parse_model_bounds(chunk: &[u8]) -> Option<[f32; 16]> {
-    if chunk.len() < 64 {
-        return None;
-    }
-    let mut bb = [0.0f32; 16];
-    for (i, slot) in bb.iter_mut().enumerate() {
-        *slot = f32::from_le_bytes(chunk[4 * i..4 * i + 4].try_into().ok()?);
-    }
-    Some(bb)
 }
 
 /// First-frame pose sample for one bone in a `0x006` `teAnimation`.

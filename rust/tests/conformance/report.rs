@@ -1,6 +1,4 @@
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::PathBuf;
 
 use crate::adapters::ServerKind;
 pub use crate::oracle::{DivergenceSeverity, OracleSource, VerdictV2 as Verdict};
@@ -28,25 +26,6 @@ pub struct ThreeWayReport {
     pub results: Vec<ServerSuiteResult>,
 }
 
-pub fn report_output_path() -> PathBuf {
-    if let Some(p) = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT") {
-        return PathBuf::from(p);
-    }
-    PathBuf::from(
-        r"C:\Users\dongl\.gemini\antigravity\brain\e45f5f04-724e-40e6-8070-9f3acfb3359b\CONFORMANCE_3WAY_REPORT.md",
-    )
-}
-
-pub fn write_report(report: &ThreeWayReport) -> Result<PathBuf, String> {
-    let path = report_output_path();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create report dir: {e}"))?;
-    }
-    let md = render_markdown(report);
-    fs::write(&path, md).map_err(|e| format!("write {}: {e}", path.display()))?;
-    Ok(path)
-}
-
 pub fn render_markdown(report: &ThreeWayReport) -> String {
     let mut out = String::new();
     out.push_str("# ORPHEUS Behavioral Conformance Report\n\n");
@@ -71,7 +50,7 @@ pub fn render_markdown(report: &ThreeWayReport) -> String {
         for o in &res.outcomes {
             match &o.verdict {
                 Verdict::Pass => pass += 1,
-                Verdict::Fail | Verdict::SetupFailed | Verdict::HarnessError => fail += 1,
+                Verdict::Fail | Verdict::SetupFailed => fail += 1,
                 Verdict::ExactParity => exact += 1,
                 Verdict::Divergence(DivergenceSeverity::Low) => div_low += 1,
                 Verdict::Divergence(DivergenceSeverity::Medium) => div_med += 1,

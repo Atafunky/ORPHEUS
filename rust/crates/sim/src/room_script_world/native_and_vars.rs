@@ -672,7 +672,10 @@ impl RoomScriptWorld<'_> {
             return self.npc_local_command_present(site);
         }
         let sub = self.subject_comp()?;
-        (sub.admits_local_command_query
+        (self
+            .world
+            .get::<super::components::ScriptMotionOutboxComponent>(self.subject)
+            .is_some()
             && crate::script_expr::valid_entity(sub.entity)
             && site.entity == sub.entity)
             .then_some(false)
@@ -683,7 +686,7 @@ impl RoomScriptWorld<'_> {
             return self.npc_has_dynamic_map_rigid_bodies(site);
         }
         let sub = self.subject_comp()?;
-        (sub.admits_dynamic_rigid_bodies_query && site.entity == sub.entity).then_some(false)
+        (site.entity == sub.entity).then_some(false)
     }
 
     pub(super) fn ecs_local_combat_context_available(&self, site: Site) -> Option<bool> {
@@ -691,7 +694,10 @@ impl RoomScriptWorld<'_> {
             return Some(false);
         }
         let sub = self.subject_comp()?;
-        (sub.admits_local_command_query
+        (self
+            .world
+            .get::<super::components::ScriptMotionOutboxComponent>(self.subject)
+            .is_some()
             && crate::script_expr::valid_entity(sub.entity)
             && site.entity == sub.entity)
             .then_some(false)
@@ -938,6 +944,9 @@ impl RoomScriptWorld<'_> {
     }
 
     pub(super) fn ecs_accepts_client_self_message(&self, site: Site, topic: u64) -> bool {
+        if self.npc_pair().is_some() {
+            return false;
+        }
         let Some(sub) = self.subject_comp() else {
             return false;
         };

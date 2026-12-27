@@ -22,6 +22,13 @@ pub(crate) const LOOSE: f32 = PROXY_MARGIN * 4.0;
 const CAST_SAFE: f64 = 0.01;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CastHit {
+    pub fraction: f32,
+    /// World-space contact normal pointing from the static shape toward the moving capsule.
+    pub normal: Vec3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CapsulePose {
     /// The lowest point of the upright capsule.
     pub position: Vec3,
@@ -286,7 +293,12 @@ impl MeshContact {
         groups
     }
 
-    fn cast(&mut self, pose: CapsulePose, swept: ContactBounds, translation: Vec3) -> Option<f32> {
+    fn cast(
+        &mut self,
+        pose: CapsulePose,
+        swept: ContactBounds,
+        translation: Vec3,
+    ) -> Option<CastHit> {
         self.gather(swept);
         let local = self.local_box(swept);
         let (moved, segment, frame_a, frame_b) = self.placement.map_or_else(
@@ -346,7 +358,10 @@ impl MeshContact {
                 shape_cast(a, b, options).expect("triangle and capsule point counts are fixed");
             if let Some(hit) = hit.filter(|hit| hit.fraction < max_fraction) {
                 max_fraction = hit.fraction;
-                nearest = Some(hit.fraction);
+                nearest = Some(CastHit {
+                    fraction: hit.fraction,
+                    normal: hit.normal,
+                });
             }
         }
         nearest
@@ -414,7 +429,11 @@ impl ConvexContact {
         Ok((!manifold.points().is_empty()).then_some(manifold))
     }
 
-    fn cast(&self, pose: CapsulePose, translation: Vec3) -> Result<Option<f32>, HullContactError> {
+    fn cast(
+        &self,
+        pose: CapsulePose,
+        translation: Vec3,
+    ) -> Result<Option<CastHit>, HullContactError> {
         if matches!(self.geometry, StaticGeometry::Hull(_))
             && self
                 .memo
@@ -448,7 +467,10 @@ impl ConvexContact {
                 body,
                 body_cast_options(translation),
             )?
-            .map(|hit| hit.fraction)),
+            .map(|hit| CastHit {
+                fraction: hit.fraction,
+                normal: hit.normal,
+            })),
             StaticGeometry::Round { shape, .. } => {
                 cast_round(body, *shape, static_frame, translation)
             }
@@ -471,12 +493,13 @@ pub(crate) fn cast_round(
     shape: RoundShape,
     frame: Option<CastFrame>,
     translation: Vec3,
-) -> Result<Option<f32>, HullContactError> {
+) -> Result<Option<CastHit>, HullContactError> {
     let (points, len, radius) = match shape {
         RoundShape::Sphere(sphere) => ([sphere.center, [0.0; 3]], 1, sphere.radius),
         RoundShape::Capsule(capsule) => ([capsule.a, capsule.b], 2, capsule.radius),
     };
     // Round contacts put the character in A. The cast translates B instead.
+    // Negate the returned normal so it points from the round obstacle toward the capsule.
     Ok(shape_cast(
         body,
         CastShape {
@@ -486,7 +509,10 @@ pub(crate) fn cast_round(
         },
         body_cast_options(translation.map(|lane| -lane)),
     )?
-    .map(|hit| hit.fraction))
+    .map(|hit| CastHit {
+        fraction: hit.fraction,
+        normal: hit.normal.map(|axis| -axis),
+    }))
 }
 
 pub enum ProxyContact {
@@ -530,7 +556,7 @@ impl ProxyContact {
         pose: CapsulePose,
         swept: ContactBounds,
         translation: Vec3,
-    ) -> Result<Option<f32>, HullContactError> {
+    ) -> Result<Option<CastHit>, HullContactError> {
         match self {
             Self::Mesh(contact) => Ok(contact.cast(pose, swept, translation)),
             Self::Convex(contact) => contact.cast(pose, translation),
@@ -691,6 +717,7 @@ mod tests {
                     .cast(body, body.swept_bounds(end), sub(end, body.position))
                     .unwrap()
                     .unwrap()
+                    .fraction
                     .to_bits(),
                 fraction
             );
@@ -713,6 +740,7 @@ mod tests {
                 .cast(body, body.swept_bounds(end), end)
                 .unwrap()
                 .unwrap()
+                .fraction
                 .to_bits(),
             0x3f21_47ae
         );

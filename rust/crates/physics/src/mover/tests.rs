@@ -519,7 +519,6 @@ fn swept_displacement_waits_for_one_actual_pose_and_first_pending_request_wins()
     moved.pose.velocity = velocity;
     reference.pose.velocity = velocity;
     assert!(moved.queue_swept_displacement(due, displacement));
-    assert!(!moved.queue_swept_displacement(due, second));
     assert!(moved.has_pending_script_motion());
     for frame in 1..=due + 2 {
         let command = Command {
@@ -557,6 +556,42 @@ fn swept_displacement_waits_for_one_actual_pose_and_first_pending_request_wins()
         assert_eq!(moved.has_pending_script_motion(), frame < due);
         assert_eq!(moved.scripted_motion_at(frame), frame == due);
     }
+}
+
+#[test]
+fn two_same_frame_scripted_motions_execute_in_fifo_order() {
+    let rays = TriangleIndex::new([]).unwrap();
+    let mut mover = Mover::new(
+        MoverSettings {
+            gravity_scale: 0.0,
+            ..MoverSettings::default()
+        },
+        Arc::new(ContactWorld::new(Vec::new()).unwrap()),
+        [0.0; 3],
+        0,
+        0x18,
+    )
+    .unwrap();
+    let first = SweptDisplacement::new([1.5, 0.0, 0.0]).unwrap();
+    let second = SweptDisplacement::new([0.0, 0.0, 2.5]).unwrap();
+    assert!(mover.queue_swept_displacement(3, first));
+    assert!(mover.queue_swept_displacement(3, second));
+    assert!(mover.has_pending_script_motion());
+    mover
+        .step(
+            &rays,
+            Command {
+                frame: 3,
+                ..Command::default()
+            },
+            0.016,
+            |_, _| {},
+        )
+        .unwrap();
+    assert!(!mover.has_pending_script_motion());
+    assert!(mover.scripted_motion_at(3));
+    assert!((mover.pose.position[0] - 1.5).abs() < 1e-6);
+    assert!((mover.pose.position[2] - 2.5).abs() < 1e-6);
 }
 
 #[test]
@@ -863,7 +898,9 @@ fn scripted_relocation_and_teleport_require_a_clear_destination() {
         )
         .unwrap();
         assert!(mover.queue_scripted_motion(2, motion));
-        assert!(!mover.queue_swept_displacement(2, SweptDisplacement::new(destination).unwrap()));
+        assert!(mover.queue_swept_displacement(3, SweptDisplacement::new(destination).unwrap()));
+        mover.clear_pending_script_motion();
+        assert!(mover.queue_scripted_motion(2, motion));
         for frame in 1..=4 {
             if frame == 3 {
                 assert!(mover.queue_scripted_motion(frame, motion));
@@ -930,7 +967,8 @@ fn elevated_hostile_capsule_does_not_push_the_owner_into_a_neighbor() {
 
     let support = crate::mover_ground::standing_capsule(&settings, [0.0; 3]);
     let crown = f64::from(support.bounds().high[1]);
-    let mut owner = Mover::new(settings, geometry, [0.0, crown, 0.0], 0, 0x18).unwrap();
+    let mut owner =
+        Mover::new(settings, Arc::clone(&geometry), [0.0, crown, 0.0], 0, 0x18).unwrap();
     owner
         .step_against(
             &rays,
@@ -944,7 +982,31 @@ fn elevated_hostile_capsule_does_not_push_the_owner_into_a_neighbor() {
         )
         .unwrap();
     assert_eq!(owner.pose().position, [0.0, crown, 0.0]);
-    assert!(owner.needs_owner_correction_at(1));
+    assert!(!owner.needs_owner_correction_at(1));
+
+    // When actually contacting the actor capsule (within pogo clearance), real
+    // CharacterBody contact flags owner correction.
+    let mut touching = Mover::new(
+        settings,
+        geometry,
+        [0.0, crown - settings.stand_pogo, 0.0],
+        0,
+        0x18,
+    )
+    .unwrap();
+    touching
+        .step_against(
+            &rays,
+            Command {
+                frame: 1,
+                ..Command::default()
+            },
+            0.016,
+            &[support],
+            |_, _| {},
+        )
+        .unwrap();
+    assert!(touching.needs_owner_correction_at(1));
 }
 
 #[test]
@@ -1167,7 +1229,7 @@ fn swept_displacement_uses_the_existing_capsule_without_clipping_velocity() {
         SweptDisplacement::new(serde_json::from_value(input["wall_displacement"].clone()).unwrap())
             .unwrap();
     mover
-        .apply_swept_displacement(displacement, 0.016, MovementBlockers::default())
+        .apply_swept_displacement(displacement, 0.016, &[])
         .unwrap();
     let after = mover.pose();
     assert!(after.position[2] > fixture["expected"]["wall_min_z"].as_f64().unwrap());
@@ -1187,7 +1249,7 @@ fn swept_displacement_uses_the_existing_capsule_without_clipping_velocity() {
         ]
     );
     mover
-        .apply_swept_displacement(displacement, 0.016, MovementBlockers::default())
+        .apply_swept_displacement(displacement, 0.016, &[])
         .unwrap();
     let tolerance = fixture["expected"]["repeated_block_tolerance"]
         .as_f64()
@@ -1238,7 +1300,7 @@ fn velocity_changes_are_ordered_once_and_wait_for_their_pose() {
     }
     assert!(mover.velocity_changes.is_empty());
     let mut velocity = [6.0, 7.0, 8.0];
-    VelocityChange::HorizontalCap(5.0).apply(&mut velocity);
+    VelocityChange::HorizontalCap(5.0).apply_with_jump(&mut velocity, 6.0);
     assert_eq!(velocity, [3.0, 7.0, 4.0]);
     assert!(!VelocityChange::HorizontalCap(-1.0).valid());
 }
@@ -1261,7 +1323,7 @@ fn vertical_impulse_leaves_supported_ground_at_the_due_pose() {
     let before_physics: [f64; 3] =
         serde_json::from_value(expected["velocity_before_ground_and_gravity"].clone()).unwrap();
     assert!(change.valid());
-    assert!(change.apply(&mut velocity));
+    assert!(change.apply_with_jump(&mut velocity, 6.0));
     assert_eq!(velocity, before_physics);
 
     let extreme = f64::from(f32::MAX);
@@ -1271,7 +1333,7 @@ fn vertical_impulse_leaves_supported_ground_at_the_due_pose() {
     };
     velocity = [extreme, -4.0, -1.5];
     assert!(overflow.valid());
-    assert!(!overflow.apply(&mut velocity));
+    assert!(!overflow.apply_with_jump(&mut velocity, 6.0));
     assert_eq!(velocity, [extreme, -4.0, -1.5]);
 
     let rays = TriangleIndex::new([SceneTriangle {
@@ -1780,7 +1842,7 @@ fn status_velocity_reset_precedes_same_frame_combat_impulse() {
     );
     let mut velocity = [-6.0, -4.0, 3.0];
     for (_, change) in queue {
-        change.apply(&mut velocity);
+        change.apply_with_jump(&mut velocity, 6.0);
     }
     assert_eq!(
         velocity,
@@ -1918,16 +1980,18 @@ fn surface_target_mode_uses_roof_to_limit_climb() {
         let world = Arc::new(ContactWorld::new(Vec::new()).unwrap());
         let mut mover =
             Mover::new(MoverSettings::default(), world, [0.2, 0.0, -0.1], 0, 0x18).unwrap();
-        mover.step_surface_target(
-            &rays,
-            [0.0, 0.0, 25.0],
-            0.016,
-            SurfaceTargetMode {
-                stay_under_roof,
-                max_climb_height: 12.0,
-                min_y: -20.0,
-            },
-        );
+        mover
+            .step_surface_target(
+                &rays,
+                [0.0, 0.0, 25.0],
+                0.016,
+                SurfaceTargetMode {
+                    stay_under_roof,
+                    max_climb_height: 12.0,
+                    min_y: -20.0,
+                },
+            )
+            .unwrap();
         mover.pose().position
     };
 
@@ -1955,6 +2019,106 @@ fn surface_target_mode_uses_roof_to_limit_climb() {
     assert!(
         (open_sky[1] - 4.0).abs() < 0.05,
         "with no roof the enabled constraint must permit climbing: {open_sky:?}"
+    );
+}
+
+#[test]
+fn step_surface_target_uses_dynamic_contact_world_hull_and_roof() {
+    use crate::{
+        collision_index::SceneTriangle,
+        contact_hull::box_hull,
+        contact_math::ContactFrame,
+        contact_world::{StaticGeometry, StaticShape},
+        script_init::SurfaceTargetMode,
+    };
+
+    let category = 0x18;
+    let rays = TriangleIndex::new([
+        SceneTriangle {
+            vertices: [[-10.0, 0.0, -10.0], [-10.0, 0.0, 10.0], [10.0, 0.0, -10.0]],
+            mask: category,
+            surface: 0,
+        },
+        SceneTriangle {
+            vertices: [[10.0, 0.0, 10.0], [10.0, 0.0, -10.0], [-10.0, 0.0, 10.0]],
+            mask: category,
+            surface: 0,
+        },
+    ])
+    .unwrap();
+    // Dynamic ContactWorld Hull platform at z in [1.0, 5.0], top at y = 2.0.
+    let platform = StaticShape::new(
+        StaticGeometry::Hull(Arc::new(box_hull([3.0, 1.0, 2.0], category))),
+        Some(ContactFrame {
+            translation: [0.0, 1.0, 3.0],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+        }),
+    )
+    .unwrap();
+    // Dynamic ContactWorld Hull ceiling at y in [1.4, 1.8] over the start position.
+    let ceiling = StaticShape::new(
+        StaticGeometry::Hull(Arc::new(box_hull([3.0, 0.2, 3.0], category))),
+        Some(ContactFrame {
+            translation: [0.0, 1.6, 0.0],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+        }),
+    )
+    .unwrap();
+
+    // Open sky above start -> climbs onto dynamic ContactWorld Hull top (y = 2.0).
+    let open_world = Arc::new(ContactWorld::new(vec![platform.clone()]).unwrap());
+    let mut climber = Mover::new(
+        MoverSettings::default(),
+        open_world,
+        [0.0, 0.0, 0.5],
+        0,
+        category,
+    )
+    .unwrap();
+    climber
+        .step_surface_target(
+            &rays,
+            [0.0, 0.0, 40.0],
+            0.016,
+            SurfaceTargetMode {
+                stay_under_roof: true,
+                max_climb_height: 6.0,
+                min_y: -10.0,
+            },
+        )
+        .unwrap();
+    assert!(
+        (climber.pose().position[1] - 2.0).abs() < 0.05,
+        "expected climb onto dynamic ContactWorld Hull top (2.0m), got {:?}",
+        climber.pose().position
+    );
+
+    // Dynamic Hull ceiling overhead -> stay_under_roof prevents climbing onto y = 2.0 platform.
+    let roofed_world = Arc::new(ContactWorld::new(vec![platform, ceiling]).unwrap());
+    let mut capped = Mover::new(
+        MoverSettings::default(),
+        roofed_world,
+        [0.0, 0.0, 0.5],
+        0,
+        category,
+    )
+    .unwrap();
+    capped
+        .step_surface_target(
+            &rays,
+            [0.0, 0.0, 40.0],
+            0.016,
+            SurfaceTargetMode {
+                stay_under_roof: true,
+                max_climb_height: 6.0,
+                min_y: -10.0,
+            },
+        )
+        .unwrap();
+    assert!(
+        capped.pose().position[1] < 0.5,
+        "expected dynamic ContactWorld Hull ceiling to block climb onto y=2.0, got {:?}",
+        capped.pose().position
     );
 }
 
@@ -2515,41 +2679,126 @@ fn rising_solid_blocker_lifts_embedded_actor() {
         category,
     )
     .unwrap();
-    let world = Arc::new(
+    let base_world = Arc::new(
         ContactWorld::new(vec![
             StaticShape::new(StaticGeometry::Mesh(Arc::new(mesh)), None).unwrap(),
         ])
         .unwrap(),
     );
+    let pillar_half = [0.78_f32, 1.7_f32, 0.78_f32];
+    let pillar_top = f64::from(pillar_half[1]) * 2.0;
+    let pillar_shape = StaticShape::new(
+        StaticGeometry::Hull(Arc::new(crate::contact_hull::box_hull(
+            pillar_half,
+            category,
+        ))),
+        Some(crate::contact_math::ContactFrame {
+            translation: [0.0, pillar_half[1], 0.0],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+        }),
+    )
+    .unwrap();
+    let layer_world = Arc::new(
+        ContactWorld::with_layer(Arc::clone(&base_world), vec![pillar_shape.clone()]).unwrap(),
+    );
     let mut mover = Mover::new(
         MoverSettings::default(),
-        world,
+        Arc::clone(&base_world),
         [0.0, 0.0, 0.0],
         0,
         category,
     )
     .unwrap();
-    let blocker = crate::contact_cache::CapsulePose {
-        position: [0.0, 0.0, 0.0],
-        radius: 0.78,
-        top: 2.0,
-    };
     mover
-        .step_against(
+        .set_room_contacts(
+            Arc::clone(&layer_world),
+            Some((
+                [0.0, pillar_top - mover.pose().position[1], 0.0],
+                &base_world,
+            )),
+            0.016,
+        )
+        .unwrap();
+    assert!(
+        mover.pose().position[1] >= pillar_top - 0.02,
+        "expected dynamic wall carry to lift actor onto top ({pillar_top}m), got {:?}",
+        mover.pose().position
+    );
+    mover
+        .step(
             &rays,
             Command {
                 frame: 1,
                 ..Command::default()
             },
             0.016,
-            &[blocker],
             |_, _| {},
         )
         .unwrap();
-    assert!(
-        mover.pose().position[1] >= 2.7,
-        "expected rising blocker to lift actor to top (2.78m), got {:?}",
+    assert_eq!(
+        mover.pose().flags & IN_AIR,
+        0,
+        "expected actor to stand natively on ContactWorld Hull layer, got flags={:#x}, pos={:?}",
+        mover.pose().flags,
         mover.pose().position
+    );
+
+    // With a low ceiling at y = 2.4m in base_world, upward carry must stop beneath
+    // the ceiling instead of pushing the actor through it.
+    let ceiling_mesh = ContactMesh::new(
+        Mesh {
+            vertices: vec![
+                [-5.0, 2.4, -5.0],
+                [-5.0, 2.4, 5.0],
+                [5.0, 2.4, -5.0],
+                [5.0, 2.4, 5.0],
+            ],
+            triangles: vec![
+                Triangle {
+                    corners: [0, 2, 1],
+                    wings: [-1, 1, -1],
+                    mask: category,
+                    surface: 0,
+                },
+                Triangle {
+                    corners: [3, 1, 2],
+                    wings: [-1, 0, -1],
+                    mask: category,
+                    surface: 0,
+                },
+            ],
+        },
+        [1.0; 3],
+        category,
+    )
+    .unwrap();
+    let ceiling_base = Arc::new(
+        ContactWorld::new(vec![
+            StaticShape::new(StaticGeometry::Mesh(Arc::new(ceiling_mesh)), None).unwrap(),
+        ])
+        .unwrap(),
+    );
+    let ceiling_layer =
+        Arc::new(ContactWorld::with_layer(Arc::clone(&ceiling_base), vec![pillar_shape]).unwrap());
+    let mut capped = Mover::new(
+        MoverSettings::default(),
+        Arc::clone(&ceiling_base),
+        [0.0, 0.0, 0.0],
+        0,
+        category,
+    )
+    .unwrap();
+    capped
+        .set_room_contacts(
+            ceiling_layer,
+            Some(([0.0, pillar_top, 0.0], &ceiling_base)),
+            0.016,
+        )
+        .unwrap();
+    assert!(
+        capped.pose().position[1] < 1.0,
+        "expected low ceiling to stop upward carry, got {:?}",
+        capped.pose().position
     );
 }
 
@@ -2980,13 +3229,12 @@ fn soft_actor_does_not_lift_jumping_player_or_wedge_against_diagonal_wall() {
             ..Command::default()
         });
         jumper
-            .step_pending_separated(
+            .step_pending(
                 &rays,
                 &mut pending,
                 0.016,
                 usize::MAX,
-                &[],
-                &[soft_bot],
+                || [soft_bot],
                 |_, _| {},
             )
             .unwrap();
@@ -3013,13 +3261,12 @@ fn soft_actor_does_not_lift_jumping_player_or_wedge_against_diagonal_wall() {
             ..Command::default()
         });
         slider
-            .step_pending_separated(
+            .step_pending(
                 &rays,
                 &mut pending,
                 0.016,
                 usize::MAX,
-                &[],
-                &[soft_bot],
+                || [soft_bot],
                 |_, _| {},
             )
             .unwrap();
@@ -3283,7 +3530,7 @@ fn wave3_tether_liftoff_override_and_ascent_guard() {
         .unwrap(),
     );
 
-    // C6: ball_roll_speed must not override speed while mover_override is active.
+    // C6: mover_override caps movement speed cleanly.
     let mut mover = Mover::new(
         MoverSettings::default(),
         Arc::clone(&world),
@@ -3292,7 +3539,6 @@ fn wave3_tether_liftoff_override_and_ascent_guard() {
         category,
     )
     .unwrap();
-    mover.set_ball_roll_speed(Some(10.0));
     let slow_override = MoverSettings {
         run_forward: 3.0,
         run_backward: 3.0,
@@ -3314,7 +3560,7 @@ fn wave3_tether_liftoff_override_and_ascent_guard() {
         .unwrap();
     assert!(
         mover.pose().velocity[2] <= 3.1,
-        "mover_override should cap speed at 3.0 instead of ball_roll_speed 10.0, got {:?}",
+        "mover_override should cap speed at 3.0, got {:?}",
         mover.pose().velocity
     );
 
@@ -3674,15 +3920,7 @@ fn g1_soft_actor_near_92_degree_wall_bot_corner_yields_for_r07_capsule() {
             ..Command::default()
         });
         mover
-            .step_pending_separated(
-                &rays,
-                &mut pending,
-                0.016,
-                usize::MAX,
-                &[],
-                &[bot],
-                |_, _| {},
-            )
+            .step_pending(&rays, &mut pending, 0.016, usize::MAX, || [bot], |_, _| {})
             .unwrap();
     }
     assert!(

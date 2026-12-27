@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    game_content::{JUNKENSTEIN_GATE, MapCatalog},
+    game_content::MapCatalog,
     game_parameters::{CLIENT_GAME_MESSAGE, PICK_HERO},
     pvp_mode::CustomModeRules,
     scene_assets::SceneAssets,
@@ -102,6 +102,7 @@ fn custom_encounter_uses_authored_rules_and_one_room_clock() {
                 (info, PlayerCard::default(), Some(slot))
             })
             .collect();
+        let gate_entity = scene.junkenstein_gate().unwrap().entity;
         let tickets = server.open_prepared(MATCH, scene, participants).unwrap();
         assert_ne!(tickets[0].conn, tickets[1].conn);
         let mut clients: Vec<_> = tickets
@@ -128,7 +129,7 @@ fn custom_encounter_uses_authored_rules_and_one_room_clock() {
             let mut baseline = false;
             let mut controller = false;
             receive_until(client, &schemas, |record| {
-                gate |= record.entity == (0x8000_0000 | JUNKENSTEIN_GATE) && record.is_create();
+                gate |= record.entity == gate_entity && record.is_create();
                 baseline |= record.entity == GAME_MODE_ENTITY
                     && record.script.as_ref().is_some_and(|frame| frame.first == 0);
                 controller |= record.entity == player_entity(seat) && record.script.is_some();

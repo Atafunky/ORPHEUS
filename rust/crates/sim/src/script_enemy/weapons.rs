@@ -220,6 +220,14 @@ pub(super) fn fixture_with_graphs(
         "ai_weapon_identifiers":{"0":[0x0d80_0000_0000_023au64]},
         "graphs":[{"graph":43,"m_1EB5A024":null,"m_75408640":0}],"target_tags":[]});
     let mut data = json!({"version":1,"graphs":[graph(42,false),graph(43,fail_controller)],"bodies":{},"entities":{},"missing":[],
+        "mode_scripts":{
+            format!("0x{:016X}", crate::game_content::JUNKENSTEIN_REVENGE):{
+                "pve":true,"scripted_loading":false,"teams":{"0":{"body":"0x0580000000000001"}}
+            },
+            format!("0x{:016X}", crate::game_content::JUNKENSTEIN_ENDLESS):{
+                "pve":true,"scripted_loading":false,"teams":{"0":{"body":"0x0580000000000001"}}
+            }
+        },
         "junkenstein":{"pairs":{"0x02E0000000000175":{"body":"0x04000000000016BE","controller":"0x04000000000016BF"}},
         "entities":{"0x04000000000016BE":body,"0x04000000000016BF":control}}});
     data["graphs"]

@@ -95,7 +95,20 @@ fn authored_npc_motion_is_consumed_once(relocate: bool) {
     };
     let contacts = Arc::new(ContactWorld::new(Vec::new()).unwrap());
     let ground = Arc::new(fixture_ground());
-    let movers = Arc::new(MoverCatalog::default());
+    let movers = Arc::new(MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0052_0402,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]));
     assert_eq!(graphs.room_spatial_needs(), RoomSpatialNeeds::None);
     assert!(!graphs.uses_spatial_actor_rays());
     let obstacle_position = [3.6875, 0.0, 2.625];

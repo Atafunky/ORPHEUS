@@ -356,6 +356,7 @@ fn room_with_bonus_route(
     let hero = Hero {
         guid: HERO,
         name: "Fixture".into(),
+        en_name: None,
         role: "Support".into(),
         body: BODY,
     };
@@ -364,7 +365,11 @@ fn room_with_bonus_route(
         codecs,
         PRACTICE_RANGE_MODE,
         &hero,
-        None,
+        Some(crate::game_pools::HealthPools {
+            health: 200.0,
+            armour: 0.0,
+            shields: 0.0,
+        }),
         false,
         (template, OwnerBodySetup::default()),
     )
@@ -376,7 +381,16 @@ fn room_with_bonus_route(
 fn settled_healing_binds_a_directed_bonus_through_the_live_room() {
     let contract = contract();
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, ground.as_ref(), None);
     let (mut room, factory, template) = room_with_bonus_route(
         &contract.input,
@@ -457,7 +471,16 @@ fn settled_healing_binds_a_directed_bonus_through_the_live_room() {
 fn settled_healing_reply_cannot_credit_a_replacement_source() {
     let contract = contract();
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, ground.as_ref(), None);
     let (mut room, factory, template) = room_with_bonus_route(
         &contract.input,

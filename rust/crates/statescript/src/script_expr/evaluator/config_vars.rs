@@ -703,7 +703,10 @@ impl Evaluator {
                             // entity whose tag component never arrived; the reference
                             // then falls through to `default_native`, which warns and
                             // writes null under the normal policy.
-                            None if !context.strict() => Value::Null,
+                            None if !context.strict() => {
+                                context.note_tolerated_config(class);
+                                Value::Null
+                            }
                             None => return Err(unsupported()),
                         }
                     }
@@ -732,7 +735,10 @@ impl Evaluator {
                         // Every fall-through the reference `_filter_entity` reports as
                         // NotImplemented lands on the same `default_native` null
                         // (scene.py:2700..2706) under the normal policy.
-                        _ if !context.strict() => Ok(Value::Null),
+                        _ if !context.strict() => {
+                            context.note_tolerated_config(class);
+                            Ok(Value::Null)
+                        }
                         _ => Err(error),
                     },
                     result => result,
@@ -841,6 +847,9 @@ impl Evaluator {
             "STU_0340A42A" => {
                 if !native_shape(config, class, Some("m_entity")) {
                     return Err(EvalError::UnsupportedConfig(class.into()));
+                }
+                if context.native_uses_initial(config) {
+                    return Ok(initial);
                 }
                 let selected = self.scalar_config(
                     child(config, "m_entity"),
@@ -1239,19 +1248,24 @@ impl Evaluator {
                     Value::Entity(e) if valid_entity(e) => context.authored_position(e),
                     _ => None,
                 };
-                let max_dist = match self.scalar_config(
-                    child(config, "m_83C99CE5"),
-                    context,
-                    nested,
-                    Value::Float(50.0),
-                )? {
-                    Value::Float(d) if d.is_finite() && d > 0.0 => d,
-                    Value::Integer(d) if d > 0 => d as f64,
-                    _ => 50.0,
+                let max_dist_cfg = child(config, "m_83C99CE5");
+                let max_dist = if max_dist_cfg.is_null() {
+                    None
+                } else {
+                    match self.scalar_config(max_dist_cfg, context, nested, Value::Null)? {
+                        Value::Float(d) if d.is_finite() && d > 0.0 => Some(d),
+                        Value::Integer(d) if d > 0 => Some(d as f64),
+                        Value::Null => None,
+                        _ => {
+                            return Err(EvalError::MalformedConfig(
+                                "invalid pit check ray distance",
+                            ));
+                        }
+                    }
                 };
-                let over_pit = origin.is_some_and(|pos| {
+                let over_pit = origin.zip(max_dist).is_some_and(|(pos, dist)| {
                     context
-                        .spatial_ray_cast(pos, [0.0, -1.0, 0.0], max_dist)
+                        .spatial_ray_cast(pos, [0.0, -1.0, 0.0], dist)
                         .is_some_and(|hit| hit.is_none())
                 });
                 Value::Bool(over_pit)

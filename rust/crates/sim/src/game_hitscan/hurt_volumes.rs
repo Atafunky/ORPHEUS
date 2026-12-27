@@ -709,6 +709,10 @@ mod tests {
             eye: crouched["eye"].as_f64().unwrap(),
         };
         let mut scene = PreparedScene::fixture_for_bots(Vec::new());
+        scene.fixture_set_movers(crate::mover_settings::MoverCatalog::with_entries([(
+            body,
+            crate::mover_settings::MoverSettings::default(),
+        )]));
         let direction = [0.0, 0.0, 1.0];
         let standing_ray = serde_json::from_value(crouched["standing_head_ray"].clone()).unwrap();
         let crouched_ray = serde_json::from_value(crouched["crouched_head_ray"].clone()).unwrap();
@@ -800,6 +804,7 @@ mod tests {
                         speed: 600.0,
                         lifetime: 0.5,
                         max_distance: None,
+                        sticks_on_impact: false,
                         terrain_rebound: None,
                         terrain_radius: 0.0,
                         radius: 0.0,

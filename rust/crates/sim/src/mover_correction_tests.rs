@@ -192,7 +192,7 @@ mod tests {
         for frame in impulse_frame..=last_pose {
             assert!(history.record(pose(frame)));
         }
-        let correction = history.candidate_with_hero(last_pose, true, false).unwrap();
+        let correction = history.candidate_with_mode(last_pose, true, false).unwrap();
         assert_eq!(
             correction.frame(),
             u32::try_from(expected["sent_correction_frame"].as_u64().unwrap()).unwrap()
@@ -202,7 +202,7 @@ mod tests {
 
         // The command stream gaps while the room tick keeps advancing far
         // past the delivered correction and its still-open window tail.
-        assert!(history.candidate_with_hero(gap_tick, true, false).is_none());
+        assert!(history.candidate_with_mode(gap_tick, true, false).is_none());
         assert!(expected["gap_candidate"].is_null());
         assert_eq!(history.command_ack(gap_tick, None, None), gap_tick);
         assert_eq!(
@@ -298,17 +298,17 @@ mod tests {
     }
 
     #[test]
-    fn candidate_defaults_hero_eligible_and_candidate_with_hero_gates_on_window() {
+    fn candidate_defaults_hero_eligible_and_candidate_with_mode_gates_on_window() {
         let mut history = CorrectionHistory::new(ENTITY, 1);
         assert!(history.record(pose(10)));
         assert_eq!(history.candidate(10, true).map(|c| c.frame()), Some(10));
-        assert!(history.candidate_with_hero(10, true, false).is_none());
+        assert!(history.candidate_with_mode(10, true, false).is_none());
 
         history.server_motion(10, 160_000);
         assert!(history.record(pose(11)));
         assert_eq!(
             history
-                .candidate_with_hero(11, true, false)
+                .candidate_with_mode(11, true, false)
                 .map(|c| c.frame()),
             Some(11)
         );
@@ -330,16 +330,16 @@ mod tests {
         assert!(history.record(pose(9)));
         history.swept_motion(10, 100_000);
         assert_eq!(history.impulse_correction(), Some((10, 12)));
-        assert!(history.candidate_with_hero(9, true, false).is_none());
+        assert!(history.candidate_with_mode(9, true, false).is_none());
 
         assert!(history.record(pose(10)));
-        assert!(history.candidate_with_hero(10, false, false).is_none());
-        let moved = history.candidate_with_hero(10, true, false).unwrap();
+        assert!(history.candidate_with_mode(10, false, false).is_none());
+        let moved = history.candidate_with_mode(10, true, false).unwrap();
         assert_eq!(moved.frame(), 10);
         assert!(history.sent(&moved));
         assert!(!history.sent(&moved));
-        assert!(history.candidate_with_hero(9, true, false).is_none());
-        assert!(history.candidate_with_hero(10, true, false).is_none());
+        assert!(history.candidate_with_mode(9, true, false).is_none());
+        assert!(history.candidate_with_mode(10, true, false).is_none());
         assert!(!history.record(pose(9)));
         assert!(!history.record(pose(10)));
         assert_eq!(history.impulse_correction(), Some((10, 12)));
@@ -353,18 +353,18 @@ mod tests {
             assert!(history.record(pose(frame)));
         }
 
-        let before_tail = history.candidate_with_hero(11, true, false).unwrap();
+        let before_tail = history.candidate_with_mode(11, true, false).unwrap();
         assert!(history.sent(&before_tail));
         assert_eq!(history.impulse_correction(), Some((10, 12)));
 
-        let tail = history.candidate_with_hero(12, true, false).unwrap();
+        let tail = history.candidate_with_mode(12, true, false).unwrap();
         assert_eq!(tail.frame(), 12);
         // Selecting a packet held back by budget or transport does not commit it.
         assert_eq!(history.corrected(), Some(11));
         assert_eq!(history.impulse_correction(), Some((10, 12)));
         assert_eq!(
             history
-                .candidate_with_hero(12, true, false)
+                .candidate_with_mode(12, true, false)
                 .unwrap()
                 .frame(),
             12
@@ -374,7 +374,7 @@ mod tests {
         assert_eq!(history.impulse_correction(), None);
         assert!(!history.sent(&tail));
         assert!(!history.sent(&before_tail));
-        assert!(history.candidate_with_hero(13, true, false).is_none());
+        assert!(history.candidate_with_mode(13, true, false).is_none());
         assert_eq!(history.candidate(13, true).unwrap().frame(), 13);
     }
 
@@ -400,7 +400,7 @@ mod tests {
         assert!(overlapping.record(pose(10)));
         assert_eq!(
             overlapping
-                .candidate_with_hero(10, true, false)
+                .candidate_with_mode(10, true, false)
                 .unwrap()
                 .frame(),
             10
@@ -450,6 +450,8 @@ mod mover_wire_tests {
             38 => Some("1db24f3d6b8bbda247fcf7db88134d4ad88c5b27b05453d3f7a777f97c4ee9fd"),
             41 => None,
             43 => Some("289ba18c0a1af9e621c4cc72d5e51a8acf45d1fb7a5806af7e866313c26c9e8e"),
+            // Full CASC mover discovery (`C-11`) derives all combat/NPC bodies carrying STU_CHARACTER_MOVER.
+            72 => None,
             count => panic!("no Python reference vector for the {count}-mover replay"),
         };
         let sprint = BTreeMap::from([(
@@ -476,7 +478,7 @@ mod mover_wire_tests {
             };
             let category = [0x08, 0x10, 0x18][i % 3];
             let mut mover = Mover::new(
-                *settings.for_body(Some(body)),
+                *settings.require_for_body(body).unwrap(),
                 Arc::clone(&world),
                 spawn,
                 -31010,

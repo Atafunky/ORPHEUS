@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use orpheus_core::parse_guid;
 
+#[doc(hidden)]
 pub const SOLDIER_BODY: u64 = 0x0400_0000_0000_03cf;
 
 /// Values of a body's STUCharacterMoverComponent.
@@ -28,6 +29,7 @@ pub struct MoverSettings {
     pub pogo_damping: f64,
     /// Degrees.
     pub max_slope: f64,
+    pub step_up: f64,
     pub step_down: f64,
     pub run_forward: f64,
     pub run_backward: f64,
@@ -69,6 +71,7 @@ static DEFAULT_SETTINGS: MoverSettings = MoverSettings {
     pogo_frequency: 10.0,
     pogo_damping: 1.0,
     max_slope: 45.0,
+    step_up: 0.6,
     step_down: 0.5,
     run_forward: 5.5,
     run_backward: 4.95,
@@ -115,6 +118,7 @@ impl From<orpheus_statescript::script_modifiers::MoverProfile> for MoverSettings
             pogo_frequency: profile.pogo_frequency,
             pogo_damping: profile.pogo_damping,
             max_slope: profile.max_slope,
+            step_up: DEFAULT_SETTINGS.step_up,
             step_down: profile.step_down,
             run_forward: profile.run_forward,
             run_backward: profile.run_backward,
@@ -167,7 +171,7 @@ impl MoverSettings {
             stand_radius: self.stand_radius,
             stand_height: self.stand_height,
             stand_pogo: self.stand_pogo,
-            step_up: 0.6,
+            step_up: self.step_up,
             step_down: self.step_down,
             max_slope_deg: self.max_slope,
             category,
@@ -221,15 +225,10 @@ impl MoverCatalog {
             settings.eye_height_override = Some((eye * 1000.0).round() / 1000.0);
         }
     }
-    /// Read game_movers_174.json from the selected runtime.
+    /// Read game_movers_174.json from the selected runtime (fail-fast if absent or malformed).
     pub fn load(path: impl AsRef<Path>) -> io::Result<Self> {
         let path = path.as_ref();
-        match path.metadata() {
-            Ok(metadata) if !metadata.is_file() => Ok(Self::default()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(error),
-            Ok(_) => Self::from_json(&fs::read_to_string(path)?),
-        }
+        Self::from_json(&fs::read_to_string(path)?)
     }
 
     pub fn from_json(text: &str) -> io::Result<Self> {
@@ -242,13 +241,26 @@ impl MoverCatalog {
         Ok(Self { by_body })
     }
 
-    /// A missing body falls back to Soldier: 76, then to the built-in defaults.
-    /// Missing fields in a present body use their own built-in field defaults.
-    pub fn for_body(&self, body: Option<u64>) -> &MoverSettings {
-        self.by_body
-            .get(&body.unwrap_or_default())
-            .or_else(|| self.by_body.get(&SOLDIER_BODY))
-            .unwrap_or(&DEFAULT_SETTINGS)
+    /// Create a catalog containing explicit mover entries (primarily for unit tests).
+    pub fn with_entries(entries: impl IntoIterator<Item = (u64, MoverSettings)>) -> Self {
+        Self {
+            by_body: entries.into_iter().collect(),
+        }
+    }
+
+    /// Return the authored mover settings for `body`, or `None` if absent.
+    pub fn for_body(&self, body: u64) -> Option<&MoverSettings> {
+        self.by_body.get(&body)
+    }
+
+    /// Return the authored mover settings for `body`, or an `InvalidData` error if absent.
+    pub fn require_for_body(&self, body: u64) -> io::Result<&MoverSettings> {
+        self.by_body.get(&body).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("missing mover settings for body 0x{body:016x}"),
+            )
+        })
     }
 }
 
@@ -283,33 +295,35 @@ mod tests {
             "0400000000001403": {"name":"Fixture training", "run_forward":4.5, "character_collision":0},
             "0X04000000000014ED": {"name":"Fixture runner", "run_forward":6, "ground_circle_rays":4}
         }"#).unwrap();
-        let soldier = catalog.for_body(Some(SOLDIER_BODY));
+        let soldier = catalog.for_body(SOLDIER_BODY).unwrap();
         assert_eq!(soldier.run_forward, 5.75);
         assert_eq!(soldier.accel_ground, 4.0);
-        assert!(std::ptr::eq(catalog.for_body(None), soldier));
-        assert!(std::ptr::eq(catalog.for_body(Some(9)), soldier));
-        let training = catalog.for_body(Some(TRAINING_BODY));
+        assert_eq!(catalog.for_body(9), None);
+        assert_eq!(
+            catalog.require_for_body(9).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        let training = catalog.for_body(TRAINING_BODY).unwrap();
         assert_eq!(training.run_forward, 4.5);
         assert_eq!(training.accel_ground, MoverSettings::default().accel_ground);
         assert_eq!(training.character_collision, 0);
-        let far_runner = catalog.for_body(Some(FAR_RUNNER_BODY));
+        let far_runner = catalog.for_body(FAR_RUNNER_BODY).unwrap();
         assert_eq!(far_runner.run_forward, 6.0);
         assert_eq!(far_runner.ground_circle_rays, 4);
     }
 
     #[test]
-    fn missing_table_uses_defaults_and_malformed_table_is_an_error() {
+    fn missing_table_and_malformed_table_fail_fast() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("game_movers_174.json");
-        let missing = MoverCatalog::load(&path).unwrap();
-        assert_eq!(missing.for_body(None), &MoverSettings::default());
+        assert_eq!(
+            MoverCatalog::load(&path).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
         fs::write(&path, r#"{"0":{"stand_height":1.75}}"#).unwrap();
         let catalog = MoverCatalog::load(&path).unwrap();
-        assert_eq!(catalog.for_body(None).stand_height, 1.75);
-        assert_eq!(
-            catalog.for_body(Some(TRAINING_BODY)),
-            &MoverSettings::default()
-        );
+        assert_eq!(catalog.for_body(0).unwrap().stand_height, 1.75);
+        assert_eq!(catalog.for_body(TRAINING_BODY), None);
         for malformed in [
             r#"{"bad guid":{}}"#,
             r#"{"0x5":{"ground_circle_rays":4.5}}"#,
@@ -346,7 +360,7 @@ mod tests {
             count => panic!("no Python reference vector for the {count}-mover catalog"),
         };
         let settings = |body| {
-            let values = catalog.for_body(Some(body));
+            let values = catalog.require_for_body(body).unwrap();
             (
                 values.run_forward,
                 values.accel_ground,
@@ -356,10 +370,7 @@ mod tests {
         assert_eq!(settings(TRAINING_BODY), (4.5, 1.0, 15.0));
         assert_eq!(settings(FAR_RUNNER_BODY), (6.0, 11.0, 6.5));
         assert_eq!(settings(FRIENDLY_BODY), (5.5, 1.0, 15.0));
-        assert!(std::ptr::eq(
-            catalog.for_body(None),
-            catalog.for_body(Some(SOLDIER_BODY))
-        ));
+        assert!(catalog.for_body(SOLDIER_BODY).is_some());
 
         let mut digest = Sha256::new();
         for (body, settings) in catalog.by_body.iter().collect::<BTreeMap<_, _>>() {
@@ -371,7 +382,7 @@ mod tests {
                 .iter()
                 .collect::<BTreeMap<_, _>>();
             assert!(
-                fields.len() == 34 || (expected.is_none() && fields.len() == 35),
+                matches!(fields.len(), 34..=36),
                 "unexpected MoverSettings field count: {}",
                 fields.len()
             );

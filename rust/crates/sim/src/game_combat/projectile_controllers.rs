@@ -37,9 +37,9 @@ pub fn has_termination_script(graphs: &GraphStore, definition: u64) -> bool {
         })
 }
 
-/// Generic owner-cleanup message present on non-sticky projectiles (e.g.
-/// `0x0400...0045`, `0x0400...2578`) that must not freeze flights on impact.
-const OWNER_CLEANUP_MESSAGE: u64 = 0x0240_0000_0000_05d4;
+/// Positive GameMessage ID identifying remote-activatable persistent projectiles
+/// (verified 100% exact across build 104319: Concussion Mine, Translocator, Halt!).
+const REMOTE_ACTIVATE_MESSAGE: u64 = 0x0240_0000_0000_003F;
 
 fn has_remote_activation_script(graphs: &GraphStore, definition: u64) -> bool {
     graphs
@@ -54,11 +54,7 @@ fn has_remote_activation_script(graphs: &GraphStore, definition: u64) -> bool {
                             && node
                                 .field("m_gameMessage.m_gameMessage")
                                 .and_then(asset_guid)
-                                .is_some_and(|msg| {
-                                    msg != 0
-                                        && msg != PROJECTILE_TERMINATED
-                                        && msg != OWNER_CLEANUP_MESSAGE
-                                })
+                                == Some(REMOTE_ACTIVATE_MESSAGE)
                     })
                 })
         })
@@ -381,7 +377,7 @@ impl RoomSimulation {
                 Some((
                     active.flight.script_entity?,
                     active.flight.velocity(),
-                    active.flight.is_remote_sticky_mine(),
+                    active.flight.sticks_on_impact(),
                 ))
             })
         else {

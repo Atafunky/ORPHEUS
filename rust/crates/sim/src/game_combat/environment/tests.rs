@@ -30,6 +30,7 @@ fn environment_player(pools: HealthPools) -> (Hero, PlayerBodyFactory) {
         guid: 0x02e0_0000_00e9_7001,
         body: 0x0400_0000_00e9_7002,
         name: "Environment fixture".into(),
+        en_name: None,
         role: "Damage".into(),
     };
     let root = 42;
@@ -106,7 +107,20 @@ fn environment_volumes_settle_source_free_deaths_once_and_preserve_safe_lower_po
     };
     let (hero, factory) = environment_player(pools);
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let owner = 0xa000_0100;
     let id = BodyId {

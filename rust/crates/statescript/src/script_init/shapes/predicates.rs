@@ -379,7 +379,7 @@ pub(in crate::script_init) fn is_base_health_pool(node: &Node) -> bool {
         && is_owner(config("m_FA3ECC43"))
         && script_expr::native_shape(source, "STU_FEDD683C", Some("m_entity"))
         && is_owner(field(source, "m_entity"))
-        && flag("m_4895B8B6", true)
+        && (config("m_4895B8B6").is_null() || flag("m_4895B8B6", true))
         && flag("m_64839023", false)
         && flag("m_0E8A5C8E", false)
         && (config("m_CEAB19E8").is_null()

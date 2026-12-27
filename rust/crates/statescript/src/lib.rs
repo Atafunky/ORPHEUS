@@ -1,6 +1,7 @@
 //! Portable StateScript graph loader, expression evaluator, and VM for retail build 104319.
 
 #![forbid(unsafe_code)]
+#![warn(clippy::let_underscore_must_use)]
 
 pub mod script_codecs;
 pub mod script_destination;

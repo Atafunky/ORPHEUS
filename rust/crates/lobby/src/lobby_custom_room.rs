@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    FREE_FOR_ALL_TEAM, PRACTICE_RANGE_MODE, SettingRow,
+    FREE_FOR_ALL_TEAM, SettingRow,
     jam_codec::{Fields, Value, id16},
     lobby_transport::LobbyMessage,
     match_handoff::{MATCH_LOBBY, match_lobby_id},
@@ -382,7 +382,7 @@ impl CustomRoom {
 
     pub fn enabled_map_candidates(
         &self,
-        supports_additional_mode: impl Fn(u64) -> bool,
+        resolve_mode_name: impl Fn(u64) -> Option<String>,
     ) -> Option<Vec<CustomMapCandidate>> {
         if self.pending.is_some() {
             return None;
@@ -391,25 +391,13 @@ impl CustomRoom {
         for (map_guid, rules) in self.settings.enabled_maps() {
             let mode = number(rules.get(&0xb0));
             let preset_guid = number(rules.get(&0xa8));
-            let mode_name = match mode {
-                0x0230_0000_0000_0007 => "Capture the Flag",
-                0x0230_0000_0000_0009 => "Elimination",
-                0x0230_0000_0000_0010 => "Skirmish",
-                0x0230_0000_0000_0014 => "Assault",
-                0x0230_0000_0000_0015 => "Escort",
-                HYBRID => "Hybrid",
-                0x0230_0000_0000_0017 => "Control",
-                PRACTICE_RANGE_MODE => "Practice Range",
-                0x0230_0000_0000_001d => "Team Deathmatch",
-                0x0230_0000_0000_001e => "Deathmatch",
-                0x0230_0000_0000_0070 => "Bounty Hunter",
-                _ if supports_additional_mode(mode) => self
-                    .settings
-                    .presets()
-                    .find(|&(key, id, label)| key == mode && id == preset_guid && !label.is_empty())
-                    .map_or("Custom", |(_, _, label)| label),
-                _ => continue,
-            };
+            let mode_name = self
+                .settings
+                .presets()
+                .find(|&(key, id, label)| key == mode && id == preset_guid && !label.is_empty())
+                .map(|(_, _, label)| label.to_owned())
+                .or_else(|| resolve_mode_name(mode))
+                .unwrap_or_else(|| format!("0x{mode:016X}"));
             let capacity = self.capacity(Some(rules));
             let ffa = capacity[FREE_FOR_ALL_ROSTER_TEAM as usize] > 0;
             let team_sizes = if ffa {
@@ -893,7 +881,10 @@ mod tests {
             [1, 2],
         );
 
-        let schemas = Schemas::from_json(r#"{"262EF305":{"40600":[],"40603":[]}}"#).unwrap();
+        let schemas = Schemas::from_json(
+            r#"{"header_prefixes":{"262EF305":4},"262EF305":{"40600":[],"40603":[]}}"#,
+        )
+        .unwrap();
         let header = schemas.header(BROWSER, 9, BROWSER_RESULTS).unwrap();
         assert_eq!(
             header
@@ -1155,5 +1146,23 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert_eq!(actual, contract.expected);
+    }
+
+    #[test]
+    fn enabled_map_candidates_resolve_mode_names_from_catalog_preset_or_guid() {
+        let account = Struct(id16(7, 1));
+        let card = Fields::from([
+            (0, account.clone()),
+            (0x10, account),
+            (0x40, Text("TestHost".into())),
+        ]);
+        let room = host([1, 2], "Test", card, [3, 4]);
+        let from_catalog = room
+            .enabled_map_candidates(|mode| (mode == HYBRID).then(|| "Hybrid".to_owned()))
+            .unwrap();
+        assert_eq!(from_catalog[0].mode_name, "Hybrid");
+
+        let from_guid = room.enabled_map_candidates(|_| None).unwrap();
+        assert_eq!(from_guid[0].mode_name, format!("0x{HYBRID:016X}"));
     }
 }

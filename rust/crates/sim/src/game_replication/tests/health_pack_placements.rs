@@ -192,14 +192,36 @@ fn prepared_rooms_pick_up_the_authored_placement() {
         assert!(full - wounded >= heal);
         let mut pickup_ms = 2 * step_ms;
         if hacked {
+            let hack_ticks = (45.0 / crate::game_clock::TICK_PERIOD.as_secs_f64()).ceil() as u32;
             assert!(!scene.simulation_mut().hack_health_pack(
                 [50000.0; 3],
+                [0.0, 0.0, 1.0],
+                15.0,
+                hack_ticks,
+                body.entity,
+                team,
+                tick
+            ));
+            // Pack behind caster must NOT be hacked.
+            let behind_pos = [
+                pack.spec.position[0],
+                pack.spec.position[1],
+                pack.spec.position[2] - 2.0,
+            ];
+            assert!(!scene.simulation_mut().hack_health_pack(
+                behind_pos,
+                [0.0, 0.0, -1.0],
+                15.0,
+                hack_ticks,
                 body.entity,
                 team,
                 tick
             ));
             assert!(scene.simulation_mut().hack_health_pack(
                 pack.spec.position,
+                [0.0, 0.0, 1.0],
+                15.0,
+                hack_ticks,
                 body.entity,
                 1 - team,
                 tick
@@ -208,6 +230,9 @@ fn prepared_rooms_pick_up_the_authored_placement() {
             assert_eq!(health(&scene), wounded);
             assert!(scene.simulation_mut().hack_health_pack(
                 pack.spec.position,
+                [0.0, 0.0, 1.0],
+                15.0,
+                hack_ticks,
                 body.entity,
                 team,
                 tick + 2

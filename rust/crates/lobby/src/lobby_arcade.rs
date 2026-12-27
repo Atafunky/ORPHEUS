@@ -399,9 +399,10 @@ mod tests {
     #[ignore = "requires the 104319 queue catalog in ORPHEUS_RUNTIME_DIR"]
     fn junkenstein_queue_routes_all_offered_cards_to_the_authored_map_and_mode() {
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let catalog: serde_json::Value =
-            serde_json::from_reader(File::open(runtime.join("data/game_queues_174.json")).unwrap())
-                .unwrap();
+        let catalog: serde_json::Value = serde_json::from_reader(BufReader::new(
+            File::open(runtime.join("data/game_queues_174.json")).unwrap(),
+        ))
+        .unwrap();
         let profile = Profile {
             events: vec!["halloween".into()],
             ..Profile::default()

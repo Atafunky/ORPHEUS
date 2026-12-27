@@ -12,7 +12,7 @@ pub(crate) fn stage_scripted_motion(runtime: &mut dyn OwnerBodyRuntime, mover: &
     let release = runtime.take_owner_motion_release(mover.pose().frame);
     if mover.is_stunned() {
         // Consume VM motion produced while controls are blocked.
-        runtime.take_scripted_motion();
+        while runtime.take_scripted_motion().is_some() {}
         return;
     }
     if release && mover.is_airborne() && !mover.has_pending_script_motion() {
@@ -22,10 +22,7 @@ pub(crate) fn stage_scripted_motion(runtime: &mut dyn OwnerBodyRuntime, mover: &
         mover.release_move_request();
     }
     mover.set_owner_move(runtime.owner_move());
-    if mover.has_pending_script_motion() {
-        return;
-    }
-    if let Some((frame, motion)) = runtime.take_scripted_motion() {
+    while let Some((frame, motion)) = runtime.take_scripted_motion() {
         mover.queue_scripted_motion(frame, motion);
     }
 }
@@ -251,7 +248,6 @@ impl BodyScript {
         mover.set_surface_target_mode(runtime.surface_target_mode());
         mover.set_authored_facing(runtime.authored_facing());
         mover.set_tether(runtime.active_tether());
-        mover.set_ball_roll_speed(runtime.ball_roll_speed());
         mover.set_mover_override(runtime.mover_override());
         let velocity_changes = runtime.take_velocity_changes();
         if runtime
@@ -261,7 +257,6 @@ impl BodyScript {
             mover.clear_pending_motion();
         } else if !mover.is_stunned() {
             mover.set_move_request(runtime.move_request());
-            mover.set_ball_roll_speed(runtime.ball_roll_speed());
             for (frame, change, server_only) in velocity_changes {
                 mover.queue_script_velocity_change(frame, change, server_only);
             }
@@ -339,9 +334,12 @@ impl BodyScript {
         fields: &mut Vec<(ProjectileToken, BioticField)>,
     ) {
         if let Some(token) = self.projectiles.as_mut().and_then(|projectiles| {
-            projectiles.admit(field.shot, BIOTIC_CANISTER, BioticField::BOUND)
+            projectiles.admit(field.shot, field.canister, BioticField::BOUND)
         }) {
-            fields.push((token, BioticField::new(field.feet)));
+            fields.push((
+                token,
+                BioticField::with_entities(field.feet, field.canister, field.definition),
+            ));
         }
     }
 
@@ -377,6 +375,7 @@ impl BodyScript {
             .with_piercing(projectile.piercing)
             .with_post_bounce_fuse(projectile.post_bounce_fuse)
             .with_sticky_delay(projectile.sticky_delay)
+            .with_direct_knockback(projectile.direct_knockback)
             .with_effects(projectile.direct_effect, projectile.blast_effect);
         flight.source_volley = Some(projectile.shot);
         let token = if projectile.predicted {
@@ -742,4 +741,5 @@ pub(super) struct BioticView {
     pub(super) faded: Option<bool>,
     pub(super) retiring: bool,
     pub(super) stream: Stream,
+    pub(super) component: Option<crate::script_init::Component>,
 }

@@ -153,8 +153,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         // Only traces with an authored final-attachment output AND non-zero
         // ledge-assist cone (`m_3D5CAF44`, e.g. Widowmaker `0x005A:1` uses
-        // `10 * sensitivity`, whereas Wrecking Ball `0x14E4:1` sets `0`) can
-        // promote a wall hit to a standable roof lip.
+        // `10 * sensitivity`, whereas Wrecking Ball `0x14E4:1` sets literal `0`)
+        // can promote a wall hit to a standable roof lip.
         let assist_field = field(&node.fields, "m_3D5CAF44");
         let assist_enabled = if assist_field.is_null() {
             true
@@ -165,13 +165,25 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .map(|value| script_expr::to_float(&value))
                 .is_none_or(|angle| angle.is_finite() && angle > 0.0)
         } else {
-            self.evaluate(key.instance, node, assist_field, None)
-                .is_none_or(|value| {
-                    value == Value::Null || {
-                        let angle = script_expr::to_float(&value);
-                        angle.is_finite() && angle > 0.0
-                    }
-                })
+            let has_dynamic_vars = assist_field
+                .pointer("/m_expression/m_dynamicVars")
+                .and_then(|v| v.as_array())
+                .is_some_and(|a| !a.is_empty());
+            let has_config_vars = assist_field
+                .get("m_configVars")
+                .and_then(|v| v.as_array())
+                .is_some_and(|a| !a.is_empty());
+            if !has_dynamic_vars && !has_config_vars {
+                self.evaluate(key.instance, node, assist_field, None)
+                    .is_none_or(|value| {
+                        value == Value::Null || {
+                            let angle = script_expr::to_float(&value);
+                            angle.is_finite() && angle > 0.0
+                        }
+                    })
+            } else {
+                true
+            }
         };
         let geometry = (assist_enabled
             && lvalue(field(&node.fields, "m_58B4C4D7"))

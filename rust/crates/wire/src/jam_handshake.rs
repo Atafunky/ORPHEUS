@@ -39,13 +39,18 @@ fn client_value(stream: &mut impl Read) -> io::Result<[u8; 32]> {
     Ok(out)
 }
 
+const STATE_BLOB_VERSION: u8 = 2;
+const STATE_BLOB_PEER_TAG: [u8; 5] = [5, 0, 1, 0xef, 0xbe];
+const STATE_BLOB_CHANNEL_TAG: [u8; 3] = [13, 0, 1];
+const STATE_BLOB_READY_FLAG: u32 = 1;
+
 /// Construct the address-bound state record from a separately provided signing key.
 pub fn build_state_blob(seq: u32, host: Ipv4Addr, port: u16, signing_key: &[u8; 64]) -> [u8; 292] {
     let mut blob = [0; 292];
     for (i, byte) in blob[..256].iter_mut().enumerate() {
         *byte = i as u8;
     }
-    blob[0] = 2;
+    blob[0] = STATE_BLOB_VERSION;
     blob[1..5].copy_from_slice(&host.octets());
     blob[5..7].copy_from_slice(&port.to_le_bytes());
     let signature = mac(signing_key, &blob[..176], &blob[208..256])
@@ -55,12 +60,12 @@ pub fn build_state_blob(seq: u32, host: Ipv4Addr, port: u16, signing_key: &[u8; 
 
     // Peer ID, channel ID and final state flag.
     blob[256..260].copy_from_slice(&seq.to_le_bytes());
-    blob[261..266].copy_from_slice(&[5, 0, 1, 0xef, 0xbe]);
+    blob[261..266].copy_from_slice(&STATE_BLOB_PEER_TAG);
     blob[272..276].copy_from_slice(&seq.to_le_bytes());
-    blob[277..280].copy_from_slice(&[13, 0, 1]);
+    blob[277..280].copy_from_slice(&STATE_BLOB_CHANNEL_TAG);
     blob[282..284].copy_from_slice(&port.to_le_bytes());
     blob[284..288].copy_from_slice(&host.octets());
-    blob[288..292].copy_from_slice(&1u32.to_le_bytes());
+    blob[288..292].copy_from_slice(&STATE_BLOB_READY_FLAG.to_le_bytes());
     blob
 }
 

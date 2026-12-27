@@ -7,7 +7,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         id: u16,
         node: &Node,
         caller: Option<StateKey>,
-    ) {
+    ) -> bool {
         let rows = array_field(&node.fields, "m_BC5E91CF");
         let mut ops = Vec::with_capacity(rows.len());
         for row in rows {
@@ -86,11 +86,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 _ => {}
             }
         }
-        if !ops.is_empty() {
-            let _ = self
-                .world
-                .apply_velocity_ops(self.site(id, node), self.machine.frame, &ops);
-        }
+        self.world
+            .apply_velocity_ops(self.site(id, node), self.machine.frame, &ops)
     }
 
     #[inline(never)]
@@ -102,38 +99,108 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         depth: usize,
         registration_rejected: bool,
     ) -> Result<bool, InitFault> {
-        if !node.is_state()
-            && self
-                .world
-                .admits_generic_player_runtime(self.site(id, node))
-        {
-            if node.is_action() {
-                match node.class.as_str() {
-                    "STU_100EF8C2" => {
-                        let _ = self.capture_frame_action(id, node);
-                        self.follow(id, node, "m_outPlug", caller, depth)?;
-                        return Ok(true);
-                    }
-                    "STU_9F3FE778" => {
-                        self.follow(id, node, "m_outPlug", None, depth)?;
-                        return Ok(true);
-                    }
-                    "STU_A90C5991" | "STU_A1DF3B2D" | "STU_D6EB7F8D" | "STU_74B41EA0"
-                    | "STU_3E5D9838" | "STU_3218BAEB" | "STU_5EAA04BB" | "STU_DC33334B"
-                    | "STU_85438EDF" | "STU_9D4A25D1" | "STU_7EBA8E5E" | "STU_6E18DEA0" => {
-                        if node.remote >= 0 && node.is_networked() {
-                            let _ = self.capture_frame_action(id, node);
+        if !node.is_state() {
+            match node.class.as_str() {
+                "STU_0BDBC7B2" => {
+                    // RemoteSetVar: write `m_value` into `m_out_Var` on `m_entity` (or self).
+                    let site = self.site(id, node);
+                    let target_entity =
+                        match self.evaluate(id, node, field(&node.fields, "m_entity"), caller) {
+                            Some(Value::Entity(e)) if script_expr::valid_entity(e) => e,
+                            _ => site.entity,
+                        };
+                    if let Some(val) =
+                        self.evaluate(id, node, field(&node.fields, "m_value"), caller)
+                    {
+                        if let Ok(Some(out_var)) =
+                            script_expr::lvalue(field(&node.fields, "m_out_Var"))
+                        {
+                            if target_entity == site.entity {
+                                self.write(source_key(id, out_var), val)?;
+                            } else if out_var.scope == crate::script_expr::Scope::Entity {
+                                let _ = self.world.write_foreign_entity_variable(
+                                    site,
+                                    target_entity,
+                                    out_var.id,
+                                    val,
+                                );
+                            }
                         }
-                        self.follow(id, node, "m_outPlug", caller, depth)?;
-                        return Ok(true);
                     }
-                    _ => {}
+                    self.follow(id, node, "m_outPlug", caller, depth)?;
+                    return Ok(true);
                 }
-            }
-            if let Some(behavior) =
-                crate::script_init::vm::retail_catalog::classify_retail_action(&node.class)
-            {
-                return self.run_retail_action(id, node, caller, depth, behavior);
+                "STU_1470EF32" => {
+                    // SendGameMessage: dispatch authored GameMessage + params.
+                    let site = self.site(id, node);
+                    if let Some(msg) = node.game_message_id() {
+                        if let Some(params) = self.game_message_parameters(id, node)? {
+                            let _ = self.world.route_game_message(site, msg, &params);
+                            let _ = self.machine.queue_entries_from(
+                                self.graphs,
+                                None,
+                                Some(site.entity),
+                                msg,
+                                params,
+                                self.machine.now_ms,
+                            )?;
+                        }
+                    }
+                    self.follow(id, node, "m_outPlug", caller, depth)?;
+                    return Ok(true);
+                }
+                "STU_E0687628" => {
+                    // EffectTrigger: evaluate effect asset & emit contact effect if targets resolve.
+                    let site = self.site(id, node);
+                    let effect_guid = self
+                        .evaluate(id, node, field(&node.fields, "m_AC2333F7"), caller)
+                        .or_else(|| {
+                            self.evaluate(id, node, field(&node.fields, "m_effect"), caller)
+                        })
+                        .and_then(|v| match v {
+                            Value::Asset(g) if g != 0 => Some(g),
+                            _ => None,
+                        });
+                    if let Some(guid) = effect_guid {
+                        let targets =
+                            match self.evaluate(id, node, field(&node.fields, "m_targets"), caller)
+                            {
+                                Some(Value::Array(items)) => items
+                                    .into_iter()
+                                    .filter_map(|v| match v {
+                                        Value::Entity(e) if script_expr::valid_entity(e) => Some(e),
+                                        _ => None,
+                                    })
+                                    .collect(),
+                                Some(Value::Entity(e)) if script_expr::valid_entity(e) => vec![e],
+                                _ => vec![site.entity],
+                            };
+                        let _ = self
+                            .world
+                            .emit_contact_effect(site, site.entity, guid, &targets);
+                    }
+                    self.follow(id, node, "m_outPlug", caller, depth)?;
+                    return Ok(true);
+                }
+                "STU_100EF8C2" => {
+                    let _ = self.capture_frame_action(id, node);
+                    self.follow(id, node, "m_outPlug", caller, depth)?;
+                    return Ok(true);
+                }
+                "STU_9F3FE778" => {
+                    self.follow(id, node, "m_outPlug", None, depth)?;
+                    return Ok(true);
+                }
+                "STU_A90C5991" | "STU_A1DF3B2D" | "STU_D6EB7F8D" | "STU_74B41EA0"
+                | "STU_3218BAEB" | "STU_5EAA04BB" | "STU_DC33334B" | "STU_9D4A25D1"
+                | "STU_7EBA8E5E" | "STU_6E18DEA0" => {
+                    if node.remote >= 0 && node.is_networked() {
+                        let _ = self.capture_frame_action(id, node);
+                    }
+                    self.follow(id, node, "m_outPlug", caller, depth)?;
+                    return Ok(true);
+                }
+                _ => {}
             }
         }
         if !self.machine.strict {

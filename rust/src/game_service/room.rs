@@ -1384,12 +1384,29 @@ impl Room {
                 ) {
                     eprintln!("player {:08X} body swap rejected: {error}", viewer.entity);
                 }
+                let auto_hero = std::env::var("ORPHEUS_AUTO_HERO_GUID")
+                    .ok()
+                    .and_then(|raw| orpheus_core::HeroGuid::parse(&raw))
+                    .or_else(|| {
+                        (std::env::var_os("ORPHEUS_AUTO_PRACTICE").is_some()
+                            || std::env::var_os("ORPHEUS_AUTO_JOIN_CUSTOM").is_some())
+                        .then(|| {
+                            world
+                                .scene
+                                .heroes()
+                                .heroes()
+                                .min_by_key(|h| h.guid)
+                                .map(|h| orpheus_core::HeroGuid::new(h.guid))
+                        })
+                        .flatten()
+                    });
                 if let Err(error) = peer.world.advance_auto_practice_hero(
                     &mut world.scene,
                     &viewer,
                     tick,
                     player.quanta(),
                     now,
+                    auto_hero,
                 ) {
                     eprintln!(
                         "player {:08X} auto-practice spawn rejected: {error}",

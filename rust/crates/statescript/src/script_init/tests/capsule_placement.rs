@@ -6,9 +6,6 @@ struct PlacementWorld {
     requests: RefCell<Vec<CapsulePlacement>>,
 }
 impl World for PlacementWorld {
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
     fn position(&mut self, _: u32) -> Option<[f64; 3]> {
         Some([99.0; 3])
     }

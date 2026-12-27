@@ -195,6 +195,35 @@ pub(super) fn registered_state_for_subject(
         "STU_33A46033" if has_remote_state_slot() && is_projected_model_control(node) => {
             RegisteredClass::EntityControl
         }
+        "STU_33A46033"
+            if !node.server_only
+                && has_remote_state_slot()
+                && (flag("m_381879C1", true) || flag("m_381879C1", false))
+                && flag("m_7E42F868", true)
+                && (field(fields, "m_069FD7A5").is_null()
+                    || script_expr::native_shape(
+                        field(fields, "m_069FD7A5"),
+                        "STUConfigVarFloat",
+                        Some("m_value"),
+                    ))
+                && registered_state_fields_with(
+                    node,
+                    &[
+                        "m_069FD7A5",
+                        "m_381879C1",
+                        "m_3C443404",
+                        "m_72FD7742",
+                        "m_7E42F868",
+                        "m_8BF03679",
+                        "m_BF5B22B7",
+                        "m_C3E68133",
+                        "m_D82DB14B",
+                        "m_DFD8E2EA",
+                    ],
+                ) =>
+        {
+            RegisteredClass::EntityControl
+        }
         // The rigid variant registers a replicated control state. Its begin
         // plug supplies the motion action. It has no encounter-model claim.
         "STU_33A46033"
@@ -264,8 +293,8 @@ fn registered_state_fields_with(node: &Node, operands: &[&str]) -> bool {
             value.is_null()
                 || operands.contains(&name.as_str())
                 || match name.as_str() {
-                    "m_beginPlug" | "m_F198FD3A" | "m_onBeginPlug" | "m_onEndPlug"
-                    | "m_subgraphPlug" => true,
+                    "m_0B1AA8CA" | "m_beginPlug" | "m_F198FD3A" | "m_onBeginPlug"
+                    | "m_onEndPlug" | "m_subgraphPlug" => true,
                     "m_A2287776" | "m_AED90719" | "m_ADEB6E05" => {
                         value.as_bool() == Some(false) || value.as_u64() == Some(0)
                     }

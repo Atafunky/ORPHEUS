@@ -232,7 +232,20 @@ impl MineLane {
         if !authored_record {
             json["entities"] = json!({});
         }
-        let movers = MoverCatalog::default();
+        let movers = MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0000_0000_0000_0002,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ]);
         let ground = Arc::new(fixture_ground());
         let delivered = DeliveredMessages::default();
         let mut room = RoomSimulation::new(fixture_bots()).unwrap();
@@ -320,6 +333,7 @@ impl MineLane {
                 speed: 100.0,
                 lifetime: 1.0,
                 max_distance: None,
+                sticks_on_impact: false,
                 terrain_rebound: None,
                 terrain_radius: 0.0,
                 radius: 0.0,

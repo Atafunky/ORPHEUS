@@ -186,10 +186,6 @@ pub struct StateScriptWireDecoder {
 }
 
 impl StateScriptWireDecoder {
-    pub fn var_bindings(&self, var_id: u32) -> &[DecodedVarBinding] {
-        self.bindings.get(&var_id).map_or(&[], Vec::as_slice)
-    }
-
     pub fn has_binding(&self, var_id: u32) -> bool {
         self.bindings.get(&var_id).is_some_and(|v| !v.is_empty())
     }
@@ -368,13 +364,6 @@ impl StateScriptWireDecoder {
         match self.values.get(&var_id)? {
             Value::Bool(b) => Some(*b),
             Value::Integer(i) => Some(*i != 0),
-            _ => None,
-        }
-    }
-
-    pub fn int_var(&self, var_id: u32) -> Option<i64> {
-        match self.values.get(&var_id)? {
-            Value::Integer(i) => Some(*i),
             _ => None,
         }
     }

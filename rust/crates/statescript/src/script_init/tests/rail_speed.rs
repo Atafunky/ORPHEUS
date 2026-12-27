@@ -13,7 +13,7 @@ struct RailWorld {
 }
 
 impl World for RailWorld {
-    fn admits_rail_speed(&self, site: Site) -> bool {
+    fn has_rail_speed(&self, site: Site) -> bool {
         self.binding == Some(site)
     }
 

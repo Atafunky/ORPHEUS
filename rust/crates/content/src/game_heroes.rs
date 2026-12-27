@@ -12,63 +12,29 @@ use orpheus_core::parse_guid;
 pub const SOLDIER: u64 = 0x02e0_0000_0000_006e;
 pub const CASSIDY: u64 = 0x02e0_0000_0000_0042;
 
-/// Canonical normalized English names for the 32 retail Overwatch 1.74 heroes.
-/// Used as a fallback by [`HeroCatalog::find_hero`] when the active runtime pack
-/// was extracted in a non-English locale (such as `zhCN`).
-const RETAIL_ENGLISH_HEROES: &[(u64, &str)] = &[
-    (0x02e0_0000_0000_0002, "reaper"),
-    (0x02e0_0000_0000_0003, "tracer"),
-    (0x02e0_0000_0000_0004, "mercy"),
-    (0x02e0_0000_0000_0005, "hanzo"),
-    (0x02e0_0000_0000_0006, "torbjorn"),
-    (0x02e0_0000_0000_0007, "reinhardt"),
-    (0x02e0_0000_0000_0008, "pharah"),
-    (0x02e0_0000_0000_0009, "winston"),
-    (0x02e0_0000_0000_000a, "widowmaker"),
-    (0x02e0_0000_0000_0015, "bastion"),
-    (0x02e0_0000_0000_0016, "symmetra"),
-    (0x02e0_0000_0000_0020, "zenyatta"),
-    (0x02e0_0000_0000_0029, "genji"),
-    (0x02e0_0000_0000_0040, "roadhog"),
-    (0x02e0_0000_0000_0042, "cassidy"),
-    (0x02e0_0000_0000_0065, "junkrat"),
-    (0x02e0_0000_0000_0068, "zarya"),
-    (0x02e0_0000_0000_006e, "soldier76"),
-    (0x02e0_0000_0000_0079, "lucio"),
-    (0x02e0_0000_0000_007a, "dva"),
-    (0x02e0_0000_0000_00dd, "mei"),
-    (0x02e0_0000_0000_012e, "sombra"),
-    (0x02e0_0000_0000_012f, "doomfist"),
-    (0x02e0_0000_0000_013b, "ana"),
-    (0x02e0_0000_0000_013e, "orisa"),
-    (0x02e0_0000_0000_0195, "brigitte"),
-    (0x02e0_0000_0000_01a2, "moira"),
-    (0x02e0_0000_0000_01ca, "wreckingball"),
-    (0x02e0_0000_0000_0200, "ashe"),
-    (0x02e0_0000_0000_0206, "echo"),
-    (0x02e0_0000_0000_0221, "baptiste"),
-    (0x02e0_0000_0000_023b, "sigma"),
-];
-
 pub const WRECKING_BALL: u64 = 0x02e0_0000_0000_01ca;
 pub const TRACER: u64 = 0x02e0_0000_0000_0003;
-
-/// Return the canonical normalized English slug for a retail Overwatch 1.74 hero GUID.
-pub fn hero_slug(guid: u64) -> Option<&'static str> {
-    RETAIL_ENGLISH_HEROES
-        .iter()
-        .find_map(|&(id, slug)| (id == guid).then_some(slug))
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Hero {
     pub guid: u64,
     pub name: String,
+    pub en_name: Option<String>,
     pub role: String,
     pub body: u64,
 }
 
 impl Hero {
+    /// Strongly typed hero GUID for logic indexing (never compare display names).
+    pub fn hero_guid(&self) -> orpheus_core::HeroGuid {
+        orpheus_core::HeroGuid::new(self.guid)
+    }
+
+    /// Opaque localized display label for user-facing output only.
+    pub fn display_name(&self) -> orpheus_core::LocalizedText {
+        orpheus_core::LocalizedText::new(self.name.clone())
+    }
+
     /// Role queue numbers carried by the game participant component.
     pub fn role_number(&self) -> Option<u8> {
         match self.role.as_str() {
@@ -102,20 +68,31 @@ impl HeroCatalog {
                 Hero {
                     guid,
                     name: row.name,
+                    en_name: row.en_name,
                     role: row.role,
                     body: required_guid(&row.body)?,
                 },
             );
         }
-        let by_name = heroes
-            .values()
-            .map(|hero| (plain(&hero.name), hero.guid))
-            .collect();
+        let mut by_name = HashMap::with_capacity(heroes.len() * 2);
+        for hero in heroes.values() {
+            by_name.insert(plain(&hero.name), hero.guid);
+            if let Some(en) = hero.en_name.as_deref() {
+                let normalized = plain(en);
+                if !normalized.is_empty() {
+                    by_name.entry(normalized).or_insert(hero.guid);
+                }
+            }
+        }
         Ok(Self { heroes, by_name })
     }
 
     pub fn get(&self, guid: u64) -> Option<&Hero> {
         self.heroes.get(&guid)
+    }
+
+    pub fn by_hero_guid(&self, guid: orpheus_core::HeroGuid) -> Option<&Hero> {
+        self.heroes.get(&guid.raw())
     }
 
     pub fn heroes(&self) -> impl Iterator<Item = &Hero> + '_ {
@@ -136,20 +113,8 @@ impl HeroCatalog {
             .by_name
             .iter()
             .filter(|(name, _)| name.starts_with(&wanted));
-        if let (Some((_, &guid)), None) = (starts.next(), starts.next()) {
-            return self.get(guid);
-        }
-        if let Some(&(guid, _)) = RETAIL_ENGLISH_HEROES
-            .iter()
-            .find(|&&(guid, name)| name == wanted && self.heroes.contains_key(&guid))
-        {
-            return self.get(guid);
-        }
-        let mut english_starts = RETAIL_ENGLISH_HEROES
-            .iter()
-            .filter(|&&(guid, name)| name.starts_with(&wanted) && self.heroes.contains_key(&guid));
-        match (english_starts.next(), english_starts.next()) {
-            (Some(&(guid, _)), None) => self.get(guid),
+        match (starts.next(), starts.next()) {
+            (Some((_, &guid)), None) => self.get(guid),
             _ => self.get(hex_guid(text)?),
         }
     }
@@ -158,6 +123,8 @@ impl HeroCatalog {
 #[derive(Deserialize)]
 struct RawHero {
     name: String,
+    #[serde(default)]
+    en_name: Option<String>,
     #[serde(rename = "class")]
     role: String,
     body: String,
@@ -226,8 +193,8 @@ mod tests {
     fn localized_retail_heroes_also_resolve_canonical_english_names() {
         let catalog = HeroCatalog::from_json(
             r#"{
-            "0x02E0000000000042": {"name":"卡西迪","class":"Damage","body":"0x04000000000002B2"},
-            "0x02E0000000000002": {"name":"死神","class":"Damage","body":"0x0400000000000022"}
+            "0x02E0000000000042": {"name":"卡西迪","en_name":"Cassidy","class":"Damage","body":"0x04000000000002B2"},
+            "0x02E0000000000002": {"name":"死神","en_name":"Reaper","class":"Damage","body":"0x0400000000000022"}
         }"#,
         )
         .unwrap();

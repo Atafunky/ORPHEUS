@@ -42,7 +42,7 @@ const ALL_QUEUES: [Queue; 6] = [
 /// Whether `profile` qualifies for Top 500 in `queue`.
 pub fn on_board(profile: &Profile, queue: Queue) -> io::Result<bool> {
     Ok(profile.sms_protect
-        && rating_of(profile, queue)? >= RATING_NEEDED
+        && rating_of(profile, queue)?.is_some_and(|r| r >= RATING_NEEDED)
         && wins_of(profile, queue)? >= WINS_NEEDED)
 }
 
@@ -61,7 +61,9 @@ pub fn leaderboard_places(
                 continue;
             }
             if on_board(profile, queue)? {
-                board.push((rating_of(profile, queue)?, account_lo));
+                if let Some(rating) = rating_of(profile, queue)? {
+                    board.push((rating, account_lo));
+                }
             }
         }
         board.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
@@ -195,7 +197,9 @@ pub fn leaderboard_page(
             if !on_board(profile, queue)? {
                 continue;
             }
-            let rating = rating_of(profile, queue)?;
+            let Some(rating) = rating_of(profile, queue)? else {
+                continue;
+            };
             if let Some(existing) = best.iter_mut().find(|row| row.0.eq_ignore_ascii_case(name)) {
                 if rating > existing.1 {
                     *existing = (name, rating, card, role_guid, profile, identity);

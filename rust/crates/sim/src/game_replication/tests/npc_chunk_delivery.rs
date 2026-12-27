@@ -174,7 +174,16 @@ fn scripted_respawn_admits_owner_movement_and_weapon_contact_at_the_same_ack() {
     let mut simulation = RoomSimulation::new(vec![replacement_bot]).unwrap();
     simulation.enable_movement_contacts(
         false,
-        Arc::new(crate::mover_settings::MoverCatalog::default()),
+        Arc::new(crate::mover_settings::MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ])),
     );
     simulation.prepare_movement_frame(tick).unwrap();
     let contacts = simulation.movement_contact_frame().unwrap();

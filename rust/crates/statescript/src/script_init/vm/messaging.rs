@@ -323,7 +323,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return Ok(false);
                 }
             }
-            Value::Array(targets) if self.world.admits_generic_player_runtime(site) => {
+            Value::Array(targets) => {
                 let Some(params) = self.play_parameters(id, node)? else {
                     return Ok(false);
                 };
@@ -350,8 +350,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         if target == site.entity {
                             self.start_loaded_script(site, &request)?;
                             let _ = self.world.play_script(site, target, request);
-                        } else {
-                            let _ = self.world.play_script(site, target, request);
+                        } else if !self.world.play_script(site, target, request) {
+                            self.report(
+                                site,
+                                Issue::UnsupportedField("PlayScript target component"),
+                            );
+                            return Ok(false);
                         }
                     }
                 }
@@ -391,7 +395,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return Ok(None);
             };
             let Value::Array(mut pending) = value else {
-                params.push((parameter, value));
+                let wrapped = if matches!(value, Value::Vector(_)) {
+                    Value::Array(vec![value])
+                } else {
+                    value
+                };
+                params.push((parameter, wrapped));
                 continue;
             };
             let mut values = Vec::new();
@@ -702,19 +711,41 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        if self.machine.snapshot.instances[&id].parent.is_none()
-            || !is_self_target(node, "m_targets")
-            || !script_expr::native_shape(
-                field(&node.fields, "m_69F4B52C"),
-                "STU_9DB46B98",
-                Some("m_6525E98B"),
-            )
-            || node
-                .field("m_69F4B52C.m_6525E98B")
-                .is_some_and(|value| !value.is_null())
+        if !script_expr::native_shape(
+            field(&node.fields, "m_69F4B52C"),
+            "STU_9DB46B98",
+            Some("m_6525E98B"),
+        ) || node
+            .field("m_69F4B52C.m_6525E98B")
+            .is_some_and(|value| !value.is_null())
         {
             self.report(site, Issue::UnsupportedField("phase script scope"));
             return Ok(());
+        }
+        if !is_self_target(node, "m_targets") {
+            let Some(target) = self.evaluate(id, node, field(&node.fields, "m_targets"), None)
+            else {
+                return Ok(());
+            };
+            let owner = self.world.related_entity(
+                site,
+                crate::script_expr::EntityRelation::OwningController,
+                site.entity,
+            );
+            let targets_self = match target {
+                Value::Null | Value::Entity(0) => return Ok(()),
+                Value::Array(items) if items.is_empty() => return Ok(()),
+                Value::Entity(entity) => entity == site.entity || Some(entity) == owner,
+                Value::Array(items) => items.iter().any(|v| {
+                    *v == Value::Entity(site.entity)
+                        || owner.is_some_and(|o| *v == Value::Entity(o))
+                }),
+                _ => false,
+            };
+            if !targets_self {
+                self.report(site, Issue::UnsupportedField("phase script scope"));
+                return Ok(());
+            }
         }
         let Some(Value::Asset(guid)) =
             self.evaluate(id, node, field(&node.fields, "m_script"), None)
@@ -903,7 +934,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         for entity in entities {
             self.spend("game message routing")?;
             if entity == site.entity {
-                self.world.observe_local_game_message(site, message);
+                let _observed = self.world.observe_local_game_message(site, message);
                 if self
                     .world
                     .route_local_game_message(site, message, &parameters)

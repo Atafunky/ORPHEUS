@@ -5,11 +5,11 @@ use std::collections::{BTreeSet, VecDeque};
 use crate::{
     collision_scene::CollisionScene,
     mover_settings::MoverSettings,
-    navigation::{self, DEFAULT_NAV_CATEGORY},
+    navigation,
     script_init::{Component, InitFault, SpawnSearch, SpawnSearchKey},
 };
 
-const CATEGORY: u16 = DEFAULT_NAV_CATEGORY;
+const CATEGORY: u16 = orpheus_physics::surface_mask::MOVER_CATEGORY;
 const STEP_UP: f64 = 0.6;
 const STEP: f64 = 0.25;
 const STEP_BUDGET: usize = 320;

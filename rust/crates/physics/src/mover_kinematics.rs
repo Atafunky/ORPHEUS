@@ -251,13 +251,8 @@ impl VelocityStep<'_> {
             )
         };
         let speed = length(x, z);
-        let brake_ref = if grounded && data.run_forward <= 0.01 {
-            self.base.run_forward
-        } else {
-            data.run_forward
-        };
-        let rate =
-            base * brake_ref + (speed - base_speed).max(0.0) * per_speed * self.base.run_forward;
+        let rate = base * self.base.run_forward
+            + (speed - base_speed).max(0.0) * per_speed * self.base.run_forward;
         let slow = speed.min(self.dt * rate);
         if speed * speed > EPSILON && slow > 0.0 {
             x -= x / speed * slow;
@@ -467,7 +462,7 @@ mod tests {
         for (i, guid) in raw.keys().enumerate() {
             let guid = orpheus_core::parse_guid(guid).unwrap();
             digest.update(guid.to_le_bytes());
-            let base = movers.for_body(Some(guid));
+            let base = movers.require_for_body(guid).unwrap();
             for n in 0..192 {
                 let seed = n + i;
                 let mut timeline = ModifierTimeline::default();

@@ -12,14 +12,17 @@ use std::{
 use orpheus_casc::{BuildInfo, install_root};
 
 use crate::{
-    Install, MANIFEST, NoopProgress, ProgressSink, Result, asset_error, build_with_progress,
-    install::detect_preferred_locales, locate_client_program,
+    DERIVATIONS, Install, MANIFEST, NoopProgress, ProgressSink, Result, asset_error,
+    build_incremental_with_progress,
+    install::detect_preferred_locales,
+    locate_client_program,
+    state::{self, DerivedState},
 };
 
 /// Target retail build number.
 pub const BUILD: &str = "104319";
 /// Monotonic format version for documentation/changelogs.
-pub const DERIVATIONS_VERSION: u32 = 4;
+pub const DERIVATIONS_VERSION: u32 = 5;
 /// SHA-256 prefix over the library sources of `assets`, `casc`, and `stu`.
 pub const DERIVATIONS_KEY: &str = env!("ORPHEUS_DERIVATIONS_KEY");
 pub const STAMP: &str = "derived.txt";
@@ -34,6 +37,8 @@ pub struct PackStatus {
     pub locale: String,
     pub speech_locale: String,
     pub rebuilt: bool,
+    pub updated_derivations: usize,
+    pub total_derivations: usize,
 }
 
 /// Default per-user ORPHEUS data root (`%LOCALAPPDATA%\ORPHEUS` on Windows,
@@ -181,7 +186,23 @@ pub fn ensure_pack_with_progress(
         return Ok(());
     }
     let opened = Install::open(install, locale)?;
-    write_fresh_pack(&opened, parent, &name, pack, &expected, sink)
+    let (version, key) = read_build_identity(install)?;
+    if let Some(prev_state) = state::load(pack).filter(|s| {
+        s.is_compatible(
+            &version,
+            &key,
+            opened.locale(),
+            opened.speech_locale(),
+            DERIVATIONS_VERSION,
+        )
+    }) {
+        update_pack_incremental(&opened, pack, &version, &key, &prev_state, &expected, sink)?;
+        return Ok(());
+    }
+    write_fresh_pack(
+        &opened, parent, &name, pack, &version, &key, &expected, sink,
+    )?;
+    Ok(())
 }
 
 /// Ensure `pack` is derived and up to date for `install`, automatically resolving
@@ -214,6 +235,8 @@ pub fn ensure_pack_auto_with_progress(
             locale,
             speech_locale,
             rebuilt: false,
+            updated_derivations: 0,
+            total_derivations: DERIVATIONS.len(),
         });
     }
     let (Some(parent), Some(name)) = (pack.parent(), pack.file_name()) else {
@@ -233,6 +256,8 @@ pub fn ensure_pack_auto_with_progress(
             locale,
             speech_locale,
             rebuilt: false,
+            updated_derivations: 0,
+            total_derivations: DERIVATIONS.len(),
         });
     }
     let opened = match preferred_locale {
@@ -243,23 +268,65 @@ pub fn ensure_pack_auto_with_progress(
         }
     };
     let expected = format_stamp(&version, &key, opened.locale(), opened.speech_locale());
-    write_fresh_pack(&opened, parent, &name, pack, &expected, sink)?;
+    let updated_derivations = if let Some(prev_state) = state::load(pack).filter(|s| {
+        s.is_compatible(
+            &version,
+            &key,
+            opened.locale(),
+            opened.speech_locale(),
+            DERIVATIONS_VERSION,
+        )
+    }) {
+        update_pack_incremental(&opened, pack, &version, &key, &prev_state, &expected, sink)?
+    } else {
+        write_fresh_pack(
+            &opened, parent, &name, pack, &version, &key, &expected, sink,
+        )?
+    };
     Ok(PackStatus {
         pack: pack.to_path_buf(),
         locale: opened.locale().to_owned(),
         speech_locale: opened.speech_locale().to_owned(),
         rebuilt: true,
+        updated_derivations,
+        total_derivations: DERIVATIONS.len(),
     })
 }
 
+fn update_pack_incremental(
+    opened: &Install,
+    pack: &Path,
+    version: &str,
+    build_config: &str,
+    prev_state: &DerivedState,
+    expected_stamp: &str,
+    sink: &dyn ProgressSink,
+) -> Result<usize> {
+    let summary = build_incremental_with_progress(opened, pack, Some(prev_state), false, sink)?;
+    let new_state = DerivedState::new(
+        version,
+        build_config,
+        opened.locale(),
+        opened.speech_locale(),
+        DERIVATIONS_VERSION,
+        summary.derivation_records,
+    );
+    state::save_atomic(pack, &new_state)?;
+    state::write_atomic_bytes(&pack.join(STAMP), expected_stamp.as_bytes())?;
+    Ok(summary.updated_derivations.len())
+}
+
+#[allow(clippy::too_many_arguments)]
 fn write_fresh_pack(
     opened: &Install,
     parent: &Path,
     name: &str,
     pack: &Path,
+    version: &str,
+    build_config: &str,
     expected_stamp: &str,
     sink: &dyn ProgressSink,
-) -> Result<()> {
+) -> Result<usize> {
     let prefix = format!("{name}.new.");
     for entry in fs::read_dir(parent)? {
         let entry = entry?;
@@ -269,11 +336,20 @@ fn write_fresh_pack(
     }
     let fresh = parent.join(format!("{prefix}{}", std::process::id()));
     fs::create_dir_all(&fresh)?;
-    build_with_progress(opened, &fresh, sink)?;
-    fs::write(fresh.join(STAMP), expected_stamp)?;
+    let summary = build_incremental_with_progress(opened, &fresh, None, true, sink)?;
+    let new_state = DerivedState::new(
+        version,
+        build_config,
+        opened.locale(),
+        opened.speech_locale(),
+        DERIVATIONS_VERSION,
+        summary.derivation_records,
+    );
+    state::save_atomic(&fresh, &new_state)?;
+    state::write_atomic_bytes(&fresh.join(STAMP), expected_stamp.as_bytes())?;
     remove_folder(pack)?;
     fs::rename(&fresh, pack)?;
-    Ok(())
+    Ok(summary.updated_derivations.len())
 }
 
 /// Check whether `pack/derived.txt` and `pack/manifest.json` already match the
@@ -357,7 +433,8 @@ fn matches_current_stamp(
     Some((locale.to_owned(), speech.to_owned()))
 }
 
-fn read_build_identity(install: &Path) -> Result<(String, String)> {
+/// Read the `(version, build_config_key)` identity from `<install>/.build.info`.
+pub fn read_build_identity(install: &Path) -> Result<(String, String)> {
     let root = install_root(install);
     let info = BuildInfo::read(root)
         .map_err(|error| asset_error(format!("{}: {error}", root.display())))?;
@@ -373,7 +450,8 @@ fn read_build_identity(install: &Path) -> Result<(String, String)> {
     Ok((version.to_owned(), key.to_owned()))
 }
 
-fn format_stamp(version: &str, key: &str, locale: &str, speech_locale: &str) -> String {
+/// Format the `derived.txt` stamp contents.
+pub fn format_stamp(version: &str, key: &str, locale: &str, speech_locale: &str) -> String {
     if speech_locale == locale {
         format!(
             "build {version}\nbuild config {key}\nlocale {locale}\nderivations {DERIVATIONS_VERSION}\ncode {DERIVATIONS_KEY}\n"

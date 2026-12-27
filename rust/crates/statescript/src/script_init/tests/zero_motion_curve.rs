@@ -12,9 +12,6 @@ impl World for CurveHost {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
     fn apply_velocity_impulse(&mut self, _: Site, _: u32, _: f64, delta: [f64; 3]) -> bool {
         self.impulses.push(delta);
         true

@@ -90,19 +90,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             StateKind::TargetSubScript { .. } => self.begin_target_subscript(key, node)?,
             StateKind::ConstantAccel => {
-                self.tick_constant_accel(key, node, 16)?;
                 self.register_tick(key, self.machine.now_ms);
             }
             StateKind::RailDrive => self.refresh_rail_speed(key, node),
             StateKind::WallClimb => {
-                if node.class == "STU_798B41F4"
-                    && configured(node, "m_BA4F8248")
-                    && configured(node, "m_24680BA9")
-                {
-                    self.tick_wall_ride_legacy(key, node, 16)?;
-                } else {
-                    self.tick_wall_climb(key, node)?;
-                }
+                self.tick_wall_climb(key, node)?;
                 self.register_tick(key, self.machine.now_ms);
             }
             StateKind::Grapple => self.begin_grapple(key, node)?,
@@ -117,8 +109,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             StateKind::RecallRewind => self.begin_recall_rewind(key, node)?,
             // The authored movement profile owns roll acceleration and friction.
             StateKind::BallRoll { .. } => {
-                let site = self.site(id, node);
-                let _ = self.world.set_ball_roll_state(site, true, 10.0);
                 self.register_tick(key, self.machine.now_ms);
             }
             StateKind::SpatialQuery => self.begin_spatial_query(key, node)?,
@@ -133,8 +123,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             StateKind::EntityAttach { .. } => self.begin_entity_attach(key, node)?,
             StateKind::ModifierControl { .. } => self.begin_modifier_control(key, node)?,
-            StateKind::KinematicsControl { mode } => {
-                self.begin_kinematics_control(key, node, mode)?
+            StateKind::FreeFlight => self.begin_free_flight(key, node)?,
+            StateKind::WallCollisionDetector => self.begin_wall_collision_detector(key, node)?,
+            StateKind::DirectionalDash => self.begin_directional_dash(key, node)?,
+            StateKind::SurfaceTargetControl => self.refresh_surface_target_control(key, node)?,
+            StateKind::MotionCurveControl => {
+                self.tick_motion_curve_control(key, node)?;
+                self.register_tick(key, self.machine.now_ms);
             }
             StateKind::YawSteer(_) => self.begin_yaw_steer(key, node)?,
             StateKind::CameraOrbit(_) => self.begin_camera_orbit(key, node)?,
@@ -148,11 +143,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.register_tick(key, self.machine.now_ms);
             }
             StateKind::EntityStatus { mode } => self.begin_entity_status(key, node, mode)?,
-            StateKind::UxPresenter => self.begin_ux_presenter(key, node)?,
             StateKind::SyncVars => self.begin_sync_vars(key, node)?,
-            StateKind::HeroOverride => self.begin_hero_override(key, node)?,
-            StateKind::AiTactic => self.begin_ai_tactic(key, node)?,
-            StateKind::FieldDrivenState => self.begin_field_driven_state(key, node, depth)?,
             StateKind::Shockwave { .. } => self.begin_shockwave(key, node)?,
             StateKind::PlacementSelector { .. } => self.begin_placement_selector(key, node)?,
             StateKind::SprayPlacement(_) => self.place_spray(key, node, depth)?,
@@ -177,7 +168,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return Ok(());
                 }
             }
-            StateKind::DeadeyeEffects => self.refresh_deadeye_effects(key, node)?,
             StateKind::GroundRay => self.refresh_ground_ray(key, node)?,
             StateKind::WitchStaffEffect | StateKind::WitchStaffHealing => {
                 self.register_tick(key, self.machine.now_ms)
@@ -251,8 +241,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 {
                     self.state_mut(key).expect("active damage filter").kind =
                         StateKind::OutgoingDamageFilter { registered: true };
-                } else if self.world.admits_generic_player_runtime(site) {
-                    self.begin_combat_mod(key, node)?;
                 } else {
                     self.report(site, Issue::UnsupportedField("outgoing damage filter"));
                 }
@@ -421,8 +409,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     && is_message_recipient_set(field(&node.fields, "m_target")) =>
             {
                 let site = self.site(id, node);
-                if self.world.admits_generic_player_runtime(site) {
+                let has_recipient_route = self.world.samples_room_publications()
+                    || self.world.supports_recipient_set_messages(site);
+                if !has_recipient_route {
+                    // A state-managed recipient set is a registration, not an
+                    // expression for the ordinary one-shot message path.
+                    self.report(site, Issue::UnsupportedMessageRegistration);
+                } else {
                     let targets_expr = field(field(&node.fields, "m_target"), "m_targets");
+                    let mut delivered_any = false;
+                    let mut saw_recipient = false;
                     if let Some(target_val) = self.evaluate(id, node, targets_expr, Some(key)) {
                         let recipients = match target_val {
                             Value::Array(items) => items,
@@ -434,7 +430,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                 for item in recipients {
                                     if let Value::Entity(entity) = item {
                                         if script_expr::valid_entity(entity) {
+                                            saw_recipient = true;
                                             if entity == self.machine.snapshot.entity {
+                                                delivered_any = true;
                                                 self.machine.queue_entries_from(
                                                     self.graphs,
                                                     None,
@@ -444,7 +442,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                                     self.machine.now_ms,
                                                 )?;
                                             } else {
-                                                let _ = self.world.queue_room_message(
+                                                delivered_any |= self.world.queue_room_message(
                                                     site,
                                                     entity,
                                                     RoomMessage {
@@ -459,10 +457,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             }
                         }
                     }
-                } else {
-                    // A state-managed recipient set is a registration, not an
-                    // expression for the ordinary one-shot message path.
-                    self.report(site, Issue::UnsupportedMessageRegistration);
+                    if !saw_recipient || !delivered_any {
+                        self.report(site, Issue::UnsupportedMessageRegistration);
+                    }
                 }
             }
             StateKind::SendMessage => {
@@ -498,9 +495,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 if node.class == "STU_2F4E2E3F"
                     && field(&node.fields, "m_B7A3CF78").is_null()
                     && !field(&node.fields, "m_48A8CDEC").is_null()
-                    && self
-                        .world
-                        .admits_generic_player_runtime(self.site(id, node))
                 {
                     self.follow(id, node, "m_A70DB860", Some(key), depth)?;
                 }
@@ -520,12 +514,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             StateKind::WeaponVolley { .. } => self.begin_volley(key, node, depth)?,
             StateKind::ClientPulse { .. } => {
-                if self
-                    .world
-                    .admits_generic_player_runtime(self.site(id, node))
-                {
-                    self.follow(id, node, "m_B6A27F9A", Some(key), depth)?;
-                }
+                self.follow(id, node, "m_B6A27F9A", Some(key), depth)?;
             }
             StateKind::Plain
             | StateKind::ProjectedSelfSend
@@ -536,36 +525,39 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             | StateKind::RollMovementParameter
             | StateKind::AiWeaponFire(_) => (),
         }
-        if self
-            .world
-            .admits_generic_player_runtime(self.site(id, node))
+        if node.class == "STU_54FEB21C"
+            && timed_graph_duration.is_none()
+            && node.links("m_subgraphPlug").next().is_none()
+            && (node
+                .links("m_onFinishedPlug")
+                .any(|(_, plug)| plug == "m_inPlug")
+                || node
+                    .links("m_onEndPlug")
+                    .any(|(_, plug)| plug == "m_inPlug"))
         {
-            if node.class == "STU_54FEB21C"
-                && timed_graph_duration.is_none()
-                && (node.links("m_onFinishedPlug").next().is_some()
-                    || node.links("m_onEndPlug").next().is_some()
-                    || field(&node.fields, "m_0B1AA8CA").is_null())
+            self.post(id, Event::Finish(key.raw))?;
+        } else if node.class == "STU_CA861E44" {
+            let site = self.site(id, node);
+            if let Some(Value::Entity(target)) =
+                self.evaluate(id, node, field(&node.fields, "m_C98661CF"), Some(key))
             {
-                self.post(id, Event::Finish(key.raw))?;
-            } else if node.class == "STU_CA861E44" {
-                let site = self.site(id, node);
-                if let Some(Value::Entity(target)) =
-                    self.evaluate(id, node, field(&node.fields, "m_C98661CF"), Some(key))
-                {
-                    if script_expr::valid_entity(target) {
-                        let _ = self.world.request_possess_entity(site, target);
-                    }
+                if script_expr::valid_entity(target) {
+                    let _ = self.world.request_possess_entity(site, target);
                 }
-            } else if node.class == "STU_BD02E168" {
-                self.follow(id, node, "m_5B10D01F", Some(key), depth)?;
             }
+        } else if node.class == "STU_BD02E168"
+            && !is_client_subgraph_controller(self.graph(id), node)
+        {
+            self.follow(id, node, "m_5B10D01F", Some(key), depth)?;
         }
         self.follow(id, node, "m_onBeginPlug", Some(key), depth)?;
         if start_subgraph {
             self.follow(id, node, "m_subgraphPlug", Some(key), depth)?;
         }
-        if matches!(kind, StateKind::GenericTrackedTargets)
-            && !self.should_try_tracked_targets_transition(key, node)
+        if matches!(
+            kind,
+            StateKind::TrackedTargets | StateKind::GenericTrackedTargets
+        ) && !self.should_try_tracked_targets_transition(key, node)
         {
             return Ok(());
         }

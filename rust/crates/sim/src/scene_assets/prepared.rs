@@ -25,6 +25,7 @@ pub struct PreparedScene {
     pub(super) combat_rays: Arc<CollisionScene>,
     pub(super) combat_sweeps: Option<Arc<ContactWorld>>,
     pub(super) contacts: Option<Arc<ContactWorld>>,
+    pub(super) navigation: Option<Arc<orpheus_physics::nav_pathfinding::NavigationWorld>>,
     pub(super) breakables: Arc<crate::collision_scene::BreakableState>,
     pub(super) fracture_zones: Arc<BTreeMap<u32, (u16, u8)>>,
     pub(super) controller: Controller,
@@ -82,7 +83,22 @@ impl PreparedScene {
 
     #[cfg(any(test, feature = "test-support"))]
     pub fn fixture_for_owner_admission_with_bots(heroes: HeroCatalog, bots: Vec<Bot>) -> Self {
+        let mut mover_entries: Vec<_> = heroes
+            .heroes()
+            .map(|hero| (hero.body, crate::mover_settings::MoverSettings::default()))
+            .collect();
+        mover_entries.push((
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ));
+        for bot in &bots {
+            mover_entries.push((
+                bot.spawn.body,
+                crate::mover_settings::MoverSettings::default(),
+            ));
+        }
         let mut scene = Self::fixture_for_bots(bots);
+        scene.movers = Arc::new(MoverCatalog::with_entries(mover_entries));
         scene.contacts = Some(Arc::new(ContactWorld::new(Vec::new()).unwrap()));
         scene.controller = Controller::fixture_for_owner_admission();
         let stats = PlayerStats::default();
@@ -90,6 +106,24 @@ impl PreparedScene {
             StatsCatalog::default().component(&stats, scene.map.mode_guid, None, None);
         scene.heroes = Arc::new(heroes);
         scene
+    }
+
+    #[cfg(test)]
+    pub fn fixture_set_navigation(
+        &mut self,
+        navigation: orpheus_physics::nav_pathfinding::NavigationWorld,
+    ) {
+        self.navigation = Some(Arc::new(navigation));
+    }
+
+    #[cfg(test)]
+    pub fn fixture_set_movers(&mut self, movers: MoverCatalog) {
+        self.movers = Arc::new(movers);
+    }
+
+    #[cfg(test)]
+    pub fn fixture_movers(&self) -> Arc<MoverCatalog> {
+        Arc::clone(&self.movers)
     }
 
     #[cfg(test)]
@@ -162,6 +196,16 @@ impl PreparedScene {
         };
         let ground = Arc::new(CollisionScene::movement_probe(&cache, &BTreeSet::new()).unwrap());
         let breakables = Arc::new(crate::collision_scene::BreakableState::new());
+        let mut mover_entries = vec![(
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        )];
+        for bot in &bots {
+            mover_entries.push((
+                bot.spawn.body,
+                crate::mover_settings::MoverSettings::default(),
+            ));
+        }
         Self {
             junkenstein_validation: None,
             map: GameMap::practice_range(),
@@ -172,6 +216,7 @@ impl PreparedScene {
             combat_sweeps: None,
             ground,
             contacts: None,
+            navigation: None,
             breakables,
             fracture_zones: Arc::default(),
             controller: Controller::fixture_for_test(),
@@ -183,7 +228,7 @@ impl PreparedScene {
             },
             simulation: RoomSimulation::new(bots).unwrap(),
             scripted_bots: 0,
-            movers: Arc::new(MoverCatalog::default()),
+            movers: Arc::new(MoverCatalog::with_entries(mover_entries)),
             hurt_volumes: Arc::new(HurtVolumeCatalog::default()),
             heroes: Arc::new(HeroCatalog::default()),
             pools: Arc::new(PoolCatalog::default()),
@@ -304,8 +349,8 @@ impl PreparedScene {
     ) -> io::Result<Mover> {
         let contacts = self
             .simulation
-            .payload_contact_world()
-            .or(self.contacts.as_ref())
+            .active_contact_world()
+            .or_else(|| self.contacts.clone())
             .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::Unsupported,
@@ -313,8 +358,8 @@ impl PreparedScene {
                 )
             })?;
         let mut mover = Mover::new(
-            *self.movers.for_body(Some(body)),
-            Arc::clone(contacts),
+            *self.movers.require_for_body(body)?,
+            contacts,
             position,
             yaw,
             mover_category(&self.map, team),
@@ -360,7 +405,7 @@ impl PreparedScene {
         let Some(factory) = &self.owner_body_factory else {
             return Ok(None);
         };
-        let mut setup = self.owner_body_setup(spawn.controller, hero.body);
+        let mut setup = self.owner_body_setup(spawn.controller, hero.body)?;
         setup.is_transfer_spawn = is_transfer_spawn;
         let runtime = factory(hero, spawn, setup)?;
         if let Some(runtime) = &runtime {
@@ -370,14 +415,14 @@ impl PreparedScene {
         Ok(runtime)
     }
 
-    pub(super) fn owner_body_setup(&self, owner: u32, body: u64) -> OwnerBodySetup {
-        OwnerBodySetup {
+    pub(super) fn owner_body_setup(&self, owner: u32, body: u64) -> io::Result<OwnerBodySetup> {
+        Ok(OwnerBodySetup {
             team_member_counts: self.simulation.team_member_counts(),
             spatial_frame: self.simulation.owner_startup_spatial_frame(owner),
             room_activity: Some(self.owner_room_activity()),
-            mover_settings: *self.movers.for_body(Some(body)),
+            mover_settings: *self.movers.require_for_body(body)?,
             is_transfer_spawn: false,
-        }
+        })
     }
 
     pub fn owner_room_activity(&self) -> OwnerRoomActivity {
@@ -767,7 +812,10 @@ impl PreparedScene {
         tick: u32,
         heroes: impl IntoIterator<Item = u64>,
     ) -> Result<(), CombatError> {
-        let spawn_mover = self.movers.for_body(Some(0x0400_0000_0000_16be));
+        let spawn_mover = self
+            .movers
+            .require_for_body(0x0400_0000_0000_16be)
+            .map_err(CombatError::ObjectiveContacts)?;
         self.simulation
             .step_encounter(&self.ground, spawn_mover, tick, heroes)
     }
@@ -875,6 +923,7 @@ impl PreparedScene {
                 self.contacts.as_ref(),
             )
             .with_combat_geometry(&self.combat_rays, self.combat_sweeps.as_ref())
+            .with_navigation(self.navigation.as_deref())
             .with_breakables(&self.breakables)
             .with_hurt_volumes(&self.hurt_volumes),
         )
@@ -901,6 +950,7 @@ impl PreparedScene {
         let movers = &self.movers;
         let world = self.contacts.as_ref();
         let queries = BotQueries::new(map.free_for_all, movers, &self.ground, world)
+            .with_navigation(self.navigation.as_deref())
             .with_breakables(&self.breakables);
         let mut rejoin_budget = 1usize;
         self.simulation.for_each_body_mut(|bot| {
@@ -914,14 +964,24 @@ impl PreparedScene {
             let category = mover_category(map, bot.spawn.team);
             let mut ground = ground_height(floor, category);
             if let Some(world) = world.filter(|_| !bot.has_collision()) {
-                let settings = movers.for_body(Some(bot.spawn.body));
-                bot.attach_collision(settings, Arc::clone(world), category, &mut ground);
-                bot.set_breakables(Arc::clone(&self.breakables));
+                if let Some(settings) = movers.for_body(bot.spawn.body) {
+                    bot.attach_collision(settings, Arc::clone(world), category, &mut ground);
+                    bot.set_breakables(Arc::clone(&self.breakables));
+                }
             }
             if combat_motion {
-                let settings = movers.for_body(Some(bot.spawn.body));
-                if bot.step_combat_motion(tick, settings, &mut ground) {
-                    return;
+                if let Some(settings) = movers.for_body(bot.spawn.body) {
+                    match bot.step_combat_motion(tick, settings, &mut ground) {
+                        Ok(true) => return,
+                        Ok(false) => {}
+                        Err(error) => {
+                            eprintln!(
+                                "Combat motion for bot {:08x} stopped at frame {tick}: {error}",
+                                bot.entity
+                            );
+                            return;
+                        }
+                    }
                 }
             }
             if rejoin_budget > 0 && queries.rejoin_patrol(bot, tick, category) {
@@ -958,4 +1018,41 @@ impl PreparedScene {
         updates.extend(self.simulation.initial_creates()?);
         Ok(updates)
     }
+}
+
+pub(super) fn find_default_practice_target_hero(graphs: &GraphStore) -> Option<u64> {
+    fn json_has_var_id(v: &serde_json::Value, id: u64) -> bool {
+        match v {
+            serde_json::Value::Object(m) => {
+                m.get("m_identifier").and_then(|x| x.as_u64()) == Some(id)
+                    || m.values().any(|c| json_has_var_id(c, id))
+            }
+            serde_json::Value::Array(a) => a.iter().any(|c| json_has_var_id(c, id)),
+            _ => false,
+        }
+    }
+    fn json_find_stu_hero(v: &serde_json::Value) -> Option<u64> {
+        match v {
+            serde_json::Value::Object(m) => {
+                let cls = m
+                    .get("$")
+                    .or_else(|| m.get("class"))
+                    .and_then(|c| c.as_str());
+                if cls == Some("STU_4867E869") {
+                    let s = m.get("m_hero")?.as_str()?;
+                    return u64::from_str_radix(s.trim_start_matches("0x"), 16).ok();
+                }
+                m.values().find_map(json_find_stu_hero)
+            }
+            serde_json::Value::Array(a) => a.iter().find_map(json_find_stu_hero),
+            _ => None,
+        }
+    }
+    graphs.graphs().find_map(|g| {
+        g.nodes
+            .iter()
+            .any(|n| json_has_var_id(&n.fields, 25456))
+            .then_some(())?;
+        g.nodes.iter().find_map(|n| json_find_stu_hero(&n.fields))
+    })
 }

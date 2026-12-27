@@ -65,51 +65,62 @@ pub fn derive_with_progress(
         .collect();
     let total = chunks.len().max(1);
     progress.report(0, total, "0x12 nav chunks");
-    let mut outputs = Vec::new();
-    for (idx, chunk) in chunks.into_iter().enumerate() {
-        let index = chunk & 0xFFFF_FFFF;
-        let data = install.raw(chunk)?;
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let per_chunk: Vec<Vec<Output>> = crate::parallel::parallel_try_map_ordered(
+        &chunks,
+        |_idx, &chunk| -> Result<Vec<Output>> {
+            let index = chunk & 0xFFFF_FFFF;
+            let data = install.raw(chunk)?;
+            let mut local = Vec::with_capacity(2);
 
-        if let Some((blocks, keys)) = parse_ai_cells(&data)
-            .map_err(|reason| asset_error(format!("{}: {reason}", guid_name(chunk))))?
-        {
-            let mut bytes = AI_CELL_MAGIC.to_vec();
-            bytes.extend_from_slice(&count_u32(blocks.len()));
-            for block in &blocks {
-                bytes.extend_from_slice(&count_u32(block.len()));
-                bytes.extend_from_slice(block);
+            if let Some((blocks, keys)) = parse_ai_cells(&data)
+                .map_err(|reason| asset_error(format!("{}: {reason}", guid_name(chunk))))?
+            {
+                let mut bytes = AI_CELL_MAGIC.to_vec();
+                bytes.extend_from_slice(&count_u32(blocks.len()));
+                for block in &blocks {
+                    bytes.extend_from_slice(&count_u32(block.len()));
+                    bytes.extend_from_slice(block);
+                }
+                bytes.extend_from_slice(&count_u32(keys.len()));
+                for (key, block) in keys {
+                    bytes.extend_from_slice(&key.to_le_bytes());
+                    bytes.extend_from_slice(&block.to_le_bytes());
+                }
+                let mut encoder = GzEncoder::new(Vec::new(), Compression::new(9));
+                encoder.write_all(&bytes)?;
+                local.push(Output {
+                    path: format!("data/aicells/{index:04X}.bin.gz"),
+                    bytes: encoder.finish()?,
+                });
             }
-            bytes.extend_from_slice(&count_u32(keys.len()));
-            for (key, block) in keys {
-                bytes.extend_from_slice(&key.to_le_bytes());
-                bytes.extend_from_slice(&block.to_le_bytes());
-            }
-            let mut encoder = GzEncoder::new(Vec::new(), Compression::new(9));
-            encoder.write_all(&bytes)?;
-            outputs.push(Output {
-                path: format!("data/aicells/{index:04X}.bin.gz"),
-                bytes: encoder.finish()?,
-            });
-        }
 
-        if let Some(volumes) = parse_tactical_volumes(&data)
-            .map_err(|reason| asset_error(format!("{}: {reason}", guid_name(chunk))))?
-        {
-            let map = guid_from_parts(MAP_TYPE, index);
-            let file = json!({
-                "map": guid_hex(map),
-                "chunk": guid_hex(chunk),
-                "volumes": volumes,
-            });
-            let text = serde_json::to_vec(&file).expect("JSON values serialize");
-            let mut encoder = GzEncoder::new(Vec::new(), Compression::new(9));
-            encoder.write_all(&text)?;
-            outputs.push(Output {
-                path: format!("data/navigation/{index:04X}.json.gz"),
-                bytes: encoder.finish()?,
-            });
-        }
-        progress.report(idx + 1, total, format!("{index:04X}"));
+            if let Some(volumes) = parse_tactical_volumes(&data)
+                .map_err(|reason| asset_error(format!("{}: {reason}", guid_name(chunk))))?
+            {
+                let map = guid_from_parts(MAP_TYPE, index);
+                let file = json!({
+                    "map": guid_hex(map),
+                    "chunk": guid_hex(chunk),
+                    "volumes": volumes,
+                });
+                let text = serde_json::to_vec(&file).expect("JSON values serialize");
+                let mut encoder = GzEncoder::new(Vec::new(), Compression::new(9));
+                encoder.write_all(&text)?;
+                local.push(Output {
+                    path: format!("data/navigation/{index:04X}.json.gz"),
+                    bytes: encoder.finish()?,
+                });
+            }
+
+            let cur = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            progress.report(cur, total, format!("{index:04X}"));
+            Ok(local)
+        },
+    )?;
+    let mut outputs = Vec::with_capacity(per_chunk.iter().map(Vec::len).sum());
+    for batch in per_chunk {
+        outputs.extend(batch);
     }
     Ok(outputs)
 }

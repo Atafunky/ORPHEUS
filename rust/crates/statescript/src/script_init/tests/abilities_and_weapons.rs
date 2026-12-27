@@ -3296,17 +3296,14 @@ fn unknowns_policy_refuse_vs_tolerate_records_diagnostics_accurately() {
 }
 
 #[test]
-fn field_driven_state_branches_on_condition_and_finishes_on_authored_duration() {
-    struct GenericPlayerWorld;
-    impl World for GenericPlayerWorld {
+fn unimplemented_hero_state_reports_unsupported_state() {
+    struct StrictHost;
+    impl World for StrictHost {
         fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
             None
         }
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
-        }
-        fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-            true
         }
     }
 
@@ -3352,8 +3349,8 @@ fn field_driven_state_branches_on_condition_and_finishes_on_authored_duration() 
         json!([1]),
         json!([0]),
     );
-    let mut world = GenericPlayerWorld;
-    let mut component = Component::start(
+    let mut world = StrictHost;
+    let component = Component::start(
         Arc::new(store(vec![g])),
         42,
         Variables::new(),
@@ -3363,29 +3360,15 @@ fn field_driven_state_branches_on_condition_and_finishes_on_authored_duration() 
         MAX_INIT_WORK,
     )
     .unwrap();
-    // Condition branch fired immediately on begin; finish has not fired yet.
-    assert_eq!(
-        component.snapshot().unwrap().instances[&1]
-            .variables
-            .get(&100),
-        Some(&Value::Integer(1))
-    );
-    assert_eq!(
-        component.snapshot().unwrap().instances[&1]
-            .variables
-            .get(&101),
-        None
-    );
-    // Advance 3 frames (48ms > 32ms) -> authored duration timer finishes state and fires m_onFinishedPlug.
-    for frame in 1..=3 {
-        component.advance_frame(frame, &mut world).unwrap();
-    }
     let snap = component.snapshot().unwrap();
-    assert!(!snap.instances[&1].states[&0].active);
-    assert_eq!(
-        snap.instances[&1].variables.get(&101),
-        Some(&Value::Integer(1))
+    assert!(!snap.initialization_complete());
+    assert!(
+        snap.diagnostics
+            .iter()
+            .any(|d| d.issue == Issue::UnsupportedState("STUStatescriptStateHero".into()))
     );
+    assert_eq!(snap.instances[&1].variables.get(&100), None);
+    assert_eq!(snap.instances[&1].variables.get(&101), None);
 }
 
 #[test]
@@ -3399,9 +3382,6 @@ fn remote_set_var_routes_cross_entity_writes_to_world() {
         }
         fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
             None
-        }
-        fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-            true
         }
         fn write_foreign_entity_variable(
             &mut self,

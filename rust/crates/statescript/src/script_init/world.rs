@@ -17,18 +17,6 @@ use crate::{
 
 pub use super::world_types::*;
 
-/// Evaluated operands for a scripted physics explosion.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PhysicsExplosion {
-    pub center: [f64; 3],
-    pub radius: f64,
-    pub direction: Option<[f64; 3]>,
-    /// The authored `m_6EFD110C` term.
-    pub strength: f64,
-    /// The authored `m_65438EEB` term.
-    pub impulse: f64,
-}
-
 pub trait World {
     /// Explicit native engine-role policy, independent of authored client/server flags.
     fn persistent_message_policy(
@@ -84,7 +72,7 @@ pub trait World {
     }
 
     /// Whether this script site has a rail binding that can accept speed commands.
-    fn admits_rail_speed(&self, _site: Site) -> bool {
+    fn has_rail_speed(&self, _site: Site) -> bool {
         false
     }
 
@@ -112,12 +100,6 @@ pub trait World {
         _delta: [f64; 3],
     ) -> bool {
         false
-    }
-
-    /// Whether generic `STU_FF3471E9` velocity ops should route through
-    /// `apply_velocity_ops` for this site.
-    fn admits_velocity_ops(&self, site: Site) -> bool {
-        self.admits_generic_player_runtime(site)
     }
 
     /// Queue an ordered list of authored `STU_FF3471E9` velocity operations.
@@ -176,7 +158,10 @@ pub trait World {
         false
     }
 
-    fn observe_local_game_message(&mut self, _site: Site, _message: u64) {}
+    #[must_use]
+    fn observe_local_game_message(&mut self, _site: Site, _message: u64) -> bool {
+        false
+    }
 
     /// After observation, let another component on this entity take the send.
     /// Return true only when the host owns delivery instead of the local queue.
@@ -198,19 +183,16 @@ pub trait World {
         false
     }
 
-    /// Opt in per application site. Keep this choice stable until the state exits.
-    fn admits_target_status(&self, _site: Site, _effect: u64) -> bool {
-        false
-    }
-
     /// Replace the site's targets and named values. Exit withdraws both collections.
+    #[must_use]
     fn set_target_status(
         &mut self,
         _site: Site,
         _effect: u64,
         _targets: &[u32],
         _params: Variables,
-    ) {
+    ) -> bool {
+        false
     }
 
     fn set_target_aura(
@@ -239,10 +221,6 @@ pub trait World {
         None
     }
 
-    fn set_ball_roll_state(&mut self, _site: Site, _active: bool, _max_speed: f64) -> bool {
-        false
-    }
-
     /// Identify a live rigid script subject without granting player actions.
     fn is_live_rigid_subject(&self, _site: Site) -> bool {
         false
@@ -252,15 +230,20 @@ pub trait World {
         false
     }
 
-    /// Admit a rigid-body effect without granting the player runtime.
-    fn admits_dynamic_physics_explosion(&self, _site: Site) -> bool {
+    fn can_simulate_physics_explosion(&self, _site: Site) -> bool {
         false
     }
 
     fn apply_physics_explosion(&mut self, _site: Site, _request: PhysicsExplosion) -> bool {
         false
     }
-    fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) {}
+    fn can_break_breakables(&self, _site: Site) -> bool {
+        false
+    }
+    #[must_use]
+    fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool {
+        false
+    }
 
     fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
         false
@@ -425,7 +408,7 @@ pub trait World {
                 .collect(),
         )
     }
-    fn admits_profiled_radius_targets(&self, _site: Site) -> bool {
+    fn has_profiled_radius_targets(&self, _site: Site) -> bool {
         false
     }
     /// True when a static placement has a captured actor sample for this evaluation frame.
@@ -782,12 +765,10 @@ pub trait World {
         Err("entity creation service is unavailable".into())
     }
 
-    /// Only definition owners may route retirement away from the corpse service.
-    fn admits_definition_retirement(&self, _site: Site) -> bool {
+    #[must_use]
+    fn retire_definitions(&mut self, _site: Site, _entities: &[u32]) -> bool {
         false
     }
-
-    fn retire_definition(&mut self, _site: Site, _entity: u32) {}
 
     fn play_script(&mut self, _site: Site, _target: u32, _request: PlayScript) -> bool {
         false
@@ -1120,21 +1101,18 @@ pub trait World {
         None
     }
 
-    /// Whether this subject can execute the entity-lifetime target tag action.
-    fn admits_target_tag_action(&self, _site: Site) -> bool {
-        false
-    }
-
     /// Add an authored base tag for the lifetime of a live entity.
-    /// Reapplying an existing tag succeeds without adding another grant.
-    fn add_target_tag(&mut self, _site: Site, _entity: u32, _tag: u64) -> bool {
-        false
+    /// Returns `None` if this host does not provide target-tag actions,
+    /// `Some(false)` if the target/tag is invalid, or `Some(true)` if applied.
+    fn add_target_tag(&mut self, _site: Site, _entity: u32, _tag: u64) -> Option<bool> {
+        None
     }
 
     /// Remove an authored base tag from a live entity.
-    /// Removing an absent tag from a live entity succeeds.
-    fn remove_target_tag(&mut self, _site: Site, _entity: u32, _tag: u64) -> bool {
-        false
+    /// Returns `None` if this host does not provide target-tag actions,
+    /// `Some(false)` if the target/tag is invalid, or `Some(true)` if applied.
+    fn remove_target_tag(&mut self, _site: Site, _entity: u32, _tag: u64) -> Option<bool> {
+        None
     }
 
     /// Ordered bound combat bodies for the supported scene query.
@@ -1442,15 +1420,19 @@ pub trait World {
         LandingSelection::Unhandled
     }
 
-    /// Whether this host runs live player bodies that admit generic verified-codec
-    /// retail states and actions beyond strict synthetic test fixtures.
-    /// Leave independently hosted paths outside the active component.
-    fn admits_graph_node(&self, _site: Site, _node: &crate::script_graph::Node) -> bool {
-        true
+    /// Whether this host supports state-managed recipient-set game messages.
+    fn supports_recipient_set_messages(&self, _site: Site) -> bool {
+        false
     }
 
-    fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-        false
+    /// Host-provided confirmation message emitted when a placement selector confirms.
+    fn on_placement_confirmed(
+        &mut self,
+        _site: Site,
+        _point: [f64; 3],
+        _facing: [f64; 3],
+    ) -> Option<(u64, Variables)> {
+        None
     }
 
     /// Write an entity-scoped variable on a foreign entity (e.g. `STU_0BDBC7B2` `RemoteSetVar`).
@@ -1479,18 +1461,5 @@ pub trait World {
     /// when the room has an authored server-side receiver for the topic.
     fn samples_synchronized_room_publication(&self, _topic: u64) -> bool {
         false
-    }
-}
-
-#[derive(Default)]
-pub struct EmptyWorld;
-
-impl World for EmptyWorld {
-    fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
-        None
-    }
-
-    fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
-        None
     }
 }

@@ -94,6 +94,8 @@ impl RoomSimulation {
             svc.interactive_prop_floor_y = 0.0;
             svc.pvp_objective = None;
             svc.payload_contacts = None;
+            svc.base_contacts = None;
+            svc.dynamic_wall_contacts = None;
             svc.pvp_completion_emitted = false;
             svc.pending_match_winner = None;
             svc.last_pvp_payload_pos = None;

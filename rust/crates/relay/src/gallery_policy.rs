@@ -6,110 +6,35 @@
 
 use std::ptr;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct ResourceRule {
-    pub hero: u64,
-    pub preview: u64,
-    pub display: u64,
+use std::sync::{Mutex, OnceLock};
+
+fn swapped_display_resources() -> &'static Mutex<Vec<u64>> {
+    static SWAPPED: OnceLock<Mutex<Vec<u64>>> = OnceLock::new();
+    SWAPPED.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-/// Only the non-playable heroes whose authored preview model differs from their body.
-pub const RESOURCE_RULES: [ResourceRule; 14] = [
-    ResourceRule {
-        hero: 0x02E0_0000_0000_016B,
-        preview: 0x0400_0000_0000_0C5E,
-        display: 0x0400_0000_0000_1403,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_016C,
-        preview: 0x0400_0000_0000_0C5E,
-        display: 0x0400_0000_0000_143E,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_016D,
-        preview: 0x0400_0000_0000_0C5E,
-        display: 0x0400_0000_0000_146E,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_016E,
-        preview: 0x0400_0000_0000_0C5E,
-        display: 0x0400_0000_0000_14ED,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_016F,
-        preview: 0x0400_0000_0000_0C5E,
-        display: 0x0400_0000_0000_14A9,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_0170,
-        preview: 0x0400_0000_0000_0C5E,
-        display: 0x0400_0000_0000_14D2,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_0171,
-        preview: 0x0400_0000_0000_0C5E,
-        display: 0x0400_0000_0000_14D2,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_0172,
-        preview: 0x0400_0000_0000_0C5E,
-        display: 0x0400_0000_0000_14D2,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_0175,
-        preview: 0x0400_0000_0000_021B,
-        display: 0x0400_0000_0000_16BE,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_0176,
-        preview: 0x0400_0000_0000_021B,
-        display: 0x0400_0000_0000_16D6,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_0177,
-        preview: 0x0400_0000_0000_021B,
-        display: 0x0400_0000_0000_171C,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_01C7,
-        preview: 0x0400_0000_0000_1AD1,
-        display: 0x0400_0000_0000_1FDA,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_01F9,
-        preview: 0x0400_0000_0000_1AD1,
-        display: 0x0400_0000_0000_22D7,
-    },
-    ResourceRule {
-        hero: 0x02E0_0000_0000_021D,
-        preview: 0x0400_0000_0000_2474,
-        display: 0x0400_0000_0000_25C3,
-    },
-];
-
-pub const fn select_resource(hero: u64, playable: bool, preview: u64, gameplay: u64) -> u64 {
-    if !playable {
-        let mut i = 0;
-        while i < RESOURCE_RULES.len() {
-            let rule = RESOURCE_RULES[i];
-            if hero == rule.hero && preview == rule.preview && gameplay == rule.display {
-                return rule.display;
+/// Pure invariant: for non-playable heroes whose authored preview model differs
+/// from their gameplay body, display the gameplay body directly.
+pub fn select_resource(_hero: u64, playable: bool, preview: u64, gameplay: u64) -> u64 {
+    if !playable && preview != 0 && gameplay != 0 && preview != gameplay {
+        if let Ok(mut list) = swapped_display_resources().lock() {
+            if !list.contains(&gameplay) {
+                list.push(gameplay);
             }
-            i += 1;
         }
+        gameplay
+    } else {
+        preview
     }
-    preview
 }
 
-pub const fn needs_display_filter(resource: u64) -> bool {
-    let mut i = 0;
-    while i < RESOURCE_RULES.len() {
-        if RESOURCE_RULES[i].display == resource {
-            return true;
-        }
-        i += 1;
-    }
-    false
+/// True when `resource` was previously selected by `select_resource` as a
+/// swapped gameplay-body display model.
+pub fn needs_display_filter(resource: u64) -> bool {
+    resource != 0
+        && swapped_display_resources()
+            .lock()
+            .is_ok_and(|list| list.contains(&resource))
 }
 
 /// 104319's native component index table `F525E0`.

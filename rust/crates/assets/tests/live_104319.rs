@@ -5,8 +5,8 @@ use std::{fs, path::PathBuf};
 
 use orpheus_assets::{
     Difference, Install, MANIFEST, arcade_cards, client, codecs, diff, enriched, first_difference,
-    graphs, heroes, junkenstein, lists, lobby_templates, maps, model, movers, queues,
-    resource_keys, spawners, status_scripts, voice,
+    graphs, heroes, junkenstein, lists, lobby_templates, maps, model, modes, movers, npc_profiles,
+    queues, resource_keys, spawners, status_scripts, voice,
 };
 use prost_reflect::DescriptorPool;
 
@@ -175,7 +175,7 @@ fn pure_rust_derivations_match_runtime_104319_oracle() {
     let install = Install::open_any_locale(&game_dir).unwrap();
     let outputs_list = fs::read_to_string(pack_dir.join(orpheus_assets::OUTPUTS)).unwrap();
     let written_count = outputs_list.lines().count();
-    assert_eq!(written_count, 32 + 190 + 77 + 78 + 3 + 2);
+    assert_eq!(written_count, 33 + 190 + 77 + 78 + 3 + 2);
     struct PackPath<'a>(&'a std::path::Path);
     impl PackPath<'_> {
         fn path(&self) -> &std::path::Path {
@@ -184,7 +184,7 @@ fn pure_rust_derivations_match_runtime_104319_oracle() {
     }
     let temp = PackPath(&pack_dir);
 
-    // Exact byte/JSON-value oracle parity across all 26 directly matching files.
+    // Exact byte/JSON-value oracle parity across all 28 directly matching files.
     for relative in [
         client::LOBBY_SCHEMAS,
         client::GAME_SCHEMAS,
@@ -195,6 +195,8 @@ fn pure_rust_derivations_match_runtime_104319_oracle() {
         arcade_cards::ARCADE_CARDS,
         heroes::GAME_HEROES,
         heroes::GAME_STATS,
+        modes::GAME_MODES,
+        npc_profiles::NPC_PROFILES,
         voice::PLAYER_VOICE,
         voice::VOICE_EFFECTS,
         enriched::EMOTE_ALIASES,

@@ -188,10 +188,6 @@ pub(crate) struct PlacedVoiceEmitter {
     pub(crate) pending: Option<VoiceRequest>,
 }
 
-/// A placed component whose contact candidates are supplied by room geometry.
-#[derive(Component)]
-pub(crate) struct ExternalPlacementContact;
-
 #[derive(Resource)]
 pub(crate) struct PlacementAreas(
     pub(super) BTreeMap<u32, ObbZone>,
@@ -262,6 +258,7 @@ pub(crate) struct ScriptCommandView {
 pub(crate) struct ScriptEnvResource {
     pub(crate) graphs: Arc<GraphStore>,
     pub(crate) mode: u64,
+    pub(crate) has_encounter_mode: bool,
     pub(crate) spatial_frame: Option<Arc<RoomSpatialFrame>>,
     pub(crate) anim_timing: Option<Arc<AnimationTiming>>,
     pub(crate) team_member_counts: Option<TeamMemberCounts>,
@@ -273,13 +270,18 @@ pub(crate) struct ScriptEnvResource {
     pub(crate) now_secs: f64,
     pub(crate) room_activity: Option<OwnerRoomActivity>,
     pub(crate) free_for_all: bool,
+    pub(crate) status_scripts: Arc<crate::status_catalog::StatusScriptsCatalog>,
 }
 
 impl ScriptEnvResource {
     pub(crate) fn new(graphs: Arc<GraphStore>, mode: u64) -> Self {
+        let has_encounter_mode = graphs
+            .mode_scripts(mode)
+            .is_some_and(|s| s.is_pve_encounter());
         Self {
             graphs,
             mode,
+            has_encounter_mode,
             spatial_frame: None,
             anim_timing: None,
             team_member_counts: None,
@@ -291,6 +293,7 @@ impl ScriptEnvResource {
             now_secs: 0.0,
             room_activity: None,
             free_for_all: false,
+            status_scripts: crate::status_catalog::StatusScriptsCatalog::empty_shared(),
         }
     }
 }
@@ -312,12 +315,6 @@ pub(crate) struct ScriptSubjectComponent {
     pub(crate) dead: bool,
     /// Placement graphs excluded from generic body runtime on this subject.
     pub(crate) placement_graphs: Vec<u32>,
-    /// Pure capability flags replacing legacy host-type switches.
-    pub(crate) admits_velocity_ops: bool,
-    pub(crate) admits_generic_runtime: bool,
-    pub(crate) admits_generic_beam: bool,
-    pub(crate) admits_dynamic_rigid_bodies_query: bool,
-    pub(crate) admits_local_command_query: bool,
     pub(crate) in_transfer_startup: bool,
     pub(crate) controller_on_fire: bool,
     pub(crate) voice_variant_counter: usize,
@@ -337,12 +334,6 @@ impl ScriptSubjectComponent {
 
     pub(crate) fn matches_site_entity(&self, entity: u32) -> bool {
         entity == self.entity || (self.controller != 0 && entity == self.controller)
-    }
-
-    pub(crate) fn admits_generic_player_runtime(&self, site: Site) -> bool {
-        self.admits_generic_runtime
-            && site.entity == self.entity
-            && !self.placement_graphs.contains(&site.graph)
     }
 }
 
@@ -425,18 +416,22 @@ pub(crate) struct ScriptTagsAndModsComponent {
     pub(crate) deflect: BTreeMap<Site, DeflectState>,
     pub(crate) display_names: HashMap<Site, u64>,
     pub(crate) active_auras: BTreeMap<Site, (Vec<u32>, u64, Option<f64>)>,
-    pub(crate) ball_roll_speed: Option<f64>,
     pub(crate) pet_positions: BTreeMap<u32, ([f64; 3], f64)>,
+    pub(crate) bound_projectiles: BTreeSet<u32>,
     pub(crate) spawned_possessables: BTreeMap<u32, u64>,
     pub(crate) pending_body_swap: Option<u64>,
+    pub(crate) knockback_scale: Option<f64>,
 }
+
+/// Maximum queued scripted motions per entity before backpressure rejects new entries.
+pub(crate) const MAX_SCRIPTED_MOTION_QUEUE: usize = 8;
 
 /// Script-emitted velocity changes, scripted motion, aim locks, and facing claims.
 #[derive(Component, Clone, Default)]
 pub(crate) struct ScriptMotionOutboxComponent {
     /// `(frame, change, cap_horizontal)`
     pub(crate) velocity_changes: Vec<(u32, VelocityChange, bool)>,
-    pub(crate) scripted_motion: Option<(u32, ScriptedMotion)>,
+    pub(crate) scripted_motion: VecDeque<(u32, ScriptedMotion)>,
     pub(crate) cinematic_aim: IndexMap<Site, [i32; 2]>,
     pub(crate) pitch_lock: IndexMap<Site, i32>,
     pub(crate) surface_target_mode: IndexMap<Site, SurfaceTargetMode>,

@@ -897,7 +897,57 @@ pub(super) fn import_referenced_entities(
     Ok(())
 }
 
+pub(super) fn collect_settings_graph_roots(install: &Install) -> BTreeSet<u64> {
+    let mut roots = BTreeSet::new();
+    let mut visit = |val: &Value, depth: usize, stack: &mut Vec<usize>, asset: &Asset| {
+        let _ = (val, depth, stack, asset);
+    };
+    let _ = &mut visit;
+    fn walk_value(asset: &Asset, val: &Value, depth: usize, out: &mut BTreeSet<u64>) {
+        if depth > 8 {
+            return;
+        }
+        match val {
+            Value::Guid(g) if *g != 0 && guid_type(*g) == GRAPH => {
+                out.insert(*g & INDEX);
+            }
+            Value::Instance(idx) => {
+                if let Some(obj) = asset.instances.get(*idx).and_then(Option::as_ref) {
+                    for (_, f) in &obj.fields {
+                        walk_value(asset, f, depth + 1, out);
+                    }
+                }
+            }
+            Value::Object(obj) => {
+                for (_, f) in &obj.fields {
+                    walk_value(asset, f, depth + 1, out);
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    walk_value(asset, item, depth + 1, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let guids = install.guids(GENERIC_SETTINGS);
+    for (_, res) in install.stu_all(&guids) {
+        let Ok(asset) = res else {
+            continue;
+        };
+        for inst in asset.instances.iter().flatten() {
+            for (_, v) in &inst.fields {
+                walk_value(&asset, v, 0, &mut roots);
+            }
+        }
+    }
+    roots
+}
+
 pub(super) fn prepare_junkenstein(
+    install: &Install,
+    out: &Path,
     assets: &Assets<'_>,
     bodies: &Map<String, Json>,
     graphs: &mut BTreeMap<u64, Json>,
@@ -906,52 +956,188 @@ pub(super) fn prepare_junkenstein(
     let original: BTreeSet<u64> = graphs.keys().copied().collect();
     let mut entities = Map::new();
     let mut pairs = Map::new();
-    let mut pending: BTreeSet<u64> = BTreeSet::from([0x0079, 0x0CA7, 0x156C]);
+    let mut pending: BTreeSet<u64> = BTreeSet::new();
 
-    let mode_asset = assets.entity(0x16B2)?;
-    let (mode_rec, mode_roots) = body_record(
-        assets,
-        &mode_asset,
-        Json::Null,
-        "Junkenstein mode entity".into(),
-        false,
-    )?;
-    if mode_rec["script_component"].is_null() || !mode_roots.is_empty() {
-        return Err(asset_error(
-            "16B2.003 must supply the empty mode script component",
-        ));
-    }
-    entities.insert("0x04000000000016B2".into(), Json::Object(mode_rec));
-
-    for (index, label, expected_root) in [
-        (0x26B0u64, "Summoner Photon Barrier", 0x0033u64),
-        (0x3C53u64, "Vengeful Ghost", 0x2B72u64),
-    ] {
-        let asset = assets.entity(index)?;
-        let (mut rec, roots) = body_record(assets, &asset, Json::Null, label.into(), false)?;
-        if rec["script_component"].is_null() || roots != vec![expected_root] {
-            return Err(asset_error(format!("{index:04X}.003 unexpected roots")));
+    // Seed any placed encounter script graphs from `junkenstein-map-world.json` (e.g. gate graph).
+    if let Ok(raw) = fs::read(out.join(crate::junkenstein::JUNKENSTEIN_MAP_WORLD)) {
+        if let Ok(doc) = serde_json::from_slice::<Json>(&raw) {
+            if let Some(placed) = doc.get("entities").and_then(Json::as_array) {
+                for entity in placed {
+                    let Some(comps) = entity.get("components").and_then(Json::as_array) else {
+                        continue;
+                    };
+                    for comp in comps {
+                        if comp.get("class").and_then(Json::as_str)
+                            != Some("STUStatescriptComponentInstanceData")
+                        {
+                            continue;
+                        }
+                        let Some(bindings) = comp
+                            .get("fields")
+                            .and_then(|f| f.get("m_6D10093E"))
+                            .and_then(Json::as_array)
+                        else {
+                            continue;
+                        };
+                        for b in bindings {
+                            if let Some(s) = b.get("m_graph").and_then(Json::as_str) {
+                                if let Ok(g) = parse_hex_guid(s) {
+                                    if g != 0 && guid_type(g) == GRAPH {
+                                        pending.insert(g & INDEX);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
-        rec.insert("target_tags".into(), json!(target_tags_u64(&asset)?));
-        entities.insert(guid_hex(0x0400_0000_0000_0000 | index), Json::Object(rec));
-        pending.extend(roots);
     }
 
-    for (hero, body, controller) in JUNKENSTEIN_ENEMIES {
-        let hero_key = guid_hex(0x02E0_0000_0000_0000 | hero);
-        let body_key = guid_hex(0x0400_0000_0000_0000 | body);
-        let controller_key = guid_hex(0x0400_0000_0000_0000 | controller);
+    // Collect entity GUIDs and graph roots referenced by existing graphs.
+    let mut referenced_entities: BTreeSet<u64> = BTreeSet::new();
+    for rec in graphs.values() {
+        collect_entity_guids_in_json(rec, &mut referenced_entities);
+    }
+
+    // Discover hero -> AI controller pairs structurally from:
+    // (A) `STU_37D754C8` wave spawner overrides pairing `0x0D80...20CE` (`m_hero`)
+    //     with `0x0D80...2466` (`m_entityDef`),
+    // (B) referenced entities whose root `m_A538C8B9` points to a body entity, and
+    // (C) non-playable `STUHero` bodies whose root `m_8B9A461F` (`ai_association`)
+    //     points to a default AI controller entity.
+    let mut controller_by_hero: BTreeMap<u64, u64> = BTreeMap::new();
+    for rec in graphs.values() {
+        let Some(nodes) = rec.get("nodes").and_then(Json::as_array) else {
+            continue;
+        };
+        for node in nodes {
+            if node.get("class").and_then(Json::as_str) != Some("STU_37D754C8") {
+                continue;
+            }
+            let Some(overrides) = node
+                .get("fields")
+                .and_then(|f| f.get("m_36F7B64C"))
+                .and_then(|f| f.get("m_36F7B64C"))
+                .and_then(|f| f.get("m_17BB822A"))
+                .and_then(Json::as_array)
+            else {
+                continue;
+            };
+            let mut hero_id = None;
+            let mut ctrl_id = None;
+            for row in overrides {
+                let vid = row.get("m_0D09D2D9").and_then(Json::as_str);
+                let Some(val) = row.get("m_value") else {
+                    continue;
+                };
+                match vid {
+                    Some("0x0D800000000020CE") => {
+                        hero_id = val
+                            .get("m_hero")
+                            .and_then(Json::as_str)
+                            .and_then(|s| parse_hex_guid(s).ok());
+                    }
+                    Some("0x0D80000000002466") => {
+                        ctrl_id = val
+                            .get("m_entityDef")
+                            .and_then(Json::as_str)
+                            .and_then(|s| parse_hex_guid(s).ok());
+                    }
+                    _ => {}
+                }
+            }
+            if let (Some(h), Some(c)) = (hero_id, ctrl_id) {
+                if (h >> 48) == 0x02E0 && (c >> 48) == 0x0400 {
+                    controller_by_hero.entry(h).or_insert(c);
+                }
+            }
+        }
+    }
+
+    let mut controller_by_body: BTreeMap<u64, u64> = BTreeMap::new();
+    for def_guid in &referenced_entities {
+        let Ok(asset) = assets.entity(*def_guid & INDEX) else {
+            continue;
+        };
+        if let Some(root) = asset.root() {
+            let assoc = root.guid("m_A538C8B9");
+            if assoc != 0 && (assoc >> 48) == 0x0400 {
+                controller_by_body.entry(assoc).or_insert(*def_guid);
+            }
+        }
+    }
+
+    let hero_guids = install.guids(HERO);
+    for (hero_guid, res) in install.stu_all(&hero_guids) {
+        let Ok(hero_asset) = res else {
+            continue;
+        };
+        let Some(hero_obj) = hero_asset.root().filter(|r| class_name(r) == "STUHero") else {
+            continue;
+        };
+        let body_guid = hero_obj.guid("m_gameplayEntity");
+        if body_guid == 0 || (body_guid >> 48) != 0x0400 {
+            continue;
+        }
+        let body_key = guid_hex(body_guid);
+        let is_playable = hero_obj.u64("m_62746D34").unwrap_or(0) > 0;
+        let body_ai_controller = if !is_playable && referenced_entities.contains(&body_guid) {
+            assets
+                .entity(body_guid & INDEX)
+                .ok()
+                .and_then(|asset| asset.root().and_then(|r| ai_association(r).ok().flatten()))
+        } else {
+            None
+        };
+        let Some(controller_guid) = controller_by_hero
+            .get(&hero_guid)
+            .copied()
+            .or_else(|| controller_by_body.get(&body_guid).copied())
+            .or(body_ai_controller)
+        else {
+            if is_playable || !referenced_entities.contains(&body_guid) {
+                continue;
+            }
+            let Ok(asset) = assets.entity(body_guid & INDEX) else {
+                continue;
+            };
+            let (rec, roots) = body_record(
+                assets,
+                &asset,
+                json!(guid_hex(hero_guid)),
+                format!("Encounter {:04X}", body_guid & INDEX).into(),
+                true,
+            )?;
+            entities.insert(body_key, Json::Object(rec));
+            pending.extend(roots);
+            continue;
+        };
+        let hero_key = guid_hex(hero_guid);
+        let controller_key = guid_hex(controller_guid);
+        if let Some(existing_hero) = entities
+            .get(&body_key)
+            .and_then(|v| v.get("hero"))
+            .and_then(Json::as_str)
+        {
+            if existing_hero != hero_key {
+                continue;
+            }
+        }
         pairs.insert(
             hero_key.clone(),
             json!({"body": body_key, "controller": controller_key}),
         );
-        for (index, key, is_body) in [(body, body_key, true), (controller, controller_key, false)] {
-            let asset = assets.entity(index)?;
+        for (guid, key, is_body) in [
+            (body_guid, body_key, true),
+            (controller_guid, controller_key, false),
+        ] {
+            let asset = assets.entity(guid & INDEX)?;
             let (mut rec, roots) = body_record(
                 assets,
                 &asset,
                 if is_body { json!(hero_key) } else { Json::Null },
-                format!("Junkenstein {index:04X}").into(),
+                format!("Encounter {:04X}", guid & INDEX).into(),
                 true,
             )?;
             if !is_body {
@@ -964,6 +1150,31 @@ pub(super) fn prepare_junkenstein(
                     Json::Object(ai_weapon_identifiers(&asset)?),
                 );
             }
+            entities.insert(key, Json::Object(rec));
+            pending.extend(roots);
+        }
+    }
+
+    // Pull in companion encounter entities referenced by encounter graphs.
+    for def_guid in &referenced_entities {
+        let key = guid_hex(*def_guid);
+        if bodies.contains_key(&key) || entities.contains_key(&key) {
+            continue;
+        }
+        let Ok(asset) = assets.entity(*def_guid & INDEX) else {
+            continue;
+        };
+        let Ok((mut rec, roots)) = body_record(
+            assets,
+            &asset,
+            Json::Null,
+            format!("Encounter {:04X}", *def_guid & INDEX).into(),
+            false,
+        ) else {
+            continue;
+        };
+        if !rec["script_component"].is_null() {
+            rec.insert("target_tags".into(), json!(target_tags_u64(&asset)?));
             entities.insert(key, Json::Object(rec));
             pending.extend(roots);
         }
@@ -1229,8 +1440,7 @@ pub(super) fn collect_rulesets(
         hero_defaults_json.insert(hero_key.clone(), Json::Object(map));
     }
 
-    let primary_modes: BTreeSet<u64> = RULESET_MODES.into_iter().collect();
-    let mut all_modes: BTreeSet<u64> = primary_modes.clone();
+    let mut all_modes: BTreeSet<u64> = BTreeSet::new();
     for guid in install.guids(MODE) {
         all_modes.insert(guid & 0x0FFF_FFFF_FFFF_FFFF);
     }
@@ -1240,11 +1450,6 @@ pub(super) fn collect_rulesets(
         let canonical = guid_hex(mode_guid);
         let Ok(mode_vals) = defaults_of(guid_from_parts(MODE, mode_guid & INDEX), "STUGameMode")
         else {
-            if primary_modes.contains(&mode_guid) {
-                return Err(asset_error(format!(
-                    "failed to load primary mode ruleset {canonical}"
-                )));
-            }
             continue;
         };
         let mut rows: Vec<Json> = mode_vals
@@ -1258,34 +1463,19 @@ pub(super) fn collect_rulesets(
                 }
             }
         }
-        if !rows.is_empty() || primary_modes.contains(&mode_guid) {
-            profiles.push(json!({"mode": canonical, "rules": rows}));
+        if !rows.is_empty() {
+            profiles.push(json!({"mode": canonical, "rules": rows, "engine_settings": []}));
         }
+    }
+    if profiles.is_empty() {
+        return Err(asset_error("no STUGameMode ruleset profiles derived"));
     }
     Ok((profiles, hero_defaults_json))
 }
 
-pub(super) fn apply_target_tags_and_component92(
-    assets: &Assets<'_>,
-    bundle: &mut Json,
-) -> Result<()> {
-    for ptr in ["/bodies", "/entities", "/junkenstein/entities"] {
-        let Some(records) = bundle.pointer_mut(ptr).and_then(Json::as_object_mut) else {
-            continue;
-        };
-        for (key, record) in records {
-            let index = parse_hex_guid(key)? & INDEX;
-            let asset = assets.entity(index)?;
-            let tags = target_tags_hex_sorted(&asset)?;
-            let comp92 = component(&asset, "STU_76AF64F0")?.is_some();
-            if let Some(obj) = record.as_object_mut() {
-                obj.insert("target_tags".into(), Json::Array(tags));
-                obj.insert("component92_present".into(), Json::Bool(comp92));
-            }
-        }
-    }
-    Ok(())
-}
+pub(super) use target_tags_sync::apply_target_tags_and_component92;
+#[path = "target_tags_sync.rs"]
+mod target_tags_sync;
 
 pub(super) fn read_json(path: &Path) -> Result<Json> {
     let bytes = fs::read(path)?;
@@ -1301,35 +1491,5 @@ pub(super) fn parse_hex_guid(text: &str) -> Result<u64> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn projectile_script_closure_includes_nonpersistent_weapon_volley_entities() {
-        let raw =
-            include_str!("../../../../../fixtures/behavior/projectile-script-closure-v1.json");
-        let doc: Json = serde_json::from_str(raw).expect("valid fixture json");
-        let projectile = doc["input"]["projectile"].as_str().unwrap();
-        assert_eq!(doc["input"]["persistent"].as_bool(), Some(false));
-        assert_eq!(
-            doc["expected"]["include_nonpersistent_script"].as_bool(),
-            Some(true)
-        );
-
-        let graph = json!({
-            "nodes": [{
-                "class": "STUStatescriptStateWeaponVolley",
-                "fields": {
-                    "m_55E8761C": {
-                        "m_147777B3": { "$": "STUConfigVarBool", "m_value": 0 }
-                    },
-                    "m_projectileEntity": {
-                        "m_entityDef": { "$": "STU_8556841E", "m_entityDef": projectile }
-                    }
-                }
-            }]
-        });
-        let extracted = persistent_entities_in_graphs([&graph].into_iter());
-        assert!(extracted.contains(projectile));
-    }
-}
+#[path = "extract_tests.rs"]
+mod tests;

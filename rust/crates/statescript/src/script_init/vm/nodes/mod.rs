@@ -276,72 +276,41 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_523EE38D" if self.world.admits_definition_retirement(self.site(id, node)) => {
+            "STU_523EE38D" => {
                 let site = self.site(id, node);
                 let Some(target) =
                     self.creation_scalar(id, node, field(&node.fields, "m_entity"), Value::Null)?
                 else {
+                    self.report(site, Issue::UnsupportedField("corpse retirement target"));
                     return Ok(false);
                 };
                 let targets = match &target {
                     Value::Array(values) => values.as_slice(),
                     value => std::slice::from_ref(value),
                 };
-                for target in targets {
-                    if let Value::Entity(entity) = target {
-                        self.world.retire_definition(site, *entity);
-                    }
+                let entities: Vec<u32> = targets
+                    .iter()
+                    .filter_map(|target| match target {
+                        Value::Entity(entity) => Some(*entity),
+                        _ => None,
+                    })
+                    .collect();
+                if self.world.retire_definitions(site, &entities) {
+                    self.follow(id, node, "m_outPlug", caller, depth)?;
+                    return Ok(true);
                 }
-                self.follow(id, node, "m_outPlug", caller, depth)?;
-                Ok(true)
-            }
-            "STU_523EE38D" => {
-                let Some(Value::Entity(entity)) =
-                    self.creation_scalar(id, node, field(&node.fields, "m_entity"), Value::Null)?
-                else {
-                    if self
-                        .world
-                        .admits_generic_player_runtime(self.site(id, node))
-                    {
-                        self.follow(id, node, "m_outPlug", caller, depth)?;
-                        return Ok(true);
-                    }
-                    self.report(
-                        self.site(id, node),
-                        Issue::UnsupportedField("corpse retirement target"),
-                    );
+                let Value::Entity(entity) = target else {
+                    self.report(site, Issue::UnsupportedField("corpse retirement target"));
                     return Ok(false);
                 };
-                if !self
-                    .world
-                    .request_corpse_retirement(self.site(id, node), entity, true)
-                    && !self
-                        .world
-                        .admits_generic_player_runtime(self.site(id, node))
-                {
-                    self.report(
-                        self.site(id, node),
-                        Issue::UnsupportedField("corpse retirement service"),
-                    );
+                if !self.world.request_corpse_retirement(site, entity, true) {
+                    self.report(site, Issue::UnsupportedField("corpse retirement service"));
                     return Ok(false);
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_064A9E0D"
-                if self
-                    .world
-                    .admits_generic_player_runtime(self.site(id, node)) =>
-            {
-                self.follow(id, node, "m_outPlug", caller, depth)?;
-                Ok(true)
-            }
-            "STU_AFBB59E9"
-                if self
-                    .world
-                    .admits_generic_player_runtime(self.site(id, node))
-                    || self.world.admits_velocity_ops(self.site(id, node)) =>
-            {
+            "STU_AFBB59E9" => {
                 let site = self.site(id, node);
                 // `m_0F99C09F` is the impulse recipient (target); `m_C285CBB2` is the instigator.
                 let recipient_field = field(&node.fields, "m_0F99C09F");
@@ -387,11 +356,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_A807207A"
-                if self
-                    .world
-                    .admits_generic_player_runtime(self.site(id, node)) =>
-            {
+            "STU_A807207A" => {
                 let site = self.site(id, node);
                 if let Some(distance) = self
                     .evaluate(id, node, field(&node.fields, "m_6A79BD98"), caller)
@@ -410,12 +375,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_CFCE55DC"
-                if self
-                    .world
-                    .admits_generic_player_runtime(self.site(id, node))
-                    || self.world.is_live_rigid_subject(self.site(id, node)) =>
-            {
+            "STU_CFCE55DC" => {
                 let site = self.site(id, node);
                 let target_field = field(&node.fields, "m_target");
                 let targets_self = target_field.is_null()
@@ -443,20 +403,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_B6E3C77D"
-                if self
-                    .world
-                    .admits_generic_player_runtime(self.site(id, node)) =>
-            {
+            "STU_B6E3C77D" => {
                 self.run_create_entity(id, node, caller)?;
-                self.follow(id, node, "m_outPlug", caller, depth)?;
-                Ok(true)
-            }
-            "STU_0B0BABC6"
-                if self
-                    .world
-                    .admits_generic_player_runtime(self.site(id, node)) =>
-            {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
@@ -630,11 +578,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STUStatescriptActionEffect"
-                if self
-                    .world
-                    .admits_generic_player_runtime(self.site(id, node)) =>
-            {
+            "STUStatescriptActionEffect" => {
                 self.capture_frame_action(id, node);
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
@@ -728,27 +672,30 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_3E5D9838" | "STU_85438EDF"
-                if node.is_action() && self.world.admits_target_tag_action(self.site(id, node)) =>
-            {
+            "STU_3E5D9838" | "STU_85438EDF" if node.is_action() => {
                 let site = self.site(id, node);
-                let tag = script_expr::target_tag_config(field(&node.fields, "m_targetTags"));
+                let tag = script_expr::target_tag_config(field(&node.fields, "m_targetTags"))
+                    .unwrap_or(0);
                 let target = self.evaluate(id, node, field(&node.fields, "m_31714AFC"), caller);
-                let applied = match (target, tag) {
-                    (Some(Value::Entity(entity)), Some(tag))
-                        if script_expr::valid_entity(entity) && tag != 0 =>
-                    {
-                        if node.class == "STU_3E5D9838" {
-                            self.world.add_target_tag(site, entity, tag)
-                        } else {
-                            self.world.remove_target_tag(site, entity, tag)
-                        }
-                    }
-                    _ => false,
+                let entity = match target {
+                    Some(Value::Entity(entity)) => entity,
+                    _ => 0,
                 };
-                if !applied {
-                    self.report(site, Issue::UnsupportedField("target tag action"));
-                    return Ok(false);
+                let applied = if node.class == "STU_3E5D9838" {
+                    self.world.add_target_tag(site, entity, tag)
+                } else {
+                    self.world.remove_target_tag(site, entity, tag)
+                };
+                match applied {
+                    None => {
+                        self.report(site, Issue::UnsupportedAction(node.class.clone()));
+                        return Ok(false);
+                    }
+                    Some(false) => {
+                        self.report(site, Issue::UnsupportedField("target tag action"));
+                        return Ok(false);
+                    }
+                    Some(true) => {}
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
@@ -852,9 +799,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             "STU_100EF8C2"
                 if node.is_action()
                     && node.is_networked()
-                    && !self
-                        .world
-                        .admits_generic_player_runtime(self.site(id, node))
                     && script_expr::native_shape(
                         field(&node.fields, "m_targets"),
                         "STU_A3DEF368",
@@ -1114,9 +1058,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     .world
                     .edit_velocity(site, self.machine.frame, value.clone(), cap)
                 {
-                    if !self.world.admits_generic_player_runtime(site) {
-                        return Ok(false);
-                    }
                     let op = match (value, cap) {
                         (Value::Vector(v), false) if v.iter().all(|a| (*a as f32).is_finite()) => {
                             Some(VelocityOp::SetVector(v))
@@ -1134,37 +1075,44 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         _ => None,
                     };
                     if let Some(op) = op {
-                        let _ = self
+                        if !self
                             .world
-                            .apply_velocity_ops(site, self.machine.frame, &[op]);
+                            .apply_velocity_ops(site, self.machine.frame, &[op])
+                        {
+                            return Ok(false);
+                        }
+                    } else {
+                        return Ok(false);
                     }
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)
             }
-            "STU_FF3471E9" if self.world.admits_velocity_ops(self.site(id, node)) => {
-                self.apply_generic_velocity_ops(id, node, caller);
+            "STU_FF3471E9" => {
+                if !self.apply_generic_velocity_ops(id, node, caller) {
+                    self.report(
+                        self.site(id, node),
+                        Issue::UnsupportedAction(node.class.clone()),
+                    );
+                    return Ok(false);
+                }
                 self.follow(id, node, "m_outPlug", caller, depth)
+            }
+            "STU_064A9E0D"
+                if is_self_target(node, "m_targets")
+                    && !field(&node.fields, "m_priority").is_null() =>
+            {
+                self.follow(id, node, "m_outPlug", caller, depth)?;
+                Ok(true)
             }
             "STU_D087B558"
                 if registration.shape(
                     is_self_target(node, "m_target")
                         && field(&node.fields, "m_instigator").is_null()
-                        && node
-                            .field("m_D7DDEEAD.m_value")
-                            .and_then(Json::as_u64)
-                            .is_some(),
+                        && !field(&node.fields, "m_D7DDEEAD").is_null(),
                 ) =>
             {
                 // Continue through this authored action as the reference fallback does.
                 self.follow(id, node, "m_outPlug", None, depth)?;
-                Ok(true)
-            }
-            "STU_D087B558"
-                if self
-                    .world
-                    .admits_generic_player_runtime(self.site(id, node)) =>
-            {
-                self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
             "STU_6FEE499E"
@@ -1197,12 +1145,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STUStatescriptActionEffect" => {
-                self.capture_frame_action(id, node);
-                self.follow(id, node, "m_outPlug", caller, depth)?;
-                Ok(true)
-            }
-            "STU_D38D0035" | "STU_6E5C5F66" => {
+            "STU_D38D0035" | "STU_6E5C5F66" | "STU_545AB3B8" if node.remote == -1 => {
+                // Retail 104319 base Action handlers pinned by contract tests.
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
@@ -1212,12 +1156,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 // These classes inherit the native Action handler. Its prediction
                 // notification does not read their cosmetic payload.
                 self.follow(id, node, "m_outPlug", caller, depth)?;
-                Ok(true)
-            }
-            "STU_545AB3B8" => {
-                // The captured 104319 registry has no exact action binding:
-                // its Action base forwards without evaluating loadout/target.
-                self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
             // The reference has no model for this action: its fallback only

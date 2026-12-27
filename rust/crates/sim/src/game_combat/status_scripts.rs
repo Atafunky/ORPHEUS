@@ -165,32 +165,6 @@ impl RoomSimulation {
         }
         Some(hidden)
     }
-    pub(super) fn admits_projectile_control(&mut self, wire: u32, effect: u64) -> bool {
-        let legacy = &crate::script_control::LEGACY_PROJECTILE_CONTROL;
-        if !legacy.has_effect_marker(&crate::script_wire::Value::Asset(effect)) {
-            return true;
-        }
-        let Ok(Some(bot)) = self.state_mut(wire) else {
-            return true;
-        };
-        let Some(enemy) = bot
-            .enemy
-            .as_mut()
-            .filter(|e| legacy.matches_recipient_mode(e.binding.mode))
-        else {
-            return true;
-        };
-        match enemy
-            .scripts
-            .legacy_projectile_control_allowed(&enemy.graphs, &enemy.binding)
-        {
-            Ok(allowed) => allowed,
-            Err(error) => {
-                enemy.halt(&mut bot.bot, error);
-                false
-            }
-        }
-    }
     fn status_body(&self, wire: u32) -> Option<Entity> {
         let index = self.actors_index();
         index
@@ -314,7 +288,6 @@ impl RoomSimulation {
                     .set_surface_target_mode(runtime.surface_target_mode());
                 player.mover.set_authored_facing(runtime.authored_facing());
                 player.mover.set_tether(runtime.active_tether());
-                player.mover.set_ball_roll_speed(runtime.ball_roll_speed());
                 player.mover.set_mover_override(runtime.mover_override());
                 let velocity_changes = runtime.take_velocity_changes();
                 if runtime
@@ -844,12 +817,14 @@ impl RoomSimulation {
                     return None;
                 }
                 let state = self.actor_status(link.target_wire);
-                let deadline = state.and_then(|s| match link.kind {
-                    Control::Sleep => s.sleep_until,
-                    Control::Stun => s.stunned_until,
-                });
+                let expired_early = match link.kind {
+                    Control::Sleep => state.and_then(|s| s.sleep_until).is_none_or(|t| t <= tick),
+                    Control::Stun => state
+                        .and_then(|s| s.stunned_until)
+                        .is_some_and(|t| t <= tick),
+                };
                 (tick >= link.until
-                    || deadline.is_none_or(|t| t <= tick)
+                    || expired_early
                     || self.status_body(link.target_wire) != Some(link.body))
                 .then_some((link.order, (link.target_wire, link.graph)))
             })

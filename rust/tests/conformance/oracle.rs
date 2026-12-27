@@ -8,11 +8,7 @@ use crate::wire_client::{DecodedHit, WireTelemetry};
 pub enum InvariantId {
     Inv01,
     Inv02,
-    Inv03,
-    Inv04,
-    Inv05,
     Inv06,
-    Inv07,
     Inv08,
     Inv09,
 }
@@ -22,11 +18,7 @@ impl InvariantId {
         match self {
             Self::Inv01 => "INV-01",
             Self::Inv02 => "INV-02",
-            Self::Inv03 => "INV-03",
-            Self::Inv04 => "INV-04",
-            Self::Inv05 => "INV-05",
             Self::Inv06 => "INV-06",
-            Self::Inv07 => "INV-07",
             Self::Inv08 => "INV-08",
             Self::Inv09 => "INV-09",
         }
@@ -39,8 +31,6 @@ pub enum OracleSource {
     O2Metamorphic { relation: String },
     O3Invariant { id: InvariantId },
     O4RetailClient,
-    O5GraphConst,
-    O6ThreeWayDiff,
 }
 
 impl OracleSource {
@@ -50,56 +40,25 @@ impl OracleSource {
             Self::O2Metamorphic { relation } => format!("O2({relation})"),
             Self::O3Invariant { id } => format!("O3({})", id.code()),
             Self::O4RetailClient => "O4(retail_client)".to_owned(),
-            Self::O5GraphConst => "O5(graph_const)".to_owned(),
-            Self::O6ThreeWayDiff => "O6(3way_diff)".to_owned(),
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ObservableCapability {
-    MovementPose,
     Hit25001,
-    HealConfirm25002,
-    HealEvent25003,
-    DamageReceived25000,
-    Death25004,
-    Elimination25005,
-    Voice27500,
-    Component26TeamFilter,
-    Component44Possession,
-    Component51HealthPools,
-    EntityLifecycle,
-    StateScriptVariables,
     ControllerHeroSelectVar,
-    ProjectileDetails,
 }
 
 impl ObservableCapability {
     pub fn is_verified(self) -> bool {
-        !matches!(
-            self,
-            Self::StateScriptVariables | Self::ControllerHeroSelectVar | Self::ProjectileDetails
-        )
+        matches!(self, Self::Hit25001)
     }
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::MovementPose => "movement_pose",
             Self::Hit25001 => "msg_25001_hit",
-            Self::HealConfirm25002 => "msg_25002_heal_confirm",
-            Self::HealEvent25003 => "msg_25003_heal_event",
-            Self::DamageReceived25000 => "msg_25000_damage_received",
-            Self::Death25004 => "msg_25004_death",
-            Self::Elimination25005 => "msg_25005_elimination",
-            Self::Voice27500 => "msg_27500_voice",
-            Self::Component26TeamFilter => "comp_26_team_filter",
-            Self::Component44Possession => "comp_44_possession",
-            Self::Component51HealthPools => "comp_51_health_pools",
-            Self::EntityLifecycle => "entity_lifecycle",
-            Self::StateScriptVariables => "statescript_variables",
             Self::ControllerHeroSelectVar => "controller_hero_select_var",
-            Self::ProjectileDetails => "projectile_details",
         }
     }
 }
@@ -130,7 +89,6 @@ pub enum VerdictV2 {
     Blocked { root_cause: String },
     NotObservable { capability: String },
     SetupFailed,
-    HarnessError,
     Unstable,
     SmokeOnly,
 }
@@ -151,7 +109,6 @@ impl VerdictV2 {
             Self::Blocked { .. } => "BLOCKED",
             Self::NotObservable { .. } => "NOT_OBSERVABLE",
             Self::SetupFailed => "SETUP_FAILED",
-            Self::HarnessError => "HARNESS_ERROR",
             Self::Unstable => "UNSTABLE",
             Self::SmokeOnly => "SMOKE_ONLY",
         }
@@ -376,23 +333,9 @@ pub fn align_events_by_frame<'a, T>(
     pairs
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-pub enum DependencyLayer {
-    L0Handshake,
-    L1SpawnAndSelect,
-    L2Movement,
-    L2BInPlaceAbility,
-    L3WalkToAnchor,
-    L4TerrainInteraction,
-    L5MultiPeerStart,
-    L6DuelAndTeam,
-    L7TeamSynergyAnd6v6,
-}
-
 #[derive(Clone, Debug)]
 pub struct LayeredCase {
     pub id: String,
-    pub layer: DependencyLayer,
     pub depends_on: Vec<String>,
     pub verdict: VerdictV2,
 }
@@ -404,7 +347,6 @@ pub fn propagate_blocks(cases: &mut [LayeredCase]) {
             case.verdict,
             VerdictV2::Fail
                 | VerdictV2::SetupFailed
-                | VerdictV2::HarnessError
                 | VerdictV2::Divergence(DivergenceSeverity::High)
         );
         if failed {
@@ -534,62 +476,6 @@ pub fn eval_inv02_finite_grounded_recoverable(
     }
 }
 
-pub fn eval_inv03_ui_not_closed(cap_ok: bool, stayed_open_30_ticks: bool) -> AssertionResult {
-    let source = OracleSource::O3Invariant {
-        id: InvariantId::Inv03,
-    };
-    if !cap_ok {
-        return AssertionResult {
-            source,
-            verdict: VerdictV2::NotObservable {
-                capability: ObservableCapability::ControllerHeroSelectVar
-                    .name()
-                    .to_owned(),
-            },
-            evidence: "controller hero-select var requires S2 probe".to_owned(),
-        };
-    }
-    AssertionResult {
-        source,
-        verdict: if stayed_open_30_ticks {
-            VerdictV2::Pass
-        } else {
-            VerdictV2::Fail
-        },
-        evidence: format!("stayed_open_30_ticks={stayed_open_30_ticks}"),
-    }
-}
-
-pub fn eval_inv04_unauthorized_rejected(
-    state_changed: bool,
-    server_error: bool,
-) -> AssertionResult {
-    let source = OracleSource::O3Invariant {
-        id: InvariantId::Inv04,
-    };
-    let ok = !state_changed && !server_error;
-    AssertionResult {
-        source,
-        verdict: if ok { VerdictV2::Pass } else { VerdictV2::Fail },
-        evidence: format!("state_changed={state_changed} server_error={server_error}"),
-    }
-}
-
-pub fn eval_inv05_counter_proof_no_trigger(triggered: bool) -> AssertionResult {
-    let source = OracleSource::O3Invariant {
-        id: InvariantId::Inv05,
-    };
-    AssertionResult {
-        source,
-        verdict: if triggered {
-            VerdictV2::Fail
-        } else {
-            VerdictV2::Pass
-        },
-        evidence: format!("counter_proof_triggered={triggered}"),
-    }
-}
-
 pub fn eval_inv06_lifecycle_zero_leak(
     owned_entities: &[u32],
     cleanup_tick: u32,
@@ -620,23 +506,6 @@ pub fn eval_inv06_lifecycle_zero_leak(
         evidence: format!(
             "owned={} leaked={leaked:?} cleanup_tick={cleanup_tick} window={window_ticks}",
             owned_entities.len()
-        ),
-    }
-}
-
-pub fn eval_inv07_ult_charge_conservation(
-    illegal_gain_observed: bool,
-    interrupted_ult_cleared: bool,
-) -> AssertionResult {
-    let source = OracleSource::O3Invariant {
-        id: InvariantId::Inv07,
-    };
-    let ok = !illegal_gain_observed && interrupted_ult_cleared;
-    AssertionResult {
-        source,
-        verdict: if ok { VerdictV2::Pass } else { VerdictV2::Fail },
-        evidence: format!(
-            "illegal_gain={illegal_gain_observed} interrupted_cleared={interrupted_ult_cleared}"
         ),
     }
 }

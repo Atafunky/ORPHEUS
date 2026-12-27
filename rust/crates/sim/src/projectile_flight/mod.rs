@@ -50,6 +50,7 @@ pub struct ProjectileBallistics {
     pub definition: Option<u64>,
     pub direct: Option<HitDefinition>,
     pub blast: Option<Blast>,
+    pub sticks_on_impact: bool,
     pub(crate) terrain_rebound: Option<TerrainRebound>,
 }
 
@@ -217,6 +218,21 @@ impl ProjectileBallistics {
         } else {
             None
         };
+        let sticks_on_impact = {
+            let persist = field("m_55E8761C.m_147777B3")
+                .filter(|v| !v.is_null())
+                .and_then(|v| evaluate(v).ok())
+                .is_some_and(|v| crate::script_expr::truthy(&v));
+            let stick_flag = field("m_55E8761C.m_5A05F629")
+                .filter(|v| !v.is_null())
+                .and_then(|v| match v {
+                    Json::Bool(b) => Some(*b),
+                    Json::Number(n) => Some(n.as_f64().is_some_and(|x| x != 0.0)),
+                    _ => evaluate(v).ok().map(|val| crate::script_expr::truthy(&val)),
+                })
+                .unwrap_or(false);
+            persist && stick_flag
+        };
         Ok(Some(Self {
             speed,
             lifetime,
@@ -226,6 +242,7 @@ impl ProjectileBallistics {
             definition,
             direct,
             blast,
+            sticks_on_impact,
             terrain_rebound: TerrainRebound::from_authored(field("m_E365DB20"), &mut evaluate)?,
         }))
     }
@@ -433,12 +450,12 @@ pub struct ProjectileFlight {
     parked: bool,
     direct_effect: Option<u64>,
     blast_effect: Option<u64>,
+    direct_knockback: Option<Knockback>,
     piercing: bool,
     hit_actors: Vec<u32>,
     piercing_impacts: Vec<Impact>,
     target_policy: HitTargetPolicy,
     pub(crate) source_volley: Option<crate::script_init::ShotEvent>,
-    #[allow(dead_code)]
     pub(crate) script_entity: Option<u32>,
     amplification: RayAmplification,
     deflected_owner: Option<(u32, u8)>,
@@ -494,29 +511,6 @@ impl ProjectileFlight {
         self
     }
 
-    pub(crate) fn with_post_bounce_fuse(mut self, fuse: Option<f64>) -> Self {
-        self.post_bounce_fuse = fuse.filter(|f| f.is_finite() && *f > 0.0);
-        if self.post_bounce_fuse.is_some() && self.ballistics.blast.is_some() {
-            self.expiry_blast = true;
-        }
-        self
-    }
-
-    pub(crate) fn with_sticky_delay(mut self, delay: Option<f64>) -> Self {
-        self.sticky_delay = delay.filter(|d| d.is_finite() && *d > 0.0);
-        self
-    }
-
-    pub(crate) fn with_effects(
-        mut self,
-        direct_effect: Option<u64>,
-        blast_effect: Option<u64>,
-    ) -> Self {
-        self.direct_effect = direct_effect;
-        self.blast_effect = blast_effect;
-        self
-    }
-
     pub(crate) fn position(&self) -> Vec3 {
         self.position
     }
@@ -528,12 +522,10 @@ impl ProjectileFlight {
         self.deflected_owner = parent.deflected_owner;
     }
 
-    #[allow(dead_code)]
     pub(crate) fn amplification(&self) -> &RayAmplification {
         &self.amplification
     }
 
-    #[allow(dead_code)]
     pub(crate) fn travelled_seconds(&self) -> f64 {
         self.travelled
     }
@@ -556,10 +548,8 @@ impl ProjectileFlight {
         self.piercing
     }
 
-    pub(crate) fn is_remote_sticky_mine(&self) -> bool {
-        self.sticky_delay.is_none()
-            && self.ballistics.blast.is_none()
-            && !self.ballistics.direct.is_some_and(|hit| hit.amount > 0.0)
+    pub(crate) fn sticks_on_impact(&self) -> bool {
+        self.ballistics.sticks_on_impact
     }
 
     pub(crate) fn is_parked(&self) -> bool {
@@ -675,12 +665,7 @@ impl ProjectileFlight {
         }
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn terrain_radius(&self) -> f32 {
-        self.ballistics.terrain_radius
-    }
-
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn direct_profile_amount(&self) -> Option<f64> {
         self.ballistics.direct.map(|hit| hit.amount)
     }
@@ -748,6 +733,7 @@ impl ProjectileFlight {
             parked: false,
             direct_effect: None,
             blast_effect: None,
+            direct_knockback: None,
             piercing: false,
             hit_actors: Vec::new(),
             piercing_impacts: Vec::new(),
@@ -1041,7 +1027,7 @@ impl ProjectileFlight {
                             damage: direct.damage_at(self.distance_travelled + distance, critical),
                             critical,
                             loadout: direct.loadout,
-                            impulse: None,
+                            impulse: self.direct_impulse(point, self.distance_travelled + distance),
                             geometry: Some(ImpactGeometry::Direct {
                                 origin: self.position,
                                 point: contact.point_on_body(point),
@@ -1178,7 +1164,7 @@ impl ProjectileFlight {
                 damage: direct.damage_at(self.distance_travelled + distance, critical),
                 critical,
                 loadout: direct.loadout,
-                impulse: None,
+                impulse: self.direct_impulse(point, self.distance_travelled + distance),
                 geometry: Some(ImpactGeometry::Direct {
                     origin: self.position,
                     point: contact.point_on_body(point),
@@ -1408,7 +1394,9 @@ pub(crate) fn direct_projectile_direction(
 ) -> Option<Vec3> {
     let base = if let Some(axis_cfg) = launch.get("m_E2FD6F04").filter(|v| !v.is_null()) {
         match evaluate(axis_cfg).ok()? {
-            Value::Vector(axis) if axis.iter().all(|c| c.is_finite()) => {
+            Value::Vector(axis)
+                if axis.iter().all(|c| c.is_finite()) && crate::static_ray::norm(axis) > 1e-6 =>
+            {
                 lifted_direction(axis, 0.0).unwrap_or(direction)
             }
             _ => direction,

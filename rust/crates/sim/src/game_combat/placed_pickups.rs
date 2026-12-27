@@ -11,8 +11,8 @@ use crate::{
     room_script_world::{
         RoomScriptWorld,
         components::{
-            ExternalPlacementContact, ScriptEnvResource, ScriptPoseComponent,
-            ScriptRequestsOutboxComponent, ScriptSubjectComponent,
+            ScriptEnvResource, ScriptPoseComponent, ScriptRequestsOutboxComponent,
+            ScriptSubjectComponent,
         },
     },
     script_expr::{self, EmptyContext},
@@ -91,7 +91,6 @@ impl RoomSimulation {
                 .spawn((
                     ScriptSubjectComponent {
                         entity,
-                        admits_generic_runtime: true,
                         ..Default::default()
                     },
                     ScriptPoseComponent {
@@ -99,7 +98,6 @@ impl RoomSimulation {
                         ..Default::default()
                     },
                     ScriptRequestsOutboxComponent::default(),
-                    ExternalPlacementContact,
                 ))
                 .id();
             let vm = Component::start_with_public_schema(
@@ -153,26 +151,59 @@ impl RoomSimulation {
             })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn hack_health_pack(
         &mut self,
         position: [f64; 3],
+        forward: [f64; 3],
+        range: f64,
+        duration_ticks: u32,
         owner: u32,
         team: u8,
         tick: u32,
     ) -> bool {
-        const RANGE: f64 = 15.0;
-        const DURATION_TICKS: u32 = 62 * 45;
+        if !range.is_finite()
+            || range <= 0.0
+            || duration_ticks == 0
+            || !position.iter().all(|c| c.is_finite())
+            || !forward.iter().all(|c| c.is_finite())
+        {
+            return false;
+        }
+        let fwd_len = crate::static_ray::norm(forward);
+        if fwd_len <= 1e-6 {
+            return false;
+        }
+        let aim = forward.map(|c| c / fwd_len);
+        // 45-degree half-angle forward aiming cone.
+        const MIN_AIM_COS: f64 = std::f64::consts::FRAC_1_SQRT_2;
         let Some(pickups) = self.world.get_resource::<PlacedPickups>() else {
             return false;
         };
+        let spatial = self.spatial_frame();
         let nearest = pickups
             .0
             .iter()
             .filter_map(|&subject| {
                 let pickup = self.world.get::<HealthPackComponent>(subject)?;
-                let [dx, dy, dz] = std::array::from_fn(|i| pickup.position[i] - position[i]);
-                let distance = dx.hypot(dy).hypot(dz);
-                (distance <= RANGE).then_some((distance, subject))
+                let delta = std::array::from_fn(|i| pickup.position[i] - position[i]);
+                let distance = crate::static_ray::norm(delta);
+                if distance > range {
+                    return None;
+                }
+                if distance > 1e-6 {
+                    let dir = delta.map(|c| c / distance);
+                    let dot: f64 = dir.iter().zip(aim).map(|(a, b)| a * b).sum();
+                    if dot < MIN_AIM_COS {
+                        return None;
+                    }
+                    if let Some(frame) = spatial.as_deref() {
+                        if frame.line_clear(position, pickup.position) == Some(false) {
+                            return None;
+                        }
+                    }
+                }
+                Some((distance, subject))
             })
             .min_by(|(left, _), (right, _)| left.total_cmp(right))
             .map(|(_, subject)| subject);
@@ -181,7 +212,7 @@ impl RoomSimulation {
         else {
             return false;
         };
-        pickup.hacked_by = Some((owner, team, tick.saturating_add(DURATION_TICKS)));
+        pickup.hacked_by = Some((owner, team, tick.saturating_add(duration_ticks)));
         true
     }
 

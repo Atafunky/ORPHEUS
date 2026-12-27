@@ -229,14 +229,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             .graph(id)
                             .state(usize::from(raw))
                             .expect("wall climb state");
-                        if node.class == "STU_798B41F4"
-                            && configured(node, "m_BA4F8248")
-                            && configured(node, "m_24680BA9")
-                        {
-                            self.tick_wall_ride_legacy(key, node, elapsed_ms)?;
-                        } else {
-                            self.tick_wall_climb(key, node)?;
-                        }
+                        self.tick_wall_climb(key, node)?;
                     }
                     Some(StateKind::Grapple) => {
                         let node = self
@@ -270,8 +263,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             .and_then(|v| {
                                 let f = script_expr::to_float(&v);
                                 (f.is_finite() && f > 0.0).then_some(f)
-                            })
-                            .unwrap_or(5.0);
+                            });
                         let touching = self
                             .world
                             .movement_sample(site)
@@ -280,7 +272,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             script_expr::VelocityQuery::Present(v) => v[0].hypot(v[2]),
                             _ => 0.0,
                         };
-                        let wall_hit = touching && speed >= min_speed;
+                        let wall_hit =
+                            touching && min_speed.is_some_and(|threshold| speed >= threshold);
                         if wall_hit && !fireball {
                             if let Some(state) = self.state_mut(key) {
                                 state.kind = StateKind::BallRoll { fireball: true };
@@ -313,12 +306,40 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             .expect("entity attach state");
                         self.tick_entity_attach(key, node, target)?;
                     }
-                    Some(StateKind::KinematicsControl { mode }) => {
+                    Some(StateKind::FreeFlight) => {
                         let node = self
                             .graph(id)
                             .state(usize::from(raw))
-                            .expect("kinematics control state");
-                        self.tick_kinematics_control(key, node, mode)?;
+                            .expect("free flight state");
+                        self.tick_free_flight(key, node)?;
+                    }
+                    Some(StateKind::WallCollisionDetector) => {
+                        let node = self
+                            .graph(id)
+                            .state(usize::from(raw))
+                            .expect("wall collision detector state");
+                        self.tick_wall_collision_detector(key, node)?;
+                    }
+                    Some(StateKind::DirectionalDash) => {
+                        let node = self
+                            .graph(id)
+                            .state(usize::from(raw))
+                            .expect("directional dash state");
+                        self.apply_directional_dash(key, node)?;
+                    }
+                    Some(StateKind::SurfaceTargetControl) => {
+                        let node = self
+                            .graph(id)
+                            .state(usize::from(raw))
+                            .expect("surface target control state");
+                        self.refresh_surface_target_control(key, node)?;
+                    }
+                    Some(StateKind::MotionCurveControl) => {
+                        let node = self
+                            .graph(id)
+                            .state(usize::from(raw))
+                            .expect("motion curve control state");
+                        self.tick_motion_curve_control(key, node)?;
                     }
                     Some(StateKind::EntityStatus { mode }) => {
                         let node = self
@@ -378,13 +399,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         if self.sample_view_targets(key, node)? {
                             self.try_complete(key, node, 0)?;
                         }
-                    }
-                    Some(StateKind::DeadeyeEffects) => {
-                        let node = self
-                            .graph(id)
-                            .state(usize::from(raw))
-                            .expect("Deadeye effect state");
-                        self.refresh_deadeye_effects(key, node)?;
                     }
                     Some(StateKind::ExplosionContact) => {
                         let node = self
@@ -452,8 +466,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             .expect("registered state");
                         if node.class == "STU_9935FBC8" {
                             let site = self.site(id, node);
-                            if self.world.admits_generic_player_runtime(site)
-                                && field(&node.fields, "m_A53161C8").is_null()
+                            if field(&node.fields, "m_A53161C8").is_null()
                                 && !field(&node.fields, "m_AB37A892").is_null()
                             {
                                 let deg = match self.evaluate_at_with_initial(
@@ -686,50 +699,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
         }
-        let client_removes_literal = field(&node.fields, "m_154DBA91")["$"] == "STUConfigVarBool"
-            && (field(&node.fields, "m_154DBA91")["m_value"].as_u64() == Some(1)
-                || field(&node.fields, "m_154DBA91")["m_value"].as_bool() == Some(true));
-        if authored_seconds.is_none()
-            && self
-                .world
-                .admits_generic_player_runtime(self.site(id, node))
-            && (!looping.is_null()
-                || (field(&node.fields, "m_2DEAE6A9").is_null()
-                    && (!is_unlinked_plug(
-                        &node.fields,
-                        "m_onEndPlug",
-                        "STUStatescriptOutputPlug",
-                    ) || !is_unlinked_plug(
-                        &node.fields,
-                        "m_onFinishedPlug",
-                        "STUStatescriptOutputPlug",
-                    ) || client_removes_literal)))
-            && (!is_unlinked_plug(&node.fields, "m_onEndPlug", "STUStatescriptOutputPlug")
-                || !is_unlinked_plug(&node.fields, "m_onFinishedPlug", "STUStatescriptOutputPlug")
-                || client_removes_literal)
-        {
-            // Non-looping transition clips with an explicit end/finished link
-            // or client-removed finite 1P clips need a fallback finish duration
-            // when no anim_timing_174.json table is present; otherwise the server
-            // keeps the one-shot active forever (hidden-gun freeze).
-            authored_seconds = Some(0.4);
-        }
         let Some(seconds) = authored_seconds else {
-            let client_removes_animation = field(&node.fields, "m_154DBA91")["$"]
-                == "STUConfigVarBool"
-                && (field(&node.fields, "m_154DBA91")["m_value"].as_u64() == Some(1)
-                    || field(&node.fields, "m_154DBA91")["m_value"].as_bool() == Some(true))
+            let removes_flag = field(&node.fields, "m_154DBA91");
+            let removes_is_false = removes_flag["$"] == "STUConfigVarBool"
+                && (removes_flag["m_value"].as_u64() == Some(0)
+                    || removes_flag["m_value"].as_bool() == Some(false));
+            let client_removes_animation = removes_flag["$"] == "STUConfigVarBool"
+                && (removes_flag["m_value"].as_u64() == Some(1)
+                    || removes_flag["m_value"].as_bool() == Some(true))
                 && is_unlinked_plug(&node.fields, "m_onEndPlug", "STUStatescriptOutputPlug");
             // Without m_playOverDuration the length is the animation asset's,
             // which the reference does not know either: it arms no timer and
             // no finish, so the state stays on until a transition or its
-            // parent ends it. Accept the untimed idle shape and literal
-            // client-removed animations when they have no timer links.
-            if (!field(&node.fields, "m_154DBA91").is_null()
-                && !client_removes_animation
-                && !self
-                    .world
-                    .admits_generic_player_runtime(self.site(id, node)))
+            // parent ends it. Accept the untimed idle shape (null or literal
+            // false) and literal client-removed animations when they have no
+            // timer links.
+            if (!removes_flag.is_null() && !removes_is_false && !client_removes_animation)
                 || !is_unlinked_plug(&node.fields, "m_A3B86BB0", "STUStatescriptOutputPlug")
                 || !is_unlinked_plug(&node.fields, "m_onFinishedPlug", "STUStatescriptOutputPlug")
             {
@@ -863,20 +848,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .state(usize::from(key.raw))
             .expect("active timer state");
         if parameter == 1
-            && (matches!(
-                kind,
-                StateKind::Wait | StateKind::RecallRewind | StateKind::FieldDrivenState
-            ) || (matches!(
-                kind,
-                StateKind::Plain
-                    | StateKind::EntityStatus { .. }
-                    | StateKind::UxPresenter
-                    | StateKind::AiTactic
-                    | StateKind::SyncVars
-                    | StateKind::HeroOverride
-                    | StateKind::SpatialQuery
-            ) && (parent_owned_graph_duration(node).is_some()
-                || crate::script_init::shapes::timed_position_duration(node).is_some())))
+            && (matches!(kind, StateKind::Wait | StateKind::RecallRewind)
+                || (matches!(
+                    kind,
+                    StateKind::Plain
+                        | StateKind::EntityStatus { .. }
+                        | StateKind::SyncVars
+                        | StateKind::SpatialQuery
+                ) && (parent_owned_graph_duration(node).is_some()
+                    || crate::script_init::shapes::timed_position_duration(node).is_some())))
         {
             self.post(key.instance, Event::Finish(key.raw))?;
         }
@@ -1187,12 +1167,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     .state(usize::from(key.raw))
                     .expect("active health pool");
                 let site = self.site(key.instance, node);
-                if !self.world.admits_generic_player_runtime(site) {
-                    self.report(
-                        site,
-                        Issue::UnsupportedField("changing health pool capacity"),
-                    );
-                }
+                self.report(
+                    site,
+                    Issue::UnsupportedField("changing health pool capacity"),
+                );
             }
         }
         if let Some(state) = self.state(key).filter(|state| state.active) {

@@ -19,6 +19,9 @@
 
 ## Review
 
+- [ ] Zero hardcoded GUIDs, zero display-name branches, and zero manual static JSON fallbacks (verified identical under `zhCN` and pseudo-localized names).
+- [ ] Zero new `#[allow(dead_code)]`, `SmokeOnly`, `let _ =` error swallowing, or loosened assertion thresholds.
+- [ ] Added or fixed ability/physics tests genuinely execute the target mechanism and production code, and clearly distinguish cloud CI results from local L3 live-client results.
 - [ ] I reviewed the diff and kept it scoped to this change.
 - [ ] For behavior changes, I included a [shared contract](https://github.com/leafall903/ORPHEUS/blob/main/docs/BEHAVIOR_CONTRACTS.md) or documented the reproduction, evidence gap and follow-up, with client acceptance status.
 - [ ] For Rust server changes, I followed the [architecture rules](https://github.com/leafall903/ORPHEUS/blob/main/docs/NATIVE_SERVER_ARCHITECTURE.md#rust-contribution-rules) and documented any behavior changes with reference evidence.

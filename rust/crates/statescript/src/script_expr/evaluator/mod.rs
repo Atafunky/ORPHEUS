@@ -969,7 +969,14 @@ impl Evaluator {
                 )?;
                 match first_scalar(&target) {
                     Some(Value::Entity(entity)) if valid_entity(*entity) => {
-                        context.native(config).unwrap_or(Value::Float(1.0))
+                        match context.native(config) {
+                            Some(value) => value,
+                            None if !context.strict() => {
+                                context.note_tolerated_config(class);
+                                Value::Null
+                            }
+                            None => return Err(EvalError::UnsupportedConfig(class.into())),
+                        }
                     }
                     _ => Value::Float(0.0),
                 }
@@ -983,7 +990,14 @@ impl Evaluator {
                 )?;
                 match first_scalar(&target) {
                     Some(Value::Entity(entity)) if valid_entity(*entity) => {
-                        context.native(config).unwrap_or(Value::Float(0.0))
+                        match context.native(config) {
+                            Some(value) => value,
+                            None if !context.strict() => {
+                                context.note_tolerated_config(class);
+                                Value::Null
+                            }
+                            None => return Err(EvalError::UnsupportedConfig(class.into())),
+                        }
                     }
                     _ => Value::Float(0.0),
                 }

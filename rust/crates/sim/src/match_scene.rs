@@ -1040,7 +1040,7 @@ mod tests {
         let stats = StatsCatalog::load(data.join("game_stats_174.json")).unwrap();
         let map = GameMap::practice_range();
         let bots = bots.make(map.map_guid, |body| {
-            let mover = movers.for_body(Some(body));
+            let mover = movers.require_for_body(body).unwrap();
             BotWalk::from_mover(
                 mover.run_forward,
                 mover.accel_ground,

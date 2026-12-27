@@ -32,6 +32,7 @@ pub struct ItemDb {
     /// DataTool order matters for the existing loot selection and first-duplicate semantics.
     pub unlocks: IndexMap<u64, Unlock>,
     pub hero_names: IndexMap<u64, String>,
+    pub hero_en_names: IndexMap<u64, String>,
     pub hero_classes: IndexMap<u64, Option<String>>,
     pub npc_heroes: Vec<u64>,
     pub wheel_voice_effects: HashMap<u64, u64>,
@@ -44,6 +45,7 @@ pub struct ItemDb {
 #[serde(rename_all = "PascalCase")]
 struct RawHero {
     name: Option<String>,
+    english_name: Option<String>,
     is_hero: Option<bool>,
     #[serde(default = "missing_class")]
     class: Option<String>,
@@ -170,6 +172,9 @@ impl ItemDb {
             let index = guid_index(&guid).ok_or_else(|| invalid_guid("hero", &guid))?;
             let id = HERO_BASE | index;
             catalog.hero_names.insert(id, name);
+            if let Some(en) = hero.english_name.filter(|s| !s.is_empty()) {
+                catalog.hero_en_names.insert(id, en);
+            }
             catalog.hero_classes.insert(id, hero.class);
             if hero.is_hero == Some(false) {
                 catalog.npc_heroes.push(id);
@@ -288,56 +293,15 @@ impl ItemDb {
 
     pub fn hero_by_name(&self, name: &str) -> Option<u64> {
         let wanted = name.trim().to_lowercase();
-        if let Some((&id, _)) = self
-            .hero_names
+        self.hero_names
             .iter()
             .find(|(_, hero)| hero.to_lowercase() == wanted)
-        {
-            return Some(id);
-        }
-        // Canonical English hero names fallback so localized (e.g. zhCN) 104319
-        // installs resolve standard English hero names identically.
-        const CANONICAL_HEROES: &[(u64, &str)] = &[
-            (0x02e0_0000_0000_0002, "reaper"),
-            (0x02e0_0000_0000_0003, "tracer"),
-            (0x02e0_0000_0000_0004, "mercy"),
-            (0x02e0_0000_0000_0005, "hanzo"),
-            (0x02e0_0000_0000_0006, "torbjörn"),
-            (0x02e0_0000_0000_0006, "torbjorn"),
-            (0x02e0_0000_0000_0007, "reinhardt"),
-            (0x02e0_0000_0000_0008, "pharah"),
-            (0x02e0_0000_0000_0009, "winston"),
-            (0x02e0_0000_0000_000a, "widowmaker"),
-            (0x02e0_0000_0000_0015, "bastion"),
-            (0x02e0_0000_0000_0016, "symmetra"),
-            (0x02e0_0000_0000_0020, "zenyatta"),
-            (0x02e0_0000_0000_0029, "genji"),
-            (0x02e0_0000_0000_0040, "roadhog"),
-            (0x02e0_0000_0000_0042, "cassidy"),
-            (0x02e0_0000_0000_0042, "mccree"),
-            (0x02e0_0000_0000_0065, "junkrat"),
-            (0x02e0_0000_0000_0068, "zarya"),
-            (0x02e0_0000_0000_006e, "soldier: 76"),
-            (0x02e0_0000_0000_0079, "lúcio"),
-            (0x02e0_0000_0000_0079, "lucio"),
-            (0x02e0_0000_0000_007a, "d.va"),
-            (0x02e0_0000_0000_00dd, "mei"),
-            (0x02e0_0000_0000_012e, "sombra"),
-            (0x02e0_0000_0000_012f, "doomfist"),
-            (0x02e0_0000_0000_013b, "ana"),
-            (0x02e0_0000_0000_013e, "orisa"),
-            (0x02e0_0000_0000_0195, "brigitte"),
-            (0x02e0_0000_0000_01a2, "moira"),
-            (0x02e0_0000_0000_01ca, "wrecking ball"),
-            (0x02e0_0000_0000_0200, "ashe"),
-            (0x02e0_0000_0000_0221, "baptiste"),
-            (0x02e0_0000_0000_023b, "sigma"),
-            (0x02e0_0000_0000_0206, "echo"),
-        ];
-        CANONICAL_HEROES
-            .iter()
-            .find(|(id, alias)| *alias == wanted && self.hero_names.contains_key(id))
-            .map(|(id, _)| *id)
+            .or_else(|| {
+                self.hero_en_names
+                    .iter()
+                    .find(|(_, hero)| hero.to_lowercase() == wanted)
+            })
+            .map(|(&id, _)| id)
     }
 }
 

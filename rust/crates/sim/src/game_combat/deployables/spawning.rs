@@ -355,7 +355,6 @@ impl RoomSimulation {
                 receiver,
                 control_mover: None,
                 control_frame_offset: None,
-                companion: None,
                 relative_model_pose: None,
                 spawn_model_pose: native_pose,
                 component,
@@ -454,11 +453,6 @@ impl RoomSimulation {
                 pool_types_known: true,
                 dead: false,
                 placement_graphs: Vec::new(),
-                admits_velocity_ops: false,
-                admits_generic_runtime: true,
-                admits_generic_beam: true,
-                admits_dynamic_rigid_bodies_query: false,
-                admits_local_command_query: false,
                 in_transfer_startup: false,
                 controller_on_fire: false,
                 voice_variant_counter: 0,
@@ -514,7 +508,6 @@ impl RoomSimulation {
                     .and_then(|(g, _)| receivers::ReceiverShape::from_definition(&g, definition)),
                 control_mover: None,
                 control_frame_offset: None,
-                companion: None,
                 relative_model_pose: None,
                 spawn_model_pose: None,
                 component: Some(component),
@@ -779,7 +772,7 @@ impl RoomSimulation {
         tick: u32,
         now: Duration,
     ) -> Option<f64> {
-        if self.actors_index().deployable_entities.is_empty() || max_dist <= 0.0 {
+        if max_dist <= 0.0 {
             return None;
         }
         let mut hit: Option<(u32, f64, Vec3, bool)> = None;
@@ -1130,6 +1123,32 @@ impl RoomSimulation {
                                 pet.position[2] += step[2];
                                 pet.velocity[0] *= 0.97;
                                 pet.velocity[2] *= 0.97;
+                                if let Some(floor_hit) = frame.as_deref().and_then(|f| {
+                                    let site = Site {
+                                        entity: id,
+                                        instance: 0,
+                                        graph: 0,
+                                        node: None,
+                                    };
+                                    f.ray_cast(
+                                        site,
+                                        tick,
+                                        [pet.position[0], pet.position[1] + 0.5, pet.position[2]],
+                                        [0.0, -1.0, 0.0],
+                                        1.0,
+                                    )
+                                    .flatten()
+                                }) {
+                                    let floor_y = pet.position[1] + 0.5 - floor_hit.distance;
+                                    if pet.position[1] <= floor_y + 0.02 {
+                                        pet.position[1] = floor_y;
+                                        pet.velocity[1] = 0.0;
+                                    } else {
+                                        pet.velocity[1] -= 9.81 * dt;
+                                    }
+                                } else {
+                                    pet.velocity[1] -= 9.81 * dt;
+                                }
                                 pet.published_movement = true;
                             }
                         }
@@ -1310,6 +1329,7 @@ impl RoomSimulation {
                 self.despawn_room_pet(id);
             }
         }
+        let _ = self.sync_dynamic_wall_contacts(crate::game_clock::TICK_PERIOD.as_secs_f64());
 
         if self.actors_index().deployable_entities.is_empty() {
             return;

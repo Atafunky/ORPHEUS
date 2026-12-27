@@ -18,17 +18,18 @@ impl World for StatusWorld {
         None
     }
 
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        !self.named
-    }
-
-    fn admits_target_status(&self, _: Site, effect: u64) -> bool {
-        self.named && effect == EFFECT
-    }
-
-    fn set_target_status(&mut self, site: Site, effect: u64, targets: &[u32], params: Variables) {
-        assert_eq!(effect, EFFECT);
+    fn set_target_status(
+        &mut self,
+        site: Site,
+        effect: u64,
+        targets: &[u32],
+        params: Variables,
+    ) -> bool {
+        if !self.named || effect != EFFECT {
+            return false;
+        }
         self.updates.push((site, targets.to_vec(), params));
+        true
     }
 
     fn set_target_aura(

@@ -24,10 +24,9 @@ pub const PRACTICE_RANGE_MAP: u64 = 0x0800_0000_0000_0688;
 pub const PRACTICE_RANGE_MODE: u64 = 0x0230_0000_0000_0018;
 pub(crate) const TUTORIAL_MODE: u64 = 0x0230_0000_0000_0019;
 pub const JUNKENSTEIN_MAP: u64 = 0x0800_0000_0000_06c9;
-pub const JUNKENSTEIN_GATE: u32 = 50;
 pub const SPAWN_SPACING: f64 = 1.5;
 
-const PRACTICE_RANGE_NAME: &str = "Practice Range";
+const PRACTICE_RANGE_DISPLAY: &str = "Practice Range";
 // The retail loader waits for these modes to publish their own script state.
 const SCRIPTED_LOADING_MODES: [u64; 5] = [
     0x0230_0000_0000_0008,
@@ -267,12 +266,13 @@ pub struct GameMap {
 
 impl GameMap {
     pub fn is_junkenstein(&self) -> bool {
-        self.map_guid == JUNKENSTEIN_MAP && is_junkenstein_mode(self.mode_guid)
+        self.map_guid == JUNKENSTEIN_MAP
+            && matches!(self.mode_guid, JUNKENSTEIN_REVENGE | JUNKENSTEIN_ENDLESS)
     }
     /// The training route has an explicit map, mode, and first spawn.
     pub fn practice_range() -> Self {
         Self {
-            name: PRACTICE_RANGE_NAME.into(),
+            name: PRACTICE_RANGE_DISPLAY.into(),
             map_guid: PRACTICE_RANGE_MAP,
             mode_guid: PRACTICE_RANGE_MODE,
             preset_guid: 0,
@@ -291,7 +291,7 @@ impl GameMap {
             objectives: Vec::new(),
             payload_route: None,
             capture_course: None,
-            mode_name: PRACTICE_RANGE_NAME.into(),
+            mode_name: PRACTICE_RANGE_DISPLAY.into(),
             team_sizes: vec![1, 0],
             free_for_all: false,
             practice_barriers: Vec::new(),
@@ -361,10 +361,6 @@ fn spawn_point(spawns: &[Spawn], team: u8, number: usize) -> Option<([f64; 3], f
     let (sin, cos) = spawn.yaw.to_radians().sin_cos();
     let [x, y, z] = spawn.position;
     Some(([x - cos * side, y, z + sin * side], spawn.yaw))
-}
-
-pub(crate) fn is_junkenstein_mode(mode: u64) -> bool {
-    matches!(mode, JUNKENSTEIN_REVENGE | JUNKENSTEIN_ENDLESS)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -617,7 +613,7 @@ impl MapCatalog {
     pub fn map_catalog(&self) -> Vec<MapListing> {
         let mut maps = vec![MapListing {
             guid: PRACTICE_RANGE_MAP,
-            name: PRACTICE_RANGE_NAME.into(),
+            name: PRACTICE_RANGE_DISPLAY.into(),
         }];
         maps.extend(self.entries.iter().filter_map(|(&guid, entry)| {
             if guid == PRACTICE_RANGE_MAP {
@@ -635,7 +631,7 @@ impl MapCatalog {
 
     pub fn map_name(&self, guid: u64) -> Option<&str> {
         if guid == PRACTICE_RANGE_MAP {
-            return Some(PRACTICE_RANGE_NAME);
+            return Some(PRACTICE_RANGE_DISPLAY);
         }
         self.entries.get(&guid)?.name.as_deref()
     }
@@ -697,7 +693,7 @@ impl MapCatalog {
                 name: entry
                     .name
                     .clone()
-                    .unwrap_or_else(|| PRACTICE_RANGE_NAME.into()),
+                    .unwrap_or_else(|| PRACTICE_RANGE_DISPLAY.into()),
                 map_guid,
                 mode_guid,
                 preset_guid: 0,
@@ -911,14 +907,6 @@ impl MapCatalog {
         .then(|| entry.payload_route(&placeables, hybrid))
         .flatten();
         let capture_course = capture_course.filter(|_| !hybrid || payload_route.is_some());
-        if map_guid == JUNKENSTEIN_MAP
-            && is_junkenstein_mode(mode_guid)
-            && entry.mirrored.contains(&JUNKENSTEIN_GATE)
-            && !placeables.contains(&JUNKENSTEIN_GATE)
-        {
-            placeables.push(JUNKENSTEIN_GATE);
-            placeables.sort_unstable();
-        }
         let scene_collision = entry
             .scene_collision_by_mode
             .get(&mode_guid)

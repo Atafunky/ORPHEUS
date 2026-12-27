@@ -174,7 +174,7 @@ impl WorldDelivery {
             };
             owner_history
                 .and_then(|(id, history)| {
-                    history.candidate_with_hero(
+                    history.candidate_with_mode(
                         tick,
                         self.created.contains(&id.entity),
                         hero_eligible,

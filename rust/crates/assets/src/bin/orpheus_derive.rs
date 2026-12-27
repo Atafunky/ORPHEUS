@@ -1,15 +1,17 @@
 //! CLI entrypoint for deriving Overwatch 1.74.0.0.104319 runtime files in pure Rust:
 //!
 //! ```text
-//! orpheus_derive <overwatch-install> <output-dir> [--only name1,name2,...] [--aux-wheel <dir>] [--aux-models <dir>] [--aux-map-roots <dir>]
+//! orpheus_derive <overwatch-install> <output-dir> [--only name1,name2,...] [--full] [--threads <N>] [--aux-wheel <dir>] [--aux-models <dir>] [--aux-map-roots <dir>]
 //! ```
 
 #![forbid(unsafe_code)]
 
-use std::{env, path::PathBuf, process::ExitCode};
+use std::{env, path::PathBuf, process::ExitCode, time::Instant};
 
 use orpheus_assets::{
-    Install, build, build_selected, client, enriched, locate_client_program, maps, model,
+    Install, TerminalProgress, build_incremental_with_progress, build_selected, cache, client,
+    enriched, locate_client_program, maps, model, parallel,
+    state::{self, DerivedState},
     write_output,
 };
 
@@ -25,19 +27,15 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1);
+    let usage = "usage: orpheus_derive <install> <output-dir> [--only name1,name2,...] [--full] [--threads <N>] [--aux-wheel <dir>] [--aux-models <dir>] [--aux-map-roots <dir>]";
     let Some(install) = args.next().map(PathBuf::from) else {
-        return Err(
-            "usage: orpheus_derive <install> <output-dir> [--only name1,name2,...] [--aux-wheel <dir>] [--aux-models <dir>]"
-                .into(),
-        );
+        return Err(usage.into());
     };
     let Some(output) = args.next().map(PathBuf::from) else {
-        return Err(
-            "usage: orpheus_derive <install> <output-dir> [--only name1,name2,...] [--aux-wheel <dir>] [--aux-models <dir>]"
-                .into(),
-        );
+        return Err(usage.into());
     };
     let mut only: Option<Vec<String>> = None;
+    let mut full = false;
     let mut aux_wheel: Option<PathBuf> = None;
     let mut aux_models: Option<PathBuf> = None;
     let mut aux_map_roots: Option<PathBuf> = None;
@@ -54,6 +52,18 @@ fn run() -> Result<(), String> {
                     .map(str::to_owned)
                     .collect(),
             );
+        } else if arg == "--full" || arg == "--force" {
+            full = true;
+        } else if arg == "--threads" {
+            let raw = args
+                .next()
+                .ok_or_else(|| "--threads requires a positive integer".to_owned())?;
+            let count: usize = raw
+                .parse()
+                .ok()
+                .filter(|&n| n > 0)
+                .ok_or_else(|| format!("invalid --threads value: {raw}"))?;
+            parallel::set_threads(count);
         } else if arg == "--aux-wheel" {
             let dir = args
                 .next()
@@ -88,6 +98,7 @@ fn run() -> Result<(), String> {
         }
     }
 
+    let started = Instant::now();
     let opened = Install::open_any_locale(&install).map_err(|error| error.to_string())?;
     match only {
         Some(ref names) => {
@@ -97,7 +108,57 @@ fn run() -> Result<(), String> {
             }
         }
         None if aux_wheel.is_none() && aux_models.is_none() && aux_map_roots.is_none() => {
-            build(&opened, &output).map_err(|error| error.to_string())?;
+            let (version, build_config) =
+                cache::read_build_identity(&install).map_err(|error| error.to_string())?;
+            let prev_state = if full {
+                None
+            } else {
+                state::load(&output).filter(|s| {
+                    s.is_compatible(
+                        &version,
+                        &build_config,
+                        opened.locale(),
+                        opened.speech_locale(),
+                        cache::DERIVATIONS_VERSION,
+                    )
+                })
+            };
+            let progress = TerminalProgress::stderr();
+            let summary = build_incremental_with_progress(
+                &opened,
+                &output,
+                prev_state.as_ref(),
+                full || prev_state.is_none(),
+                &progress,
+            )
+            .map_err(|error| error.to_string())?;
+            let new_state = DerivedState::new(
+                &version,
+                &build_config,
+                opened.locale(),
+                opened.speech_locale(),
+                cache::DERIVATIONS_VERSION,
+                summary.derivation_records,
+            );
+            state::save_atomic(&output, &new_state).map_err(|error| error.to_string())?;
+            let stamp = cache::format_stamp(
+                &version,
+                &build_config,
+                opened.locale(),
+                opened.speech_locale(),
+            );
+            state::write_atomic_bytes(&output.join(cache::STAMP), stamp.as_bytes())
+                .map_err(|error| error.to_string())?;
+            let elapsed = started.elapsed().as_secs_f64();
+            let msg = format!(
+                "updated {}/{} derivations ({} cached, {} threads) in {elapsed:.2}s",
+                summary.updated_derivations.len(),
+                summary.total_derivations,
+                summary.reused_derivations.len(),
+                parallel::configured_threads(),
+            );
+            progress.finish(&msg);
+            eprintln!("orpheus_derive: {msg}");
         }
         None => {}
     }

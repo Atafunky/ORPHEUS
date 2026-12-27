@@ -10,9 +10,6 @@ fn target_subscripts_follow_recipient_arrays_and_end_with_parent() {
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-        fn admits_generic_player_runtime(&self, _: Site) -> bool {
-            true
-        }
         fn set_target_aura(
             &mut self,
             _: Site,

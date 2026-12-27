@@ -16,10 +16,6 @@ impl World for TimedWorld {
         None
     }
 
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
-
     fn entity_exists(&self, entity: u32) -> Option<bool> {
         Some(entity != self.source || self.source_alive)
     }

@@ -600,7 +600,7 @@ impl GraphStore {
             .map(|graph| graph.index)
     }
 
-    /// Discover the Witch staff healing status graph structurally (fallback when StatusScriptsCatalog is absent).
+    /// Discover the Witch staff healing status graph structurally when present in the bundle.
     pub fn witch_staff_status_graph(&self) -> Option<u32> {
         self.graphs
             .values()
@@ -611,18 +611,6 @@ impl GraphStore {
                         .nodes
                         .iter()
                         .any(|node| node.class == "STUStatescriptStateModifyHealth")
-            })
-            .or_else(|| {
-                self.graphs.values().find(|graph| {
-                    graph
-                        .nodes
-                        .iter()
-                        .any(|node| node.class == "STUStatescriptStateModifyHealth")
-                        && graph
-                            .nodes
-                            .iter()
-                            .all(|node| node.class != "STUStatescriptStateHealthPool")
-                })
             })
             .map(|graph| graph.index)
     }
@@ -1014,7 +1002,7 @@ impl GraphStore {
     /// Authored per-body overrides take precedence over mode defaults,
     /// falling back to global `.0C6` hero schema defaults when a mode has no entry.
     pub fn critical_multiplier(&self, profile: u64) -> Option<f64> {
-        Some(self.0.critical_profiles.get(&profile)?.multiplier)
+        self.0.critical_profiles.get(&profile)?.multiplier
     }
 
     pub fn entity_critical_multiplier(&self, definition: u64) -> Option<f64> {

@@ -33,10 +33,6 @@ impl Default for SemanticProbeWorld {
 }
 
 impl World for SemanticProbeWorld {
-    fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-        true
-    }
-
     fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
         match entity {
             10 => Some([0.0, 0.0, 0.0]),
@@ -83,6 +79,10 @@ impl World for SemanticProbeWorld {
 
     fn apply_physics_explosion(&mut self, site: Site, request: PhysicsExplosion) -> bool {
         self.explosions.push((site, request));
+        true
+    }
+
+    fn can_simulate_physics_explosion(&self, _site: Site) -> bool {
         true
     }
 
@@ -239,6 +239,7 @@ fn promoted_retail_states_execute_real_semantics_and_cleanup() {
                 "STU_43DB06B1",
                 Some(2),
                 json!({
+                    "m_BA42208A": {"$": "STUConfigVarFloat", "m_value": 30.0},
                     "m_B747F285": var(100, false),
                     "m_1EB0DDDA": var(101, false)
                 }),
@@ -337,6 +338,12 @@ fn promoted_retail_states_execute_real_semantics_and_cleanup() {
             value
         } if *value > 0.0
     )));
+    // STU_C1BA7545 with no authored `m_2166C07A` must NOT fabricate a SPEED_SLOT (1.35x) modifier.
+    let mods = comp.movement_modifiers(&mut world).unwrap().unwrap();
+    assert!(
+        mods.values().all(|m| m.index != 0),
+        "unexpected fabricated SPEED_SLOT modifier: {mods:?}"
+    );
 }
 
 #[test]

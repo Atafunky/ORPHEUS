@@ -36,7 +36,10 @@ impl WorldDelivery {
             .get(body.hero)
             .cloned()
             .ok_or_else(|| invalid("active player hero is absent from the scene catalog"))?;
-        let pose = scene.respawn_pose(body.id, tick)?;
+        let pose = match scene.simulation_mut().take_player_resurrect_pose(body.id) {
+            Some(pos) => Some(pos),
+            None => scene.respawn_pose(body.id, tick)?,
+        };
         self.switch_at(
             scene,
             viewer,
@@ -85,11 +88,16 @@ impl WorldDelivery {
         let Some(entity) = self.next_body(now) else {
             return Ok(());
         };
+        let mut pending_revert = None;
         let swap = {
             let duplicate_revert = scene
                 .simulation_mut()
-                .take_pending_duplicate_revert(self.owner);
+                .take_pending_duplicate_revert_entry(self.owner);
             let is_revert = duplicate_revert.is_some();
+            if let Some(pending) = duplicate_revert {
+                pending_revert = Some(pending);
+            }
+            let duplicate_revert = duplicate_revert.map(|p| p.original_body);
             let old_body_template = scene
                 .simulation()
                 .player_body(body.id)
@@ -160,7 +168,13 @@ impl WorldDelivery {
             (&hero, body.skin),
             Some((swap.2, swap.4)),
             BodyTransition::Transfer,
-        )
+        )?;
+        if let (Some(pending), Some(new_body)) = (pending_revert, self.body) {
+            scene
+                .simulation_mut()
+                .apply_pending_duplicate_revert(new_body.id, pending, tick);
+        }
+        Ok(())
     }
 
     pub fn advance_auto_practice_hero(
@@ -170,17 +184,15 @@ impl WorldDelivery {
         tick: u32,
         quanta: u32,
         now: Duration,
+        auto_hero: Option<orpheus_core::HeroGuid>,
     ) -> io::Result<()> {
-        let auto_spawn = std::env::var_os("ORPHEUS_AUTO_PRACTICE").is_some()
-            || std::env::var_os("ORPHEUS_AUTO_JOIN_CUSTOM").is_some();
-        if !auto_spawn
-            || self.body.is_some()
-            || !self.mode_ready()
-            || self.controller.latest_data() == 0
-        {
+        let Some(hero_guid) = auto_hero else {
+            return Ok(());
+        };
+        if self.body.is_some() || !self.mode_ready() || self.controller.latest_data() == 0 {
             return Ok(());
         }
-        let Some(hero) = scene.heroes().find_hero("Cassidy").cloned() else {
+        let Some(hero) = scene.heroes().get(hero_guid.raw()).cloned() else {
             return Ok(());
         };
         let Some(entity) = self.next_body(now) else {

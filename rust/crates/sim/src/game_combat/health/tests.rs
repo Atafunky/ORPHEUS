@@ -18,7 +18,20 @@ fn contact_damage_and_impulse_follow_room_team_wall_and_body_admission() {
             Arc::new(fixture_ground()),
             RoomSpatialNeeds::Queries,
         );
-        room.enable_spatial_actor_rays(Arc::new(MoverCatalog::default()));
+        room.enable_spatial_actor_rays(Arc::new(MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0000_0000_0000_0002,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ])));
         let tick = 7;
         room.prepare_spatial_frame(tick).unwrap();
         let frame = &room.spatial().spatial_frame.as_ref().unwrap().1;
@@ -373,7 +386,20 @@ fn scripted_kill_respawns_once_when_combat_is_inactive() {
     let source_body = room.sample_health_body(source).unwrap();
     let target_body = room.sample_health_body(target).unwrap();
     let ground = Arc::new(fixture_ground());
-    let movers = crate::mover_settings::MoverCatalog::default();
+    let movers = crate::mover_settings::MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = crate::scene_assets::BotQueries::new(false, &movers, &ground, None);
     room.enable_spatial_queries(
         false,

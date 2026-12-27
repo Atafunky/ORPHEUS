@@ -14,9 +14,6 @@ impl World for RayWorld {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
     fn body_bone_point(&mut self, _: u32, _: u64, offset: [f64; 3]) -> Option<[f64; 3]> {
         Some(std::array::from_fn(|i| self.feet[i] + offset[i]))
     }

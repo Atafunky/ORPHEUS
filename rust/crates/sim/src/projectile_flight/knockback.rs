@@ -118,3 +118,64 @@ fn prepared_helix_and_particle_blasts_resolve_knockback_from_mode_rules() {
         );
     }
 }
+
+#[test]
+fn direct_hit_knockback_applies_and_respects_ring_falloff() {
+    let mut eval = |v: &serde_json::Value| {
+        if let Some(n) = v.get("m_value").and_then(serde_json::Value::as_f64) {
+            Ok(Value::Float(n))
+        } else {
+            Ok(Value::Null)
+        }
+    };
+    let modify = serde_json::json!({
+        "m_E33EFEE1": {"m_value": 20.0},
+        "m_10399AE7": {"m_value": 1.0},
+        "m_583C208B": {"m_value": 5.0},
+        "m_knockbackRings": [
+            {"$": "STUStatescriptModifyHealthKnockbackRing", "m_radius": {"m_value": 8.0}, "m_579D7CFF": {"m_value": 1.0}, "m_9102DA3F": {"m_value": 1.0}, "m_10399AE7": {"m_value": 1.0}},
+            {"$": "STUStatescriptModifyHealthKnockbackRing", "m_radius": {"m_value": 15.0}, "m_579D7CFF": {"m_value": 0.0}, "m_9102DA3F": {"m_value": 0.0}, "m_10399AE7": {"m_value": 0.0}}
+        ]
+    });
+    let kb = Knockback::from_authored(&modify, &mut eval).expect("direct knockback");
+    let hit = HitDefinition {
+        tags: crate::script_init::HitTags::EMPTY,
+        amount: 6.0,
+        loadout: None,
+        critical: 1.0,
+        falloff: None,
+    };
+    let mut flight = ProjectileFlight::new(
+        ProjectileBallistics {
+            speed: 100.0,
+            lifetime: 1.0,
+            max_distance: Some(30.0),
+            sticks_on_impact: false,
+            terrain_rebound: None,
+            terrain_radius: 0.0,
+            radius: 0.4,
+            definition: None,
+            direct: Some(hit),
+            blast: None,
+        },
+        [0.0, 1.0, 0.0],
+        [1.0, 0.0, 0.0],
+        Some(10),
+    )
+    .unwrap()
+    .with_direct_knockback(Some(kb));
+    let target = TargetPose {
+        feet: [2.0, 0.0, 0.0],
+        height: 2.0,
+        radius: 0.5,
+        eye: 1.6,
+    };
+    let end = flight
+        .advance(11, &[(2, target)], |_, _, _| Ok(None))
+        .unwrap()
+        .expect("impact");
+    assert_eq!(end.impacts.len(), 1);
+    let imp = end.impacts[0].impulse.expect("direct knockback impulse");
+    assert!(imp[0] > 15.0, "expected strong +X knockback, got {imp:?}");
+    assert!(imp[1] >= 4.0, "expected upward pop, got {imp:?}");
+}

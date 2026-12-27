@@ -3,7 +3,6 @@ const MINE_ARM_TICKS: u32 = 94;
 use super::*;
 use crate::{
     mover::VelocityChange,
-    mover_modifiers::{Operation as ModOp, SPEED_SLOT},
     script_init::{PetSpawn, VelocityOp},
 };
 use serde_json::json;
@@ -17,10 +16,6 @@ struct StubWorld {
 }
 
 impl crate::script_init::World for StubWorld {
-    fn admits_generic_player_runtime(&self, site: Site) -> bool {
-        site.entity == self.owner
-    }
-
     fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
         None
     }
@@ -697,20 +692,17 @@ fn movement_mod_handles_forced_velocity_and_inline_mover_component() {
     );
     // Verify horizontal velocity change preserves Y component.
     let mut vel = [0.0, -7.5, 0.0];
-    VelocityChange::SetHorizontalVelocity([12.0, -4.0]).apply(&mut vel);
+    VelocityChange::SetHorizontalVelocity([12.0, -4.0]).apply_with_jump(&mut vel, 6.0);
     assert_eq!(vel, [12.0, -7.5, -4.0]);
 
-    // Verify inline STUCharacterMoverComponent modifiers were published.
-    let mods = component.movement_modifiers(&mut world).unwrap().unwrap();
-    assert!(mods.values().any(|m| {
-        m.index == SPEED_SLOT && m.operation == ModOp::Multiply && (m.value - 2.0).abs() < 1e-4
-    }));
-    assert!(mods.values().any(|m| {
-        m.index == 2 && m.operation == ModOp::Multiply && (m.value - 2.0).abs() < 1e-4
-    }));
+    // Partial STUCharacterMoverComponent must be strictly rejected rather than
+    // approximated with hardcoded Soldier magic dividers.
+    let snap = component.snapshot().unwrap();
     assert!(
-        mods.values()
-            .any(|m| m.index == 22 && m.operation == ModOp::Set && m.value == 0.0)
+        snap.diagnostics.iter().any(|d| d.issue
+            == crate::script_init::Issue::UnsupportedField("movement modifier mover component")),
+        "expected UnsupportedField diagnostic for partial mover component: {:?}",
+        snap.diagnostics
     );
 
     // Verify next tick re-applies continuous forced velocity automatically.
@@ -766,7 +758,7 @@ fn solid_wall_pillars_block_both_teams_and_expose_solid_capsules() {
         pillars.push(id);
     }
     assert_eq!(pillars.len(), 5);
-    assert_eq!(sim.solid_wall_capsules().len(), 5);
+    assert_eq!(sim.living_solid_wall_count(), 5);
     // Rays from BOTH allied (team 0) and enemy (team 1) are blocked by the solid wall.
     assert!(
         sim.probe_barrier_ray(Some(0), false, [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], 20.0)
@@ -781,7 +773,101 @@ fn solid_wall_pillars_block_both_teams_and_expose_solid_capsules() {
     let now = Duration::from_secs(1);
     sim.damage_barrier_or_deployable(center_wire, true, 450.0, 0xa000_0201, 12, now);
     sim.advance_deployables(13);
-    assert_eq!(sim.solid_wall_capsules().len(), 4);
+    assert_eq!(sim.living_solid_wall_count(), 4);
+}
+
+fn fixture_duplicate_graphs(
+    orig_body: u64,
+    duration_secs: f64,
+    invuln_secs: f64,
+) -> Arc<GraphStore> {
+    let body_key = format!("0x{orig_body:016X}");
+    let bundle = serde_json::json!({
+        "version": 1,
+        "missing": [],
+        "entities": {},
+        "bodies": {
+            body_key: {
+                "name": "Fixture Transform Body",
+                "weapons": [],
+                "components": [],
+                "graphs": [{ "graph": 700, "m_75408640": 0 }]
+            }
+        },
+        "graphs": [{
+            "index": 700,
+            "items": 3,
+            "states": [0, 1, 2],
+            "entries": [],
+            "remote": [],
+            "sync_vars": [],
+            "containers": {},
+            "unknown_nodes": [],
+            "fields": {},
+            "header": {
+                "m_nodesBitCount": 2,
+                "m_statesBitCount": 2,
+                "m_remoteSyncNodesBitCount": 0,
+                "m_syncVarsBitCount": 0
+            },
+            "nodes": [
+                {
+                    "pos": 0, "uid": 1, "rid": 1, "remote": -1,
+                    "class": "STUStatescriptStateCreateEntity", "state": 0,
+                    "server_only": false, "client_only": false,
+                    "fields": {}
+                },
+                {
+                    "pos": 1, "uid": 2, "rid": 2, "remote": -1,
+                    "class": "STUStatescriptStateWait", "state": 1,
+                    "server_only": false, "client_only": false,
+                    "fields": { "m_timeout": { "$": "STUConfigVarFloat", "m_value": duration_secs } }
+                },
+                {
+                    "pos": 2, "uid": 3, "rid": 3, "remote": -1,
+                    "class": "STUStatescriptStateWait", "state": 2,
+                    "server_only": false, "client_only": false,
+                    "fields": { "m_timeout": { "$": "STUConfigVarFloat", "m_value": invuln_secs } }
+                }
+            ]
+        }]
+    });
+    Arc::new(GraphStore::from_json(&serde_json::to_vec(&bundle).unwrap()).unwrap())
+}
+
+fn spawn_fixture_player_with_hp(
+    sim: &mut RoomSimulation,
+    owner: u32,
+    hp: f64,
+) -> crate::game_combat::PlayerBodyHandle {
+    let mover = crate::mover::Mover::new(
+        crate::mover_settings::MoverSettings::default(),
+        Arc::new(crate::contact_world::ContactWorld::new(Vec::new()).unwrap()),
+        [0.0; 3],
+        0,
+        0x08,
+    )
+    .unwrap();
+    let handle = sim
+        .spawn_player_body(crate::game_combat::PlayerBodyState::new(
+            crate::game_replication::BodyId {
+                entity: owner,
+                generation: 1,
+            },
+            owner,
+            0,
+            0,
+            1,
+            mover,
+            None,
+            100,
+            None,
+        ))
+        .unwrap();
+    if let Some(state) = sim.player_body_mut(handle.id) {
+        state.set_fixture_vitals(crate::vitals::Vitals::new(hp, 0.0, 0.0));
+    }
+    handle
 }
 
 #[test]
@@ -789,10 +875,18 @@ fn duplicate_expiry_and_soul_anchor_resurrect_settle_cleanly() {
     let mut sim = RoomSimulation::new(Vec::new()).unwrap();
     let owner = 0xa000_0100;
     let orig_body = 0x0400_0000_0000_2593;
-    sim.start_echo_duplicate(owner, orig_body, 100);
-    sim.advance_deployables(100 + 62 * 14);
+    // Without an authored transform graph or live vitals, duplicate must NOT silently fall back.
+    assert!(!sim.start_body_duplicate(owner, orig_body, 100));
+    let graphs = fixture_duplicate_graphs(orig_body, 15.0, 0.5);
+    let codecs =
+        Arc::new(crate::script_codecs::CodecTable::from_json(r#"{"classes":{}}"#).unwrap());
+    sim.enable_stock_bot_scripts(graphs, codecs, 0);
+    spawn_fixture_player_with_hp(&mut sim, owner, 200.0);
+    let expected_ticks = (15.0_f64 * 1000.0 / crate::script_runtime::FRAME_MS as f64).ceil() as u32;
+    assert!(sim.start_body_duplicate(owner, orig_body, 100));
+    sim.advance_deployables(100 + expected_ticks - 1);
     assert_eq!(sim.take_pending_duplicate_revert(owner), None);
-    sim.advance_deployables(100 + 62 * 15);
+    sim.advance_deployables(100 + expected_ticks);
     assert_eq!(sim.take_pending_duplicate_revert(owner), Some(orig_body));
 
     let body = crate::game_replication::BodyId {
@@ -1054,7 +1148,7 @@ fn retail_104319_entities_and_statescript_mechanics_verify_without_static_rules(
         None,
         10,
     );
-    assert_eq!(room.solid_wall_capsules().len(), 1);
+    assert_eq!(room.living_solid_wall_count(), 1);
     let play = PlayScript {
         policy: 0,
         overrides: Vec::new(),
@@ -1487,7 +1581,6 @@ fn ordinary_pet_ownership_is_published_from_authored_component_metadata() {
         );
         let ecs = room.actors_index().pet_entities[&wire];
         let pet = room.world.get::<RoomPet>(ecs).unwrap();
-        assert!(pet.companion.is_none());
         let update = pet.create(wire).unwrap();
         let Some(Operation::Create(create)) = update.operation else {
             panic!("pet create")
@@ -1793,7 +1886,20 @@ fn summoned_entity_acknowledgement_keeps_its_sender_and_rejects_retired_generati
     let bots = super::super::tests::fixture_bots();
     let owner = bots[0].entity;
     let ground = Arc::new(super::super::tests::fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut room = RoomSimulation::new(bots).unwrap();
     room.enable_stock_bot_scripts(
@@ -2264,31 +2370,14 @@ fn echo_duplicate_5_5x_ult_charge_and_revert_protection() {
     let mut room = RoomSimulation::new(bots).unwrap();
     room.activate_combat();
     let owner = 77_u32;
-    let mover = crate::mover::Mover::new(
-        crate::mover_settings::MoverSettings::default(),
-        Arc::new(crate::contact_world::ContactWorld::new(Vec::new()).unwrap()),
-        [0.0; 3],
-        0,
-        0x08,
-    )
-    .unwrap();
-    let handle = room
-        .spawn_player_body(crate::game_combat::PlayerBodyState::new(
-            crate::game_replication::BodyId {
-                entity: owner,
-                generation: 1,
-            },
-            owner,
-            0,
-            0,
-            1,
-            mover,
-            None,
-            100,
-            None,
-        ))
-        .unwrap();
-    room.start_echo_duplicate(owner, 0x0400_0000_0000_1111, 100);
+    let orig_body = 0x0400_0000_0000_1111;
+    let graphs = fixture_duplicate_graphs(orig_body, 15.0, 0.5);
+    let codecs =
+        Arc::new(crate::script_codecs::CodecTable::from_json(r#"{"classes":{}}"#).unwrap());
+    room.enable_stock_bot_scripts(graphs, codecs, 0);
+    let handle = spawn_fixture_player_with_hp(&mut room, owner, 200.0);
+    let expected_invuln = (0.5_f64 * 1000.0 / crate::script_runtime::FRAME_MS as f64).ceil() as u32;
+    assert!(room.start_body_duplicate(owner, orig_body, 100));
     let dup = room
         .world
         .query::<&crate::game_combat::DuplicateStateComponent>()
@@ -2302,7 +2391,7 @@ fn echo_duplicate_5_5x_ult_charge_and_revert_protection() {
     assert_eq!(
         room.actor_status(handle.id.entity)
             .and_then(|s| s.invulnerable_until),
-        Some(150)
+        Some(120 + expected_invuln)
     );
 }
 
@@ -2367,7 +2456,7 @@ fn actor_piercing_beam_cast_orders_targets_and_stops_at_wall() {
     room.enable_spatial_queries(false, ground, super::super::RoomSpatialNeeds::Queries);
     room.enable_spatial_actor_rays(Arc::new(
         crate::mover_settings::MoverCatalog::from_json(
-            r#"{"0x01":{"stand_height":1.8,"stand_radius":0.5}}"#,
+            r#"{"0x02":{"stand_height":1.8,"stand_radius":0.5}}"#,
         )
         .unwrap(),
     ));
@@ -2420,7 +2509,7 @@ fn hidden_bot_controller_omits_comp_74_and_nameplate_8807_is_per_attacker() {
     assert!(!room.is_bot_nameplate_visible(22, bot_wire, 100));
     assert_eq!(
         crate::actor_voice::STIMULUS_FALL_SCREAM,
-        0x0ee0_0000_0000_074e
+        0x0ee0_0000_0000_001e
     );
 }
 
@@ -2483,9 +2572,10 @@ fn barrier_pets_without_ice_wall_component_do_not_spawn_as_solid_wall() {
         None,
         10,
     );
-    assert!(
-        room.solid_wall_capsules().is_empty(),
-        "non-wall barrier must not expose solid_wall_capsules"
+    assert_eq!(
+        room.living_solid_wall_count(),
+        0,
+        "non-wall barrier must not register as a solid wall"
     );
 
     let ice_id = next_pet_wire_id();
@@ -2501,7 +2591,7 @@ fn barrier_pets_without_ice_wall_component_do_not_spawn_as_solid_wall() {
         None,
         10,
     );
-    assert_eq!(room.solid_wall_capsules().len(), 1);
+    assert_eq!(room.living_solid_wall_count(), 1);
 }
 
 #[test]
@@ -2827,4 +2917,276 @@ fn retain_while_remote_active_keeps_stopped_deployable_until_death_or_ttl() {
         dep.is_expired(21),
         "retained remote-active mine must expire once vitals report death"
     );
+}
+
+#[test]
+fn duplicate_revert_carries_floor_hp_and_symmetra_tp_siblings_despawn_together() {
+    let mut sim = RoomSimulation::new(Vec::new()).unwrap();
+    let owner = 0xa000_0100;
+    let orig_body = 0x0400_0000_0000_2593;
+    let graphs = fixture_duplicate_graphs(orig_body, 15.0, 0.5);
+    let codecs =
+        Arc::new(crate::script_codecs::CodecTable::from_json(r#"{"classes":{}}"#).unwrap());
+    sim.enable_stock_bot_scripts(graphs, codecs, 0);
+    spawn_fixture_player_with_hp(&mut sim, owner, 200.0);
+    let expected_ticks = (15.0_f64 * 1000.0 / crate::script_runtime::FRAME_MS as f64).ceil() as u32;
+    assert!(sim.start_body_duplicate(owner, orig_body, 100));
+    sim.advance_deployables(100 + expected_ticks);
+    assert_eq!(
+        sim.take_pending_duplicate_revert_with_hp(owner),
+        Some((orig_body, Some(200.0)))
+    );
+    assert_eq!(sim.take_pending_duplicate_revert_with_hp(owner), None);
+
+    // Symmetra teleporter siblings share owner + definition and despawn together.
+    let tp_def = 0x0400_0000_0000_2046;
+    let a = 0xa000_0301;
+    let b = 0xa000_0302;
+    sim.spawn_room_pet(
+        owner,
+        0,
+        a,
+        tp_def,
+        None,
+        [0.0, 0.0, 0.0],
+        0,
+        Some(200.0),
+        None,
+        10,
+    );
+    sim.spawn_room_pet(
+        owner,
+        0,
+        b,
+        tp_def,
+        None,
+        [12.0, 0.0, 0.0],
+        0,
+        Some(200.0),
+        None,
+        10,
+    );
+    assert_eq!(sim.actors_index().pet_entities.len(), 2);
+    sim.despawn_room_pet(a);
+    assert!(
+        sim.actors_index().pet_entities.is_empty(),
+        "despawning {a:x} must also despawn sibling {b:x}"
+    );
+}
+
+#[test]
+fn dynamic_solid_wall_lifts_stands_blocks_laterally_and_clears_on_break() {
+    use crate::commands::Command;
+    use orpheus_collision::{
+        collision_cache::{Mesh, Triangle},
+        collision_index::{SceneTriangle, TriangleIndex},
+        contact_mesh::ContactMesh,
+        contact_world::{ContactWorld, StaticGeometry, StaticShape},
+    };
+    use orpheus_physics::{
+        mover::Mover, mover_posture::IN_AIR, mover_settings::MoverSettings,
+        surface_mask::MOVER_CATEGORY,
+    };
+
+    let floor_rays = TriangleIndex::new([
+        SceneTriangle {
+            vertices: [[-10.0, 0.0, -10.0], [-10.0, 0.0, 10.0], [10.0, 0.0, -10.0]],
+            mask: MOVER_CATEGORY,
+            surface: 0,
+        },
+        SceneTriangle {
+            vertices: [[10.0, 0.0, 10.0], [10.0, 0.0, -10.0], [-10.0, 0.0, 10.0]],
+            mask: MOVER_CATEGORY,
+            surface: 0,
+        },
+    ])
+    .unwrap();
+    let floor_mesh = ContactMesh::new(
+        Mesh {
+            vertices: vec![
+                [-10.0, 0.0, -10.0],
+                [-10.0, 0.0, 10.0],
+                [10.0, 0.0, -10.0],
+                [10.0, 0.0, 10.0],
+            ],
+            triangles: vec![
+                Triangle {
+                    corners: [0, 1, 2],
+                    wings: [-1, 1, -1],
+                    mask: MOVER_CATEGORY,
+                    surface: 0,
+                },
+                Triangle {
+                    corners: [3, 2, 1],
+                    wings: [-1, 0, -1],
+                    mask: MOVER_CATEGORY,
+                    surface: 0,
+                },
+            ],
+        },
+        [1.0; 3],
+        MOVER_CATEGORY,
+    )
+    .unwrap();
+    let base_world = Arc::new(
+        ContactWorld::new(vec![
+            StaticShape::new(StaticGeometry::Mesh(Arc::new(floor_mesh)), None).unwrap(),
+        ])
+        .unwrap(),
+    );
+
+    let mut sim = RoomSimulation::new(Vec::new()).unwrap();
+    sim.set_base_contacts(Arc::clone(&base_world));
+    let settings = MoverSettings::default();
+    let rider_id = crate::game_replication::BodyId {
+        entity: 0xa000_0101,
+        generation: 1,
+    };
+    let walker_id = crate::game_replication::BodyId {
+        entity: 0xa000_0102,
+        generation: 1,
+    };
+    sim.spawn_player_body(crate::game_combat::PlayerBodyState::new(
+        rider_id,
+        0,
+        0,
+        0,
+        1,
+        Mover::new(
+            settings,
+            Arc::clone(&base_world),
+            [0.0, 0.0, 0.0],
+            0,
+            MOVER_CATEGORY,
+        )
+        .unwrap(),
+        None,
+        200,
+        None,
+    ))
+    .unwrap();
+    sim.spawn_player_body(crate::game_combat::PlayerBodyState::new(
+        walker_id,
+        1,
+        0,
+        0,
+        1,
+        Mover::new(
+            settings,
+            Arc::clone(&base_world),
+            [0.0, 0.0, -2.5],
+            0,
+            MOVER_CATEGORY,
+        )
+        .unwrap(),
+        None,
+        200,
+        None,
+    ))
+    .unwrap();
+
+    // Spawn a solid Ice Wall pillar at the origin beneath the rider.
+    let pillar_id = next_pet_wire_id();
+    sim.spawn_room_pet(
+        rider_id.entity,
+        0,
+        pillar_id,
+        0x0400_0000_0000_0932,
+        None,
+        [0.0, 0.0, 0.0],
+        0,
+        Some(400.0),
+        None,
+        10,
+    );
+    if let Some(mut pet) = sim.pet_mut(pillar_id) {
+        pet.solid_wall = true;
+    }
+    sim.sync_dynamic_wall_contacts(0.016).unwrap();
+
+    // 1. Rider is lifted onto pillar top (~3.4m) and stands natively on the Hull.
+    {
+        let rider = sim.player_body_mut(rider_id).unwrap();
+        let lifted_y = rider.mover.pose().position[1];
+        assert!(
+            lifted_y >= 3.38,
+            "expected rider to be lifted onto pillar top (3.4m), got y={lifted_y}"
+        );
+        rider
+            .mover
+            .step(
+                &floor_rays,
+                Command {
+                    frame: 1,
+                    ..Command::default()
+                },
+                0.016,
+                |_, _| {},
+            )
+            .unwrap();
+        assert_eq!(
+            rider.mover.pose().flags & IN_AIR,
+            0,
+            "expected rider to stand natively on ContactWorld Hull layer"
+        );
+    }
+
+    // 2. Second player walking laterally toward +Z is blocked by the Hull pillar face.
+    {
+        let walker = sim.player_body_mut(walker_id).unwrap();
+        for frame in 1..=40u32 {
+            walker
+                .mover
+                .step(
+                    &floor_rays,
+                    Command {
+                        frame,
+                        forward: 127,
+                        ..Command::default()
+                    },
+                    0.016,
+                    |_, _| {},
+                )
+                .unwrap();
+        }
+        assert!(
+            walker.mover.pose().position[2] < -0.78,
+            "expected walker to be blocked by solid wall Hull face, got {:?}",
+            walker.mover.pose().position
+        );
+    }
+
+    // 3. Breaking the pillar and syncing drops the Hull layer so the rider falls back down.
+    sim.damage_barrier_or_deployable(
+        pillar_id,
+        true,
+        450.0,
+        walker_id.entity,
+        41,
+        Duration::from_secs(1),
+    );
+    sim.advance_deployables(42);
+    assert_eq!(sim.living_solid_wall_count(), 0);
+    {
+        let rider = sim.player_body_mut(rider_id).unwrap();
+        for frame in 2..=10u32 {
+            rider
+                .mover
+                .step(
+                    &floor_rays,
+                    Command {
+                        frame,
+                        ..Command::default()
+                    },
+                    0.016,
+                    |_, _| {},
+                )
+                .unwrap();
+        }
+        assert!(
+            rider.mover.pose().position[1] < 3.2,
+            "expected rider to fall once solid wall Hull is removed, got {:?}",
+            rider.mover.pose().position
+        );
+    }
 }

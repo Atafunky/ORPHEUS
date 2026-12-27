@@ -185,12 +185,11 @@ impl Field {
     }
 }
 
-type RawSchemas = BTreeMap<String, BTreeMap<u32, Vec<Field>>>;
-
 /// Wire layouts keyed by protocol CRC and message ID. Field vectors preserve schema order.
 #[derive(Debug)]
 pub struct Schemas {
     groups: BTreeMap<u32, BTreeMap<u32, Vec<Field>>>,
+    header_prefixes: BTreeMap<u32, usize>,
 }
 
 impl Schemas {
@@ -199,11 +198,39 @@ impl Schemas {
     }
 
     pub fn from_reader(reader: impl Read) -> Result<Self, CodecError> {
-        let raw: RawSchemas = serde_json::from_reader(reader).map_err(CodecError::Json)?;
+        let raw_value: serde_json::Value =
+            serde_json::from_reader(reader).map_err(CodecError::Json)?;
+        let Some(root) = raw_value.as_object() else {
+            return Err(CodecError::InvalidSchema(
+                "expected top-level JSON object".into(),
+            ));
+        };
         let mut groups = BTreeMap::new();
-        for (key, messages) in raw {
-            let crc = u32::from_str_radix(&key, 16)
+        let mut header_prefixes = BTreeMap::new();
+        for (key, value) in root {
+            if key == "header_prefixes" {
+                if let Some(map) = value.as_object() {
+                    for (crc_key, prefix_val) in map {
+                        let crc = u32::from_str_radix(crc_key, 16).map_err(|_| {
+                            CodecError::InvalidSchema(format!("invalid protocol CRC {crc_key:?}"))
+                        })?;
+                        let prefix = prefix_val
+                            .as_u64()
+                            .and_then(|n| usize::try_from(n).ok())
+                            .ok_or_else(|| {
+                                CodecError::InvalidSchema(format!(
+                                    "invalid header_prefix for {crc_key:?}"
+                                ))
+                            })?;
+                        header_prefixes.insert(crc, prefix);
+                    }
+                }
+                continue;
+            }
+            let crc = u32::from_str_radix(key, 16)
                 .map_err(|_| CodecError::InvalidSchema(format!("invalid protocol CRC {key:?}")))?;
+            let messages: BTreeMap<u32, Vec<Field>> =
+                serde_json::from_value(value.clone()).map_err(CodecError::Json)?;
             if messages.is_empty() {
                 return Err(CodecError::InvalidSchema(format!(
                     "protocol {crc:08X} has no messages"
@@ -215,7 +242,10 @@ impl Schemas {
                 )));
             }
         }
-        Ok(Self { groups })
+        Ok(Self {
+            groups,
+            header_prefixes,
+        })
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<Self, CodecError> {
@@ -239,14 +269,20 @@ impl Schemas {
             .ok_or(CodecError::UnknownProtocol(crc))
     }
 
-    /// The protocol wire byte, optional four-byte prefix, then one byte of message offset.
+    /// Returns the number of prefix bytes between the protocol wire byte and
+    /// the message offset byte for `crc` (read from schema metadata, defaulting to 0).
+    pub fn header_prefix_bytes(&self, crc: u32) -> usize {
+        self.header_prefixes.get(&crc).copied().unwrap_or(0)
+    }
+
+    /// The protocol wire byte, optional prefix bytes, then one byte of message offset.
     pub fn header(&self, crc: u32, wire: u8, id: u32) -> Result<Vec<u8>, CodecError> {
         let base = self.base(crc)?;
         let offset = id
             .checked_sub(base)
             .and_then(|delta| u8::try_from(delta).ok())
             .ok_or(CodecError::InvalidMessageOffset { base, id })?;
-        let start = message_offset_position(crc);
+        let start = 1 + self.header_prefix_bytes(crc);
         let mut header = vec![0; start + 1];
         header[0] = wire;
         header[start] = offset;
@@ -255,7 +291,7 @@ impl Schemas {
 
     /// Extracts the message ID and body from a header for the given protocol.
     pub fn split<'a>(&self, crc: u32, frame: &'a [u8]) -> Result<(u32, &'a [u8]), CodecError> {
-        let start = message_offset_position(crc);
+        let start = 1 + self.header_prefix_bytes(crc);
         let offset = *frame
             .get(start)
             .ok_or(CodecError::Truncated("message header"))?;
@@ -341,14 +377,6 @@ impl Schemas {
     pub fn empty(&self, crc: u32, id: u32) -> Result<Fields, CodecError> {
         let body = self.encode(crc, id, &Fields::new())?;
         self.decode(crc, id, &body, true)
-    }
-}
-
-fn message_offset_position(crc: u32) -> usize {
-    // These protocol registrations carry a zero u32 before the message offset.
-    match crc {
-        0xBCD57A46 | 0xBDDBF58A | 0x262EF305 => 5,
-        _ => 1,
     }
 }
 
@@ -601,6 +629,29 @@ mod tests {
 
     fn synthetic(fields: &str) -> Schemas {
         Schemas::from_json(&format!(r#"{{"{CRC:X}":{{"12":{fields}}}}}"#)).unwrap()
+    }
+
+    #[test]
+    fn header_prefix_bytes_come_from_schema_metadata() {
+        let schemas = Schemas::from_json(
+            r#"{
+                "header_prefixes": {"22222222": 4},
+                "11111111": {"100": []},
+                "22222222": {"500": []}
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(schemas.header(0x1111_1111, 70, 100).unwrap(), [70, 0]);
+        assert_eq!(
+            schemas.header(0x2222_2222, 70, 500).unwrap(),
+            [70, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            schemas
+                .split(0x2222_2222, &[70, 0, 0, 0, 0, 0, 19])
+                .unwrap(),
+            (500, &[19][..])
+        );
     }
 
     fn shipped(name: &str) -> Schemas {

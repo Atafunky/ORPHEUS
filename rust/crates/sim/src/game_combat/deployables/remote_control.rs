@@ -128,13 +128,6 @@ impl RoomSimulation {
             pet.control_frame_offset = None;
             pet.control_mover = Some(mover);
         }
-        if let Some(mut sub) =
-            self.world
-                .get_mut::<crate::room_script_world::components::ScriptSubjectComponent>(ecs_entity)
-        {
-            sub.admits_velocity_ops = true;
-            sub.admits_local_command_query = true;
-        }
         if let Some(mut p) = self.world.get_mut::<ScriptPoseComponent>(ecs_entity) {
             p.position = pose.position;
             p.velocity = pose.velocity;
@@ -165,13 +158,6 @@ impl RoomSimulation {
             pet.control_mover = None;
             pet.control_frame_offset = None;
             pet.velocity = [0.0; 3];
-        }
-        if let Some(mut sub) =
-            self.world
-                .get_mut::<crate::room_script_world::components::ScriptSubjectComponent>(ecs_entity)
-        {
-            sub.admits_velocity_ops = false;
-            sub.admits_local_command_query = false;
         }
     }
 

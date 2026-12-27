@@ -131,7 +131,9 @@ impl PeerWorkers {
         let mut index = 0;
         while index < self.workers.len() {
             if self.workers[index].is_finished() {
-                let _ = self.workers.swap_remove(index).join();
+                if self.workers.swap_remove(index).join().is_err() {
+                    eprintln!("tcp worker thread panicked during cleanup");
+                }
             } else {
                 index += 1;
             }
@@ -145,7 +147,9 @@ impl Drop for PeerWorkers {
         // thread's blocking read. Peers check this flag between bounded I/O.
         self.stopping.store(true, Ordering::Release);
         for worker in self.workers.drain(..) {
-            let _ = worker.join();
+            if worker.join().is_err() {
+                eprintln!("tcp worker thread panicked during shutdown");
+            }
         }
     }
 }

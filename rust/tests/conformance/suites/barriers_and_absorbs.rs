@@ -19,18 +19,6 @@ const BTN_ABILITY1: u16 = 0x0008;
 const BTN_ABILITY2: u16 = 0x0010;
 const BTN_ULTIMATE: u16 = 0x0020;
 
-const REINHARDT_GUID: u64 = 0x02E0_0000_0000_0007;
-const BRIGITTE_GUID: u64 = 0x02E0_0000_0000_0195;
-const WINSTON_GUID: u64 = 0x02E0_0000_0000_0009;
-const ORISA_GUID: u64 = 0x02E0_0000_0000_013E;
-const SIGMA_GUID: u64 = 0x02E0_0000_0000_023B;
-const SYMMETRA_GUID: u64 = 0x02E0_0000_0000_0016;
-const MEI_GUID: u64 = 0x02E0_0000_0000_00DD;
-const DVA_GUID: u64 = 0x02E0_0000_0000_007A;
-const GENJI_GUID: u64 = 0x02E0_0000_0000_0029;
-const ZARYA_GUID: u64 = 0x02E0_0000_0000_0068;
-const SOLDIER_GUID: u64 = 0x02E0_0000_0000_006E;
-
 const PR_OPEN_SPOT: [f32; 3] = [54.565, 1.0, 42.148];
 
 struct CaseResult {
@@ -250,7 +238,7 @@ fn spawn_duel(
     lobby_schemas: &Arc<Schemas>,
     game_schemas: &Arc<Schemas>,
     tag: &str,
-    seed: u64,
+    _seed: u64,
     dist_m: f32,
     host_hero: u64,
     guest_hero: u64,
@@ -280,7 +268,6 @@ fn spawn_duel(
             runtime_dir,
             &SpawnOptions {
                 mod_script: Some(lua.clone()),
-                seed: Some(seed),
                 enable_lockstep: true,
             },
         ) {
@@ -327,7 +314,12 @@ fn spawn_duel(
     let g_body = active_body_id(&guest).ok_or("missing guest body")?;
     let (hp, gp, d_pair) =
         wait_for_duel_close(&mut host, &mut guest, dbg, h_body, g_body, dist_m + 4.0);
-    let _ = (tag, sa, sb, d_pair);
+    if d_pair > dist_m + 6.0 {
+        return Err(format!(
+            "spawn_duel {tag} failed to converge players: dist={d_pair:.2}m > {:.2}m (sa={sa:?}, sb={sb:?})",
+            dist_m + 6.0
+        ));
+    }
     Ok((server, dbg, (hl, gl), host, guest, h_body, g_body, hp, gp))
 }
 
@@ -353,8 +345,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "rein_sh",
             2001,
             6.0,
-            REINHARDT_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("reinhardt"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
@@ -442,8 +434,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "rein_kit",
             2002,
             6.0,
-            REINHARDT_GUID,
-            REINHARDT_GUID,
+            crate::roster::hero_guid("reinhardt"),
+            crate::roster::hero_guid("reinhardt"),
             true,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
@@ -530,8 +522,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "brig_sh",
             2003,
             6.0,
-            BRIGITTE_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("brigitte"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
@@ -605,8 +597,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "win_dome",
             2004,
             8.0,
-            WINSTON_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("winston"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
@@ -683,8 +675,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "orisa",
             2005,
             8.0,
-            ORISA_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("orisa"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
@@ -773,8 +765,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "sigma",
             2006,
             6.0,
-            SIGMA_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("sigma"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
@@ -839,8 +831,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "sym_wall",
             2007,
             10.0,
-            SYMMETRA_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("symmetra"),
+            crate::roster::hero_guid("soldier"),
             true,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
@@ -886,7 +878,7 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
         let g_hp0 = query_actor_val(dbg, g_body)
             .and_then(|a| a["health"].as_f64())
             .unwrap_or(200.0);
-        // Wait 1.5s — Photon Barrier must NOT charge forward or shoot Soldier like B.O.B.
+        // Wait 1.5s 鈥?Photon Barrier must NOT charge forward or shoot Soldier like B.O.B.
         pump_ticks_pair(
             &mut host,
             &mut guest,
@@ -930,8 +922,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "mei",
             2008,
             8.0,
-            MEI_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("mei"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
@@ -1019,8 +1011,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "dva_dm",
             2009,
             6.0,
-            DVA_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("dva"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
@@ -1078,8 +1070,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "genji_def",
             2010,
             6.0,
-            GENJI_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("genji"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, pitch_h) = aim_angles(hp, [gp[0], gp[1] + 1.2, gp[2]]);
@@ -1145,8 +1137,8 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             "zarya",
             2011,
             6.0,
-            ZARYA_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("zarya"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, _) = aim_angles(hp, gp);
@@ -1228,17 +1220,21 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             r.verdict = "SETUP_FAILED";
         }
     }
-    let report_path = PathBuf::from(
-        r"C:\Users\dongl\.gemini\antigravity\brain\e45f5f04-724e-40e6-8070-9f3acfb3359b\CONFORMANCE_BATCH2_REPORT.md",
-    );
+    let report_path = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"))
+        .join("CONFORMANCE_BARRIERS_AND_ABSORBS_REPORT.md");
+    if let Some(parent) = report_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
     let passed = results.iter().filter(|r| r.passed).count();
     let total = results.len();
     let mut md = String::from(
-        "# Batch 2 (屏障、实心墙、吸收与反弹机制族) 四层闭环验收报告\n\n\
+        "# Batch 2 (灞忛殰銆佸疄蹇冨銆佸惛鏀朵笌鍙嶅脊鏈哄埗鏃? 鍥涘眰闂幆楠屾敹鎶ュ憡\n\n\
          - **Server**: `C:\\ORPHEUS\\target\\playtest\\orpheus.exe` (`--profile playtest --features \"inspector,lua-mods\"`)\n\
          - **Branch**: `feat/memcpy-unified`\n\
          - **Mode**: Current Rust Only (no MemcpyRust / PythonZxym); no visible game window.\n\n\
-         | Case ID | Hero | L1 协议 | L2 房间调试快照 | L3 实机/3D | L4 终审 | 最终结论 | 证据/备注 |\n\
+         | Case ID | Hero | L1 鍗忚 | L2 鎴块棿璋冭瘯蹇収 | L3 瀹炴満/3D | L4 缁堝 | 鏈€缁堢粨璁?| 璇佹嵁/澶囨敞 |\n\
          | --- | --- | --- | --- | --- | --- | --- | --- |\n",
     );
     for (r, l3_txt) in results.iter().zip(l3_col.iter()) {

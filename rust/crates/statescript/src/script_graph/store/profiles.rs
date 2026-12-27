@@ -14,7 +14,8 @@ pub struct CriticalTagMultiplier {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct CriticalProfile {
-    pub multiplier: f64,
+    #[serde(default)]
+    pub multiplier: Option<f64>,
     #[serde(default)]
     pub tag_multipliers: Vec<CriticalTagMultiplier>,
 }

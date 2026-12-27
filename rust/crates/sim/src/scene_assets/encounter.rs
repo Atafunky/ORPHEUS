@@ -70,7 +70,7 @@ impl SceneAssets {
     pub fn supports_custom_encounter(&self, mode: u64) -> bool {
         self.graphs
             .mode_scripts(mode)
-            .filter(|scripts| scripts.pve && !scripts.scripted_loading)
+            .filter(|scripts| scripts.is_pve_encounter() && !scripts.scripted_loading)
             .and_then(|scripts| scripts.graph)
             .and_then(|index| self.graphs.graph(index))
             .is_some_and(|graph| {
@@ -124,7 +124,7 @@ impl SceneAssets {
         let mode = self
             .graphs
             .mode_scripts(mode_guid)
-            .filter(|mode| mode.pve && !mode.scripted_loading)
+            .filter(|mode| mode.is_pve_encounter() && !mode.scripted_loading)
             .ok_or_else(|| invalid("missing Junkenstein mode scripts"))?;
         let shared = mode
             .shared_graph

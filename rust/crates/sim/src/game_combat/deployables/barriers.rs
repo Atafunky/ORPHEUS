@@ -1,29 +1,204 @@
-use std::time::Duration;
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
-use super::{BarrierProbeEntry, RoomSimulation, Vec3, receivers, take_entity_health};
-use crate::vitals::Death;
+use orpheus_collision::{
+    contact_hull::box_hull,
+    contact_math::ContactFrame,
+    contact_world::{ContactWorld, StaticGeometry, StaticShape},
+};
+
+use super::{
+    BarrierProbeEntry, PlayerBodyState, RoomSimulation, Vec3, receivers, take_entity_health,
+};
+use crate::{game_combat::CombatError, vitals::Death};
+
+/// Dynamic convex-box solid-wall layer composed on top of the active room `ContactWorld`.
+pub(in crate::game_combat) struct DynamicWallContacts {
+    layer: Arc<ContactWorld>,
+    base_ptr: usize,
+    walls: Vec<(u32, [f64; 3], i32)>,
+}
+
+impl DynamicWallContacts {
+    pub(in crate::game_combat) fn layer(&self) -> &Arc<ContactWorld> {
+        &self.layer
+    }
+}
+
+pub(in crate::game_combat) const SOLID_WALL_HALF_EXTENTS: [f32; 3] = [0.78, 1.7, 0.78];
 
 impl RoomSimulation {
-    /// Return solid blocking capsules for all living wall pillars so players
-    /// cannot clip through them and can stand on top of them.
-    pub(in crate::game_combat) fn solid_wall_capsules(
-        &self,
-    ) -> Vec<(u32, crate::contact_cache::CapsulePose)> {
+    /// Count all living solid-wall structures (e.g. Mei Ice Wall pillars).
+    #[cfg(test)]
+    pub(in crate::game_combat) fn living_solid_wall_count(&self) -> usize {
         self.iter_pets()
             .filter(|(_, pet)| {
                 pet.solid_wall && pet.vitals.as_ref().is_none_or(|v| v.death().is_none())
             })
-            .map(|(wire, pet)| {
-                (
-                    wire,
-                    crate::contact_cache::CapsulePose {
-                        position: pet.position.map(|v| v as f32),
-                        radius: 0.78,
-                        top: 2.6,
-                    },
-                )
+            .count()
+    }
+
+    /// Synchronize all living `solid_wall` `RoomPet`s into the active `ContactWorld`
+    /// layer as convex box `StaticGeometry::Hull` shapes, carrying any live player
+    /// caught inside a newly spawned pillar upward against the previous world so
+    /// ceilings stop the lift naturally.
+    pub(in crate::game_combat) fn sync_dynamic_wall_contacts(
+        &mut self,
+        dt: f64,
+    ) -> Result<(), CombatError> {
+        let walls: Vec<(u32, [f64; 3], i32)> = self
+            .iter_pets()
+            .filter(|(_, pet)| {
+                pet.solid_wall && pet.vitals.as_ref().is_none_or(|v| v.death().is_none())
             })
-            .collect()
+            .map(|(wire, pet)| (wire, pet.position, pet.yaw))
+            .collect();
+
+        if walls.is_empty() && self.services().dynamic_wall_contacts.is_none() {
+            return Ok(());
+        }
+
+        let base_world = self
+            .services()
+            .payload_contacts
+            .as_ref()
+            .map(|c| Arc::clone(c.world()))
+            .or_else(|| self.services().base_contacts.clone());
+
+        let Some(base_world) = (match base_world {
+            Some(world) => Some(world),
+            None if !walls.is_empty() => {
+                Some(Arc::new(ContactWorld::new(Vec::new()).map_err(|e| {
+                    CombatError::ObjectiveContacts(std::io::Error::other(e))
+                })?))
+            }
+            None => None,
+        }) else {
+            return Ok(());
+        };
+
+        if walls.is_empty() {
+            let player_entities: Vec<_> = self
+                .actors_index()
+                .players_by_wire
+                .values()
+                .copied()
+                .collect();
+            for entity in player_entities {
+                if let Some(mut player) = self.world.get_mut::<PlayerBodyState>(entity) {
+                    player.mover.set_contact_layer(Arc::clone(&base_world));
+                }
+            }
+            let bot_entities: Vec<_> = self.actors_index().by_wire.values().copied().collect();
+            for entity in bot_entities {
+                if let Some(mut state) = self.world.get_mut::<crate::game_combat::BotState>(entity)
+                {
+                    state.bot.set_contact_layer(Arc::clone(&base_world));
+                }
+            }
+            self.services_mut().dynamic_wall_contacts = None;
+            return Ok(());
+        }
+
+        let base_ptr = Arc::as_ptr(&base_world) as usize;
+        if let Some(existing) = self.services().dynamic_wall_contacts.as_ref() {
+            if existing.base_ptr == base_ptr && existing.walls == walls {
+                return Ok(());
+            }
+        }
+
+        let prev_layer = self
+            .services()
+            .dynamic_wall_contacts
+            .as_ref()
+            .map(|c| Arc::clone(&c.layer))
+            .unwrap_or_else(|| Arc::clone(&base_world));
+        let prev_wires: BTreeSet<u32> = self
+            .services()
+            .dynamic_wall_contacts
+            .as_ref()
+            .map(|c| c.walls.iter().map(|&(w, _, _)| w).collect())
+            .unwrap_or_default();
+
+        let mut shapes = Vec::with_capacity(walls.len());
+        let half_h = f64::from(SOLID_WALL_HALF_EXTENTS[1]);
+        for &(_, pos, yaw) in &walls {
+            let half_angle = (f64::from(yaw) * std::f64::consts::TAU / 65_536.0) * 0.5;
+            let (sin_h, cos_h) = half_angle.sin_cos();
+            let frame = ContactFrame {
+                translation: [pos[0] as f32, (pos[1] + half_h) as f32, pos[2] as f32],
+                rotation: [0.0, sin_h as f32, 0.0, cos_h as f32],
+            };
+            let hull = box_hull(
+                SOLID_WALL_HALF_EXTENTS,
+                orpheus_physics::surface_mask::MOVER_CATEGORY,
+            );
+            shapes.push(
+                StaticShape::new(StaticGeometry::Hull(Arc::new(hull)), Some(frame))
+                    .map_err(|e| CombatError::ObjectiveContacts(std::io::Error::other(e)))?,
+            );
+        }
+        let new_world = Arc::new(
+            ContactWorld::with_layer(Arc::clone(&base_world), shapes)
+                .map_err(|e| CombatError::ObjectiveContacts(std::io::Error::other(e)))?,
+        );
+
+        let newly_spawned: Vec<([f64; 3], f64)> = walls
+            .iter()
+            .filter(|(wire, _, _)| !prev_wires.contains(wire))
+            .map(|&(_, pos, _)| (pos, pos[1] + f64::from(SOLID_WALL_HALF_EXTENTS[1]) * 2.0))
+            .collect();
+
+        let player_entities: Vec<_> = self
+            .actors_index()
+            .players_by_wire
+            .values()
+            .copied()
+            .collect();
+        for entity in player_entities {
+            if let Some(mut player) = self.world.get_mut::<PlayerBodyState>(entity) {
+                let feet = player.mover.pose().position;
+                let (_, radius) = player.mover.capsule();
+                let mut best_lift: Option<f64> = None;
+                for &(wall_pos, wall_top) in &newly_spawned {
+                    let dx = feet[0] - wall_pos[0];
+                    let dz = feet[2] - wall_pos[2];
+                    let reach = radius + f64::from(SOLID_WALL_HALF_EXTENTS[0]);
+                    if dx.hypot(dz) < reach
+                        && feet[1] >= wall_pos[1] - 0.1
+                        && feet[1] < wall_top
+                        && best_lift.is_none_or(|prev| wall_top > prev)
+                    {
+                        best_lift = Some(wall_top);
+                    }
+                }
+                if let Some(top) = best_lift {
+                    player
+                        .mover
+                        .set_room_contacts(
+                            Arc::clone(&new_world),
+                            Some(([0.0, top - feet[1], 0.0], &prev_layer)),
+                            dt,
+                        )
+                        .map_err(|e| CombatError::ObjectiveContacts(std::io::Error::other(e)))?;
+                } else {
+                    player.mover.set_contact_layer(Arc::clone(&new_world));
+                }
+            }
+        }
+
+        let bot_entities: Vec<_> = self.actors_index().by_wire.values().copied().collect();
+        for entity in bot_entities {
+            if let Some(mut state) = self.world.get_mut::<crate::game_combat::BotState>(entity) {
+                state.bot.set_contact_layer(Arc::clone(&new_world));
+            }
+        }
+
+        self.services_mut().dynamic_wall_contacts = Some(DynamicWallContacts {
+            layer: new_world,
+            base_ptr,
+            walls,
+        });
+        Ok(())
     }
 
     pub(in crate::game_combat) fn barrier_probe_entries(&self) -> Vec<BarrierProbeEntry> {
@@ -340,13 +515,15 @@ impl RoomSimulation {
                         let mut params = crate::script_wire::Variables::new();
                         params.insert(0x13, crate::script_wire::Value::Float(outcome.dealt));
                         params.insert(0x12, crate::script_wire::Value::Entity(source));
-                        let _ = component.queue_room_message_from(
+                        if let Err(error) = component.queue_room_message_from(
                             source,
                             crate::script_init::RoomMessage {
                                 id: 0x0240_0000_0000_0011,
                                 parameters: params,
                             },
-                        );
+                        ) {
+                            eprintln!("pet {wire:08X} damage message: {error}");
+                        }
                     }
                 }
                 Some((
@@ -384,13 +561,15 @@ impl RoomSimulation {
                         let mut params = crate::script_wire::Variables::new();
                         params.insert(0x13, crate::script_wire::Value::Float(outcome.dealt));
                         params.insert(0x12, crate::script_wire::Value::Entity(source));
-                        let _ = component.queue_room_message_from(
+                        if let Err(error) = component.queue_room_message_from(
                             source,
                             crate::script_init::RoomMessage {
                                 id: 0x0240_0000_0000_0011,
                                 parameters: params,
                             },
-                        );
+                        ) {
+                            eprintln!("deployable {wire:08X} damage message: {error}");
+                        }
                     }
                 }
                 Some((
@@ -409,6 +588,8 @@ impl RoomSimulation {
         else {
             return 0.0;
         };
+        #[cfg(not(any(test, feature = "inspector", feature = "test-support")))]
+        let _ = (remaining, position);
         self.events_mut().scripted_health.extend(health_update);
         if outcome.dealt > 0.0 && is_barrier && source != prop_owner {
             #[cfg(any(test, feature = "inspector", feature = "test-support"))]

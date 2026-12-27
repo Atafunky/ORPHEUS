@@ -74,6 +74,28 @@ pub struct LinkCipher {
     salt_out: [u8; 8],
 }
 
+/// Failure opening or authenticating a game-link datagram.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OpenError {
+    Truncated,
+    Oversized,
+    BadMagic,
+    AuthFailed,
+}
+
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Truncated => f.write_str("datagram shorter than header"),
+            Self::Oversized => f.write_str("datagram exceeds maximum length"),
+            Self::BadMagic => f.write_str("invalid game-link magic byte"),
+            Self::AuthFailed => f.write_str("datagram authentication failed"),
+        }
+    }
+}
+
+impl std::error::Error for OpenError {}
+
 impl LinkCipher {
     /// Construct a link with the default all-zero salts used by the server.
     pub fn new(key_in: [u8; 32], key_out: [u8; 32]) -> Self {
@@ -113,12 +135,16 @@ impl LinkCipher {
         Ok(datagram)
     }
 
-    /// Open a client-to-server datagram, returning None on format or authentication failure.
-    pub fn open(&self, datagram: &[u8]) -> Option<Packet> {
-        if !(HEADER_SIZE..=MAX_DATAGRAM).contains(&datagram.len())
-            || datagram[HEADER_SIZE - 1] != MAGIC
-        {
-            return None;
+    /// Open a client-to-server datagram, returning a typed error on format or authentication failure.
+    pub fn open(&self, datagram: &[u8]) -> Result<Packet, OpenError> {
+        if datagram.len() < HEADER_SIZE {
+            return Err(OpenError::Truncated);
+        }
+        if datagram.len() > MAX_DATAGRAM {
+            return Err(OpenError::Oversized);
+        }
+        if datagram[HEADER_SIZE - 1] != MAGIC {
+            return Err(OpenError::BadMagic);
         }
         let header = &datagram[TAG_SIZE..HEADER_SIZE];
         let seq = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
@@ -131,10 +157,10 @@ impl LinkCipher {
                 &mut payload,
                 Tag::<U12>::from_slice(&datagram[..TAG_SIZE]),
             )
-            .ok()?;
+            .map_err(|_| OpenError::AuthFailed)?;
 
         let word = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
-        Some(Packet {
+        Ok(Packet {
             conn: word >> 4,
             kind: (word & 0x0f) as u8,
             seq,
@@ -239,9 +265,9 @@ mod tests {
         let (server, client) = link_pair();
         assert_eq!(peek_connection(&incoming), Some(conn));
         assert_eq!(client.seal(&frame).unwrap(), incoming);
-        assert_eq!(server.open(&incoming), Some(frame));
+        assert_eq!(server.open(&incoming), Ok(frame));
         assert_eq!(server.seal(&syn_ack).unwrap(), outgoing);
-        assert_eq!(client.open(&outgoing), Some(syn_ack));
+        assert_eq!(client.open(&outgoing), Ok(syn_ack));
     }
 
     #[test]
@@ -255,13 +281,13 @@ mod tests {
             ..Packet::default()
         };
         let mut datagram = client.seal(&packet).unwrap();
-        assert_eq!(client.open(&datagram), None);
+        assert_eq!(client.open(&datagram), Err(OpenError::AuthFailed));
         for offset in [0, TAG_SIZE, 16, 20, 32, HEADER_SIZE - 1, HEADER_SIZE] {
             datagram[offset] ^= 1;
-            assert_eq!(server.open(&datagram), None);
+            assert!(server.open(&datagram).is_err());
             datagram[offset] ^= 1;
         }
-        assert_eq!(server.open(&datagram), Some(packet));
+        assert_eq!(server.open(&datagram), Ok(packet));
     }
 
     #[test]
@@ -273,19 +299,27 @@ mod tests {
             ..Packet::default()
         };
         let valid = cipher.seal(&packet).unwrap();
-        assert_eq!(cipher.open(&valid), Some(packet.clone()));
+        assert_eq!(cipher.open(&valid), Ok(packet.clone()));
         assert_eq!(peek_connection(&valid[..HEADER_SIZE - 1]), None);
-        assert_eq!(cipher.open(&valid[..HEADER_SIZE - 1]), None);
+        assert_eq!(
+            cipher.open(&valid[..HEADER_SIZE - 1]),
+            Err(OpenError::Truncated)
+        );
 
         packet.seq = 1;
         packet.payload.push(0);
         let oversized = cipher.seal(&packet).unwrap();
         assert_eq!(peek_connection(&oversized), Some(0));
-        assert_eq!(cipher.open(&oversized), None);
+        assert_eq!(cipher.open(&oversized), Err(OpenError::Oversized));
+
+        let mut bad_tag = valid.clone();
+        bad_tag[0] ^= 0x01;
+        assert_eq!(cipher.open(&bad_tag), Err(OpenError::AuthFailed));
 
         let mut bad_magic = valid;
         bad_magic[HEADER_SIZE - 1] = 0;
         assert_eq!(peek_connection(&bad_magic), None);
+        assert_eq!(cipher.open(&bad_magic), Err(OpenError::BadMagic));
     }
 
     #[test]
@@ -301,17 +335,20 @@ mod tests {
             payload: b"synthetic payload".to_vec(),
         };
         let mut datagram = client.seal(&packet).unwrap();
-        assert_eq!(server.open(&datagram), Some(packet.clone()));
+        assert_eq!(server.open(&datagram), Ok(packet.clone()));
         for offset in 0..datagram.len() {
             for bit in 0..8 {
                 datagram[offset] ^= 1 << bit;
-                assert_eq!(server.open(&datagram), None, "offset {offset}, bit {bit}");
+                assert!(
+                    server.open(&datagram).is_err(),
+                    "offset {offset}, bit {bit}"
+                );
                 datagram[offset] ^= 1 << bit;
             }
         }
         datagram[TAG_SIZE] ^= 0x10;
         assert_eq!(peek_connection(&datagram), Some(packet.conn ^ 1));
-        assert_eq!(server.open(&datagram), None);
+        assert!(server.open(&datagram).is_err());
     }
 
     #[test]
@@ -325,10 +362,15 @@ mod tests {
         };
         let datagram = client.seal(&packet).unwrap();
         assert_eq!(datagram.len(), MAX_DATAGRAM);
-        assert_eq!(server.open(&datagram), Some(packet.clone()));
+        assert_eq!(server.open(&datagram), Ok(packet.clone()));
         for len in 0..datagram.len() {
             let truncated = &datagram[..len];
-            assert_eq!(server.open(truncated), None, "length {len}");
+            let expected = if len < HEADER_SIZE {
+                OpenError::Truncated
+            } else {
+                OpenError::AuthFailed
+            };
+            assert_eq!(server.open(truncated), Err(expected), "length {len}");
             assert_eq!(
                 peek_connection(truncated),
                 (len >= HEADER_SIZE).then_some(packet.conn),
@@ -369,9 +411,8 @@ mod tests {
                     None
                 };
                 assert_eq!(peek_connection(&datagram), hint, "length {len}");
-                assert_eq!(
-                    server.open(&datagram),
-                    None,
+                assert!(
+                    server.open(&datagram).is_err(),
                     "length {len}, magic {valid_magic}"
                 );
             }

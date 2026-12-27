@@ -1,9 +1,8 @@
 //! Fixed header, logical body generations, and decoded commands for the Soldier range profile.
 use serde_json::Value;
 
-use crate::{Invalid, require};
+use crate::{Invalid, TraceProfile, require};
 
-pub(super) const SLOTS: [&str; 2] = ["bot/0", "player/0"];
 pub(super) const HEADER: &[&str] = &[
     "kind",
     "schema",
@@ -151,7 +150,7 @@ fn confirmed_startup(s: &Value) -> bool {
         })
 }
 
-pub(super) fn check_header(h: &Value, role: &str) -> Invalid<()> {
+pub(super) fn check_header(h: &Value, role: &str, profile: &TraceProfile) -> Invalid<()> {
     let fields_valid = match h["schema"].as_str() {
         Some("orpheus.golden.v2") => {
             let names: Vec<_> = HEADER
@@ -184,9 +183,9 @@ pub(super) fn check_header(h: &Value, role: &str) -> Invalid<()> {
         fields_valid
             && h["kind"] == "header"
             && h["role"] == role
-            && h["profile"] == "soldier-range-v1"
-            && h["build"] == 104319
-            && h["scenario"] == "soldier-range",
+            && h["profile"] == profile.profile
+            && h["build"] == profile.build
+            && h["scenario"] == profile.scenario,
         "incorrect header or profile",
     )?;
     require(
@@ -211,9 +210,9 @@ pub(super) fn check_header(h: &Value, role: &str) -> Invalid<()> {
     )
 }
 
-pub(super) fn identity(key: &str) -> Option<(usize, u32)> {
+pub(super) fn identity(key: &str, profile: &TraceProfile) -> Option<(usize, u32)> {
     let (slot, suffix) = key.split_once("/body/")?;
-    let index = SLOTS.iter().position(|s| *s == slot)?;
+    let index = profile.slots.iter().position(|s| s.name == slot)?;
     let generation = suffix.parse::<u32>().ok()?;
     (generation != 0 && generation.to_string() == suffix).then_some((index, generation))
 }
@@ -246,6 +245,7 @@ impl Slot {
 
 pub(super) fn check_inputs(
     inputs: &Value,
+    profile: &TraceProfile,
     reference_player: Option<(Slot, Slot)>,
     last: &mut Option<(u32, u32)>,
 ) -> Invalid<()> {
@@ -266,10 +266,10 @@ pub(super) fn check_inputs(
     )?;
     let (slot, generation) = c["entity"]
         .as_str()
-        .and_then(identity)
+        .and_then(|s| identity(s, profile))
         .ok_or("invalid command target")?;
     require(
-        slot == 1
+        slot == profile.input_slot
             && reference_player.is_none_or(|(before, after)| {
                 before.contains(generation) || after.contains(generation)
             }),

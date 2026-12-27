@@ -106,6 +106,8 @@ struct HeroImage {
 struct HeroEntry {
     GUID: String,
     Name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    EnglishName: Option<String>,
     Description: Option<String>,
     Class: Option<String>,
     Gender: String,
@@ -234,8 +236,12 @@ fn derive_heroes(
         let Some(hero) = asset.instance(STU_HERO) else {
             continue;
         };
+        let name_guid = hero.guid("m_0EDCE350");
         let name = install
-            .string(hero.guid("m_0EDCE350"))
+            .string(name_guid)
+            .map(|value| value.trim_end_matches(' ').to_owned());
+        let english_name = install
+            .english_string(name_guid)
             .map(|value| value.trim_end_matches(' ').to_owned());
         let description = install.description_string(hero.guid("m_3446F580"));
         let class = nullable_guid_name(hero.guid("m_category"));
@@ -311,6 +317,7 @@ fn derive_heroes(
             HeroEntry {
                 GUID: key,
                 Name: name,
+                EnglishName: english_name,
                 Description: description,
                 Class: class,
                 Gender: gender,

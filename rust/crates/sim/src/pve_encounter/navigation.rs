@@ -4,7 +4,7 @@ use orpheus_core::parse_guid;
 use std::{
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BinaryHeap, HashMap, VecDeque},
-    path::PathBuf,
+    io,
     sync::OnceLock,
 };
 
@@ -53,6 +53,7 @@ struct RawNpcCombatProfiles {
     profiles: BTreeMap<String, NpcNavProfile>,
 }
 
+#[derive(Clone, Copy)]
 struct BalconyExitConfig {
     hero: u64,
     position: [f64; 3],
@@ -65,51 +66,92 @@ struct NpcCombatProfiles {
     profiles: BTreeMap<u64, NpcNavProfile>,
 }
 
-fn load_npc_profiles_json() -> String {
-    let candidates = [
-        std::env::var_os("ORPHEUS_RUNTIME_DIR").map(PathBuf::from),
-        orpheus_core::default_runtime_dir(),
-    ];
-    for dir in candidates.into_iter().flatten() {
-        let path = dir.join(orpheus_core::NPC_PROFILES_REL);
-        if let Ok(text) = std::fs::read_to_string(path) {
-            return text;
-        }
+fn parse_npc_profiles(raw_text: &str) -> io::Result<NpcCombatProfiles> {
+    let raw: RawNpcCombatProfiles = serde_json::from_str(raw_text).map_err(|e| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("npc_combat_profiles_174.json: {e}"),
+        )
+    })?;
+    let balcony_hero = parse_guid(&raw.balcony_exit.hero).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("invalid balcony_exit hero GUID {:?}", raw.balcony_exit.hero),
+        )
+    })?;
+    let mut profiles = BTreeMap::new();
+    for (k, v) in raw.profiles {
+        let guid = parse_guid(&k).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("invalid NPC profile hero GUID {k:?}"),
+            )
+        })?;
+        profiles.insert(guid, v);
     }
-    include_str!("../../../../../fixtures/behavior/npc-combat-profiles-fallback-v1.json").to_owned()
-}
-
-fn npc_profiles() -> &'static NpcCombatProfiles {
-    static TABLE: OnceLock<NpcCombatProfiles> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        let raw_text = load_npc_profiles_json();
-        let raw: RawNpcCombatProfiles = serde_json::from_str(&raw_text)
-            .or_else(|_| {
-                serde_json::from_str(include_str!(
-                    "../../../../../fixtures/behavior/npc-combat-profiles-fallback-v1.json"
-                ))
-            })
-            .expect("valid npc_combat_profiles_174.json");
-        let balcony_hero = parse_guid(&raw.balcony_exit.hero).unwrap_or(0);
-        let profiles = raw
-            .profiles
-            .into_iter()
-            .filter_map(|(k, v)| Some((parse_guid(&k)?, v)))
-            .collect();
-        NpcCombatProfiles {
-            balcony_exit: BalconyExitConfig {
-                hero: balcony_hero,
-                position: raw.balcony_exit.position,
-                exit_yaw: raw.balcony_exit.exit_yaw,
-                exit_ticks: raw.balcony_exit.exit_ticks,
-            },
-            profiles,
-        }
+    Ok(NpcCombatProfiles {
+        balcony_exit: BalconyExitConfig {
+            hero: balcony_hero,
+            position: raw.balcony_exit.position,
+            exit_yaw: raw.balcony_exit.exit_yaw,
+            exit_ticks: raw.balcony_exit.exit_ticks,
+        },
+        profiles,
     })
 }
 
+static NPC_PROFILES_TABLE: std::sync::RwLock<Option<NpcCombatProfiles>> =
+    std::sync::RwLock::new(None);
+
+/// Explicitly initialize NPC combat profiles from runtime JSON (no fixture fallback).
+pub fn init_npc_profiles_from_json(raw_text: &str) -> io::Result<()> {
+    let table = parse_npc_profiles(raw_text)?;
+    let mut guard = NPC_PROFILES_TABLE
+        .write()
+        .unwrap_or_else(|e| e.into_inner());
+    *guard = Some(table);
+    Ok(())
+}
+
+/// Explicitly load NPC combat profiles from `path` (fails if missing or corrupt).
+pub fn load_npc_profiles(path: &std::path::Path) -> io::Result<()> {
+    let raw_text = std::fs::read_to_string(path)?;
+    init_npc_profiles_from_json(&raw_text)
+}
+
+fn with_npc_profiles<R>(f: impl FnOnce(&NpcCombatProfiles) -> R) -> R {
+    let needs_init = {
+        let guard = NPC_PROFILES_TABLE.read().unwrap_or_else(|e| e.into_inner());
+        guard.is_none()
+    };
+    #[cfg(test)]
+    if needs_init {
+        let _ = init_npc_profiles_from_json(include_str!(
+            "../../../../../fixtures/behavior/npc-combat-profiles-fallback-v1.json"
+        ));
+    }
+    #[cfg(not(test))]
+    let _ = needs_init;
+    let guard = NPC_PROFILES_TABLE.read().unwrap_or_else(|e| e.into_inner());
+    match guard.as_ref() {
+        Some(table) => f(table),
+        None => {
+            static EMPTY: OnceLock<NpcCombatProfiles> = OnceLock::new();
+            f(EMPTY.get_or_init(|| NpcCombatProfiles {
+                balcony_exit: BalconyExitConfig {
+                    hero: 0,
+                    position: [0.0; 3],
+                    exit_yaw: 0,
+                    exit_ticks: 0,
+                },
+                profiles: BTreeMap::new(),
+            }))
+        }
+    }
+}
+
 fn npc_nav_profile(hero: u64) -> Option<NpcNavProfile> {
-    npc_profiles().profiles.get(&hero).copied()
+    with_npc_profiles(|p| p.profiles.get(&hero).copied())
 }
 
 pub fn is_pursuit_boss(hero: u64) -> bool {
@@ -210,7 +252,7 @@ impl ReaperExit {
     }
 
     pub fn at_spawn(bot: &Bot) -> Option<Self> {
-        let balcony = &npc_profiles().balcony_exit;
+        let balcony = with_npc_profiles(|p| p.balcony_exit);
         (bot.spawn.hero == balcony.hero && distance(bot.position, balcony.position) < 0.25)
             .then_some(Self::Waiting)
     }
@@ -242,7 +284,7 @@ impl ReaperExit {
         let Self::Walking { start, mover } = self else {
             unreachable!();
         };
-        let balcony = &npc_profiles().balcony_exit;
+        let balcony = with_npc_profiles(|p| p.balcony_exit);
         let elapsed = tick.saturating_sub(*start);
         mover
             .step_against(
@@ -777,5 +819,5 @@ pub const ZOMBARDIER: u64 = 0x02e0_0000_0000_0177;
 
 #[cfg(test)]
 pub fn balcony_anchor_position() -> [f64; 3] {
-    npc_profiles().balcony_exit.position
+    with_npc_profiles(|p| p.balcony_exit.position)
 }

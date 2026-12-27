@@ -21,10 +21,9 @@ pub(crate) use crate::deadeye::{DeadeyeScene, DeadeyeTarget, ViewSubject};
 use crate::game_content::PRACTICE_RANGE_MODE;
 use crate::{
     game_combat::RoomSpatialFrame,
-    game_content::is_junkenstein_mode,
     game_heroes::Hero,
     game_instance::{RETAIL_QUANTA, TeamMemberCounts},
-    game_pools::{FALLBACK_POOLS, HealthPools},
+    game_pools::HealthPools,
     game_projectiles::ProjectileLeases,
     game_replication::OwnerRoomActivity,
     script_codecs::CodecTable,
@@ -85,6 +84,7 @@ pub struct PlayerBodyFactory {
     movement_blockers: Arc<BTreeSet<(u32, u16)>>,
     charge_route: charge::ChargeRoute,
     anim_timing: Option<Arc<crate::anim_timing::AnimationTiming>>,
+    status_scripts: Arc<crate::status_catalog::StatusScriptsCatalog>,
     unpossess_messages: Arc<BTreeSet<u64>>,
 }
 
@@ -383,7 +383,10 @@ impl PlayerBodyFactory {
             .ok_or(OwnerBodyPreparationError::MissingBody)?;
         let mut roots = crate::script_init::player_roots(body, &graphs)
             .map_err(OwnerBodyPreparationError::RootLayout)?;
-        if is_junkenstein_mode(mode) {
+        if graphs
+            .mode_scripts(mode)
+            .is_some_and(|s| s.is_pve_encounter())
+        {
             let defender_body_graph = graphs
                 .mode_scripts(mode)
                 .and_then(|scripts| scripts.teams.get(&0))
@@ -430,7 +433,7 @@ impl PlayerBodyFactory {
         } else {
             pools
         };
-        let health = pools.unwrap_or(FALLBACK_POOLS).total();
+        let health = pools.map_or(0.0, HealthPools::total);
         let variables = crate::script_init::player_entity_variables(body, health, health);
         let target_tags = body.target_tags.clone().or_else(|| {
             if body.hero.is_some() {
@@ -465,6 +468,7 @@ impl PlayerBodyFactory {
             movement_blockers,
             charge_route,
             anim_timing: None,
+            status_scripts: crate::status_catalog::StatusScriptsCatalog::empty_shared(),
             unpossess_messages,
         })
     }
@@ -487,6 +491,14 @@ impl PlayerBodyFactory {
         anim_timing: Option<Arc<crate::anim_timing::AnimationTiming>>,
     ) -> Self {
         self.anim_timing = anim_timing;
+        self
+    }
+
+    pub(crate) fn with_status_scripts(
+        mut self,
+        status_scripts: Arc<crate::status_catalog::StatusScriptsCatalog>,
+    ) -> Self {
+        self.status_scripts = status_scripts;
         self
     }
 
@@ -570,12 +582,13 @@ impl PlayerBodyFactory {
         env.team_member_counts = setup.team_member_counts;
         env.room_activity = setup.room_activity;
         env.anim_timing = self.anim_timing.clone();
+        env.status_scripts = Arc::clone(&self.status_scripts);
         env.unpossess_messages = Arc::clone(&self.unpossess_messages);
         ecs.insert_resource(env);
         let vitals = if has_authored_pools {
             Vitals::empty()
         } else {
-            self.pools.unwrap_or(FALLBACK_POOLS).vitals()
+            self.pools.map_or_else(Vitals::empty, HealthPools::vitals)
         };
         let model_hardpoints = self
             .graphs
@@ -613,11 +626,6 @@ impl PlayerBodyFactory {
                     pool_types_known: self.pools.is_some() || has_authored_pools,
                     dead: false,
                     placement_graphs: Vec::new(),
-                    admits_velocity_ops: true,
-                    admits_generic_runtime: true,
-                    admits_generic_beam: true,
-                    admits_dynamic_rigid_bodies_query: true,
-                    admits_local_command_query: true,
                     in_transfer_startup: setup.is_transfer_spawn,
                     controller_on_fire: self.controller_on_fire,
                     voice_variant_counter: 0,
@@ -685,6 +693,11 @@ impl PlayerBodyFactory {
                 &mut ecs, subject,
             ))
             .map_err(OwnerBodyStartupError::MovementModifiers)?;
+        if let Some(mut tags) = ecs.get_mut::<ScriptTagsAndModsComponent>(subject) {
+            tags.knockback_scale = modifiers
+                .as_ref()
+                .map(crate::mover_modifiers::knockback_scale_for);
+        }
         let leases = ProjectileLeases::from_authored(
             &self.graphs,
             component.snapshot().expect("body startup has a snapshot"),
@@ -786,6 +799,7 @@ pub fn fixture_body_factory_with_nodes(
     let hero = Hero {
         guid: SOLDIER,
         name: "Fixture".into(),
+        en_name: None,
         role: "Damage".into(),
         body,
     };
@@ -831,7 +845,11 @@ pub fn fixture_body_factory_with_nodes(
         codecs,
         PRACTICE_RANGE_MODE,
         &hero,
-        None,
+        Some(HealthPools {
+            health: 200.0,
+            armour: 0.0,
+            shields: 0.0,
+        }),
         false,
         (spawn, OwnerBodySetup::default()),
     )

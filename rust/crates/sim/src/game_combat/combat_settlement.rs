@@ -424,8 +424,10 @@ impl RoomSimulation {
         let result = state
             .vitals
             .damage_with_options(amount, source, tags, options);
-        if let Some(script) = &mut state.stock_script {
-            script.on_damage(&state.vitals, result.dealt, source, tags);
+        if !result.killed {
+            if let Some(script) = &mut state.stock_script {
+                script.on_damage(&state.vitals, result.dealt, source, tags);
+            }
         }
         if result.killed {
             state.bot.died(source.frame);
@@ -483,12 +485,15 @@ impl RoomSimulation {
         let mut enemy_damage = std::mem::take(&mut self.events_mut().external_enemy_damage);
         let states = self.checked_states()?;
         let has_enemies = states.iter().any(|state| state.enemy.is_some());
-        let external_and_players = if has_enemies {
+        let has_npc_actors = has_enemies
+            || !stock_launches.is_empty()
+            || !self.enemy_projectile_entities_ordered().is_empty();
+        let external_and_players = if has_npc_actors {
             self.collect_player_enemy_targets()
         } else {
             Vec::new()
         };
-        let has_roster = has_enemies
+        let has_roster = has_npc_actors
             && (self.config().player_targets_active
                 || !self.actors_index().players_by_wire.is_empty()
                 || self.events().external_targets.is_some()
@@ -576,280 +581,306 @@ impl RoomSimulation {
             .count();
         let mode_boss_pause = self.encounter_boss_pause();
         let retired_entities_snapshot = Arc::clone(&self.actors_index().retired_entity_ids);
-        let bot_entities: Vec<Entity> = self.actors_index().by_wire.values().copied().collect();
+        let mut bot_entities: Vec<Entity> = self.actors_index().by_wire.values().copied().collect();
+        if witch_present {
+            let (mut sources, others): (Vec<Entity>, Vec<Entity>) =
+                bot_entities.into_iter().partition(|&entity| {
+                    self.world
+                        .get::<BotState>(entity)
+                        .and_then(|s| s.enemy.as_ref())
+                        .is_some_and(|e| e.scripts.has_ally_heal_beam())
+                });
+            sources.extend(others);
+            bot_entities = sources;
+        }
         let mut pending_scene_messages = Vec::new();
         let mut pending_scripted_health = Vec::new();
         for entity in bot_entities {
-            let mut state = self
-                .world
-                .get_mut::<BotState>(entity)
-                .expect("live bot handle");
-            let BotState {
-                bot, vitals, enemy, ..
-            } = &mut *state;
-            if let Some(enemy) = enemy.as_mut().filter(|enemy| enemy.fault.is_none()) {
-                if let Some(frame) = &motion_frame {
-                    frame.stage_bot(bot, tick);
-                }
-                if bot.dead || vitals.death().is_some() {
-                    enemy.scripts.clear_pending_script_motion();
-                }
-                if let Some(motion) = enemy
-                    .scripts
-                    .take_scripted_motion(tick)
-                    .filter(|_| !bot.dead && vitals.death().is_none())
-                {
-                    if !enemy.objective_mover_attached {
-                        enemy.objective_mover_attached = queries.attach_objective_mover(bot);
+            let mut is_heal_beam_source = false;
+            {
+                let mut state = self
+                    .world
+                    .get_mut::<BotState>(entity)
+                    .expect("live bot handle");
+                let BotState {
+                    bot, vitals, enemy, ..
+                } = &mut *state;
+                if let Some(enemy) = enemy.as_mut().filter(|enemy| enemy.fault.is_none()) {
+                    is_heal_beam_source = enemy.scripts.has_ally_heal_beam();
+                    if let Some(frame) = &motion_frame {
+                        frame.stage_bot(bot, tick);
                     }
-                    if enemy.objective_mover_attached {
-                        bot.apply_scripted_motion(tick, motion);
+                    if bot.dead || vitals.death().is_some() {
+                        enemy.scripts.clear_pending_script_motion();
                     }
-                }
-                enemy.binding.frame = tick;
-                enemy.binding.now_secs = now.as_secs_f64();
-                enemy.binding.retired_entities = Arc::clone(&retired_entities_snapshot);
-                bot.queue_velocity_changes(enemy.scripts.take_velocity_changes());
-                let stunned = bot.is_stunned(tick);
-                enemy.scripts.set_control_blocked(stunned);
-                let other_pause = pause_senders > usize::from(enemy.scripts.boss_pause_active());
-                let room_pause = mode_boss_pause || other_pause;
-                enemy.scripts.set_room_boss_pause(room_pause);
-                if enemy.scripts.has_ally_heal_beam() {
-                    let targets = roster.as_deref().map(Vec::as_slice).unwrap_or_default();
-                    if let Err(error) = enemy.select_witch_targets(
-                        bot,
-                        tick,
-                        queries,
-                        if room_pause || stunned || vitals.death().is_some() {
-                            &[]
-                        } else {
-                            targets
-                        },
-                        &witch_allies,
-                    ) {
+                    if let Some(motion) = enemy
+                        .scripts
+                        .take_scripted_motion(tick)
+                        .filter(|_| !bot.dead && vitals.death().is_none())
+                    {
+                        if !enemy.objective_mover_attached {
+                            enemy.objective_mover_attached = queries.attach_objective_mover(bot);
+                        }
+                        if enemy.objective_mover_attached {
+                            bot.apply_scripted_motion(tick, motion);
+                        }
+                    }
+                    enemy.binding.frame = tick;
+                    enemy.binding.now_secs = now.as_secs_f64();
+                    enemy.binding.retired_entities = Arc::clone(&retired_entities_snapshot);
+                    bot.queue_velocity_changes(enemy.scripts.take_velocity_changes());
+                    let stunned = bot.is_stunned(tick);
+                    enemy.scripts.set_control_blocked(stunned);
+                    let other_pause =
+                        pause_senders > usize::from(enemy.scripts.boss_pause_active());
+                    let room_pause = mode_boss_pause || other_pause;
+                    enemy.scripts.set_room_boss_pause(room_pause);
+                    if enemy.scripts.has_ally_heal_beam() {
+                        let targets = roster.as_deref().map(Vec::as_slice).unwrap_or_default();
+                        if let Err(error) = enemy.select_witch_targets(
+                            bot,
+                            tick,
+                            queries,
+                            if room_pause || stunned || vitals.death().is_some() {
+                                &[]
+                            } else {
+                                targets
+                            },
+                            &witch_allies,
+                        ) {
+                            enemy.halt(bot, error.to_string());
+                            continue;
+                        }
+                    }
+                    if enemy.scripts.has_dual_beam_pursuit() {
+                        let targets = roster.as_deref().map(Vec::as_slice).unwrap_or_default();
+                        if let Err(error) = enemy.select_summoner_targets(
+                            bot,
+                            tick,
+                            queries,
+                            if room_pause || stunned || vitals.death().is_some() {
+                                &[]
+                            } else {
+                                targets
+                            },
+                        ) {
+                            enemy.halt(bot, error.to_string());
+                            continue;
+                        }
+                    }
+                    if enemy.scripts.has_ranged_arc_only() {
+                        let targets = roster.as_deref().map(Vec::as_slice).unwrap_or_default();
+                        enemy.aim_zombardier(
+                            bot,
+                            tick,
+                            queries,
+                            if room_pause || stunned || vitals.death().is_some() {
+                                &[]
+                            } else {
+                                targets
+                            },
+                        );
+                    }
+                    if stunned {
+                        bot.stop_objective(tick);
+                    } else if let Err(error) = enemy.approach_gate(bot, tick, queries) {
+                        bot.stop_objective(tick);
                         enemy.halt(bot, error.to_string());
                         continue;
                     }
-                }
-                if enemy.scripts.has_dual_beam_pursuit() {
-                    let targets = roster.as_deref().map(Vec::as_slice).unwrap_or_default();
-                    if let Err(error) = enemy.select_summoner_targets(
+                    if let Err(error) = enemy.advance_boss_weapon(
                         bot,
                         tick,
                         queries,
-                        if room_pause || stunned || vitals.death().is_some() {
-                            &[]
-                        } else {
-                            targets
-                        },
+                        room_pause || stunned || vitals.death().is_some(),
+                        &external_and_players,
                     ) {
+                        bot.stop_objective(tick);
                         enemy.halt(bot, error.to_string());
                         continue;
                     }
-                }
-                if enemy.scripts.has_ranged_arc_only() {
-                    let targets = roster.as_deref().map(Vec::as_slice).unwrap_or_default();
-                    enemy.aim_zombardier(
-                        bot,
-                        tick,
-                        queries,
-                        if room_pause || stunned || vitals.death().is_some() {
-                            &[]
-                        } else {
-                            targets
-                        },
-                    );
-                }
-                if stunned {
-                    bot.stop_objective(tick);
-                } else if let Err(error) = enemy.approach_gate(bot, tick, queries) {
-                    bot.stop_objective(tick);
-                    enemy.halt(bot, error.to_string());
-                    continue;
-                }
-                if let Err(error) = enemy.advance_boss_weapon(
-                    bot,
-                    tick,
-                    queries,
-                    room_pause || stunned || vitals.death().is_some(),
-                    &external_and_players,
-                ) {
-                    bot.stop_objective(tick);
-                    enemy.halt(bot, error.to_string());
-                    continue;
-                }
-                let navigation_pose = bot.movement(tick);
-                enemy.binding.pose = navigation_pose;
-                enemy.binding.roster = roster.clone();
-                // Sample the facing already held at entry without overriding the
-                // bot's navigation pose if the script releases it this update.
-                if let Some([yaw, pitch]) = enemy
-                    .scripts
-                    .authored_facing(enemy.binding.body)
-                    .filter(|_| {
-                        !bot.dead
-                            && vitals.death().is_none()
-                            && enemy.scripts.cinematic_aim().is_none()
-                    })
-                {
-                    enemy.binding.pose.yaw = yaw;
-                    enemy.binding.pose.pitch = pitch;
-                }
-                let advanced = enemy
-                    .scripts
-                    .advance(&enemy.graphs, &enemy.binding, vitals, tick);
-                enemy.binding.pose = navigation_pose;
-                if let Err(error) = advanced {
-                    eprintln!("enemy {} halted: {error}", enemy.binding.body);
-                    bot.stop_objective(tick);
-                    enemy.halt(bot, error);
-                } else if let Some(aim) = enemy.scripts.cinematic_aim() {
-                    bot.apply_encounter_aim(aim, tick);
-                } else if let Some(aim) = enemy.scripts.authored_facing(enemy.binding.body) {
-                    bot.apply_encounter_aim(aim, tick);
-                } else if enemy.scripts.is_boss() {
-                    if let Some(direction) = enemy.scripts.facing_direction() {
-                        bot.apply_encounter_facing(direction, tick);
+                    let navigation_pose = bot.movement(tick);
+                    enemy.binding.pose = navigation_pose;
+                    enemy.binding.roster = roster.clone();
+                    // Sample the facing already held at entry without overriding the
+                    // bot's navigation pose if the script releases it this update.
+                    if let Some([yaw, pitch]) = enemy
+                        .scripts
+                        .authored_facing(enemy.binding.body)
+                        .filter(|_| {
+                            !bot.dead
+                                && vitals.death().is_none()
+                                && enemy.scripts.cinematic_aim().is_none()
+                        })
+                    {
+                        enemy.binding.pose.yaw = yaw;
+                        enemy.binding.pose.pitch = pitch;
                     }
-                }
-                if enemy.fault.is_none() {
-                    let shots = enemy.scripts.take_weapon_shots(
-                        &enemy.graphs,
-                        &enemy.binding,
-                        vitals,
-                        tick,
-                    );
-                    launched.extend(shots.projectiles);
-                    for volley in shots.hitscan {
-                        for pellet in volley.pellets {
-                            let targets = npc_hitscan_targets.iter().filter_map(|target| {
-                                target.hostile_to(
-                                    bot.entity,
-                                    enemy.binding.team,
-                                    queries.free_for_all(),
-                                )
-                            });
-                            match pellet.resolve_combat(targets, |origin, direction, reach| {
-                                queries.hitscan_wall(origin, direction, reach)
-                            }) {
-                                Ok(Some(impact)) => {
-                                    #[cfg(any(
-                                        test,
-                                        feature = "inspector",
-                                        feature = "test-support"
-                                    ))]
-                                    recorded_rays.push(crate::game_debug::DebugRay {
-                                        tick,
-                                        source: bot.entity,
-                                        kind: "hitscan",
-                                        origin: pellet.origin,
-                                        end: crate::static_ray::along(
-                                            pellet.origin,
-                                            pellet.direction,
-                                            impact.distance,
-                                        ),
-                                        hit: "actor",
-                                        target: Some(impact.entity),
-                                        critical: impact.critical,
-                                        surface: None,
-                                        script: None,
-                                    });
-                                    enemy_damage.push(crate::script_enemy::EnemyDamage {
-                                        source: bot.entity,
-                                        target: impact.entity,
-                                        impact: Some(impact),
-                                        amount: enemy
-                                            .scripts
-                                            .outgoing_damage(impact.damage, &volley.damage_tags),
-                                    });
-                                }
-                                Ok(None) => {
-                                    #[cfg(any(
-                                        test,
-                                        feature = "inspector",
-                                        feature = "test-support"
-                                    ))]
-                                    {
-                                        let (hit, end) = match queries
-                                            .hitscan_wall(
-                                                pellet.origin,
-                                                pellet.direction,
-                                                pellet.reach,
-                                            )
-                                            .ok()
-                                            .flatten()
-                                        {
-                                            Some(distance) => (
-                                                "world",
-                                                crate::static_ray::along(
-                                                    pellet.origin,
-                                                    pellet.direction,
-                                                    distance,
-                                                ),
-                                            ),
-                                            None => (
-                                                "none",
-                                                crate::static_ray::along(
-                                                    pellet.origin,
-                                                    pellet.direction,
-                                                    pellet.reach,
-                                                ),
-                                            ),
-                                        };
+                    let advanced =
+                        enemy
+                            .scripts
+                            .advance(&enemy.graphs, &enemy.binding, vitals, tick);
+                    enemy.binding.pose = navigation_pose;
+                    if let Err(error) = advanced {
+                        eprintln!("enemy {} halted: {error}", enemy.binding.body);
+                        bot.stop_objective(tick);
+                        enemy.halt(bot, error);
+                    } else if let Some(aim) = enemy.scripts.cinematic_aim() {
+                        bot.apply_encounter_aim(aim, tick);
+                    } else if let Some(aim) = enemy.scripts.authored_facing(enemy.binding.body) {
+                        bot.apply_encounter_aim(aim, tick);
+                    } else if enemy.scripts.is_boss() {
+                        if let Some(direction) = enemy.scripts.facing_direction() {
+                            bot.apply_encounter_facing(direction, tick);
+                        }
+                    }
+                    if enemy.fault.is_none() {
+                        let shots = enemy.scripts.take_weapon_shots(
+                            &enemy.graphs,
+                            &enemy.binding,
+                            vitals,
+                            tick,
+                        );
+                        launched.extend(shots.projectiles);
+                        for volley in shots.hitscan {
+                            for pellet in volley.pellets {
+                                let targets = npc_hitscan_targets.iter().filter_map(|target| {
+                                    target.hostile_to(
+                                        bot.entity,
+                                        enemy.binding.team,
+                                        queries.free_for_all(),
+                                    )
+                                });
+                                match pellet.resolve_combat(targets, |origin, direction, reach| {
+                                    queries.hitscan_wall(origin, direction, reach)
+                                }) {
+                                    Ok(Some(impact)) => {
+                                        #[cfg(any(
+                                            test,
+                                            feature = "inspector",
+                                            feature = "test-support"
+                                        ))]
                                         recorded_rays.push(crate::game_debug::DebugRay {
                                             tick,
                                             source: bot.entity,
                                             kind: "hitscan",
                                             origin: pellet.origin,
-                                            end,
-                                            hit,
-                                            target: None,
-                                            critical: false,
+                                            end: crate::static_ray::along(
+                                                pellet.origin,
+                                                pellet.direction,
+                                                impact.distance,
+                                            ),
+                                            hit: "actor",
+                                            target: Some(impact.entity),
+                                            critical: impact.critical,
                                             surface: None,
                                             script: None,
                                         });
+                                        enemy_damage.push(crate::script_enemy::EnemyDamage {
+                                            source: bot.entity,
+                                            target: impact.entity,
+                                            impact: Some(impact),
+                                            amount: enemy.scripts.outgoing_damage(
+                                                impact.damage,
+                                                &volley.damage_tags,
+                                            ),
+                                        });
+                                    }
+                                    Ok(None) => {
+                                        #[cfg(any(
+                                            test,
+                                            feature = "inspector",
+                                            feature = "test-support"
+                                        ))]
+                                        {
+                                            let (hit, end) = match queries
+                                                .hitscan_wall(
+                                                    pellet.origin,
+                                                    pellet.direction,
+                                                    pellet.reach,
+                                                )
+                                                .ok()
+                                                .flatten()
+                                            {
+                                                Some(distance) => (
+                                                    "world",
+                                                    crate::static_ray::along(
+                                                        pellet.origin,
+                                                        pellet.direction,
+                                                        distance,
+                                                    ),
+                                                ),
+                                                None => (
+                                                    "none",
+                                                    crate::static_ray::along(
+                                                        pellet.origin,
+                                                        pellet.direction,
+                                                        pellet.reach,
+                                                    ),
+                                                ),
+                                            };
+                                            recorded_rays.push(crate::game_debug::DebugRay {
+                                                tick,
+                                                source: bot.entity,
+                                                kind: "hitscan",
+                                                origin: pellet.origin,
+                                                end,
+                                                hit,
+                                                target: None,
+                                                critical: false,
+                                                surface: None,
+                                                script: None,
+                                            });
+                                        }
+                                    }
+                                    Err(error) => {
+                                        eprintln!(
+                                            "enemy {} hitscan ray cast failed at tick {tick}: {error}",
+                                            bot.entity
+                                        );
                                     }
                                 }
-                                Err(_) => {}
                             }
                         }
                     }
-                }
-                pending_scene_messages.extend(enemy.scripts.take_scene_messages());
-                enemy_damage.extend(enemy.scripts.take_scripted_damage());
-                if vitals.death().is_some() && !bot.dead {
-                    bot.died(tick);
-                    enemy.scripts.clear_pending_script_motion();
-                }
-                if let Some(health) = vitals.take_cumulative_update() {
-                    pending_scripted_health.push(EntityUpdate {
-                        entity: bot.entity,
-                        operation: Some(Operation::Update(vec![health])),
-                        ..Default::default()
-                    });
-                }
-                if enemy.fault.is_none() {
-                    if let Err(error) =
-                        enemy
-                            .scripts
-                            .queue_common_corpse_retirement(&enemy.binding, vitals, tick)
-                    {
-                        enemy.halt(bot, error);
+                    pending_scene_messages.extend(enemy.scripts.take_scene_messages());
+                    enemy_damage.extend(enemy.scripts.take_scripted_damage());
+                    if vitals.death().is_some() && !bot.dead {
+                        bot.died(tick);
+                        enemy.scripts.clear_pending_script_motion();
+                    }
+                    if let Some(health) = vitals.take_cumulative_update() {
+                        pending_scripted_health.push(EntityUpdate {
+                            entity: bot.entity,
+                            operation: Some(Operation::Update(vec![health])),
+                            ..Default::default()
+                        });
+                    }
+                    if enemy.fault.is_none() {
+                        if let Err(error) = enemy.scripts.queue_common_corpse_retirement(
+                            &enemy.binding,
+                            vitals,
+                            tick,
+                        ) {
+                            enemy.halt(bot, error);
+                        }
+                    }
+                    if enemy.fault.is_none() && enemy.scripts.retirement_requested {
+                        if let Err(error) =
+                            enemy
+                                .scripts
+                                .teardown(&enemy.graphs, &enemy.binding, vitals)
+                        {
+                            enemy.halt(bot, error);
+                        } else {
+                            retired.push(bot.entity);
+                            pending_scene_messages.extend(enemy.scripts.take_scene_messages());
+                        }
                     }
                 }
-                if enemy.fault.is_none() && enemy.scripts.retirement_requested {
-                    if let Err(error) =
-                        enemy
-                            .scripts
-                            .teardown(&enemy.graphs, &enemy.binding, vitals)
-                    {
-                        enemy.halt(bot, error);
-                    } else {
-                        retired.push(bot.entity);
-                        pending_scene_messages.extend(enemy.scripts.take_scene_messages());
-                    }
-                }
+            }
+            if is_heal_beam_source {
+                self.sync_witch_staff_links()?;
             }
         }
         {

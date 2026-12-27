@@ -99,6 +99,7 @@ fn charge_buffer<T>(count: usize, budget: &mut Budget) -> Result<(), BoundError>
 /// allocator metadata and rounding are outside this cumulative payload budget.
 /// Instance indices are copied as scalars and are not followed. This does not
 /// validate wire data or make the legacy reader bounded.
+#[cfg(test)]
 pub(crate) fn charge_value(value: &Value, budget: &mut Budget) -> Result<(), BoundError> {
     fn visit(value: &Value, budget: &mut Budget, depth: usize) -> Result<(), BoundError> {
         if depth >= VALUE_MAX_DEPTH {
@@ -256,6 +257,7 @@ impl<'a> Cursor<'a> {
         Self { bytes, position: 0 }
     }
 
+    #[cfg(test)]
     pub(crate) fn stored_len(&self) -> usize {
         self.bytes.len()
     }
@@ -753,6 +755,7 @@ impl<'a> V2Tables<'a> {
     /// The resolved stored size is passed along: a resolved size of zero
     /// selects the count-prefixed encoding in the legacy reader.
     /// This does not validate field contents or dynamic references.
+    #[cfg(test)]
     pub(crate) fn visit_instance(
         &self,
         index: usize,

@@ -8,7 +8,6 @@ use super::unsupported;
 use crate::{
     commands::Command,
     game_combat::{PosedShot, script_eye_position},
-    game_content::is_junkenstein_mode,
     game_instance::TeamMemberCounts,
     game_parameters::{ClientWheelAction, ClientWheelUse},
     game_projectiles::ProjectileLeases,
@@ -237,7 +236,7 @@ impl PlayerBodyRuntime {
 
     pub(super) fn own_filter_flags(&self) -> u64 {
         let mut flags = self.subject_comp().body_filter;
-        if is_junkenstein_mode(self.env().mode) {
+        if self.env().has_encounter_mode {
             flags |= 1;
             if self.vitals_comp().vitals.death().is_some() {
                 flags |= 0x10;
@@ -378,6 +377,9 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
         var: crate::script_expr::Variable,
         entity: u32,
     ) -> bool {
+        if crate::script_expr::valid_entity(entity) {
+            self.tags_mods_mut().bound_projectiles.insert(entity);
+        }
         let value = crate::script_wire::Value::Entity(entity);
         let mut world = crate::room_script_world::RoomScriptWorld::new(&mut self.ecs, self.subject);
         match var.scope {
@@ -397,7 +399,7 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
     fn set_encounter_active(&mut self, active: bool) -> io::Result<()> {
         if self
             .charge_binding
-            .is_some_and(|binding| binding.admits_regular_room())
+            .is_some_and(|binding| binding.allows_regular_room())
             && self.env().room_activity == Some(OwnerRoomActivity::Regular)
         {
             // Regular rooms report no encounter and still admit configured/common charge.
@@ -624,7 +626,7 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
     }
 
     fn receive_sighting(&mut self, message: DefenderSighting) -> io::Result<()> {
-        if !is_junkenstein_mode(self.env().mode)
+        if !self.env().has_encounter_mode
             || message.target != self.subject_comp().entity
             || self.vitals_comp().vitals.death().is_some()
         {
@@ -646,9 +648,7 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
     }
 
     fn receive_defender_message(&mut self, message: DefenderMessage) -> io::Result<usize> {
-        if !is_junkenstein_mode(self.env().mode)
-            || !message.accepts_body(self.subject_comp().entity)
-        {
+        if !self.env().has_encounter_mode || !message.accepts_body(self.subject_comp().entity) {
             return Ok(0);
         }
         let queued = self
@@ -707,11 +707,11 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
         self.component.active_tether()
     }
 
-    fn ball_roll_speed(&self) -> Option<f64> {
+    fn is_ball_roll_active(&self) -> bool {
         if self.vitals_comp().vitals.death().is_some() {
-            return None;
+            return false;
         }
-        self.tags_mods().ball_roll_speed
+        self.component.is_ball_roll_active()
     }
 
     fn mover_override(&self) -> Option<crate::mover_settings::MoverSettings> {
@@ -1015,7 +1015,7 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
             .vitals
             .damage_with_options(amount, source, tags, options);
         if result.killed {
-            self.motion_outbox_mut().scripted_motion = None;
+            self.motion_outbox_mut().scripted_motion.clear();
             self.motion_outbox_mut().velocity_changes.clear();
             self.component.set_owner_dead(true);
             if let Err(error) = self.sync_charge_admission(false) {
@@ -1271,6 +1271,11 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
                     self.subject,
                 ))
                 .map_err(unsupported)?;
+            let scale = self
+                .modifiers
+                .as_ref()
+                .map(crate::mover_modifiers::knockback_scale_for);
+            self.tags_mods_mut().knockback_scale = scale;
         }
         if step == BodyStep::Posed {
             self.refresh_movement_eligibility();
@@ -1361,10 +1366,10 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
     }
 
     fn take_scripted_motion(&mut self) -> Option<(u32, ScriptedMotion)> {
-        self.motion_outbox_mut()
-            .scripted_motion
-            .take()
-            .filter(|_| self.vitals_comp().vitals.death().is_none())
+        if self.vitals_comp().vitals.death().is_some() {
+            return None;
+        }
+        self.motion_outbox_mut().scripted_motion.pop_front()
     }
 
     fn owner_move(&self) -> Option<(MoveToKey, [f64; 3], f64)> {

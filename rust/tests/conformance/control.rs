@@ -66,8 +66,6 @@ pub fn http_json_request(
 
 #[derive(Debug, Deserialize)]
 pub struct ControlStatus {
-    pub paused: bool,
-    pub pending_steps: u32,
     pub sim_tick: u32,
     #[serde(default)]
     pub stepped_ticks: u32,
@@ -153,6 +151,12 @@ pub fn step_client_locked_tick(
         }
         std::thread::sleep(Duration::from_millis(2));
     }
+    if client.telemetry.server_tick <= prev_tick {
+        return Err(format!(
+            "step_client_locked_tick timed out waiting for server_tick > {prev_tick} (got {})",
+            client.telemetry.server_tick
+        ));
+    }
     Ok(status)
 }
 
@@ -162,7 +166,6 @@ pub enum LuaAssemblyAction {
     SetHealth { health: f64 },
     SetUltCharge { percent: f64 },
     ResetCooldowns,
-    SetHero { hero: String },
 }
 
 pub fn generate_lua_assembly_script(actions: &[LuaAssemblyAction]) -> String {
@@ -198,11 +201,6 @@ pub fn generate_lua_assembly_script(actions: &[LuaAssemblyAction]) -> String {
                     "               { kind = \"reset_cooldowns\", entity = p.entity },\n",
                 );
             }
-            LuaAssemblyAction::SetHero { hero } => {
-                body.push_str(&format!(
-                    "               {{ kind = \"set_hero\", entity = p.entity, hero = \"{hero}\" }},\n"
-                ));
-            }
         }
     }
     body.push_str(
@@ -211,102 +209,6 @@ pub fn generate_lua_assembly_script(actions: &[LuaAssemblyAction]) -> String {
          }\n",
     );
     body
-}
-
-pub fn python_dashboard_start_two_player_room(
-    dashboard_addr: SocketAddrV4,
-    host_account: &str,
-    guest_account: &str,
-) -> Result<u64, String> {
-    let (cat_status, cat_body) =
-        http_json_request(dashboard_addr, "GET", "/api/custom_room_catalog", None)?;
-    if cat_status != 200 {
-        return Err(format!(
-            "GET /api/custom_room_catalog HTTP {cat_status}: {cat_body}"
-        ));
-    }
-    let catalog: serde_json::Value =
-        serde_json::from_str(&cat_body).map_err(|e| format!("parse catalog: {e}"))?;
-
-    let maps = catalog["maps"]
-        .as_array()
-        .ok_or("catalog missing maps array")?;
-    let selected_map = maps
-        .iter()
-        .find(|m| {
-            m["modes"].as_array().is_some_and(|modes| !modes.is_empty())
-                && m["name"]
-                    .as_str()
-                    .is_some_and(|n| !n.to_ascii_lowercase().contains("practice"))
-        })
-        .or_else(|| {
-            maps.iter()
-                .find(|m| m["modes"].as_array().is_some_and(|modes| !modes.is_empty()))
-        })
-        .ok_or("catalog has no map with modes")?;
-    let map_guid = selected_map["guid"]
-        .as_str()
-        .ok_or("selected map missing guid")?;
-    let modes = selected_map["modes"]
-        .as_array()
-        .ok_or("selected map missing modes array")?;
-    let mode_guid = modes
-        .first()
-        .and_then(|m| m["guid"].as_str())
-        .ok_or("selected map has no mode guid")?;
-
-    let create_req = serde_json::json!({
-        "action": "create",
-        "account": host_account,
-        "title": "P1 Two-Player Arena",
-        "map": map_guid,
-        "mode": mode_guid,
-        "team": 0,
-        "team0_size": 1,
-        "team1_size": 1
-    })
-    .to_string();
-    let (st, resp) = http_json_request(
-        dashboard_addr,
-        "POST",
-        "/api/custom_room",
-        Some(&create_req),
-    )?;
-    if st != 200 {
-        return Err(format!("dashboard create HTTP {st}: {resp}"));
-    }
-    let created: serde_json::Value =
-        serde_json::from_str(&resp).map_err(|e| format!("parse create resp: {e}"))?;
-    let room_id = created["room"]["id"]
-        .as_u64()
-        .or_else(|| created["id"].as_u64())
-        .ok_or_else(|| format!("missing room id in dashboard create response: {resp}"))?;
-
-    let join_req = serde_json::json!({
-        "action": "join",
-        "account": guest_account,
-        "room": room_id,
-        "team": 1
-    })
-    .to_string();
-    let (st, resp) =
-        http_json_request(dashboard_addr, "POST", "/api/custom_room", Some(&join_req))?;
-    if st != 200 {
-        return Err(format!("dashboard join HTTP {st}: {resp}"));
-    }
-
-    let start_req = serde_json::json!({
-        "action": "start",
-        "account": host_account,
-        "room": room_id
-    })
-    .to_string();
-    let (st, resp) =
-        http_json_request(dashboard_addr, "POST", "/api/custom_room", Some(&start_req))?;
-    if st != 200 {
-        return Err(format!("dashboard start HTTP {st}: {resp}"));
-    }
-    Ok(room_id)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -1,8 +1,6 @@
-//! Build native objective presenters from room facts and a 104319 binding profile.
+//! Build native objective presenters from room facts and derived [`GraphStore`] bindings.
 
-use std::{collections::BTreeMap, io, sync::OnceLock};
-
-use serde::Deserialize;
+use std::io;
 
 use super::{
     AssaultRound, ControlRound, EscortRound, FIRST_ATTACKING_TEAM, FIRST_DEFENDING_TEAM,
@@ -19,8 +17,12 @@ use crate::{
     world::GAME_MODE_ENTITY,
 };
 
+#[path = "presentation_bindings.rs"]
+mod bindings;
 #[path = "presentation_control.rs"]
 pub(crate) mod control;
+
+use self::bindings::ModeBindings;
 
 const OBJECTIVE_KIND: u32 = 0x2931;
 const OBJECTIVE_STAGE: u32 = 0x2934;
@@ -39,95 +41,6 @@ pub(crate) const POINT_GUIDANCE_INSTANCE: u16 = 6;
 pub(crate) struct ObjectiveClock {
     pub now: f64,
     pub remaining: f64,
-}
-
-#[derive(Deserialize)]
-struct Bindings {
-    mode: ModeBindings,
-    cart: CartBindings,
-    capture: CaptureBindings,
-    door: DoorBindings,
-    checkpoint_sound: SoundBindings,
-    room_visuals: RoomVisualBindings,
-    gate_impact: AnimationBinding,
-    gate_debris: AnimationBinding,
-}
-
-#[derive(Deserialize)]
-struct AnimationBinding {
-    clip: u16,
-    alias: Option<u16>,
-    #[serde(default)]
-    duration: f64,
-}
-
-#[derive(Deserialize)]
-struct CaptureBindings {
-    point_presenter: u16,
-    local_ui: u16,
-    outline_appearance: u16,
-    waypoint_enum: u64,
-    active_headings: [u64; 2],
-    scoreboard: u16,
-    progress_bindings: Vec<u16>,
-}
-
-#[derive(Deserialize)]
-struct RoomVisualBindings {
-    show: u16,
-    show_sign: u16,
-}
-
-#[derive(Deserialize)]
-struct SoundBindings {
-    action: u16,
-    effects: [String; 2],
-}
-
-#[derive(Deserialize)]
-struct ModeBindings {
-    receiver_attachment: u16,
-    hud_values_attachment: u16,
-    hud_values: Vec<u16>,
-    common: Vec<u16>,
-    receiver_common: Vec<u16>,
-    phases: BTreeMap<String, PhaseBindings>,
-    waiting_hud_attachment: u16,
-    waiting_hud_states: Vec<u16>,
-    overtime: Vec<u16>,
-    overtime_countdown: u16,
-    progress_bindings: Vec<u16>,
-    cart_changed_action: u16,
-}
-
-#[derive(Deserialize)]
-struct PhaseBindings {
-    mode: Vec<u16>,
-    receiver: Vec<u16>,
-    heading: u64,
-    defend_heading: Option<u64>,
-}
-
-#[derive(Deserialize)]
-struct CartBindings {
-    reverse: u16,
-    waypoint: u16,
-}
-
-#[derive(Deserialize)]
-struct DoorBindings {
-    open_clip: u16,
-    close_clip: u16,
-    open_alias: u16,
-    close_alias: u16,
-}
-
-fn bindings() -> &'static Bindings {
-    static PROFILE: OnceLock<Bindings> = OnceLock::new();
-    PROFILE.get_or_init(|| {
-        serde_json::from_str(include_str!("payload_presentation.json"))
-            .expect("valid bundled payload bindings")
-    })
 }
 
 fn invalid(error: impl std::fmt::Display) -> io::Error {
@@ -226,24 +139,6 @@ pub(super) fn capture_outline_graph<'a>(
 
 fn is_capture_outline_graph(graph: &Graph) -> bool {
     has_sync(graph, 0x2ec4) && has_sync(graph, 0x27ac) && has_sync(graph, 34560)
-}
-
-fn checkpoint_sound_graph(graphs: &GraphStore, action: u16) -> io::Result<&Graph> {
-    resolve_graph(graphs, "checkpoint sound", |g| {
-        g.node(action).is_some_and(|node| {
-            node.class == "STUStatescriptActionEffect"
-                && node
-                    .field("m_effect.m_identifier")
-                    .and_then(serde_json::Value::as_u64)
-                    == Some(0x6ede)
-        }) || g.nodes.iter().any(|node| {
-            node.class == "STUStatescriptActionEffect"
-                && node
-                    .field("m_effect.m_identifier")
-                    .and_then(serde_json::Value::as_u64)
-                    == Some(0x6ede)
-        })
-    })
 }
 
 fn room_barrier_graph(graphs: &GraphStore) -> io::Result<&Graph> {
@@ -466,12 +361,12 @@ pub(crate) fn mode(
     viewer_team: u8,
     objectives: &super::objective_registration::TimedObjectives,
 ) -> io::Result<ProjectedSnapshot> {
-    let config = &bindings().mode;
+    let root = mode_root(graphs, map.mode_guid)?;
+    let config = bindings::mode_bindings(graphs, root)?;
     let phase_bindings = config
         .phases
         .get(phase.name())
         .ok_or_else(|| invalid("unsupported payload phase"))?;
-    let root = mode_root(graphs, map.mode_guid)?;
     let hud = &objectives.hud;
     let stage = round.stage_progress().0;
     let cart = MAP_ENTITY_BIT
@@ -554,7 +449,8 @@ pub(crate) fn mode(
         .collect();
     append_objective_states(&mut states, &mut entity, objectives);
     if phase == MatchPhase::Active && round.stage_offset != 0 {
-        states.push(plain(bindings().capture.scoreboard));
+        let capture = bindings::capture_bindings(graphs, Some(root))?;
+        states.push(plain(capture.scoreboard));
     }
     let mut instance = Variables::from([
         (59, phase_number),
@@ -607,13 +503,14 @@ pub(crate) fn mode(
     )
     .map_err(invalid)?;
     out.callouts.clone_from(&objectives.frame_actions);
-    mount_phase_receivers(graphs, root, &mut out, phase)?;
-    mount_opening_guidance(graphs, &mut out, objectives)?;
+    mount_phase_receivers(graphs, root, &config, &mut out, phase)?;
+    mount_opening_guidance(graphs, &config, &mut out, objectives)?;
     Ok(out)
 }
 
 fn mount_opening_guidance(
     graphs: &GraphStore,
+    config: &ModeBindings,
     out: &mut ProjectedSnapshot,
     objectives: &super::objective_registration::TimedObjectives,
 ) -> io::Result<()> {
@@ -621,7 +518,7 @@ fn mount_opening_guidance(
         return Ok(());
     };
     let [common, announcer] = guidance.attachments;
-    if common != bindings().mode.receiver_attachment {
+    if common != config.receiver_attachment {
         return Err(invalid(
             "objective announcer does not belong to the mounted mode receiver",
         ));
@@ -642,32 +539,45 @@ fn mount_opening_guidance(
 fn mount_phase_receivers(
     graphs: &GraphStore,
     root: &Graph,
+    config: &ModeBindings,
     out: &mut ProjectedSnapshot,
     phase: MatchPhase,
 ) -> io::Result<()> {
-    let config = &bindings().mode;
     let phase_bindings = &config.phases[phase.name()];
+    let receiver = child(graphs, root, config.receiver_attachment)?;
+    let phase_states = phase_bindings.receiver.iter().map(|&state| {
+        let mut payload = StatePayload::new();
+        if receiver
+            .state(usize::from(state))
+            .is_some_and(|node| node.class == "STUStatescriptStateGameMessageEntry")
+        {
+            payload.insert("stacked".into(), Value::Bool(true));
+        }
+        (state, payload)
+    });
     mount_receivers(
         graphs,
         root,
+        config,
         out,
         config.receiver_attachment,
         Variables::new(),
-        phase_bindings.receiver.iter().copied().map(plain),
+        phase_states,
         phase == MatchPhase::Waiting,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn mount_receivers(
     graphs: &GraphStore,
     root: &Graph,
+    config: &ModeBindings,
     out: &mut ProjectedSnapshot,
     receiver_attachment: u16,
     receiver_variables: Variables,
     phase_states: impl IntoIterator<Item = (u16, StatePayload)>,
     waiting: bool,
 ) -> io::Result<()> {
-    let config = &bindings().mode;
     let receiver = child(graphs, root, receiver_attachment)?;
     let values_graph = child(graphs, receiver, config.hud_values_attachment)?;
     let receivers = config
@@ -724,14 +634,19 @@ pub(crate) fn progress_binding(
     frame: u32,
     stamp: u32,
 ) -> io::Result<crate::bits::BitWriter> {
-    let config = &bindings().mode;
-    let positions = if capture {
-        &bindings().capture.progress_bindings
+    let root = mode_root(graphs, mode)?;
+    let config = bindings::mode_bindings(graphs, root)?;
+    let capture_cfg = if capture {
+        Some(bindings::capture_bindings(graphs, Some(root))?)
     } else {
-        &config.progress_bindings
+        None
+    };
+    let positions = match &capture_cfg {
+        Some(cap) => &cap.progress_bindings,
+        None => &config.progress_bindings,
     };
     crate::script_snapshot_wire::binding_delta(
-        mode_root(graphs, mode)?,
+        root,
         1,
         positions,
         (!capture).then_some(config.cart_changed_action),
@@ -776,7 +691,7 @@ pub(crate) fn capture_point(
     index: usize,
     phase: MatchPhase,
 ) -> io::Result<ProjectedSnapshot> {
-    let config = &bindings().capture;
+    let (point_presenter, local_ui, waypoint_enum) = bindings::capture_point_bindings(graph)?;
     let point = &round.points[index];
     let CapturePresentation {
         completed,
@@ -823,8 +738,8 @@ pub(crate) fn capture_point(
         ]),
     );
     let states = [
-        Some(plain(config.point_presenter)),
-        waypoint.then(|| plain(config.local_ui)),
+        Some(plain(point_presenter)),
+        waypoint.then(|| plain(local_ui)),
     ];
     out.mount(
         1,
@@ -854,7 +769,7 @@ pub(crate) fn capture_point(
             (
                 0x3f75,
                 if waypoint {
-                    Value::Asset(config.waypoint_enum)
+                    Value::Asset(waypoint_enum)
                 } else {
                     Value::Null
                 },
@@ -890,7 +805,7 @@ fn outline_snapshot(
     locked: bool,
     owner: i64,
 ) -> io::Result<ProjectedSnapshot> {
-    let config = &bindings().capture;
+    let outline_appearance = bindings::capture_outline_state(graph)?;
     let mut out = ProjectedSnapshot::scene(entity, Variables::new());
     out.mount(
         1,
@@ -900,7 +815,7 @@ fn outline_snapshot(
             (0x2ec4, Value::Integer(owner)),
             (0x27ac, Value::Bool(locked)),
         ]),
-        [plain(config.outline_appearance)],
+        [plain(outline_appearance)],
     )
     .map_err(invalid)?;
     Ok(out)
@@ -919,10 +834,10 @@ pub(crate) fn capture_mode(
         now,
         remaining: seconds,
     } = clock;
-    let config = &bindings().mode;
-    let capture = &bindings().capture;
-    let phase_bindings = &config.phases[phase.name()];
     let root = mode_root(graphs, map.mode_guid)?;
+    let config = bindings::mode_bindings(graphs, root)?;
+    let capture = bindings::capture_bindings(graphs, Some(root))?;
+    let phase_bindings = &config.phases[phase.name()];
     let heading = if phase == MatchPhase::Active {
         capture.active_headings[usize::from(team == FIRST_ATTACKING_TEAM)] + round.stage as u64
     } else if team == FIRST_ATTACKING_TEAM {
@@ -1036,8 +951,8 @@ pub(crate) fn capture_mode(
     )
     .map_err(invalid)?;
     out.callouts.clone_from(&objectives.frame_actions);
-    mount_phase_receivers(graphs, root, &mut out, phase)?;
-    mount_opening_guidance(graphs, &mut out, objectives)?;
+    mount_phase_receivers(graphs, root, &config, &mut out, phase)?;
+    mount_opening_guidance(graphs, &config, &mut out, objectives)?;
     Ok(out)
 }
 
@@ -1046,10 +961,8 @@ pub(crate) fn checkpoint_sound(
     snapshot: &mut ProjectedSnapshot,
     team: u8,
 ) -> io::Result<(u16, u16)> {
-    let config = &bindings().checkpoint_sound;
-    let effect =
-        orpheus_core::parse_guid(&config.effects[usize::from(team == FIRST_ATTACKING_TEAM)])
-            .ok_or_else(|| invalid("invalid checkpoint effect"))?;
+    let (_graph, config) = bindings::checkpoint_sound_bindings(graphs)?;
+    let effect = config.effects[usize::from(team == FIRST_ATTACKING_TEAM)];
     mount_sound_effect(graphs, snapshot, effect)
 }
 
@@ -1058,8 +971,7 @@ pub(crate) fn mount_sound_effect(
     snapshot: &mut ProjectedSnapshot,
     effect: u64,
 ) -> io::Result<(u16, u16)> {
-    let config = &bindings().checkpoint_sound;
-    let graph = checkpoint_sound_graph(graphs, config.action)?;
+    let (graph, config) = bindings::checkpoint_sound_bindings(graphs)?;
     snapshot
         .mount(
             CHECKPOINT_SOUND_INSTANCE,
@@ -1108,10 +1020,10 @@ pub(crate) fn cart(
     now: f64,
     previous: Option<&ProjectedSnapshot>,
 ) -> io::Result<ProjectedSnapshot> {
-    let config = &bindings().cart;
     let graph = graphs
         .graph(progress.graph)
         .ok_or_else(|| invalid("missing mounted payload cart graph"))?;
+    let config = bindings::cart_bindings(graph)?;
     let cart = MAP_ENTITY_BIT
         | round
             .payload_placeable
@@ -1244,25 +1156,19 @@ pub(crate) fn cart(
     out.mount(1, graph, None, variables, states)
         .map_err(invalid)?;
     out.callouts.clone_from(&progress.frame_actions);
-    let impact = &bindings().gate_impact;
-    if let Some(start) = round
-        .gate_impact_started
-        .filter(|start| !complete && now < start + impact.duration)
-    {
-        let clip = previous
-            .and_then(|old| old.state_payload(2, impact.clip))
-            .map_or_else(
-                || animation(impact.clip, 1, now - start),
-                |payload| (impact.clip, payload.clone()),
-            );
-        out.mount(
-            2,
-            gate_impact_graph(graphs)?,
-            None,
-            Variables::new(),
-            [clip],
-        )
-        .map_err(invalid)?;
+    if let Some(start) = round.gate_impact_started {
+        let impact_graph = gate_impact_graph(graphs)?;
+        let impact = bindings::gate_impact_binding(impact_graph)?;
+        if !complete && now < start + impact.duration {
+            let clip = previous
+                .and_then(|old| old.state_payload(2, impact.clip))
+                .map_or_else(
+                    || animation(impact.clip, 1, now - start),
+                    |payload| (impact.clip, payload.clone()),
+                );
+            out.mount(2, impact_graph, None, Variables::new(), [clip])
+                .map_err(invalid)?;
+        }
     }
     Ok(out)
 }
@@ -1274,7 +1180,8 @@ pub(crate) fn door(
     now: f64,
 ) -> io::Result<ProjectedSnapshot> {
     if entry.kind == BarrierKind::GateDebris {
-        let config = &bindings().gate_debris;
+        let debris_graph = gate_debris_graph(graphs)?;
+        let config = bindings::gate_debris_binding(debris_graph)?;
         let mut out = ProjectedSnapshot::scene(entry.entity, Variables::new());
         let states = (state.pose != DoorPose::Closed)
             .then(|| {
@@ -1291,18 +1198,12 @@ pub(crate) fn door(
                     .filter(|_| state.pose != DoorPose::Closed)
                     .map(plain),
             );
-        out.mount(
-            1,
-            gate_debris_graph(graphs)?,
-            None,
-            Variables::new(),
-            states,
-        )
-        .map_err(invalid)?;
+        out.mount(1, debris_graph, None, Variables::new(), states)
+            .map_err(invalid)?;
         return Ok(out);
     }
-    let config = &bindings().door;
     let graph = spawn_door_graph(graphs)?;
+    let config = bindings::door_bindings(graph)?;
     let opened = matches!(state.pose, DoorPose::Opening | DoorPose::Open);
     let moving = matches!(state.pose, DoorPose::Opening | DoorPose::Closing);
     let settled_open = state.pose == DoorPose::Open;
@@ -1367,18 +1268,14 @@ pub fn spawn_room_visual(
     graphs: &GraphStore,
     visual: &crate::map_environment::SpawnRoomVisual,
 ) -> io::Result<ProjectedSnapshot> {
-    let config = &bindings().room_visuals;
     let graph = graphs
         .graph(visual.graph)
         .ok_or_else(|| invalid("missing spawn room visibility graph"))?;
-    let (state, entity) = match (is_room_sign_graph(graph), is_room_overlay_graph(graph)) {
-        (true, false) => (
-            config.show_sign,
-            Variables::from([(0x0786, Value::Bool(false))]),
-        ),
-        (false, true) => (config.show, Variables::new()),
-        (true, true) => return Err(invalid("ambiguous spawn room visibility graph")),
-        (false, false) => return Err(invalid("unsupported spawn room visibility graph")),
+    let state = bindings::room_visual_graph_binding(graphs, graph)?;
+    let entity = if is_room_sign_graph(graph) {
+        Variables::from([(0x0786, Value::Bool(false))])
+    } else {
+        Variables::new()
     };
     let mut out = ProjectedSnapshot::scene(MAP_ENTITY_BIT | visual.placeable, entity);
     let values = Variables::from([
@@ -1395,16 +1292,27 @@ pub(crate) fn room_visual(
     entry: &BarrierEntry,
     team: u8,
 ) -> io::Result<ProjectedSnapshot> {
-    let config = &bindings().room_visuals;
     let visible = || Variables::from([(0x0877, Value::Bool(false)), (0x0878, Value::Bool(false))]);
     let (graph, state, values) = match entry.kind {
-        BarrierKind::TeamBarrier => (
-            room_barrier_graph(graphs)?,
-            config.show,
-            Variables::from([(0x06f1, Value::Integer(i64::from(team)))]),
-        ),
-        BarrierKind::Overlay => (room_overlay_graph(graphs)?, config.show, visible()),
-        BarrierKind::RestrictedSign => (room_sign_graph(graphs)?, config.show_sign, visible()),
+        BarrierKind::TeamBarrier => {
+            let graph = room_barrier_graph(graphs)?;
+            let state = bindings::room_visual_state(graph, false)?;
+            (
+                graph,
+                state,
+                Variables::from([(0x06f1, Value::Integer(i64::from(team)))]),
+            )
+        }
+        BarrierKind::Overlay => {
+            let graph = room_overlay_graph(graphs)?;
+            let state = bindings::room_visual_state(graph, false)?;
+            (graph, state, visible())
+        }
+        BarrierKind::RestrictedSign => {
+            let graph = room_sign_graph(graphs)?;
+            let state = bindings::room_visual_state(graph, true)?;
+            (graph, state, visible())
+        }
         _ => return Err(invalid("placement is not a room visual")),
     };
     // 00F6's 0071 branch suppresses the sign. This connection has already

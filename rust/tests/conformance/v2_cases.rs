@@ -88,12 +88,12 @@ pub fn fnv1a_64(master_seed: u64, round: u32, case_id: &str) -> u64 {
 
 pub fn generate_pairwise_covering_array() -> Vec<CoveringCase> {
     let heroes = [
-        ("Cassidy", 0x02E0_0000_0000_0042_u64),
-        ("Tracer", 0x02E0_0000_0000_0003_u64),
-        ("Doomfist", 0x02E0_0000_0000_012F_u64),
-        ("Ana", 0x02E0_0000_0000_013B_u64),
-        ("WreckingBall", 0x02E0_0000_0000_01CA_u64),
-        ("Genji", 0x02E0_0000_0000_0029_u64),
+        ("Cassidy", crate::roster::hero_guid("cassidy")),
+        ("Tracer", crate::roster::hero_guid("tracer")),
+        ("Doomfist", crate::roster::hero_guid("doomfist")),
+        ("Ana", crate::roster::hero_guid("ana")),
+        ("WreckingBall", crate::roster::hero_guid("wrecking_ball")),
+        ("Genji", crate::roster::hero_guid("genji")),
     ];
     let orders = [0usize, 1, 2];
     let yaws = [-15i16, 0, 15];

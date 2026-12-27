@@ -15,6 +15,7 @@ pub struct BotQueries<'a> {
     combat_rays: &'a CollisionScene,
     combat_sweeps: Option<&'a Arc<ContactWorld>>,
     contacts: Option<&'a Arc<ContactWorld>>,
+    navigation: Option<&'a orpheus_physics::nav_pathfinding::NavigationWorld>,
     breakables: Option<&'a Arc<crate::collision_scene::BreakableState>>,
     hurt_volumes: Option<&'a HurtVolumeCatalog>,
 }
@@ -33,9 +34,18 @@ impl<'a> BotQueries<'a> {
             combat_rays: ground,
             combat_sweeps: contacts,
             contacts,
+            navigation: None,
             breakables: None,
             hurt_volumes: None,
         }
+    }
+
+    pub fn with_navigation(
+        mut self,
+        navigation: Option<&'a orpheus_physics::nav_pathfinding::NavigationWorld>,
+    ) -> Self {
+        self.navigation = navigation;
+        self
     }
 
     pub fn with_combat_geometry(
@@ -73,28 +83,6 @@ impl<'a> BotQueries<'a> {
         self.attach_bot_mover(bot, MOVER_CATEGORY)
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn summoned_mover(
-        &self,
-        settings: crate::mover_settings::MoverSettings,
-        team: u8,
-        position: Vec3,
-        yaw: i32,
-    ) -> Option<crate::mover::Mover> {
-        let mut mover = crate::mover::Mover::new(
-            settings,
-            Arc::clone(self.contacts?),
-            position,
-            yaw,
-            mover_category_for_team(self.free_for_all, team),
-        )
-        .ok()?;
-        if let Some(breakables) = self.breakables {
-            mover.set_breakables(Arc::clone(breakables));
-        }
-        Some(mover)
-    }
-
     pub fn ensure_bot_mover(&self, bot: &mut Bot) -> bool {
         let category = mover_category_for_team(self.free_for_all, bot.spawn.team);
         bot.has_collision() || self.attach_bot_mover(bot, category)
@@ -117,19 +105,55 @@ impl<'a> BotQueries<'a> {
         })
     }
 
-    fn plan_walk(
+    pub(super) fn plan_walk(
         &self,
         body: u64,
         category: u16,
         start: Vec3,
         destination: Vec3,
     ) -> crate::navigation::PathQuery {
-        use crate::navigation::{PathOptions, find_path};
+        use crate::navigation::{EdgeQuery, PathOptions, PathQuery, find_path, walk_edge};
 
-        let agent = self.movers.for_body(Some(body)).nav_agent(category);
+        let Some(settings) = self.movers.for_body(body) else {
+            return PathQuery::Unknown;
+        };
+        let agent = settings.nav_agent(category);
+        let contacts = self.contacts.map(Arc::as_ref);
+        if let Some(nav) = self.navigation {
+            if let Some(raw) = nav.find_path(start, destination) {
+                let mut validated = Vec::with_capacity(raw.len() + 1);
+                validated.push(start);
+                let mut prev = start;
+                let mut clear = true;
+                for waypoint in raw {
+                    match walk_edge(
+                        self.ground,
+                        contacts,
+                        &agent,
+                        prev,
+                        waypoint[0],
+                        waypoint[2],
+                    ) {
+                        EdgeQuery::Walkable(landed) => {
+                            if landed != prev {
+                                validated.push(landed);
+                                prev = landed;
+                            }
+                        }
+                        EdgeQuery::Blocked | EdgeQuery::Unknown => {
+                            clear = false;
+                            break;
+                        }
+                    }
+                }
+                if clear && validated.len() >= 2 {
+                    return PathQuery::Found(validated);
+                }
+            }
+        }
         find_path(
             self.ground,
-            self.contacts.map(Arc::as_ref),
+            contacts,
             &agent,
             start,
             destination,
@@ -145,8 +169,11 @@ impl<'a> BotQueries<'a> {
         let Some(contacts) = self.contacts else {
             return false;
         };
+        let Some(settings) = self.movers.for_body(bot.spawn.body) else {
+            return false;
+        };
         bot.attach_collision(
-            self.movers.for_body(Some(bot.spawn.body)),
+            settings,
             Arc::clone(contacts),
             category,
             ground_height(self.ground.triangles(), category),
@@ -164,13 +191,10 @@ impl<'a> BotQueries<'a> {
         tick: u32,
         speed_scale: f64,
     ) -> bool {
-        approach.step(
-            bot,
-            tick,
-            self.ground,
-            self.movers.for_body(Some(bot.spawn.body)),
-            speed_scale,
-        )
+        let Some(settings) = self.movers.for_body(bot.spawn.body) else {
+            return false;
+        };
+        approach.step(bot, tick, self.ground, settings, speed_scale)
     }
 
     pub fn step_reaper_exit(
@@ -180,11 +204,12 @@ impl<'a> BotQueries<'a> {
         tick: u32,
         can_walk: bool,
     ) -> io::Result<bool> {
+        let settings = *self.movers.require_for_body(bot.spawn.body)?;
         exit.step(bot, self.ground.triangles(), tick, can_walk, |bot| {
             self.contacts
                 .map(|contacts| {
                     Mover::new(
-                        *self.movers.for_body(Some(bot.spawn.body)),
+                        settings,
                         Arc::clone(contacts),
                         bot.position,
                         bot.movement(tick).yaw,
@@ -204,11 +229,12 @@ impl<'a> BotQueries<'a> {
         defenders: &[crate::script_enemy::EnemyTarget],
         arc: Option<crate::pve_encounter::navigation::GrenadeArc>,
     ) -> Option<crate::pve_encounter::navigation::BossTarget> {
+        let settings = self.movers.for_body(bot.spawn.body)?;
         pursuit.step(
             bot,
             tick,
             self.ground,
-            (self.movers.for_body(Some(bot.spawn.body)), arc),
+            (settings, arc),
             defenders,
             |origin, direction, range| {
                 self.hitscan_wall(origin, direction, range)
@@ -225,11 +251,14 @@ impl<'a> BotQueries<'a> {
         target: &crate::script_enemy::EnemyTarget,
         reach: f64,
     ) {
+        let Some(settings) = self.movers.for_body(bot.spawn.body) else {
+            return;
+        };
         let eye = crate::game_combat::eye_height(bot.spawn.hero, false);
         pursuit.pursue(
             bot,
             tick,
-            (self.ground, self.movers.for_body(Some(bot.spawn.body))),
+            (self.ground, settings),
             target,
             reach,
             |[x, y, z], pose| self.visible_aim([x, y + eye, z], pose).is_some(),
@@ -237,7 +266,12 @@ impl<'a> BotQueries<'a> {
     }
 
     pub fn target(&self, bot: &Bot) -> crate::game_hitscan::TargetPose {
-        let settings = self.movers.for_body(Some(bot.spawn.body));
+        let settings = self.movers.for_body(bot.spawn.body).unwrap_or_else(|| {
+            panic!(
+                "missing mover settings for bot body 0x{:016x}",
+                bot.spawn.body
+            )
+        });
         crate::game_hitscan::TargetPose {
             feet: bot.position,
             height: settings.stand_height,
@@ -254,7 +288,9 @@ impl<'a> BotQueries<'a> {
         let Some(volumes) = self.hurt_volumes else {
             return pose.into();
         };
-        let settings = self.movers.for_body(Some(body));
+        let Some(settings) = self.movers.for_body(body) else {
+            return pose.into();
+        };
         // Rewound hitscan poses carry their sampled mover dimensions.
         let crouched = pose.height == settings.crouch_height
             && pose.radius == settings.crouch_radius

@@ -911,7 +911,10 @@ pub struct ControlRound {
 
 fn random_index(choices: usize) -> usize {
     let mut bytes = [0; 8];
-    let _ = getrandom::fill(&mut bytes);
+    if let Err(err) = getrandom::fill(&mut bytes) {
+        orpheus_core::log_warn!("pvp_mode", "CSPRNG fill failed for stage order: {err}");
+        return 0;
+    }
     (u64::from_le_bytes(bytes) % choices as u64) as usize
 }
 

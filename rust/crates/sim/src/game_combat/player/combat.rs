@@ -957,8 +957,7 @@ pub(super) fn player_stance(state: &PlayerBodyState) -> crate::game_hitscan::Ske
     let is_ball_roll = state
         .runtime
         .as_ref()
-        .and_then(|rt| rt.ball_roll_speed())
-        .is_some();
+        .is_some_and(|rt| rt.is_ball_roll_active());
     let is_stationary_turret = state
         .runtime
         .as_ref()

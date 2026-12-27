@@ -21,9 +21,6 @@ impl World for Host {
     fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
         None
     }
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
-        true
-    }
     fn generic_beam_contact(
         &self,
         _: Site,

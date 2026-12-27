@@ -87,7 +87,6 @@ mod room_membership;
 pub mod room_primitives;
 mod room_script_world;
 pub mod scene_assets;
-mod script_control;
 pub mod script_enemy;
 #[cfg(test)]
 mod script_init_host_tests;

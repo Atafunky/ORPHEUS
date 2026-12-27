@@ -53,7 +53,7 @@ fn profiled_radius_tracker_uses_authored_center_and_available_samples() {
             Some(if entity == TARGET + 1 { 1 } else { 5 })
         }
 
-        fn admits_profiled_radius_targets(&self, site: Site) -> bool {
+        fn has_profiled_radius_targets(&self, site: Site) -> bool {
             site.entity == OWNER
         }
 
@@ -231,10 +231,6 @@ impl World for ContactWorld {
         impulse: Option<[f64; 3]>,
     ) -> bool {
         self.damage.push((target, -delta, impulse));
-        true
-    }
-
-    fn admits_generic_player_runtime(&self, _: Site) -> bool {
         true
     }
 }
@@ -673,9 +669,6 @@ fn tracked_contact_rechecks_its_transition_when_a_matching_body_enters() {
         fn position(&mut self, _: u32) -> Option<[f64; 3]> {
             None
         }
-        fn admits_generic_player_runtime(&self, _: Site) -> bool {
-            true
-        }
         fn entity_filter_flags(&self, _: Site, entity: u32) -> Option<u64> {
             Some(if entity == TARGET {
                 self.body_mask
@@ -803,9 +796,6 @@ fn discrete_one_shot_modify_health_and_continuous_track_targets_finish_cleanly()
                 TARGET => Some([2.0, 0.0, 0.0]),
                 _ => None,
             }
-        }
-        fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-            true
         }
         fn entity_alive(&self, _site: Site, entity: u32) -> bool {
             entity == TARGET && self.body_present

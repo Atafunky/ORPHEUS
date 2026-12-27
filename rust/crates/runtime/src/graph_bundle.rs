@@ -98,9 +98,13 @@ fn apply_tags(
     bundle: &mut BTreeMap<String, Box<RawValue>>,
 ) -> Result<(), RuntimeError> {
     let mut fields = Map::new();
-    for key in ["bodies", "entities", "junkenstein"] {
-        if let Some(raw) = bundle.get(key) {
-            fields.insert(key.to_owned(), at(input, decode(raw.get().as_bytes()))?);
+    for (key, raw) in bundle.iter() {
+        if key == "bodies" || key == "entities" {
+            fields.insert(key.clone(), at(input, decode(raw.get().as_bytes()))?);
+        } else if let Ok(val) = decode::<Value>(raw.get().as_bytes()) {
+            if val.get("entities").is_some_and(Value::is_object) {
+                fields.insert(key.clone(), val);
+            }
         }
     }
     let mut sections = Value::Object(fields);

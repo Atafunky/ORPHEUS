@@ -1679,10 +1679,6 @@ fn play_script_preserves_scalar_parameter_types_and_flattens_arrays() {
             None
         }
 
-        fn admits_generic_player_runtime(&self, _: Site) -> bool {
-            true
-        }
-
         fn play_script(&mut self, site: Site, target: u32, request: PlayScript) -> bool {
             self.0.push((site, target, request));
             true

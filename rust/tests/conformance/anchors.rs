@@ -382,10 +382,7 @@ pub fn mine_practice_range_anchors(runtime_dir: &Path) -> Result<AnchorCatalog, 
     let combat = prepared.combat_rays_scene();
     let weapon_cat = weapon_terrain_category(combat);
 
-    let agent = NavAgent {
-        category: MOVER_CATEGORY,
-        ..NavAgent::default()
-    };
+    let agent = orpheus::mover_settings::MoverSettings::default().nav_agent(MOVER_CATEGORY);
     let options = PathOptions {
         grid_step: 2.0,
         max_visited: 1024,
@@ -710,6 +707,28 @@ pub fn mine_practice_range_anchors(runtime_dir: &Path) -> Result<AnchorCatalog, 
                                 pos[1].as_f64().unwrap_or(0.0),
                                 pos[2].as_f64().unwrap_or(0.0),
                             ];
+                            let mut samples_checked = 0usize;
+                            let mut all_passed = true;
+                            for [dx, dz] in envelope_offsets(env_radius) {
+                                samples_checked += 1;
+                                if mguid == &map_guid {
+                                    if !matches!(
+                                        walkable_ground(
+                                            scene,
+                                            &agent,
+                                            p[0] + dx,
+                                            p[2] + dz,
+                                            p[1] + 2.0,
+                                            p[1] - 2.0
+                                        ),
+                                        GroundQuery::Walkable(_)
+                                    ) {
+                                        all_passed = false;
+                                    }
+                                } else {
+                                    all_passed = false;
+                                }
+                            }
                             t7_count += 1;
                             anchors.push(TerrainAnchor {
                                 id: format!("T7-ENV-{t7_count:02}"),
@@ -721,8 +740,8 @@ pub fn mine_practice_range_anchors(runtime_dir: &Path) -> Result<AnchorCatalog, 
                                 path_length_m: 0.0,
                                 envelope: PerturbationEnvelope {
                                     radius_m: env_radius,
-                                    samples_checked: 4,
-                                    all_passed: true,
+                                    samples_checked,
+                                    all_passed,
                                 },
                                 evidence: serde_json::json!({
                                     "oracle": "O1(map_environment_174.json)",
@@ -797,142 +816,6 @@ pub fn mine_practice_range_anchors(runtime_dir: &Path) -> Result<AnchorCatalog, 
     Ok(catalog)
 }
 
-/// Find a grounded, capsule-clear position `4.0m..7.0m` from `bpos` (and `>= 1.8m` from every
-/// bot in `all_bots`) with unobstructed weapon LOS to both the Training Bot's head (`+1.98m`) and
-/// torso (`+1.00m`). Prefers positions reachable on foot from Practice Range spawn.
-pub fn find_clear_bot_vantage(
-    runtime_dir: &Path,
-    bpos: [f32; 3],
-    all_bots: &[[f32; 3]],
-) -> Option<[f32; 3]> {
-    let assets = SceneAssets::load(runtime_dir).ok()?;
-    let prepared = assets.prepare(GameMap::practice_range()).ok()?;
-    let combat = prepared.combat_rays_scene();
-    let move_scene = prepared.ground_scene();
-    let wcat = weapon_terrain_category(combat);
-    let agent = NavAgent {
-        category: MOVER_CATEGORY,
-        ..NavAgent::default()
-    };
-    let spawn_pos = [54.56507_f64, 1.0, 42.14788];
-    let mut fallback: Option<[f32; 3]> = None;
-
-    for dist in [4.0f64, 5.0, 6.0, 7.0] {
-        for step in 0..16 {
-            let angle = (step as f64) * std::f64::consts::TAU / 16.0;
-            let cx = f64::from(bpos[0]) + dist * angle.cos();
-            let cz = f64::from(bpos[2]) + dist * angle.sin();
-            if all_bots.iter().any(|bp| {
-                let dx = cx - f64::from(bp[0]);
-                let dz = cz - f64::from(bp[2]);
-                dx * dx + dz * dz < 1.8 * 1.8
-            }) {
-                continue;
-            }
-            let GroundQuery::Walkable(hit) = walkable_ground(
-                move_scene,
-                &agent,
-                cx,
-                cz,
-                f64::from(bpos[1]) + 2.0,
-                f64::from(bpos[1]) - 2.0,
-            ) else {
-                continue;
-            };
-            if (hit.y - f64::from(bpos[1])).abs() > 0.4 {
-                continue;
-            }
-            let spot = [cx, hit.y, cz];
-            let to_bot_x = f64::from(bpos[0]) - cx;
-            let to_bot_z = f64::from(bpos[2]) - cz;
-            let to_bot_len = to_bot_x.hypot(to_bot_z).max(1e-6);
-            let dirs = [
-                (0.45, 0.0),
-                (-0.45, 0.0),
-                (0.0, 0.45),
-                (0.0, -0.45),
-                (0.5 * to_bot_x / to_bot_len, 0.5 * to_bot_z / to_bot_len),
-            ];
-            let capsule_ok = dirs.into_iter().all(|(ox, oz)| {
-                capsule_clearance(
-                    move_scene,
-                    None,
-                    &agent,
-                    spot,
-                    [spot[0] + ox, spot[1], spot[2] + oz],
-                ) == ClearanceQuery::Clear
-            });
-            if !capsule_ok {
-                continue;
-            }
-            let eye = [cx, hit.y + 1.5, cz];
-            let clear_to = |ty: f64| -> bool {
-                let target = [f64::from(bpos[0]), ty, f64::from(bpos[2])];
-                let d = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]];
-                let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-                if len <= 0.5 {
-                    return false;
-                }
-                let dir = [d[0] / len, d[1] / len, d[2] / len];
-                combat
-                    .cast_ray(eye, dir, len - 0.35, wcat)
-                    .ok()
-                    .flatten()
-                    .is_none()
-            };
-            if clear_to(f64::from(bpos[1]) + 1.98) && clear_to(f64::from(bpos[1]) + 1.00) {
-                let candidate = [cx as f32, hit.y as f32, cz as f32];
-                if matches!(
-                    find_path(
-                        move_scene,
-                        None,
-                        &agent,
-                        spawn_pos,
-                        spot,
-                        &PathOptions::default(),
-                    ),
-                    PathQuery::Found(_)
-                ) {
-                    return Some(candidate);
-                }
-                if fallback.is_none() {
-                    fallback = Some(candidate);
-                }
-            }
-        }
-    }
-    fallback
-}
-
-/// Find a walkable waypoint path on Practice Range from `start` to `goal`.
-pub fn find_practice_range_walk_path(
-    runtime_dir: &Path,
-    start: [f32; 3],
-    goal: [f32; 3],
-) -> Option<Vec<[f32; 3]>> {
-    let assets = SceneAssets::load(runtime_dir).ok()?;
-    let prepared = assets.prepare(GameMap::practice_range()).ok()?;
-    let move_scene = prepared.ground_scene();
-    let agent = NavAgent {
-        category: MOVER_CATEGORY,
-        ..NavAgent::default()
-    };
-    let s = [
-        f64::from(start[0]),
-        f64::from(start[1]),
-        f64::from(start[2]),
-    ];
-    let g = [f64::from(goal[0]), f64::from(goal[1]), f64::from(goal[2])];
-    match find_path(move_scene, None, &agent, s, g, &PathOptions::default()) {
-        PathQuery::Found(path) => Some(
-            path.into_iter()
-                .map(|w| [w[0] as f32, w[1] as f32, w[2] as f32])
-                .collect(),
-        ),
-        _ => None,
-    }
-}
-
 /// Find a flat, grounded, unobstructed `5.0m` face-to-face 2P duel pair `(spot_a, spot_b)` on
 /// the given custom map (defaulting to King's Row Hybrid `0x0800_0000_0000_00d4`).
 pub fn find_clear_duel_pair(
@@ -963,8 +846,7 @@ pub fn find_clear_duel_pair_at(
     let agent = NavAgent {
         stand_radius: 0.75,
         stand_height: 2.4,
-        category: MOVER_CATEGORY,
-        ..NavAgent::default()
+        ..orpheus::mover_settings::MoverSettings::default().nav_agent(MOVER_CATEGORY)
     };
 
     let mut seeds: Vec<[f64; 3]> = prepared

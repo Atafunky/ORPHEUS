@@ -113,11 +113,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 Some("STU_56DEE1BB") => (Operation::Set, 0.0),
                 Some("STU_C61711C8") => (Operation::Minimum, f64::from(f32::MAX)),
                 Some("STU_F197CFBF") => (Operation::Maximum, f64::from(f32::MIN_POSITIVE)),
-                Some("STU_09F9B1FE")
-                    if self
-                        .world
-                        .admits_generic_player_runtime(self.site(id, node)) =>
-                {
+                Some("STU_09F9B1FE") => {
                     if let Some(value) =
                         self.evaluate(id, node, field(config, "m_9B7A63EA"), Some(key))
                     {
@@ -205,11 +201,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     }
                     continue;
                 }
-                Some("STU_ED2B22BD")
-                    if self
-                        .world
-                        .admits_generic_player_runtime(self.site(id, node)) =>
-                {
+                Some("STU_ED2B22BD") => {
                     if let Some(component) = config.get("m_9B7A63EA").filter(|c| {
                         c.get("$").and_then(Json::as_str) == Some("STUCharacterMoverComponent")
                     }) {
@@ -222,62 +214,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             self.machine.mover_overrides.insert(key, profile);
                             continue;
                         }
-                        let priority = self
-                            .movement_number(key, node, field(config, "m_priority"), 0.0)
-                            .unwrap_or(0.0);
-                        let base_slot = 1000usize.saturating_add(slot.saturating_mul(8));
-                        let mut push = |sub: usize, index: u8, operation: Operation, value: f64| {
-                            if value.is_finite() {
-                                modifiers.insert(
-                                    ModifierKey {
-                                        instance: id,
-                                        state: key.raw,
-                                        slot: base_slot + sub,
-                                    },
-                                    Modifier {
-                                        index,
-                                        operation,
-                                        value: narrow(value),
-                                        priority,
-                                    },
-                                );
-                            }
-                        };
-                        if let Some(v) = component
-                            .get("m_CFD3E635")
-                            .or_else(|| component.get("m_19452F15"))
-                            .and_then(Json::as_f64)
-                        {
-                            if v.is_finite() && v > 0.0 && (v - 5.5).abs() > 1e-4 {
-                                push(0, SPEED_SLOT, Operation::Multiply, v / 5.5);
-                            }
-                        }
-                        if let Some(v) = component.get("m_DAA0618B").and_then(Json::as_f64) {
-                            if v.is_finite() && v >= 0.0 && (v - 35.0).abs() > 1e-4 {
-                                push(1, 1, Operation::Multiply, v / 35.0);
-                            }
-                        }
-                        if let Some(v) = component.get("m_E631BA84").and_then(Json::as_f64) {
-                            if v.is_finite() && v >= 0.0 && (v - 3.5).abs() > 1e-4 {
-                                push(2, 2, Operation::Multiply, v / 3.5);
-                            }
-                        }
-                        if let Some(v) = component.get("m_EC289987").and_then(Json::as_f64) {
-                            if v.is_finite() && v >= 0.0 && (v - 6.0).abs() > 1e-4 {
-                                push(3, 10, Operation::Set, v);
-                            }
-                        }
-                        if let Some(v) = component.get("m_C2C40969").and_then(Json::as_f64) {
-                            if v.is_finite() && (v - 1.75).abs() > 1e-4 {
-                                push(4, 11, Operation::Multiply, v / 1.75);
-                            }
-                        }
-                        if let Some(v) = component.get("m_1FF06061").and_then(Json::as_f64) {
-                            if v == 0.0 {
-                                push(5, 22, Operation::Set, 0.0);
-                            }
-                        }
                     }
+                    self.report(
+                        self.site(id, node),
+                        Issue::UnsupportedField("movement modifier mover component"),
+                    );
                     continue;
                 }
                 _ => {
@@ -402,8 +343,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 };
             }
             self.register_tick(key, self.machine.now_ms);
-        } else if self.world.admits_generic_player_runtime(site) {
-            self.post(key.instance, Event::Finish(key.raw))?;
+        } else if !has_target
+            && field(&node.fields, "m_04F3240D").is_null()
+            && !field(&node.fields, "m_speed").is_null()
+            && !field(&node.fields, "m_6A79BD98").is_null()
+        {
+            // Radial effect shockwave (e.g. Piledriver ring `160A[21]`): expand at `m_speed`
+            // until `traveled >= m_6A79BD98`, then finish cleanly.
+            if let Some(state) = self.state_mut(key) {
+                state.kind = StateKind::Shockwave {
+                    managed: true,
+                    traveled: 0.0,
+                };
+            }
+            self.register_tick(key, self.machine.now_ms);
         } else {
             self.report(site, Issue::UnsupportedField("shockwave service"));
         }
@@ -606,6 +559,36 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 _ => None,
             })
             .unwrap_or(0.0);
+        let has_target = script_expr::lvalue(field(&node.fields, "m_8A2905A0"))
+            .ok()
+            .flatten()
+            .is_some();
+        if !has_target
+            && field(&node.fields, "m_04F3240D").is_null()
+            && !field(&node.fields, "m_speed").is_null()
+        {
+            let speed = self
+                .evaluate(key.instance, node, field(&node.fields, "m_speed"), None)
+                .map(|value| script_expr::to_float(&value))
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or(0.0);
+            let elapsed_secs = self
+                .state(key)
+                .map(|s| self.machine.now_ms.saturating_sub(s.start_ms) as f64 / 1000.0)
+                .unwrap_or(0.0);
+            let traveled = (speed * elapsed_secs).min(reach);
+            if let Some(state) = self.state_mut(key) {
+                state.kind = StateKind::Shockwave {
+                    managed: true,
+                    traveled: traveled as f32,
+                };
+            }
+            if speed <= 0.0 || traveled >= reach {
+                return self.post(key.instance, Event::Finish(key.raw));
+            }
+            self.register_tick(key, self.machine.now_ms);
+            return Ok(());
+        }
         if !self.collect_shockwave(key, node, reach)? {
             let site = self.site(key.instance, node);
             self.report(site, Issue::UnsupportedField("shockwave service"));
@@ -619,22 +602,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let generic = self.world.admits_generic_player_runtime(site);
-        let enabled = if generic {
-            let toggle = field(&node.fields, "m_A6BB0869");
-            toggle.is_null()
-                || self
-                    .evaluate(key.instance, node, toggle, None)
-                    .is_none_or(|value| truthy(&value))
-        } else {
-            !field(&node.fields, "m_B02B1FD7").is_null()
-                && self
-                    .evaluate(key.instance, node, field(&node.fields, "m_A6BB0869"), None)
-                    .is_some_and(|value| truthy(&value))
-        };
+        let toggle = field(&node.fields, "m_A6BB0869");
+        let enabled = toggle.is_null()
+            || self
+                .evaluate(key.instance, node, toggle, None)
+                .is_none_or(|value| truthy(&value));
         if enabled {
             let ready_field = field(&node.fields, "m_B02B1FD7");
-            let ready = if generic && ready_field.is_null() {
+            let ready = if ready_field.is_null() {
                 true
             } else {
                 self.evaluate(key.instance, node, ready_field, None)
@@ -662,7 +637,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .state(usize::from(key.raw))
             .expect("placement selector state");
         let site = self.site(key.instance, node);
-        let generic = self.world.admits_generic_player_runtime(site);
         let sampled = matches!(
             self.state(key).map(|state| state.kind),
             Some(StateKind::PlacementSelector { sampled: true, .. })
@@ -670,7 +644,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let frame_ms = crate::script_runtime::FRAME_MS;
         let at_frame_end = self.machine.now_ms % frame_ms == frame_ms - 1;
         let ready_field = field(&node.fields, "m_B02B1FD7");
-        let ready = if generic && ready_field.is_null() {
+        let ready = if ready_field.is_null() {
             true
         } else {
             self.evaluate(key.instance, node, ready_field, None)
@@ -775,16 +749,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
         site: Site,
     ) -> Result<(), InitFault> {
-        const PLACEMENT_CONFIRMED: u64 = 0x0240_0000_0000_0bfe;
-        const POINT: u32 = 0x04e7;
-        const FACING: u32 = 0x006f;
-        let listens = self.graph(key.instance).nodes.iter().any(|entry| {
-            entry.class == "STUStatescriptEntryGameMessage"
-                && entry.game_message_id() == Some(PLACEMENT_CONFIRMED)
-        });
-        if !listens {
-            return Ok(());
-        }
         let Some(Value::Vector(point)) = script_expr::lvalue(field(&node.fields, "m_30710B76"))
             .ok()
             .flatten()
@@ -810,15 +774,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 })
                 .unwrap_or([0.0, 0.0, 1.0])
         };
-        let mut parameters = crate::script_wire::Variables::new();
-        parameters.insert(POINT, Value::Vector(point));
-        parameters.insert(FACING, Value::Vector(facing));
-        self.machine.queue_local_game_message(
-            self.graphs,
-            PLACEMENT_CONFIRMED,
-            parameters,
-            Default::default(),
-        )?;
+        if let Some((message, parameters)) = self.world.on_placement_confirmed(site, point, facing)
+        {
+            self.machine.queue_local_game_message(
+                self.graphs,
+                message,
+                parameters,
+                Default::default(),
+            )?;
+        }
         Ok(())
     }
 
@@ -838,13 +802,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             return Ok(());
         }
-        let site = self.site(key.instance, node);
-        let generic_player = self.world.admits_generic_player_runtime(site);
         let speed_config = field(&node.fields, "m_speed");
         let duration_config = field(&node.fields, "m_5BEFF040");
-        if (speed_config.is_null() && duration_config.is_null())
-            || (!generic_player && field(&node.fields, "m_B060F688").as_u64() != Some(0))
-        {
+        if speed_config.is_null() && duration_config.is_null() {
             return Ok(());
         }
         self.register_tick(key, self.machine.now_ms);
@@ -901,14 +861,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         } else {
             match self.evaluate(key.instance, node, entity_config, None) {
                 Some(Value::Entity(0)) => None,
-                Some(Value::Entity(entity))
-                    if script_expr::valid_entity(entity)
-                        && self
-                            .world
-                            .admits_generic_player_runtime(self.site(key.instance, node)) =>
-                {
-                    Some(entity)
-                }
+                Some(Value::Entity(entity)) if script_expr::valid_entity(entity) => Some(entity),
                 _ => return Ok(()),
             }
         };
@@ -922,7 +875,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         } else {
             return Ok(());
         };
-        let mut destination = match entity {
+        let destination = match entity {
             Some(actor) => {
                 let Some(point) = self.world.body_bone_point(actor, bone, point) else {
                     return Ok(());
@@ -932,22 +885,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             None if bone == 0 => point,
             None => return Ok(()),
         };
-        if entity.is_none() && bone == 0 {
-            super::kinematics_status::apply_move_to_surface_offset(
-                self,
-                key,
-                node,
-                &mut destination,
-            );
-        }
         let speed = if let Some(seconds) = duration {
             let site = self.site(key.instance, node);
             let Some(position) = self.world.position(site.entity) else {
                 return Ok(());
             };
-            if entity.is_none() && bone == 0 {
-                super::kinematics_status::adjust_timed_move_destination(position, &mut destination);
-            }
             let distance = destination
                 .into_iter()
                 .zip(position)
@@ -1214,12 +1156,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        let reach = self
+        let Some(reach) = self
             .evaluate(id, node, field(&node.fields, "m_3B671E99"), None)
             .and_then(pool_number)
             .filter(|r| r.is_finite() && *r > 0.0)
-            .unwrap_or(2.5)
-            .clamp(0.5, 22.0);
+        else {
+            return Ok(());
+        };
         let origin = match self.evaluate(id, node, field(&node.fields, "m_5BC939F0"), None) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
             _ => self
@@ -1296,159 +1239,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             },
         ];
         let _ = self.world.apply_velocity_ops(site, frame, &ops);
-        Ok(())
-    }
-
-    #[inline(never)]
-    pub(in crate::script_init) fn tick_wall_ride_legacy(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-        elapsed_ms: u64,
-    ) -> Result<(), InitFault> {
-        if self.machine.owner_dead {
-            return Ok(());
-        }
-        let id = key.instance;
-        let site = self.site(id, node);
-        let Some(pos) = self.world.position(site.entity) else {
-            return Ok(());
-        };
-        let Some(fwd) = self.world.forward(site.entity) else {
-            return Ok(());
-        };
-        let origin = [pos[0], pos[1] + 1.0, pos[2]];
-        let probe_dist = self
-            .evaluate(id, node, field(&node.fields, "m_1190FA0E"), None)
-            .and_then(pool_number)
-            .filter(|d| d.is_finite() && *d > 0.2 && *d < 4.0)
-            .unwrap_or(1.25)
-            .max(1.25);
-        let right = [fwd[2], 0.0, -fwd[0]];
-        let dirs = if node.class == "STU_92ED01D0" {
-            vec![
-                fwd,
-                [
-                    fwd[0] * 0.866 + right[0] * 0.5,
-                    0.0,
-                    fwd[2] * 0.866 + right[2] * 0.5,
-                ],
-                [
-                    fwd[0] * 0.866 - right[0] * 0.5,
-                    0.0,
-                    fwd[2] * 0.866 - right[2] * 0.5,
-                ],
-            ]
-        } else {
-            // 8-direction ring so Lúcio maintains wallride cleanly around curved/angled walls.
-            vec![
-                right,
-                [-right[0], 0.0, -right[2]],
-                [
-                    fwd[0] * 0.707 + right[0] * 0.707,
-                    0.0,
-                    fwd[2] * 0.707 + right[2] * 0.707,
-                ],
-                [
-                    fwd[0] * 0.707 - right[0] * 0.707,
-                    0.0,
-                    fwd[2] * 0.707 - right[2] * 0.707,
-                ],
-                fwd,
-                [
-                    -fwd[0] * 0.707 + right[0] * 0.707,
-                    0.0,
-                    -fwd[2] * 0.707 + right[2] * 0.707,
-                ],
-                [
-                    -fwd[0] * 0.707 - right[0] * 0.707,
-                    0.0,
-                    -fwd[2] * 0.707 - right[2] * 0.707,
-                ],
-                [-fwd[0], 0.0, -fwd[2]],
-            ]
-        };
-        let mut wall_normal = None;
-        for dir in dirs {
-            if let Some(Some(hit)) =
-                self.world
-                    .spatial_ray_cast(site, self.machine.frame, origin, dir, probe_dist)
-            {
-                if hit.normal[1].abs() < 0.55 {
-                    wall_normal = Some(hit.normal);
-                    break;
-                }
-            }
-        }
-        let touching = wall_normal.is_some();
-        if let Ok(Some(flag_var)) = script_expr::lvalue(field(&node.fields, "m_7F8E47ED")) {
-            let var_key = source_key(id, flag_var);
-            let val = Value::Bool(touching);
-            if !same(&self.machine.value(var_key, None), &val) {
-                self.write(var_key, val)?;
-            }
-        }
-        if let Some(normal) = wall_normal {
-            for field_name in ["m_DF4A5F82", "m_068B20CE", "m_24680BA9"] {
-                if let Ok(Some(n_var)) = script_expr::lvalue(field(&node.fields, field_name)) {
-                    let var_key = source_key(id, n_var);
-                    let val = Value::Vector(normal);
-                    if !same(&self.machine.value(var_key, None), &val) {
-                        self.write(var_key, val)?;
-                    }
-                }
-            }
-            let frame = self.machine.frame;
-            let dt = (elapsed_ms as f64 / 1000.0).min(0.05);
-            if node.class == "STU_92ED01D0" {
-                let speed = self
-                    .evaluate(id, node, field(&node.fields, "m_4E3BB2CE"), None)
-                    .and_then(pool_number)
-                    .filter(|s| s.is_finite() && *s > 0.0 && *s <= 20.0)
-                    .unwrap_or(7.5);
-                let _ = self.world.apply_velocity_ops(
-                    site,
-                    frame,
-                    &[crate::script_init::VelocityOp::SetSpeed {
-                        axis: crate::script_init::VelocityAxis::Vertical,
-                        value: speed,
-                    }],
-                );
-            } else if !field(&node.fields, "m_4573AFA0").is_null() && dt > 0.0 {
-                // WallRide (Lúcio): project forward glide tangent to the wall normal with gentle
-                // inward cling so Lúcio rides continuously along straight and curved walls.
-                let dot = fwd[0] * normal[0] + fwd[2] * normal[2];
-                let tx = fwd[0] - normal[0] * dot;
-                let tz = fwd[2] - normal[2] * dot;
-                let tlen = tx.hypot(tz);
-                let (gx, gz) = if tlen > 1e-4 {
-                    (tx / tlen, tz / tlen)
-                } else {
-                    (fwd[0], fwd[2])
-                };
-                let boost = 28.0 * dt;
-                let cling = 3.0 * dt;
-                let _ = self.world.apply_velocity_ops(
-                    site,
-                    frame,
-                    &[
-                        crate::script_init::VelocityOp::SetSpeed {
-                            axis: crate::script_init::VelocityAxis::Vertical,
-                            value: 0.35,
-                        },
-                        crate::script_init::VelocityOp::AddVector([
-                            gx * boost - normal[0] * cling,
-                            0.0,
-                            gz * boost - normal[2] * cling,
-                        ]),
-                        crate::script_init::VelocityOp::CapSpeed {
-                            axis: crate::script_init::VelocityAxis::Horizontal,
-                            max: 10.5,
-                        },
-                    ],
-                );
-            }
-        }
         Ok(())
     }
 }

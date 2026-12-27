@@ -44,6 +44,14 @@ pub const PR_DEFAULT_WAYPOINTS: [[f32; 3]; 3] = [
 ];
 const MIN_MATCHED_SAMPLES: usize = 15;
 
+#[derive(Clone, Copy, Debug)]
+pub struct GoldenExportSpec {
+    pub case_id: &'static str,
+    pub hero: &'static str,
+    pub mechanic: &'static str,
+    pub inputs: &'static [&'static str],
+}
+
 struct LocalChildGuard(Option<Child>);
 
 impl Drop for LocalChildGuard {
@@ -187,7 +195,6 @@ pub struct L3SoloSession {
     pub pred_addrs: Vec<u64>,
     pub repl_addrs: Vec<u64>,
     pub current_hero_guid: Option<String>,
-    pub open_spot: [f32; 3],
     pub waypoints: [[f32; 3]; 3],
 }
 
@@ -207,7 +214,6 @@ impl L3SoloSession {
             pred_addrs: Vec::new(),
             repl_addrs: Vec::new(),
             current_hero_guid: None,
-            open_spot: PR_DEFAULT_OPEN_SPOT,
             waypoints: PR_DEFAULT_WAYPOINTS,
         })
     }
@@ -278,10 +284,7 @@ impl L3SoloSession {
 
     fn ensure_hero_feet(&mut self, hero_guid: u64, force_zero_pause: bool) -> Result<(), String> {
         let hex = hero_guid_hex(hero_guid);
-        let need_swap = self.current_hero_guid.as_deref() != Some(hex.as_str());
-        if (force_zero_pause && self.has_paused_in_session)
-            || (need_swap && self.swaps_in_session >= 3)
-        {
+        if force_zero_pause && self.has_paused_in_session {
             self.restart_session()?;
         }
         let need_swap = self.current_hero_guid.as_deref() != Some(hex.as_str());
@@ -404,6 +407,34 @@ impl L3SoloSession {
             max_mean_cm,
             max_max_cm,
             true,
+            None,
+            on_ms,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn probe_ability_trace_zero_pause_export(
+        &mut self,
+        hero_guid: u64,
+        start_pos: [f32; 3],
+        ult_percent: Option<f64>,
+        total_ms: u64,
+        min_srv_xz: f32,
+        max_mean_cm: f64,
+        max_max_cm: f64,
+        export: GoldenExportSpec,
+        on_ms: impl FnMut(u64, &mut WindowInputGuard),
+    ) -> L3Result {
+        self.probe_ability_trace_inner(
+            hero_guid,
+            start_pos,
+            ult_percent,
+            total_ms,
+            min_srv_xz,
+            max_mean_cm,
+            max_max_cm,
+            true,
+            Some(export),
             on_ms,
         )
     }
@@ -429,6 +460,7 @@ impl L3SoloSession {
             max_mean_cm,
             max_max_cm,
             false,
+            None,
             on_ms,
         )
     }
@@ -444,6 +476,7 @@ impl L3SoloSession {
         max_mean_cm: f64,
         max_max_cm: f64,
         zero_pause: bool,
+        export: Option<GoldenExportSpec>,
         mut on_ms: impl FnMut(u64, &mut WindowInputGuard),
     ) -> L3Result {
         let prep = if zero_pause {
@@ -603,6 +636,53 @@ impl L3SoloSession {
                 }
             }
             return L3Result::fail("VISUAL_SPATIAL_MISMATCH", summary);
+        }
+        if let Some(spec) = export {
+            let cli_samples = trace
+                .addrs
+                .iter()
+                .position(|&a| a == sum.best_addr)
+                .map(|idx| {
+                    trace.client_samples[idx]
+                        .iter()
+                        .map(|&(tick, pos)| crate::p5_calibration::P5TapeSample {
+                            tick,
+                            position: pos,
+                            velocity: None,
+                            reticle: None,
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let srv_samples = trace
+                .server_samples
+                .iter()
+                .map(|&(tick, pos)| crate::p5_calibration::P5TapeSample {
+                    tick,
+                    position: pos,
+                    velocity: None,
+                    reticle: None,
+                })
+                .collect::<Vec<_>>();
+            let golden = crate::live_harness::GoldenClientTrace {
+                schema_version: 1,
+                case_id: spec.case_id.to_owned(),
+                hero: spec.hero.to_owned(),
+                mechanic: spec.mechanic.to_owned(),
+                build: 104_319,
+                inputs: spec.inputs.iter().map(|s| (*s).to_owned()).collect(),
+                command_tape: Vec::new(),
+                max_mean_err_cm: max_mean_cm,
+                max_peak_err_cm: max_max_cm,
+                lag_ticks: sum.best_lag_ticks,
+                server_samples: srv_samples,
+                samples: cli_samples,
+            };
+            match crate::live_harness::export_golden_trace(&golden) {
+                Ok(Some(path)) => eprintln!("[GoldenTrace] exported {}", path.display()),
+                Ok(None) => {}
+                Err(e) => eprintln!("[GoldenTrace] export failed for {}: {e}", spec.case_id),
+            }
         }
         L3Result::pass(summary)
     }
@@ -892,6 +972,17 @@ impl L3SoloSession {
                 ),
             );
         }
+        if sum.aligned_o4.mean_err_cm > 20.0 || sum.aligned_o4.max_err_cm > 50.0 {
+            return L3Result::fail(
+                "VISUAL_SPATIAL_MISMATCH",
+                format!(
+                    "BARRIER_O4_MISMATCH matched={} mean={:.1}cm (>20.0) max={:.1}cm (>50.0)",
+                    sum.aligned_o4.matched_samples,
+                    sum.aligned_o4.mean_err_cm,
+                    sum.aligned_o4.max_err_cm
+                ),
+            );
+        }
         let barriers = if !active_barriers.is_empty() {
             active_barriers
         } else {
@@ -1081,10 +1172,11 @@ pub struct L3DuelSession {
     pub mod_info: ProcessModuleInfo,
     pub sampler: ReadOnlyProcessSampler,
     pub lockstep: LockstepClient,
-    pub fp: PeFingerprint,
+    pub _fp: PeFingerprint,
     pub _host_lobby: LobbyClient,
     pub wire_client: GameClient,
     pub wire_entity: u32,
+    pub wire_spawn_pos: [f32; 3],
     pub client_entity: u32,
     pub feet_cands: Vec<u64>,
     pub pred_addrs: Vec<u64>,
@@ -1108,7 +1200,7 @@ impl L3DuelSession {
     }
 
     fn start_once(
-        seed: u64,
+        _seed: u64,
         lobby_schemas: Arc<Schemas>,
         game_schemas: Arc<Schemas>,
     ) -> Result<Self, String> {
@@ -1120,6 +1212,14 @@ impl L3DuelSession {
             std::thread::sleep(Duration::from_millis(200));
         }
 
+        let (spot_a, spot_b) = find_clear_duel_pair_at(
+            &default_runtime_dir(),
+            0x0800_0000_0000_00d4,
+            0x0230_0000_0000_0016,
+            "Hybrid",
+            &[4.5, 5.0, 6.0],
+        )
+        .unwrap_or(([0.0, 1.0, 0.0], [4.5, 1.0, 0.0]));
         let (exe_path, fp) = resolve_retail_overwatch_exe()?;
         let game_install = exe_path
             .parent()
@@ -1137,7 +1237,6 @@ impl L3DuelSession {
             &default_runtime_dir(),
             &SpawnOptions {
                 mod_script: Some(lua_path.clone()),
-                seed: Some(seed),
                 enable_lockstep: true,
             },
             &[("ORPHEUS_AUTO_JOIN_CUSTOM", "1")],
@@ -1229,7 +1328,7 @@ impl L3DuelSession {
             .parse()
             .map_err(|e| format!("parse addr: {e}"))?;
         let mut wire_client = GameClient::connect(h_addr, &h_handoff, game_schemas)?;
-        let _ = wire_client.send_pick_hero(0x02E0_0000_0000_012F);
+        let _ = wire_client.send_pick_hero(crate::roster::hero_guid("doomfist"));
 
         let mut last_pick = Instant::now();
         let spawn_deadline = Instant::now() + Duration::from_secs(55);
@@ -1243,15 +1342,18 @@ impl L3DuelSession {
                 .and_then(|c| wire_client.telemetry.entities.get(&c))
                 .and_then(|e| e.possessed_body);
             if w_ent_opt.is_none() && last_pick.elapsed() >= Duration::from_secs(2) {
-                let _ = wire_client.send_pick_hero(0x02E0_0000_0000_012F);
+                let _ = wire_client.send_pick_hero(crate::roster::hero_guid("doomfist"));
                 last_pick = Instant::now();
             }
             if let Some(w_ent) = w_ent_opt {
-                if let Some((c_ent, _, _, _)) = players.iter().find(|(e, _, _, _)| *e != w_ent) {
-                    let rh = read_first_player_actor_full(debug_addr)
-                        .map(|(_, _, _, h)| h)
-                        .unwrap_or_default();
-                    break (w_ent, *c_ent, rh);
+                if players.iter().any(|(e, _, _, _)| *e == w_ent) {
+                    if let Some((c_ent, _, _, _)) = players.iter().find(|(e, _, _, _)| *e != w_ent)
+                    {
+                        let rh = read_first_player_actor_full(debug_addr)
+                            .map(|(_, _, _, h)| h)
+                            .unwrap_or_default();
+                        break (w_ent, *c_ent, rh);
+                    }
                 }
             }
             if Instant::now() >= spawn_deadline {
@@ -1263,6 +1365,9 @@ impl L3DuelSession {
         };
 
         let lockstep = LockstepClient::new(debug_addr, room_hex);
+        let wire_spawn_pos = read_actor_by_entity(debug_addr, wire_entity)
+            .map(|(p, _, _)| p)
+            .unwrap_or([0.0, 1.0, 0.0]);
         let mut duel = Self {
             _tmp_dir: tmp_dir,
             lua_path,
@@ -1272,10 +1377,11 @@ impl L3DuelSession {
             mod_info,
             sampler,
             lockstep,
-            fp,
+            _fp: fp,
             _host_lobby: host_lobby,
             wire_client,
             wire_entity,
+            wire_spawn_pos,
             client_entity,
             feet_cands: Vec::new(),
             pred_addrs: Vec::new(),
@@ -1287,14 +1393,30 @@ impl L3DuelSession {
             let _ = hide_process_window(duel.mod_info.pid);
             let _ = duel.wire_client.pump_ticks(2, 0, 0, 0, 0, 0);
         }
-        let (spot_a, spot_b) = if let Some((a, b)) = find_clear_duel_pair_at(
-            &default_runtime_dir(),
-            0x0800_0000_0000_00d4,
-            0x0230_0000_0000_0016,
-            "Hybrid",
-            &[4.5, 5.0, 6.0],
-        ) {
-            (a, b)
+        if read_actor_by_entity(duel.debug_addr, duel.wire_entity).is_none() {
+            let _ = duel
+                .wire_client
+                .send_pick_hero(crate::roster::hero_guid("doomfist"));
+            let re_dl = Instant::now() + Duration::from_secs(4);
+            while Instant::now() < re_dl {
+                let _ = duel.wire_client.pump_ticks(2, 0, 0, 0, 0, 0);
+                if let Some((w_ent, _, _, _)) = read_all_player_entities(duel.debug_addr)
+                    .into_iter()
+                    .find(|(e, _, _, _)| *e != duel.client_entity)
+                {
+                    duel.wire_entity = w_ent;
+                    break;
+                }
+            }
+            if read_actor_by_entity(duel.debug_addr, duel.wire_entity).is_none() {
+                return Err(format!(
+                    "wire attacker missing after settle (wire={} client={})",
+                    duel.wire_entity, duel.client_entity
+                ));
+            }
+        }
+        let (spot_a, spot_b) = if spot_a != [0.0, 1.0, 0.0] || spot_b != [4.5, 1.0, 0.0] {
+            (spot_a, spot_b)
         } else {
             let base = read_actor_by_entity(duel.debug_addr, duel.client_entity)
                 .map(|(p, _, _)| p)
@@ -1336,6 +1458,19 @@ impl L3DuelSession {
         victim_pos: [f32; 3],
     ) -> Result<(), String> {
         let prev_wire = self.wire_entity;
+        // Teleport attacker back into its original spawn room before `send_pick_hero`
+        // so `KB-07` (`player_in_spawn_room`) never rejects the hero swap between duel probes.
+        let sp = self.wire_spawn_pos;
+        let sp_lua = format!(
+            "return {{\n  abi = 2,\n  info = {{ name = \"L3 SpawnTP\", version = \"1.0\" }},\n  on_tick = function(ctx, dt)\n    return {{\n      {{ kind = \"teleport\", entity = {}, position = {{ {:.3}, {:.3}, {:.3} }} }},\n    }}\n  end\n}}\n",
+            self.wire_entity, sp[0], sp[1], sp[2],
+        );
+        fs::write(&self.lua_path, sp_lua).map_err(|e| format!("write spawn tp lua: {e}"))?;
+        let _ = reload_mods(self.debug_addr);
+        let sp_dl = Instant::now() + Duration::from_millis(400);
+        while Instant::now() < sp_dl {
+            let _ = self.wire_client.pump_ticks(2, 0, 0, 0, 0, 0);
+        }
         // Pick attacker hero via protocol (set_hero Lua despawns the headless client's body on Hybrid).
         if let Err(e) = self.wire_client.send_pick_hero(attacker_hero) {
             eprintln!(
@@ -1420,6 +1555,15 @@ impl L3DuelSession {
             self.wire_entity,
             self.client_entity
         );
+        if !players.iter().any(|(e, _, _, _)| *e == self.wire_entity) {
+            let recent: Vec<_> = self._srv.recent_logs().into_iter().rev().take(10).collect();
+            eprintln!("[L3Duel] wire_entity missing at pre-cal; recent_logs={recent:?}");
+            return Err(format!(
+                "wire attacker missing at pre-cal (wire={} client={} players={players:?})",
+                self.wire_entity, self.client_entity
+            ));
+        }
+        let _ = self.wire_client.pump_ticks(2, 0, 0, 0, 0, 0);
         // First teleport client_entity to collision-verified open ground (wp[0]).
         let wp0 = waypoints[0];
         let tp0_lua = format!(
@@ -1505,8 +1649,24 @@ impl L3DuelSession {
             counts.join(" -> ")
         );
         self.feet_cands = cands;
-        self.pred_addrs = self.feet_cands.clone();
+        self.pred_addrs.clear();
         self.repl_addrs.clear();
+        let (pred, repl, _, _) = crate::p5_calibration::separate_predicted_mover_with_ms(
+            &self.sampler,
+            self.mod_info.pid,
+            self.debug_addr,
+            &self.lockstep,
+            &self.lua_path,
+            &self.feet_cands,
+            240,
+        )?;
+        if pred.is_empty() {
+            return Err(
+                "failed to separate predicted mover address from replicated addresses".to_owned(),
+            );
+        }
+        self.pred_addrs = pred;
+        self.repl_addrs = repl;
         Ok(())
     }
 
@@ -1670,7 +1830,7 @@ impl L3DuelSession {
                 .iter()
                 .map(|&(_, cp)| dist_xz(vic_srv0, cp))
                 .fold(0.0_f32, f32::max);
-            for lag_ms in (-160..=160i32).step_by(8) {
+            for lag_ms in (-64..=64i32).step_by(8) {
                 let mut sum_cm = 0.0_f64;
                 let mut max_cm = 0.0_f64;
                 let mut count = 0usize;
@@ -1804,9 +1964,12 @@ pub fn run_batch1_l3_map(
     lobby_schemas: Arc<Schemas>,
     game_schemas: Arc<Schemas>,
 ) -> BTreeMap<&'static str, L3Result> {
-    const DOOMFIST: u64 = 0x02E0_0000_0000_012F;
-    const REINHARDT: u64 = 0x02E0_0000_0000_0007;
-    const JUNKRAT: u64 = 0x02E0_0000_0000_0065;
+    #[allow(non_snake_case)]
+    let DOOMFIST: u64 = crate::roster::hero_guid("doomfist");
+    #[allow(non_snake_case)]
+    let REINHARDT: u64 = crate::roster::hero_guid("reinhardt");
+    #[allow(non_snake_case)]
+    let JUNKRAT: u64 = crate::roster::hero_guid("junkrat");
     const PR_REIN_STEER_SPOT: [f32; 3] = [44.56507, 1.0, 42.14788];
     const BTN_SECONDARY: u16 = 0x0002;
     const BTN_ABILITY1: u16 = 0x0008;
@@ -2015,7 +2178,23 @@ pub fn run_batch1_l3_map(
                         1.5,
                         1.0,
                     );
-                    out.insert("B1-DF-PUNCH-KB-01", df_vic);
+                    let merged = if let Some(solo_res) = out.remove("B1-DF-PUNCH-KB-01") {
+                        L3Result {
+                            passed: solo_res.passed && df_vic.passed,
+                            verdict: if !solo_res.passed {
+                                solo_res.verdict
+                            } else {
+                                df_vic.verdict
+                            },
+                            summary: format!(
+                                "solo=[{}] duel=[{}]",
+                                solo_res.summary, df_vic.summary
+                            ),
+                        }
+                    } else {
+                        df_vic
+                    };
+                    out.insert("B1-DF-PUNCH-KB-01", merged);
                 }
                 if case_enabled("B1-REIN-PIN-01") {
                     let rein_vic = duel.probe_victim_displacement(
@@ -2028,7 +2207,23 @@ pub fn run_batch1_l3_map(
                         3.0,
                         2.0,
                     );
-                    out.insert("B1-REIN-PIN-01", rein_vic);
+                    let merged = if let Some(solo_res) = out.remove("B1-REIN-PIN-01") {
+                        L3Result {
+                            passed: solo_res.passed && rein_vic.passed,
+                            verdict: if !solo_res.passed {
+                                solo_res.verdict
+                            } else {
+                                rein_vic.verdict
+                            },
+                            summary: format!(
+                                "solo=[{}] duel=[{}]",
+                                solo_res.summary, rein_vic.summary
+                            ),
+                        }
+                    } else {
+                        rein_vic
+                    };
+                    out.insert("B1-REIN-PIN-01", merged);
                 }
             }
             Err(e) => {
@@ -2050,16 +2245,26 @@ pub fn run_batch1_l3_map(
 }
 
 pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
-    const REINHARDT: u64 = 0x02E0_0000_0000_0007;
-    const BRIGITTE: u64 = 0x02E0_0000_0000_0195;
-    const WINSTON: u64 = 0x02E0_0000_0000_0009;
-    const ORISA: u64 = 0x02E0_0000_0000_013E;
-    const SIGMA: u64 = 0x02E0_0000_0000_023B;
-    const SYMMETRA: u64 = 0x02E0_0000_0000_0016;
-    const MEI: u64 = 0x02E0_0000_0000_00DD;
-    const DVA: u64 = 0x02E0_0000_0000_007A;
-    const GENJI: u64 = 0x02E0_0000_0000_0029;
-    const ZARYA: u64 = 0x02E0_0000_0000_0068;
+    #[allow(non_snake_case)]
+    let REINHARDT: u64 = crate::roster::hero_guid("reinhardt");
+    #[allow(non_snake_case)]
+    let BRIGITTE: u64 = crate::roster::hero_guid("brigitte");
+    #[allow(non_snake_case)]
+    let WINSTON: u64 = crate::roster::hero_guid("winston");
+    #[allow(non_snake_case)]
+    let ORISA: u64 = crate::roster::hero_guid("orisa");
+    #[allow(non_snake_case)]
+    let SIGMA: u64 = crate::roster::hero_guid("sigma");
+    #[allow(non_snake_case)]
+    let SYMMETRA: u64 = crate::roster::hero_guid("symmetra");
+    #[allow(non_snake_case)]
+    let MEI: u64 = crate::roster::hero_guid("mei");
+    #[allow(non_snake_case)]
+    let DVA: u64 = crate::roster::hero_guid("dva");
+    #[allow(non_snake_case)]
+    let GENJI: u64 = crate::roster::hero_guid("genji");
+    #[allow(non_snake_case)]
+    let ZARYA: u64 = crate::roster::hero_guid("zarya");
 
     let mut out = BTreeMap::new();
     match L3SoloSession::start(5201) {
@@ -2339,14 +2544,22 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
 }
 
 pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
-    const ANA: u64 = 0x02E0_0000_0000_013B;
-    const MEI: u64 = 0x02E0_0000_0000_00DD;
-    const SOMBRA: u64 = 0x02E0_0000_0000_012E;
-    const ROADHOG: u64 = 0x02E0_0000_0000_0040;
-    const BRIGITTE: u64 = 0x02E0_0000_0000_0195;
-    const MOIRA: u64 = 0x02E0_0000_0000_01A2;
-    const REAPER: u64 = 0x02E0_0000_0000_0002;
-    const TRACER: u64 = 0x02E0_0000_0000_0003;
+    #[allow(non_snake_case)]
+    let ANA: u64 = crate::roster::hero_guid("ana");
+    #[allow(non_snake_case)]
+    let MEI: u64 = crate::roster::hero_guid("mei");
+    #[allow(non_snake_case)]
+    let SOMBRA: u64 = crate::roster::hero_guid("sombra");
+    #[allow(non_snake_case)]
+    let ROADHOG: u64 = crate::roster::hero_guid("roadhog");
+    #[allow(non_snake_case)]
+    let BRIGITTE: u64 = crate::roster::hero_guid("brigitte");
+    #[allow(non_snake_case)]
+    let MOIRA: u64 = crate::roster::hero_guid("moira");
+    #[allow(non_snake_case)]
+    let REAPER: u64 = crate::roster::hero_guid("reaper");
+    #[allow(non_snake_case)]
+    let TRACER: u64 = crate::roster::hero_guid("tracer");
 
     let mut out = BTreeMap::new();
     match L3SoloSession::start(5301) {
@@ -2571,6 +2784,232 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                     id,
                     L3Result::fail("SETUP_FAILED", format!("SETUP_FAILED: {e}")),
                 );
+            }
+        }
+    }
+    out
+}
+
+pub fn run_summons_forms_and_amps_l3_map(
+    lobby_schemas: Arc<Schemas>,
+    game_schemas: Arc<Schemas>,
+) -> BTreeMap<&'static str, L3Result> {
+    #[allow(non_snake_case)]
+    let TORBJORN: u64 = crate::roster::hero_guid("torbjorn");
+    #[allow(non_snake_case)]
+    let ASHE: u64 = crate::roster::hero_guid("ashe");
+    #[allow(non_snake_case)]
+    let ECHO: u64 = crate::roster::hero_guid("echo");
+    #[allow(non_snake_case)]
+    let DVA: u64 = crate::roster::hero_guid("dva");
+    #[allow(non_snake_case)]
+    let BAPTISTE: u64 = crate::roster::hero_guid("baptiste");
+    #[allow(non_snake_case)]
+    let MERCY: u64 = crate::roster::hero_guid("mercy");
+    #[allow(non_snake_case)]
+    let SYMMETRA: u64 = crate::roster::hero_guid("symmetra");
+    const BTN_ABILITY1: u16 = 0x0008;
+
+    let mut out = BTreeMap::new();
+    let any_solo = [
+        "B4-TORB-KIT-01",
+        "B4-ECHO-KIT-01",
+        "B4-BAP-KIT-01",
+        "B4-MERCY-KIT-01",
+        "B4-SYM-DEP-01",
+    ]
+    .iter()
+    .any(|id| case_enabled(id));
+    let any_duel = ["B4-ASHE-KIT-01", "B4-DVA-ULT-01"]
+        .iter()
+        .any(|id| case_enabled(id));
+
+    if any_solo {
+        match L3SoloSession::start(5401) {
+            Ok(mut solo) => {
+                if case_enabled("B4-TORB-KIT-01") {
+                    let mut e_dn = false;
+                    let mut s_dn = false;
+                    let mut w_dn = false;
+                    let res = solo.probe_ability_trace_zero_pause_export(
+                        TORBJORN,
+                        PR_DEFAULT_OPEN_SPOT,
+                        Some(100.0),
+                        1200,
+                        1.5,
+                        30.0,
+                        100.0,
+                        GoldenExportSpec {
+                            case_id: "B4-TORB-KIT-01",
+                            hero: "torbjorn",
+                            mechanic: "overload_and_turret_deploy",
+                            inputs: &["VK_W", "VK_E", "VK_SHIFT"],
+                        },
+                        |ms, g| {
+                            tap_key_once(g, ms, 0, 700, VK_W, SC_W, &mut w_dn);
+                            tap_key_once(g, ms, 120, 220, VK_E, SC_E, &mut e_dn);
+                            tap_key_once(g, ms, 500, 620, VK_SHIFT, SC_LSHIFT, &mut s_dn);
+                        },
+                    );
+                    out.insert("B4-TORB-KIT-01", res);
+                }
+                if case_enabled("B4-ECHO-KIT-01") {
+                    let mut s_dn = false;
+                    let mut w_dn = false;
+                    let res = solo.probe_ability_trace_zero_pause(
+                        ECHO,
+                        PR_DEFAULT_OPEN_SPOT,
+                        Some(100.0),
+                        1100,
+                        4.0,
+                        30.0,
+                        100.0,
+                        |ms, g| {
+                            tap_key_once(g, ms, 0, 800, VK_W, SC_W, &mut w_dn);
+                            tap_key_once(g, ms, 100, 220, VK_SHIFT, SC_LSHIFT, &mut s_dn);
+                        },
+                    );
+                    out.insert("B4-ECHO-KIT-01", res);
+                }
+                if case_enabled("B4-BAP-KIT-01") {
+                    let mut e_dn = false;
+                    let mut w_dn = false;
+                    let res = solo.probe_ability_trace_zero_pause(
+                        BAPTISTE,
+                        PR_DEFAULT_OPEN_SPOT,
+                        Some(100.0),
+                        1100,
+                        1.5,
+                        30.0,
+                        100.0,
+                        |ms, g| {
+                            tap_key_once(g, ms, 0, 700, VK_W, SC_W, &mut w_dn);
+                            tap_key_once(g, ms, 150, 260, VK_E, SC_E, &mut e_dn);
+                        },
+                    );
+                    out.insert("B4-BAP-KIT-01", res);
+                }
+                if case_enabled("B4-MERCY-KIT-01") {
+                    let mut q_dn = false;
+                    let mut w_dn = false;
+                    let res = solo.probe_ability_trace_zero_pause_export(
+                        MERCY,
+                        PR_DEFAULT_OPEN_SPOT,
+                        Some(100.0),
+                        1200,
+                        1.5,
+                        30.0,
+                        100.0,
+                        GoldenExportSpec {
+                            case_id: "B4-MERCY-KIT-01",
+                            hero: "mercy",
+                            mechanic: "valkyrie_flight",
+                            inputs: &["VK_W", "VK_Q"],
+                        },
+                        |ms, g| {
+                            tap_key_once(g, ms, 0, 800, VK_W, SC_W, &mut w_dn);
+                            tap_key_once(g, ms, 150, 260, VK_Q, SC_Q, &mut q_dn);
+                        },
+                    );
+                    out.insert("B4-MERCY-KIT-01", res);
+                }
+                if case_enabled("B4-SYM-DEP-01") {
+                    let mut e_dn = false;
+                    let mut s_dn = false;
+                    let mut w_dn = false;
+                    let res = solo.probe_ability_trace_zero_pause(
+                        SYMMETRA,
+                        PR_DEFAULT_OPEN_SPOT,
+                        Some(100.0),
+                        1200,
+                        1.5,
+                        30.0,
+                        100.0,
+                        |ms, g| {
+                            tap_key_once(g, ms, 0, 700, VK_W, SC_W, &mut w_dn);
+                            tap_key_once(g, ms, 120, 220, VK_E, SC_E, &mut e_dn);
+                            tap_key_once(g, ms, 500, 620, VK_SHIFT, SC_LSHIFT, &mut s_dn);
+                        },
+                    );
+                    out.insert("B4-SYM-DEP-01", res);
+                }
+            }
+            Err(e) => {
+                eprintln!("[Stage1-L3] Solo session failed: {e}");
+                for id in [
+                    "B4-TORB-KIT-01",
+                    "B4-ECHO-KIT-01",
+                    "B4-BAP-KIT-01",
+                    "B4-MERCY-KIT-01",
+                    "B4-SYM-DEP-01",
+                ] {
+                    if case_enabled(id) {
+                        out.insert(
+                            id,
+                            L3Result::fail("SETUP_FAILED", format!("SETUP_FAILED: {e}")),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    if any_duel {
+        match L3DuelSession::start(5402, lobby_schemas, game_schemas) {
+            Ok(mut duel) => {
+                let (atk_pos, vic_pos) = if let Some((a, b)) = find_clear_duel_pair(
+                    &default_runtime_dir(),
+                    0x0800_0000_0000_00d4,
+                    0x0230_0000_0000_0016,
+                    "Hybrid",
+                ) {
+                    let dx = b[0] - a[0];
+                    let dz = b[2] - a[2];
+                    let len = dx.hypot(dz).max(0.001);
+                    (a, [a[0] + dx / len * 2.8, a[1], a[2] + dz / len * 2.8])
+                } else {
+                    let base = read_actor_by_entity(duel.debug_addr, duel.client_entity)
+                        .map(|(p, _, _)| p)
+                        .unwrap_or([0.0, 1.0, 0.0]);
+                    ([base[0] + 2.8, base[1], base[2]], base)
+                };
+                if case_enabled("B4-ASHE-KIT-01") {
+                    let res = duel.probe_victim_displacement(
+                        ASHE,
+                        atk_pos,
+                        vic_pos,
+                        BTN_ABILITY1,
+                        6,
+                        1500,
+                        1.5,
+                        1.0,
+                    );
+                    out.insert("B4-ASHE-KIT-01", res);
+                }
+                if case_enabled("B4-DVA-ULT-01") {
+                    let res = duel.probe_victim_displacement(
+                        DVA,
+                        atk_pos,
+                        vic_pos,
+                        BTN_ABILITY1,
+                        4,
+                        1800,
+                        1.5,
+                        1.0,
+                    );
+                    out.insert("B4-DVA-ULT-01", res);
+                }
+            }
+            Err(e) => {
+                eprintln!("[Stage1-L3] Duel session failed: {e}");
+                for id in ["B4-ASHE-KIT-01", "B4-DVA-ULT-01"] {
+                    if case_enabled(id) {
+                        out.insert(
+                            id,
+                            L3Result::fail("SETUP_FAILED", format!("SETUP_FAILED: {e}")),
+                        );
+                    }
+                }
             }
         }
     }

@@ -202,9 +202,7 @@ impl RoomSimulation {
             .or_else(|| self.actor_critical_profile(source))?;
         let override_mult = graphs.critical_multiplier(profile)?;
         let source_body = self.actor_body_definition(source);
-        let baseline = graphs
-            .entity_critical_multiplier(source_body)
-            .unwrap_or(2.0);
+        let baseline = graphs.entity_critical_multiplier(source_body)?;
         if baseline.is_finite() && baseline > 0.0 {
             Some(override_mult / baseline)
         } else {
@@ -640,6 +638,7 @@ impl RoomSimulation {
             if let Some((defender, m_dist)) = matrix_probe {
                 if m_dist <= wall_dist && m_dist < barrier_reach {
                     let blocked_damage = shot.hit.damage_at(path_distance + m_dist, false);
+                    #[cfg(any(test, feature = "inspector", feature = "test-support"))]
                     let defender_owner = self
                         .resolve_player_owner(defender)
                         .map_or(defender, |(o, _)| o);
@@ -768,8 +767,10 @@ impl RoomSimulation {
                 if !reflect || reflections_left == 0 {
                     if !reflect {
                         let source = impact.entity;
+                        #[cfg(any(test, feature = "inspector", feature = "test-support"))]
                         let point =
                             crate::static_ray::along(ray.origin, ray.direction, impact.distance);
+                        #[cfg(any(test, feature = "inspector", feature = "test-support"))]
                         let defender_owner =
                             self.resolve_player_owner(source).map_or(source, |(o, _)| o);
                         #[cfg(any(test, feature = "inspector", feature = "test-support"))]
@@ -802,6 +803,7 @@ impl RoomSimulation {
                 }
                 let source = impact.entity;
                 let point = crate::static_ray::along(ray.origin, ray.direction, impact.distance);
+                #[cfg(any(test, feature = "inspector", feature = "test-support"))]
                 let defender_owner = self.resolve_player_owner(source).map_or(source, |(o, _)| o);
                 #[cfg(any(test, feature = "inspector", feature = "test-support"))]
                 self.record_debug_defense_event(

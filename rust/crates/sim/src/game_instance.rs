@@ -161,7 +161,14 @@ fn framed_len(schemas: &Schemas, message: &Message) -> usize {
         Ok(bytes) => {
             frame(u32::MAX, u32::MAX, &[(0, bytes)], &[], &[]).map_or(usize::MAX, |p| p.len())
         }
-        Err(_) => usize::MAX,
+        Err(err) => {
+            orpheus_core::log_warn!(
+                "game_instance",
+                "failed to encode roster message {}: {err}",
+                message.id
+            );
+            usize::MAX
+        }
     }
 }
 

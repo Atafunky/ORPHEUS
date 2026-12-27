@@ -82,13 +82,12 @@ fn native_contact_parameters_feed_the_authored_touch_receiver() {
             Some([0.0; 3])
         }
 
-        fn admits_graph_node(&self, site: Site, _: &crate::script_graph::Node) -> bool {
+        fn nested_graph_scope(&self, _graph: u32) -> Option<Arc<BTreeSet<u16>>> {
             // Stop after the touch identity writes. Presentation and stat
             // effects use room services outside this contact test.
-            matches!(
-                site.node,
-                Some(4 | 5 | 17 | 33 | 35 | 112 | 113 | 122 | 124 | 125 | 127)
-            )
+            Some(Arc::new(BTreeSet::from([
+                4, 5, 17, 33, 35, 112, 113, 122, 124, 125, 127,
+            ])))
         }
 
         fn entity_filter_flags(&self, _: Site, entity: u32) -> Option<u64> {

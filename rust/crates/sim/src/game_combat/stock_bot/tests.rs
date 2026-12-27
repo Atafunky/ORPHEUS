@@ -238,7 +238,24 @@ fn stock_bot_criteria_uses_shared_cue_delivery_to_living_allies() {
     })).unwrap()).unwrap());
     let codecs = Arc::new(CodecTable::from_json(r#"{"classes":{}}"#).unwrap());
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     for free_for_all in [false, true] {
         let mut bots = fixture_bots();
         bots.truncate(1);
@@ -345,7 +362,24 @@ fn stock_bot_room_messages_run_in_the_next_frame_and_expire_on_death() {
         .as_i64()
         .unwrap();
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut room = RoomSimulation::new(bots).unwrap();
     room.enable_stock_bot_scripts(Arc::clone(&graphs), codecs, 0);
@@ -716,7 +750,24 @@ fn prepared_stock_death_delivers_critical_and_normal_kills_with_the_pulse() {
     );
 
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let killer = 0xa000_0100;
     let loadout = 0x0b90_0000_0000_008d;
@@ -1041,7 +1092,24 @@ fn prepared_stock_firing_bot_walks_back_after_displacement() {
     let mut room = RoomSimulation::new(vec![bot]).unwrap();
     room.enable_stock_bot_scripts(graphs, codecs, crate::game_content::PRACTICE_RANGE_MODE);
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let contact = Arc::new(ContactWorld::new(Vec::new()).unwrap());
     let queries = BotQueries::new(false, &movers, &ground, Some(&contact));
     let first_tick = 1000;
@@ -1206,7 +1274,24 @@ fn prepared_stock_bot_projectiles_damage_live_room_bodies() {
         .make(3, |_| Default::default())
     };
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     for (has_player, front_team) in [(false, 1), (true, 1), (true, 0)] {
         let bots = fixture(front_team, u8::from(has_player));
@@ -1992,7 +2077,24 @@ fn npc_recipient_move_to_uses_native_scale_and_finishes_under_stun() {
         Arc::new(GraphStore::from_json(&serde_json::to_vec(&input["bundle"]).unwrap()).unwrap());
     let codecs = Arc::new(CodecTable::from_json(r#"{"classes":{}}"#).unwrap());
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_16be,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let destination: [f64; 3] = serde_json::from_value(input["destination"].clone()).unwrap();
     for blocked in [false, true] {
         let shapes = if blocked {

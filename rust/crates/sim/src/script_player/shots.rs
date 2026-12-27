@@ -2,13 +2,10 @@ use std::sync::Arc;
 
 use serde_json::Value as Json;
 
-use super::{DeadeyeScene, lifecycle::PlayerBodyRuntime};
+use super::lifecycle::PlayerBodyRuntime;
 use crate::{
     commands::Command,
-    game_combat::{
-        BIOTIC_CANISTER, BIOTIC_FIELD_ENTITY, ObservedShot, PosedBioticField, PosedHitscan,
-        PosedProjectile, PosedShot, Stun,
-    },
+    game_combat::{ObservedShot, PosedBioticField, PosedHitscan, PosedProjectile, PosedShot},
     game_hitscan::{HitDefinition, aim_direction},
     game_projectiles::{ImpactSpawn, authored_number, local_prediction, predicted_sync},
     game_replication::OwnerBodyRuntime,
@@ -16,7 +13,6 @@ use crate::{
     projectile_flight::{
         ProjectileBallistics, authored_gravity, posed_projectile_direction, posed_projectile_origin,
     },
-    script_control::LEGACY_PROJECTILE_CONTROL,
     script_expr::to_float,
     script_init::ReportedShot,
     script_snapshot_wire::{ProjectedSnapshot, View},
@@ -106,67 +102,18 @@ impl PlayerBodyRuntime {
             y + mover.eye_height() + f64::from(mover.spring_offset()),
             z,
         ];
+        self.pose_mut().eye_position = Some(origin);
         let mut posed = Vec::with_capacity(shots.len());
         let mut projected_observer = None;
         let mut pose = |report: ReportedShot| -> Option<()> {
             let shot = report.event;
             let node = self.component.shot_node(&shot)?;
-            let flashbang =
-                LEGACY_PROJECTILE_CONTROL.matches_shot(&self.env().graphs, shot.graph, node.pos);
-            let stun_duration = flashbang
-                .then(|| {
-                    LEGACY_PROJECTILE_CONTROL
-                        .duration(&self.env().graphs)
-                        .cloned()
-                })
-                .flatten();
             let graphs_ref = Arc::clone(&self.env().graphs);
+            let status_scripts_ref = Arc::clone(&self.env().status_scripts);
+            let env_mode = self.env().mode;
             let default_critical = graphs_ref
                 .entity_critical_multiplier(self.subject_comp().body_definition)
-                .unwrap_or(2.0);
-            let deadeye_has_targets = self.owner_input().deadeye_scene.collision.is_some()
-                || !self.owner_input().deadeye_scene.targets.is_empty();
-            let deadeye_targets_non_empty = !self.owner_input().deadeye_scene.targets.is_empty();
-            let locked_target = self.component.snapshot().and_then(|snapshot| {
-                // Cassidy Deadeye (`536` + `5874`) or Soldier: 76 Tactical Visor (`2337`).
-                if let Some(Value::Entity(entity)) = snapshot
-                    .instances
-                    .get(&shot.instance)
-                    .and_then(|inst| inst.variables.get(&536))
-                {
-                    if let Some(Value::Array(visible)) = snapshot.variables.get(&5874) {
-                        if visible.contains(&Value::Entity(*entity)) {
-                            return Some(*entity);
-                        }
-                    }
-                }
-                match snapshot.variables.get(&2337) {
-                    Some(&Value::Entity(entity))
-                        if crate::script_expr::valid_entity(entity) && entity != shot.entity =>
-                    {
-                        return Some(entity);
-                    }
-                    Some(Value::Array(entities)) => {
-                        if let Some(&Value::Entity(entity)) = entities.first() {
-                            if crate::script_expr::valid_entity(entity) && entity != shot.entity {
-                                return Some(entity);
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-                None
-            });
-            let locked_aim_dir = locked_target.and_then(|entity| {
-                if deadeye_has_targets {
-                    DeadeyeScene::shot_direction(&self.owner_input().deadeye_scene, origin, entity)
-                } else {
-                    self.env()
-                        .spatial_frame
-                        .as_deref()?
-                        .target_aim_direction(origin, entity)
-                }
-            });
+                .unwrap_or(1.0);
             let mut evaluate = |config: &Json| {
                 self.component.evaluate_shot_config(
                     &shot,
@@ -179,22 +126,27 @@ impl PlayerBodyRuntime {
             };
             let impact_spawn = ImpactSpawn::from_volley(node, &mut evaluate).ok().flatten();
             let mine = impact_spawn.and_then(|spawn| spawn.scripted_handoff(&graphs_ref));
-            if impact_spawn
-                == Some(ImpactSpawn {
-                    definition: BIOTIC_FIELD_ENTITY,
-                    on_spawn_graph: None,
-                })
-                && node
+            if let Some(spawn) = impact_spawn.filter(|s| {
+                s.on_spawn_graph.is_none()
+                    && (s.definition == crate::game_combat::BIOTIC_FIELD_ENTITY
+                        || graphs_ref
+                            .entity_body(s.definition)
+                            .is_some_and(|b| b.components.contains("STUPetComponent")))
+            }) {
+                if let Some(Value::Asset(canister)) = node
                     .field("m_projectileEntity.m_entityDef")
                     .and_then(|config| evaluate(config).ok())
-                    == Some(Value::Asset(BIOTIC_CANISTER))
-                && self.leases.entity(BIOTIC_CANISTER, shot.frame, 0).is_some()
-            {
-                posed.push(PosedShot::BioticField(PosedBioticField {
-                    shot,
-                    feet: [x, y, z],
-                }));
-                return Some(());
+                {
+                    if self.leases.entity(canister, shot.frame, 0).is_some() {
+                        posed.push(PosedShot::BioticField(PosedBioticField {
+                            shot,
+                            feet: [x, y, z],
+                            canister,
+                            definition: spawn.definition,
+                        }));
+                        return Some(());
+                    }
+                }
             }
             let speed = node.field("m_projectileSpeed").unwrap_or(&Json::Null);
             if !speed.is_null() && to_float(&evaluate(speed).ok()?) != 0.0 {
@@ -305,6 +257,9 @@ impl PlayerBodyRuntime {
                         Value::Asset(guid) if guid != 0 => Some(guid),
                         _ => None,
                     });
+                let direct_knockback = node
+                    .field("m_6396149F.m_modifyHealth")
+                    .and_then(|mh| crate::script_init::Knockback::from_authored(mh, &mut evaluate));
                 // If the volley specifies a persistent projectile entity (`m_147777B3 = true`)
                 // without an explicit `m_49CBA3BC` impact spawn (e.g. Concussion Mine,
                 // Dynamite, Translocator, Sentry Turret, Pulse Bomb), promote its authored
@@ -354,17 +309,15 @@ impl PlayerBodyRuntime {
                     && ballistics
                         .definition
                         .is_some_and(|def| self.leases.entity(def, shot.frame, 0).is_some());
-                let stun = if flashbang {
-                    let effect = node.field("m_D2D11CE9.m_modifyHealth.m_277A4ECA")?;
-                    if !LEGACY_PROJECTILE_CONTROL.has_effect_marker(&evaluate(effect).ok()?) {
-                        return None;
-                    }
-                    Some(Stun::from_seconds(to_float(
-                        &evaluate(stun_duration.as_ref()?).ok()?,
-                    ))?)
-                } else {
-                    None
-                };
+                let stun = blast_effect.or(direct_effect).and_then(|effect_guid| {
+                    let wrapper_graph = status_scripts_ref.graph_for(effect_guid)?;
+                    let secs = crate::game_combat::extract_wrapper_stun_seconds(
+                        &graphs_ref,
+                        env_mode,
+                        wrapper_graph,
+                    )?;
+                    crate::game_combat::Stun::from_seconds(secs)
+                });
                 // Suppress only a projectile admitted to the owner's native
                 // lease. A local-prediction flag alone can still select a
                 // server-only burst, which needs native entities for its owner.
@@ -378,8 +331,8 @@ impl PlayerBodyRuntime {
                     && ballistics.lifetime.is_finite()
                     && ballistics.lifetime > 0.0;
                 if count == 1.0 {
-                    let base_aim = locked_aim_dir.unwrap_or_else(|| aim_direction(&command));
-                    let direction = posed_projectile_direction(node, base_aim, &mut evaluate)?;
+                    let direction =
+                        posed_projectile_direction(node, aim_direction(&command), &mut evaluate)?;
                     let expiry_volley = node.field("m_747ECB51").and_then(|transition| {
                         crate::script_enemy::projectile_expiry_pattern(
                             transition,
@@ -426,6 +379,7 @@ impl PlayerBodyRuntime {
                         sticky_delay,
                         direct_effect,
                         blast_effect,
+                        direct_knockback,
                         presentation,
                     })));
                 } else {
@@ -496,6 +450,7 @@ impl PlayerBodyRuntime {
                             sticky_delay,
                             direct_effect,
                             blast_effect,
+                            direct_knockback: direct_knockback.clone(),
                             presentation: presentation.clone(),
                         })));
                     }
@@ -538,10 +493,40 @@ impl PlayerBodyRuntime {
                     posed.push(PosedShot::Hitscan(shot_box));
                 }
             };
-            if let Some(direction) = locked_aim_dir {
-                push_hitscan(direction);
-            } else if locked_target.is_some() && deadeye_targets_non_empty {
-                return None;
+            if let Some(axis_cfg) = node.field("m_5EC1EB38.m_E2FD6F04").filter(|v| !v.is_null()) {
+                match evaluate(axis_cfg) {
+                    Ok(Value::Vector(axis)) if axis.iter().all(|c| c.is_finite()) => {
+                        let len = crate::static_ray::norm(axis);
+                        if len > 1e-6 {
+                            push_hitscan(axis.map(|c| c / len));
+                        } else {
+                            for_each_authored_hitscan_direction(
+                                node,
+                                &report,
+                                aim_direction(&command),
+                                &mut evaluate,
+                                push_hitscan,
+                            );
+                        }
+                    }
+                    Ok(Value::Null) => {
+                        for_each_authored_hitscan_direction(
+                            node,
+                            &report,
+                            aim_direction(&command),
+                            &mut evaluate,
+                            push_hitscan,
+                        );
+                    }
+                    Ok(_) => return None,
+                    Err(err) => {
+                        orpheus_core::log_warn!(
+                            "weapon_volley",
+                            "failed to evaluate hitscan spread pattern: {err}"
+                        );
+                        return None;
+                    }
+                }
             } else {
                 for_each_authored_hitscan_direction(
                     node,

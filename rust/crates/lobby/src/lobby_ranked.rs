@@ -113,7 +113,7 @@ struct Rating {
 
 impl Rating {
     fn read(profile: &Profile, queue: Queue, places: &LeaderboardPlaces) -> io::Result<Self> {
-        let skill = rating_of(profile, queue)?;
+        let skill = rating_of(profile, queue)?.unwrap_or(0);
         let matches = matches_of(profile, queue)?;
         Ok(Self {
             skill,
@@ -157,12 +157,21 @@ pub fn tier(rating: u16) -> u8 {
     TIER_FLOORS.partition_point(|&floor| rating >= floor) as u8
 }
 
-pub fn rating_of(profile: &Profile, queue: Queue) -> io::Result<u16> {
-    Ok(profile_integer(&profile.ratings, queue, 2333)?.clamp(1, 5000) as u16)
+pub fn rating_of(profile: &Profile, queue: Queue) -> io::Result<Option<u16>> {
+    let Some(value) = profile.ratings.get(queue.name()) else {
+        return Ok(None);
+    };
+    let raw = saved_integer(value).ok_or_else(|| {
+        invalid(format!(
+            "invalid saved rating or match count for {}",
+            queue.name()
+        ))
+    })?;
+    Ok(Some(raw.clamp(1, 5000) as u16))
 }
 
 pub fn matches_of(profile: &Profile, queue: Queue) -> io::Result<u16> {
-    Ok(profile_integer(&profile.matches, queue, 25)?.clamp(0, 9999) as u16)
+    Ok(profile_integer(&profile.matches, queue, 0)?.clamp(0, 9999) as u16)
 }
 
 pub fn wins_of(profile: &Profile, queue: Queue) -> io::Result<u16> {
@@ -395,23 +404,40 @@ impl Ranked {
     }
 
     fn shift_season(&self, entry: &mut Fields, card: u64, now: u64) -> io::Result<Fields> {
-        let start = season_time(entry, 0x20)?;
-        let shift = i128::from(now) - i128::from(DAYS_INTO_SEASON * DAY) - i128::from(start);
-        for key in SEASON_DATES {
-            let time = i128::from(season_time(entry, key)?) + shift;
-            let time =
-                u64::try_from(time).map_err(|_| invalid("ranked season date out of range"))?;
-            entry.insert(
-                key,
-                Struct(Fields::from([(0, Unsigned(stu_datetime(time)?))])),
-            );
+        let raw_start = integer(structure(field(entry, 0x20)?)?, 0)?;
+        if raw_start != 0 {
+            let start = from_stu_datetime(raw_start)?;
+            let shift = i128::from(now) - i128::from(DAYS_INTO_SEASON * DAY) - i128::from(start);
+            for key in SEASON_DATES {
+                let time = i128::from(season_time(entry, key)?) + shift;
+                let time =
+                    u64::try_from(time).map_err(|_| invalid("ranked season date out of range"))?;
+                entry.insert(
+                    key,
+                    Struct(Fields::from([(0, Unsigned(stu_datetime(time)?))])),
+                );
+            }
+        } else {
+            // Pure-CASC templates omit live server-side season calendars; leave timestamps
+            // unshifted (zero) rather than fabricating fake calendar dates.
+            for key in SEASON_DATES {
+                let raw = integer(structure(field(entry, key)?)?, 0)?;
+                if raw != 0 {
+                    return Err(invalid("partial ranked season calendar"));
+                }
+            }
         }
         let mut timer = self
             .running_templates
             .get(&card)
             .unwrap_or(&self.running_templates[&ROLE_QUEUE])
             .clone();
-        let remaining = i128::from(season_time(entry, 0x30)?) - i128::from(now);
+        let raw_end = integer(structure(field(entry, 0x30)?)?, 0)?;
+        let remaining = if raw_end != 0 {
+            i128::from(from_stu_datetime(raw_end)?) - i128::from(now)
+        } else {
+            0
+        };
         timer.insert(0, Unsigned(card));
         timer.insert(8, Float64(remaining as f64));
         Ok(timer)
@@ -614,7 +640,7 @@ mod tests {
         );
         assert_eq!(rating.fields()[&0x40], Bool(false));
         profile.ratings.insert("tank".into(), json!(9000));
-        assert_eq!(rating_of(&profile, Queue::Tank).unwrap(), 5000);
+        assert_eq!(rating_of(&profile, Queue::Tank).unwrap(), Some(5000));
         profile.matches.insert("tank".into(), json!(-5));
         assert_eq!(matches_of(&profile, Queue::Tank).unwrap(), 0);
     }
@@ -748,7 +774,7 @@ mod tests {
             }
         }
 
-        let card = if templates.messages().len() == 70 {
+        let card = if ranked.seasons.contains_key(&25) {
             CARD_BASE | 0x121
         } else {
             CARD_BASE | 0x1b3
@@ -766,7 +792,7 @@ mod tests {
             ranked.rank(&season_25, card, DAMAGE, &places).unwrap(),
             Some(MatchRank::default())
         );
-        let inactive_card = if templates.messages().len() == 70 {
+        let inactive_card = if ranked.seasons.contains_key(&25) {
             ROLE_QUEUE
         } else {
             CARD_BASE | 0x121

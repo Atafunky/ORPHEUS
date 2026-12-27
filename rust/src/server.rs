@@ -225,6 +225,17 @@ impl Server {
         let ranked = Ranked::new(&templates)?;
         let arcade = Arcade::load(data.join("arcade_cards_174.json"), &templates)?;
         let queues = QueueCatalog::load(data.join("game_queues_174.json"))?;
+        let modes_path = data.join("game_modes_174.json");
+        let modes = if modes_path.is_file() {
+            orpheus_content::game_modes::GameModeCatalog::load(modes_path)?
+        } else {
+            orpheus_core::log_warn!(
+                "server",
+                "missing {}; custom-room mode names will use hex GUIDs",
+                modes_path.display()
+            );
+            orpheus_content::game_modes::GameModeCatalog::default()
+        };
         let celebrations = Celebrations::load(&data, &templates)?;
         let published_events = Arc::new(PublishedEvents::load(&config.data)?);
         let lootbox = LootBoxEngine::new(&collection);
@@ -462,6 +473,7 @@ impl Server {
             ranked,
             arcade,
             queues,
+            modes,
             celebrations,
             published_events,
             extra_skins,
@@ -694,6 +706,7 @@ struct Lobby {
     ranked: Ranked,
     arcade: Arcade,
     queues: QueueCatalog,
+    modes: orpheus_content::game_modes::GameModeCatalog,
     celebrations: Celebrations,
     published_events: Arc<PublishedEvents>,
     extra_skins: Vec<u64>,

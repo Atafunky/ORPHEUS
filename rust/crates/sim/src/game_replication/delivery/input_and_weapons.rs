@@ -391,17 +391,27 @@ impl WorldDelivery {
                     self.assembly_confirmed = assembling;
                     return self.queue_controller(scene, tick, true, Some(hero.guid));
                 }
-                if !assembling
-                    && scene.hero_select_zoned()
-                    && self.body.is_some_and(|body| {
+                if !assembling && scene.hero_select_zoned() {
+                    if let Some(body) = self.body {
+                        let needs_membership = scene
+                            .simulation()
+                            .player_body(body.id)
+                            .is_some_and(|b| b.alive() && !scene.player_in_spawn_room(b.id.entity));
+                        if needs_membership {
+                            if let Err(e) = scene.simulation_mut().step_room_membership(tick) {
+                                eprintln!("room membership: {e}");
+                            }
+                        }
+                    }
+                    if self.body.is_some_and(|body| {
                         scene
                             .simulation()
                             .player_body(body.id)
                             .is_some_and(PlayerBodyState::alive)
                             && !scene.player_in_spawn_room(body.id.entity)
-                    })
-                {
-                    return Ok(());
+                    }) {
+                        return Ok(());
+                    }
                 }
                 if assembling && scene.has_objective_presenter() {
                     self.assembly_choice = Some(hero.guid);
@@ -922,7 +932,7 @@ impl WorldDelivery {
                 active.extend(
                     projectiles
                         .confirmed_entities(*token)
-                        .map(|parent| (*token, parent, faded)),
+                        .map(|parent| (*token, parent, faded, field.definition)),
                 );
             }
         }
@@ -930,9 +940,9 @@ impl WorldDelivery {
         self.retire_biotic_views(|view| {
             active
                 .iter()
-                .any(|&(token, parent, _)| token == view.token && parent == view.parent)
+                .any(|&(token, parent, _, _)| token == view.token && parent == view.parent)
         });
-        for (token, parent, faded) in active {
+        for (token, parent, faded, field_definition) in active {
             let existing = self
                 .biotic_views
                 .iter_mut()
@@ -942,16 +952,30 @@ impl WorldDelivery {
                     let Some(runtime) = &state.runtime else {
                         return Ok(());
                     };
-                    let payload = runtime
-                        .encoder()
-                        .biotic_field_frame(faded)
-                        .map_err(invalid)?;
-                    let chunk = view.stream.full(&payload).map_err(invalid)?;
+                    let mut record = None;
+                    if let Some(component) = view.component.as_mut() {
+                        if let Err(e) =
+                            component.advance_frame(tick, &mut crate::script_init::EmptyWorld)
+                        {
+                            eprintln!("biotic view: {e}");
+                        }
+                        if let Some(snapshot) = component.snapshot() {
+                            let encoder = runtime.encoder();
+                            let projected = encoder
+                                .project(snapshot, crate::script_snapshot_wire::View::Observer)
+                                .map_err(invalid)?;
+                            let payload = encoder.full(&projected).map_err(invalid)?;
+                            let chunk = view.stream.full(&payload).map_err(invalid)?;
+                            record = Some(Record {
+                                update: chunk.update,
+                                delivery: Delivery::BioticFrame { last: chunk.last },
+                            });
+                        }
+                    }
                     view.faded = Some(faded);
-                    self.push(Record {
-                        update: chunk.update,
-                        delivery: Delivery::BioticFrame { last: chunk.last },
-                    });
+                    if let Some(record) = record {
+                        self.push(record);
+                    }
                 }
                 continue;
             }
@@ -960,9 +984,40 @@ impl WorldDelivery {
             }
             let entity = self.next_biotic_view;
             self.next_biotic_view += 1;
-            let mut create = Create::new(BIOTIC_FIELD_ENTITY, Vec::new());
+            let mut create = Create::new(field_definition, Vec::new());
+            let component = simulation
+                .config()
+                .script_graphs
+                .as_ref()
+                .and_then(|(graphs, _)| {
+                    let body = graphs.entity_body(field_definition)?;
+                    let roots: Vec<_> = body
+                        .graphs
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(idx, binding)| {
+                            Some(crate::script_init::Root::new(
+                                u16::try_from(idx + 1).ok()?,
+                                binding.graph?,
+                            ))
+                        })
+                        .collect();
+                    if roots.is_empty() {
+                        return None;
+                    }
+                    crate::script_init::Component::start_with_public_schema(
+                        Arc::clone(graphs),
+                        entity,
+                        crate::script_wire::Variables::new(),
+                        roots,
+                        tick,
+                        &mut crate::script_init::EmptyWorld,
+                        crate::script_init::MAX_INIT_WORK,
+                    )
+                    .ok()
+                });
             let supports_skin = simulation.script_graphs().is_some_and(|g| {
-                g.entity_create_components(BIOTIC_FIELD_ENTITY)
+                g.entity_create_components(field_definition)
                     .has_skin_override
             });
             if supports_skin {
@@ -983,6 +1038,7 @@ impl WorldDelivery {
                     faded: None,
                     retiring: false,
                     stream: Stream::new(entity),
+                    component,
                 },
             );
             self.push(Record {
@@ -1151,7 +1207,9 @@ impl WorldDelivery {
                         .filter(|runtime| runtime.wheel_actions_available());
                     if let Some(runtime) = runtime {
                         // A full or halted VM queue rejects the request locally.
-                        let _ = runtime.queue_wheel_selection(action, command_frame);
+                        if let Err(e) = runtime.queue_wheel_selection(action, command_frame) {
+                            eprintln!("wheel select: {e}");
+                        }
                     }
                     remaining -= 1;
                 }
@@ -1168,7 +1226,9 @@ impl WorldDelivery {
                             .filter(|state| state.owner == self.owner && state.alive())
                             .and_then(|state| state.runtime.as_mut())
                         {
-                            let _ = runtime.queue_wheel_use(report, sent_instance_start);
+                            if let Err(e) = runtime.queue_wheel_use(report, sent_instance_start) {
+                                eprintln!("wheel use: {e}");
+                            }
                         }
                     }
                     remaining -= 1;
@@ -1200,251 +1260,5 @@ impl WorldDelivery {
             }
         }
         Ok((budget - remaining, false))
-    }
-
-    pub(in crate::game_replication) fn advance_command(
-        &mut self,
-        scene: &mut PreparedScene,
-        #[cfg_attr(not(feature = "lua-mods"), allow(unused_mut))] mut command: Command,
-        pending: &mut Option<PendingCommand>,
-        frame_us: u32,
-        budget: usize,
-    ) -> io::Result<(usize, bool)> {
-        let Some(id) = self.body.map(|body| body.id) else {
-            return Ok((1, true));
-        };
-        #[cfg(feature = "lua-mods")]
-        {
-            let injected = scene.simulation_mut().take_mod_injected_buttons(self.owner);
-            if injected != 0 {
-                command.buttons |= injected;
-            }
-        }
-        let command = match self.drive_temporary_control(scene, command, frame_us, budget) {
-            Ok(cmd) => cmd,
-            Err(error) => {
-                orpheus_core::log_warn!(
-                    "remote_control",
-                    "temporary control step failed for owner {:08X}: {error}",
-                    self.owner
-                );
-                command
-            }
-        };
-        let needs_deadeye = scene.simulation().player_body(id).and_then(|state| {
-            state
-                .runtime
-                .as_deref()
-                .filter(|runtime| runtime.has_deadeye())
-                .map(|_| (state.team, state.id.entity))
-        });
-        if let Some((team, body_entity)) = needs_deadeye {
-            if let Ok(deadeye) = scene.deadeye_scene_for(team, Some(body_entity)) {
-                if let Some(runtime) = scene
-                    .simulation_mut()
-                    .player_body_mut(id)
-                    .and_then(|state| state.runtime.as_deref_mut())
-                {
-                    runtime.set_deadeye_targets(deadeye);
-                }
-            }
-        }
-        let movement_scale = scene
-            .simulation()
-            .pvp_objective()
-            .map_or(1.0, |mode| mode.movement_scale());
-        let (simulation, rays) = scene.simulation_and_rays();
-        let motion_frame = simulation.movement_contact_frame();
-        let Some(state) = simulation.player_body_mut(id) else {
-            return Ok((1, true));
-        };
-        let alive = state.alive();
-        state.mover.set_player_dead(!alive);
-        let pending = pending.get_or_insert_with(|| {
-            PendingCommand::new(
-                state.mover.pending_poses(command),
-                self.body_script.as_ref(),
-            )
-        });
-        let mut used = 0;
-        let mut fault = None;
-        let team = state.team;
-        let (solid_walls, soft_actors) = motion_frame.as_ref().map_or_else(
-            || (Vec::new(), Vec::new()),
-            |frame| self.owner_separated_blockers(frame, id.entity, team),
-        );
-        let world_started = self.world_started();
-        let created = &self.created;
-        let pending_respawn = &self.pending_respawn_presentation;
-        let can_contact =
-            |entity| world_started && acknowledged_contact(entity, created, pending_respawn);
-        let previously_processed = self.input.processed;
-        let script = &mut self.body_script;
-        let detached_motion = &mut self.detached_motion;
-        let PlayerBodyState {
-            mover,
-            runtime,
-            frame: body_frame,
-            fields,
-            launches,
-            hitscan,
-            ..
-        } = state;
-        let mut buffers = StepBuffers {
-            frame: body_frame,
-            fields,
-            launches,
-            hitscan,
-        };
-        if let Some((script, runtime)) = script.as_mut().zip(runtime.as_deref_mut()) {
-            for (frame, step) in pending.gap.by_ref().take(budget) {
-                used += 1;
-                let neutral = Command {
-                    frame,
-                    ..Command::default()
-                };
-                if let Err(error) = script.advance_step(
-                    runtime,
-                    mover,
-                    &mut buffers,
-                    neutral,
-                    step,
-                    frame_us,
-                    previously_processed,
-                ) {
-                    mover.track_modifiers(frame, &BTreeMap::new());
-                    mover.clear_pending_script_motion();
-                    pending.gap = ScriptGap::default();
-                    fault = Some((frame, step, error));
-                    break;
-                }
-            }
-        }
-        if fault.is_none() && used < budget && pending.poses.len() != 0 {
-            if let Some(runtime) = runtime.as_deref_mut() {
-                stage_scripted_motion(runtime, mover);
-            }
-        }
-        let mut posed_buttons: Vec<u32> = Vec::new();
-        let dt = f64::from(frame_us) * movement_scale / 1_000_000.0;
-        let stepped = mover.step_pending_separated(
-            rays,
-            &mut pending.poses,
-            dt,
-            budget - used,
-            &solid_walls,
-            &soft_actors,
-            |mover, command| {
-                if alive {
-                    posed_buttons.push(command.buttons);
-                    if let Some(frame) = &motion_frame {
-                        // Use the resulting capsule on every posed frame, before
-                        // saving it for owner correction or running body scripts.
-                        let separation = frame.ally_separation_where(
-                            id.entity,
-                            team,
-                            mover.contact_capsule(),
-                            dt,
-                            can_contact,
-                        );
-                        mover.apply_ally_separation(separation, &solid_walls, dt);
-                    }
-                }
-                if script.is_none()
-                    && frame_us != 0
-                    && mover.needs_owner_correction_at(command.frame)
-                {
-                    if detached_motion
-                        .as_ref()
-                        .is_some_and(|(owner, _)| *owner != id)
-                    {
-                        *detached_motion = None;
-                    }
-                    let (_, history) = detached_motion.get_or_insert_with(|| {
-                        (
-                            id,
-                            CorrectionHistory::new(id.entity, id.generation)
-                                .with_processed_at_spawn(previously_processed),
-                        )
-                    });
-                    history.swept_motion(command.frame, frame_us);
-                }
-                if let Some((_, history)) =
-                    detached_motion.as_mut().filter(|(owner, _)| *owner == id)
-                {
-                    history.record(mover.pose());
-                }
-                if let Some(script) = script.as_mut() {
-                    // The pose already moved even if the state's next update fails.
-                    script.record_authoritative_movement(
-                        mover,
-                        command.frame,
-                        frame_us,
-                        previously_processed,
-                    );
-                    if fault.is_some() {
-                        if let Some(history) = script.scripted_motion_history() {
-                            history.record(mover.pose());
-                        }
-                    }
-                }
-                if let Some((script, runtime)) = script
-                    .as_mut()
-                    .zip(runtime.as_deref_mut())
-                    .filter(|_| fault.is_none())
-                {
-                    if let Err(error) = script.advance_step(
-                        runtime,
-                        mover,
-                        &mut buffers,
-                        command,
-                        BodyStep::Posed,
-                        frame_us,
-                        previously_processed,
-                    ) {
-                        mover.track_modifiers(command.frame, &BTreeMap::new());
-                        mover.clear_pending_script_motion();
-                        fault = Some((command.frame, BodyStep::Posed, error));
-                    } else {
-                        stage_scripted_motion(runtime, mover);
-                    }
-                }
-            },
-        );
-        let complete = pending.poses.len() == 0;
-        if alive && !posed_buttons.is_empty() {
-            if let Some(state) = simulation.player_body_mut(id) {
-                for buttons in posed_buttons {
-                    let pressed = buttons & !state.last_buttons;
-                    let released = state.last_buttons & !buttons;
-                    state.last_buttons = buttons;
-                    state.pending_pressed_buttons |= pressed;
-                    state.pending_released_buttons |= released;
-                }
-            }
-        }
-        if let Some((frame, step, error)) = fault {
-            eprintln!("body owner statescript stopped at frame {frame} during {step:?}: {error}");
-            #[cfg(any(test, feature = "test-support"))]
-            {
-                self.owner_script_fault = Some(OwnerScriptFault {
-                    id,
-                    frame,
-                    step: Some(step),
-                    error,
-                });
-            }
-            self.cancel_body_script(Some(simulation));
-        }
-        match stepped {
-            Ok(n) => used += n,
-            Err(error) => {
-                eprintln!(
-                    "mover contact fault for controller {:08X} (keeping previous pose): {error}",
-                    self.owner
-                );
-            }
-        }
-        Ok((used, complete))
     }
 }

@@ -8,9 +8,8 @@
 //! Ported from OWLib/TankLib (`7afe5f52`, MIT) and `imunproductive/lucy` (`9e86d7b0`, MIT).
 
 #![forbid(unsafe_code)]
+#![warn(clippy::let_underscore_must_use)]
 
-#[allow(dead_code)]
-// the table/value primitives; `visit_instance` and `charge_value` are exercised only by tests
 mod bounded;
 mod read;
 pub mod types;

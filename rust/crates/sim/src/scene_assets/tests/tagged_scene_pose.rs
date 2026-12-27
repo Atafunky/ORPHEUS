@@ -1183,7 +1183,10 @@ fn prepared_weighted_creation_delivers_only_to_its_live_definition() {
 
         // The tag action is idempotent. Removing its result makes any replay
         // observable when the room samples the same time and then a later time.
-        assert!(RoomScriptWorld::new(world, subject).remove_target_tag(site, target, tag));
+        assert_eq!(
+            RoomScriptWorld::new(world, subject).remove_target_tag(site, target, tag),
+            Some(true)
+        );
         for now in [0, FRAME_MS] {
             definition_messages::advance(world, now).unwrap();
             assert_eq!(tagged(world, target), Some(false));

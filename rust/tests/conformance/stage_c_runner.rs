@@ -22,11 +22,6 @@ const BTN_PRIMARY: u16 = 0x0001;
 const BTN_ABILITY1: u16 = 0x0008;
 const BTN_CROUCH: u16 = 0x0080;
 
-const CASSIDY_GUID: u64 = 0x02E0_0000_0000_0042;
-const ANA_GUID: u64 = 0x02E0_0000_0000_013B;
-const ZARYA_GUID: u64 = 0x02E0_0000_0000_0068;
-const WRECKING_BALL_GUID: u64 = 0x02E0_0000_0000_01CA;
-
 struct StageCCase {
     id: String,
     wave: String,
@@ -205,7 +200,6 @@ return {
         runtime_dir,
         &SpawnOptions {
             mod_script: Some(lua_2p),
-            seed: Some(7001),
             enable_lockstep: true,
         },
     ) {
@@ -256,20 +250,22 @@ return {
     };
 
     // 1. W6-OVERTIME-01 & W3-WB-ROLL-NO-HEADBOX-01 (Cassidy vs Wrecking Ball)
-    let (_hl1, _gl1, mut h_game, mut g_game, h_p, g_p) =
-        match setup_pair(CASSIDY_GUID, WRECKING_BALL_GUID) {
-            Ok(tuple) => tuple,
-            Err(e) => {
-                cases.push(StageCCase {
-                    id: "STAGE-C-2P-SETUP".to_owned(),
-                    wave: "W3_W6".to_owned(),
-                    oracle: "O1".to_owned(),
-                    verdict: VerdictV2::SetupFailed,
-                    evidence: e,
-                });
-                return cases;
-            }
-        };
+    let (_hl1, _gl1, mut h_game, mut g_game, h_p, g_p) = match setup_pair(
+        crate::roster::hero_guid("cassidy"),
+        crate::roster::hero_guid("wrecking_ball"),
+    ) {
+        Ok(tuple) => tuple,
+        Err(e) => {
+            cases.push(StageCCase {
+                id: "STAGE-C-2P-SETUP".to_owned(),
+                wave: "W3_W6".to_owned(),
+                oracle: "O1".to_owned(),
+                verdict: VerdictV2::SetupFailed,
+                evidence: e,
+            });
+            return cases;
+        }
+    };
 
     // W6-OVERTIME-01: verify mode entity replicated cleanly in PvP custom match
     let mode_present = h_game.telemetry.entities.contains_key(&GAME_MODE_ENTITY);
@@ -278,12 +274,14 @@ return {
         wave: "W6".to_owned(),
         oracle: "O3(ModeEntity)+Unit(overtime)".to_owned(),
         verdict: if mode_present {
-            VerdictV2::Pass
+            VerdictV2::NotObservable {
+                capability: "live_overtime_round_timer_expiration".to_owned(),
+            }
         } else {
             VerdictV2::Fail
         },
         evidence: format!(
-            "custom_mode_entity_present={mode_present} (paired with orpheus-sim overtime unit tests)"
+            "custom_mode_entity_present={mode_present}; overtime expiration not triggered in L2 harness"
         ),
     });
 
@@ -323,12 +321,8 @@ return {
         id: "W3-WB-ROLL-NO-HEADBOX-01".to_owned(),
         wave: "W3".to_owned(),
         oracle: "O1+O2(BallNoCrit)".to_owned(),
-        verdict: if wb_crits == 0 {
-            if wb_hits > 0 {
-                VerdictV2::Pass
-            } else {
-                VerdictV2::SmokeOnly
-            }
+        verdict: if wb_crits == 0 && wb_hits > 0 {
+            VerdictV2::Pass
         } else {
             VerdictV2::Fail
         },
@@ -343,9 +337,10 @@ return {
     drop(_gl1);
 
     // 2. W3-CROUCH-HEAD-SHIFT-01 (Cassidy vs Cassidy)
-    if let Ok((_hl2, _gl2, mut h_game, mut g_game, h_p, g_p)) =
-        setup_pair(CASSIDY_GUID, CASSIDY_GUID)
-    {
+    if let Ok((_hl2, _gl2, mut h_game, mut g_game, h_p, g_p)) = setup_pair(
+        crate::roster::hero_guid("cassidy"),
+        crate::roster::hero_guid("cassidy"),
+    ) {
         let (stand_yaw, stand_pitch) = aim_angles(h_p, [g_p[0], g_p[1] + 1.72, g_p[2]]);
         h_game.telemetry.clear_events();
         let _ = pump_ticks_pair(
@@ -393,10 +388,10 @@ return {
             id: "W3-CROUCH-HEAD-SHIFT-01".to_owned(),
             wave: "W3".to_owned(),
             oracle: "O1+O2(CrouchShift)".to_owned(),
-            verdict: if stand_hits > 0 || stand_crits > 0 || crouch_crits < stand_crits {
+            verdict: if stand_crits > 0 && crouch_crits < stand_crits {
                 VerdictV2::Pass
             } else {
-                VerdictV2::SmokeOnly
+                VerdictV2::Fail
             },
             evidence: format!(
                 "stand=(hits={stand_hits}, crits={stand_crits}) crouch=(hits={crouch_hits}, crits={crouch_crits}) dist={:.2}m",
@@ -408,7 +403,10 @@ return {
     }
 
     // 3. W4-ZARYA-CLEANSE-DOT-01 (Ana vs Zarya)
-    if let Ok((_hl3, _gl3, mut h_game, mut g_game, h_p, g_p)) = setup_pair(ANA_GUID, ZARYA_GUID) {
+    if let Ok((_hl3, _gl3, mut h_game, mut g_game, h_p, g_p)) = setup_pair(
+        crate::roster::hero_guid("ana"),
+        crate::roster::hero_guid("zarya"),
+    ) {
         let (body_yaw, body_pitch) = aim_angles(h_p, [g_p[0], g_p[1] + 1.15, g_p[2]]);
         h_game.telemetry.clear_events();
         g_game.telemetry.clear_events();
@@ -433,6 +431,7 @@ return {
             (0, 0, 0, body_yaw, body_pitch),
             (0, 0, 0, 0, 0),
         );
+        let pre_bubble_ticks = g_game.telemetry.damage_received.len();
         let mut zarya_dec = StateScriptWireDecoder::default();
         if let Some(gb) = active_body_id(&g_game) {
             zarya_dec.apply_chunks_for_entity(&g_game.telemetry.body_scripts, gb, |g| {
@@ -445,15 +444,16 @@ return {
             id: "W4-ZARYA-CLEANSE-DOT-01".to_owned(),
             wave: "W4".to_owned(),
             oracle: "O1+S2".to_owned(),
-            verdict: if zarya_dec.chunks_applied > 0 {
-                VerdictV2::Pass
+            verdict: if zarya_dec.chunks_applied == 0 || pre_bubble_ticks == 0 {
+                VerdictV2::Fail
             } else {
-                VerdictV2::SmokeOnly
+                VerdictV2::NotObservable {
+                    capability: "zarya_dot_cleanse_before_after_baseline".to_owned(),
+                }
             },
             evidence: format!(
-                "ana_hits={} zarya_dmg_ticks={} dist={:.2}m zarya_s2=({})",
+                "ana_hits={} zarya_dmg_ticks={pre_bubble_ticks} dist={:.2}m zarya_s2=({}) (requires before/after DoT baseline)",
                 h_game.telemetry.hits.len(),
-                g_game.telemetry.damage_received.len(),
                 (h_p[0] - g_p[0]).hypot(h_p[2] - g_p[2]),
                 zarya_dec.summary()
             ),
@@ -475,7 +475,6 @@ fn run_weak_network_case(
         runtime_dir,
         &SpawnOptions {
             mod_script: None,
-            seed: Some(7002),
             enable_lockstep: true,
         },
     ) {
@@ -502,7 +501,7 @@ fn run_weak_network_case(
             };
         }
     };
-    let _ = c.send_pick_hero(CASSIDY_GUID);
+    let _ = c.send_pick_hero(crate::roster::hero_guid("cassidy"));
     if let Err(e) = c.wait_until_spawned(Duration::from_secs(12)) {
         return StageCCase {
             id: "W7-WEAK-NETWORK-LOSS-REORDER-01".to_owned(),
@@ -552,7 +551,6 @@ fn run_12p_concurrency_case(
         runtime_dir,
         &SpawnOptions {
             mod_script: None,
-            seed: Some(7002),
             enable_lockstep: true,
         },
     ) {
@@ -577,10 +575,10 @@ fn run_12p_concurrency_case(
         ) {
             Ok((lobby, mut game)) => {
                 let hero = match i % 4 {
-                    0 => CASSIDY_GUID,
-                    1 => ANA_GUID,
-                    2 => ZARYA_GUID,
-                    _ => WRECKING_BALL_GUID,
+                    0 => crate::roster::hero_guid("cassidy"),
+                    1 => crate::roster::hero_guid("ana"),
+                    2 => crate::roster::hero_guid("zarya"),
+                    _ => crate::roster::hero_guid("wrecking_ball"),
                 };
                 let _ = game.send_pick_hero(hero);
                 if game.wait_until_spawned(Duration::from_secs(12)).is_ok() {
@@ -599,8 +597,12 @@ fn run_12p_concurrency_case(
         }
     }
     let spawned_count = clients.len();
+    let mut pump_errors = 0usize;
     for (_l, c) in &mut clients {
-        let _ = c.pump_ticks(20, BTN_PRIMARY, 0, 127, 49152, 0);
+        if let Err(err) = c.pump_ticks(20, BTN_PRIMARY, 0, 127, 49152, 0) {
+            eprintln!("[stage_c 12P] pump_ticks failed: {err}");
+            pump_errors += 1;
+        }
     }
     let finite_hp_ok = clients
         .iter()
@@ -615,13 +617,13 @@ fn run_12p_concurrency_case(
         id: "W7-CONCURRENCY-12P-01".to_owned(),
         wave: "W7".to_owned(),
         oracle: "O3(INV-02)+12P".to_owned(),
-        verdict: if spawned_count == 12 && finite_hp_ok == 12 {
+        verdict: if spawned_count == 12 && finite_hp_ok == 12 && pump_errors == 0 {
             VerdictV2::Pass
         } else {
             VerdictV2::Fail
         },
         evidence: format!(
-            "spawned={spawned_count}/12 finite_pos_and_hp={finite_hp_ok}/12 elapsed_ms={elapsed_ms}"
+            "spawned={spawned_count}/12 finite_pos_and_hp={finite_hp_ok}/12 pump_errors={pump_errors} elapsed_ms={elapsed_ms}"
         ),
     }
 }
@@ -656,7 +658,7 @@ pub fn run_stage_c_breadth_and_stress() -> Result<PathBuf, String> {
     ));
 
     let mut md = String::new();
-    md.push_str("# ORPHEUS 104319 Conformance V2 — Stage C Breadth & Stress Report\n\n");
+    md.push_str("# ORPHEUS 104319 Conformance V2 鈥?Stage C Breadth & Stress Report\n\n");
     md.push_str(&format!(
         "Oracle Sources: `{}` | `O5(o5_static_table.json)`\n\n",
         OracleSource::O1DataTable {
@@ -676,12 +678,20 @@ pub fn run_stage_c_breadth_and_stress() -> Result<PathBuf, String> {
             c.evidence
         ));
     }
-    let out_dir = PathBuf::from(
-        r"C:\Users\dongl\.gemini\antigravity\brain\e45f5f04-724e-40e6-8070-9f3acfb3359b",
-    );
+    let out_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
     let _ = fs::create_dir_all(&out_dir);
     let out_path = out_dir.join("CONFORMANCE_STAGE_C_REPORT.md");
     fs::write(&out_path, &md).map_err(|e| format!("write Stage C report: {e}"))?;
     println!("{md}");
+    let failed = cases.iter().filter(|c| !c.verdict.is_pass()).count();
+    if failed > 0 {
+        return Err(format!(
+            "Stage C conformance failed: {failed}/{} cases did not pass (see {})",
+            cases.len(),
+            out_path.display()
+        ));
+    }
     Ok(out_path)
 }

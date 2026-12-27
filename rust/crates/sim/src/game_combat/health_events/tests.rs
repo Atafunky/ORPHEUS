@@ -1064,7 +1064,20 @@ fn lethal_health_change_notifies_source_with_settled_status_after_target_retirem
 
     let Contract { input, expected } = contract();
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0000_0000_0000_0002,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     for (room_mode, expected_status, weapon_impact, hit_variant) in [
         (Some(false), Some((Some(1), false)), true, Some(1.0)),
         (Some(true), Some((None, false)), true, Some(2.0)),

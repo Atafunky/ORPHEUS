@@ -1768,7 +1768,7 @@ struct SyntheticOwner {
     script_requests: crate::game_combat::RoomScriptRequests,
     authored_facing: Arc<Mutex<Option<[i32; 2]>>>,
     move_request: Option<([f64; 3], f64)>,
-    ball_roll_speed: Option<f64>,
+    mover_override: Option<MoverSettings>,
     queued_hitscan: Option<PosedHitscan>,
     hitscan_fault: Option<(u32, PosedHitscan)>,
     eligibility: Arc<AtomicBool>,
@@ -1822,8 +1822,12 @@ impl OwnerBodyRuntime for SyntheticOwner {
         self.move_request
     }
 
-    fn ball_roll_speed(&self) -> Option<f64> {
-        self.ball_roll_speed
+    fn mover_override(&self) -> Option<MoverSettings> {
+        self.mover_override
+    }
+
+    fn is_ball_roll_active(&self) -> bool {
+        false
     }
 
     fn set_spatial_frame(&mut self, frame: Arc<crate::game_combat::RoomSpatialFrame>) {
@@ -2008,7 +2012,7 @@ fn synthetic_owner_with_vitals(
         script_requests: Default::default(),
         authored_facing: Arc::default(),
         move_request: None,
-        ball_roll_speed: None,
+        mover_override: None,
         queued_hitscan: None,
         hitscan_fault: None,
         eligibility: Arc::new(AtomicBool::new(true)),
@@ -3006,6 +3010,7 @@ fn admitted_owner_projectile_preserves_gravity_and_expiry_blast() {
                 speed: 30.0,
                 lifetime: 7.0 / 30.0,
                 max_distance: None,
+                sticks_on_impact: false,
                 terrain_rebound: None,
                 terrain_radius: 0.0,
                 radius: 0.0,
@@ -3038,6 +3043,7 @@ fn admitted_owner_projectile_preserves_gravity_and_expiry_blast() {
             sticky_delay: None,
             direct_effect: None,
             blast_effect: None,
+            direct_knockback: None,
             presentation: None,
         },
         launches,
@@ -3120,6 +3126,7 @@ fn room_flight_outcomes_release_only_the_current_owner_alias() {
                     speed: 1.0,
                     lifetime: 2.0,
                     max_distance: None,
+                    sticks_on_impact: false,
                     terrain_rebound: None,
                     terrain_radius: 0.0,
                     radius: 0.0,
@@ -3137,6 +3144,7 @@ fn room_flight_outcomes_release_only_the_current_owner_alias() {
                 sticky_delay: None,
                 direct_effect: None,
                 blast_effect: None,
+                direct_knockback: None,
                 presentation: None,
             },
             launches,
@@ -3200,7 +3208,13 @@ fn room_flight_outcomes_release_only_the_current_owner_alias() {
             assert!(!reader.bit().unwrap());
             assert!(reader.bit().unwrap());
             assert_eq!(reader.var_b().unwrap(), u32::MAX);
-            assert_eq!(reader.var_b().unwrap(), 138 + 4096 + 1);
+            assert_eq!(
+                reader.var_b().unwrap(),
+                crate::projectile_wire::release_frame(
+                    138,
+                    crate::projectile_wire::DEFAULT_RELEASE_HORIZON
+                ) + 1
+            );
         }
     }
 }
@@ -4118,6 +4132,7 @@ fn fixture_projectile_flight(
             speed,
             lifetime: 1.0,
             max_distance: None,
+            sticks_on_impact: false,
             terrain_rebound: None,
             terrain_radius: 0.0,
             radius: 0.0,
@@ -4141,6 +4156,7 @@ fn fixture_projectile_flight(
         sticky_delay: None,
         direct_effect: None,
         blast_effect: None,
+        direct_knockback: None,
         presentation: None,
     };
     let flight =
@@ -4168,7 +4184,13 @@ fn owner_and_observer_share_one_authoritative_room_body() {
     };
 
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            MoverSettings::default(),
+        ),
+        (0x0400_0000_0000_1403, MoverSettings::default()),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let rays = TriangleIndex::new(Vec::new()).unwrap();
     let mut simulation = RoomSimulation::new(Vec::new()).unwrap();
@@ -4433,7 +4455,13 @@ fn death_and_respawn_preserve_friendly_passthrough_and_hostile_blocking() {
     };
 
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            MoverSettings::default(),
+        ),
+        (0x0400_0000_0000_1403, MoverSettings::default()),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut simulation = RoomSimulation::new(Vec::new()).unwrap();
 
@@ -4667,7 +4695,13 @@ fn authored_player_health_settles_once_for_the_accepted_body() {
     };
 
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            MoverSettings::default(),
+        ),
+        (0x0400_0000_0000_1403, MoverSettings::default()),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let source = BodyId {
         entity: OWNER | 1,
@@ -4786,7 +4820,13 @@ fn authored_room_message_targets_the_sampled_player_generation() {
 
     const MESSAGE: u64 = 0x1234;
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            MoverSettings::default(),
+        ),
+        (0x0400_0000_0000_1403, MoverSettings::default()),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let source = BodyId {
         entity: OWNER | 1,
@@ -4875,7 +4915,13 @@ fn body_replacement_rejects_stale_generation_mutations() {
     };
 
     let ground = fixture_ground();
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            MoverSettings::default(),
+        ),
+        (0x0400_0000_0000_1403, MoverSettings::default()),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut simulation = RoomSimulation::new(Vec::new()).unwrap();
 
@@ -5433,7 +5479,7 @@ fn ineligible_windows_pause_candidate_and_resume_restarts_history_from_the_curre
                     .corrections
                     .as_ref()
                     .unwrap()
-                    .candidate_with_hero(frame_number, true, false)
+                    .candidate_with_mode(frame_number, true, false)
                     .is_some(),
                 "a pending mandatory window must survive the ineligible span ({name})"
             ),
@@ -5442,7 +5488,7 @@ fn ineligible_windows_pause_candidate_and_resume_restarts_history_from_the_curre
                     .corrections
                     .as_ref()
                     .unwrap()
-                    .candidate_with_hero(frame_number + 1, true, true)
+                    .candidate_with_mode(frame_number + 1, true, true)
                     .is_some(),
                 "a resumed history must offer a candidate from the recorded poses ({name})"
             ),

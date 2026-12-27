@@ -21,11 +21,6 @@ const BTN_ABILITY1: u16 = 0x0008;
 const BTN_ABILITY2: u16 = 0x0010;
 const BTN_ULTIMATE: u16 = 0x0020;
 
-const DOOMFIST_GUID: u64 = 0x02E0_0000_0000_012F;
-const REINHARDT_GUID: u64 = 0x02E0_0000_0000_0007;
-const JUNKRAT_GUID: u64 = 0x02E0_0000_0000_0065;
-const SOLDIER_GUID: u64 = 0x02E0_0000_0000_0004;
-
 // Inside spawn room (used for open-ground abilities)
 const PR_OPEN_SPOT: [f32; 3] = [54.565, 1.0, 42.148];
 // Verified Practice Range anchor OUTSIDE all 3 spawn room trigger boxes
@@ -340,14 +335,13 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &runtime_dir,
             &SpawnOptions {
                 mod_script: Some(lua_path),
-                seed: Some(1001),
                 enable_lockstep: true,
             },
         )?;
         let debug_addr = server.endpoints.debug_addr.ok_or("missing debug_addr")?;
         let (_lobby, mut client) =
             connect_pr(&server.endpoints, &lobby_schemas, &game_schemas, "b1_hsel")?;
-        let body = pick_hero_and_settle(&mut client, SOLDIER_GUID)?;
+        let body = pick_hero_and_settle(&mut client, crate::roster::hero_guid("soldier"))?;
         // Close the initial spawn-room picker just like clicking "Select" in retail
         client.send_open_or_close_hero_select(false)?;
         client.pump_ticks(30, 0, 0, 0, 0, 0)?;
@@ -389,7 +383,6 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &runtime_dir,
             &SpawnOptions {
                 mod_script: Some(lua_path),
-                seed: Some(1002),
                 enable_lockstep: true,
             },
         )?;
@@ -400,7 +393,7 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &game_schemas,
             "b1_df_slam",
         )?;
-        let body = pick_hero_and_settle(&mut client, DOOMFIST_GUID)?;
+        let body = pick_hero_and_settle(&mut client, crate::roster::hero_guid("doomfist"))?;
         let start = query_actor_pos(debug_addr, body).unwrap_or(PR_OPEN_SPOT);
         client.pump_ticks(6, BTN_ABILITY2, 0, 0, 0, 0)?;
         let mut peak_y = start[1];
@@ -441,15 +434,14 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &runtime_dir,
             &SpawnOptions {
                 mod_script: Some(lua_path),
-                seed: Some(1003),
                 enable_lockstep: true,
             },
         )?;
         let debug_addr = server.endpoints.debug_addr.ok_or("missing debug_addr")?;
         let (_hl, _gl, mut host, mut guest) =
             start_2p_custom(&server.endpoints, &lobby_schemas, &game_schemas, "df_kb")?;
-        host.send_pick_hero(DOOMFIST_GUID)?;
-        guest.send_pick_hero(SOLDIER_GUID)?;
+        host.send_pick_hero(crate::roster::hero_guid("doomfist"))?;
+        guest.send_pick_hero(crate::roster::hero_guid("soldier"))?;
         let _ = host.wait_until_spawned(Duration::from_secs(15))?;
         let _ = guest.wait_until_spawned(Duration::from_secs(15))?;
         pump_ticks_pair(&mut host, &mut guest, 25, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
@@ -509,7 +501,7 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
     // ------------------------------------------------------------------
     if crate::l3_client::case_enabled("B1-REIN-PIN-01") {
         let yaw_init = 49_152u16; // -X into open courtyard; lateral deviation is Z
-        let run_steer = |move_x: i8, seed: u64, tag: &str| -> Result<(f32, f32), String> {
+        let run_steer = |move_x: i8, _seed: u64, tag: &str| -> Result<(f32, f32), String> {
             let lua_steer = tmp.path().join(format!("b1_rein_{tag}.lua"));
             write_teleport_once_lua(&lua_steer, PR_REIN_STEER_SPOT, false)?;
             let srv = ManagedServer::spawn_with_options(
@@ -517,13 +509,12 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
                 &runtime_dir,
                 &SpawnOptions {
                     mod_script: Some(lua_steer),
-                    seed: Some(seed),
                     enable_lockstep: true,
                 },
             )?;
             let dbg = srv.endpoints.debug_addr.ok_or("missing debug_addr")?;
             let (_l, mut c) = connect_pr(&srv.endpoints, &lobby_schemas, &game_schemas, tag)?;
-            let body = pick_hero_and_settle(&mut c, REINHARDT_GUID)?;
+            let body = pick_hero_and_settle(&mut c, crate::roster::hero_guid("reinhardt"))?;
             let start = query_actor_pos(dbg, body).unwrap_or(PR_REIN_STEER_SPOT);
             c.pump_ticks(4, BTN_ABILITY1, 0, 0, yaw_init, 0)?;
             c.pump_ticks(95, 0, move_x, 0, yaw_init, 0)?;
@@ -548,15 +539,14 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &runtime_dir,
             &SpawnOptions {
                 mod_script: Some(lua_pin),
-                seed: Some(1014),
                 enable_lockstep: true,
             },
         )?;
         let dbg_p = server_p.endpoints.debug_addr.ok_or("missing debug_addr")?;
         let (_hl, _gl, mut host, mut guest) =
             start_2p_custom(&server_p.endpoints, &lobby_schemas, &game_schemas, "rein_p")?;
-        host.send_pick_hero(REINHARDT_GUID)?;
-        guest.send_pick_hero(SOLDIER_GUID)?;
+        host.send_pick_hero(crate::roster::hero_guid("reinhardt"))?;
+        guest.send_pick_hero(crate::roster::hero_guid("soldier"))?;
         let _ = host.wait_until_spawned(Duration::from_secs(15))?;
         let _ = guest.wait_until_spawned(Duration::from_secs(15))?;
         pump_ticks_pair(&mut host, &mut guest, 25, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
@@ -622,16 +612,15 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &runtime_dir,
             &SpawnOptions {
                 mod_script: Some(lua_path),
-                seed: Some(1005),
                 enable_lockstep: true,
             },
         )?;
         let debug_addr = server.endpoints.debug_addr.ok_or("missing debug_addr")?;
         let (_lobby, mut client) =
             connect_pr(&server.endpoints, &lobby_schemas, &game_schemas, "b1_junk")?;
-        let body = pick_hero_and_settle(&mut client, JUNKRAT_GUID)?;
+        let body = pick_hero_and_settle(&mut client, crate::roster::hero_guid("junkrat"))?;
 
-        // Case 5 (part A): solo explosion check — run Case 8 (RIP-Tire) back-to-back
+        // Case 5 (part A): solo explosion check 鈥?run Case 8 (RIP-Tire) back-to-back
         // before spawning the 2P splash room so the solo client never hits SILENCE_TIME (10s)!
         let exp_before = read_room_explosions(debug_addr).len();
         client.telemetry.clear_events();
@@ -666,7 +655,7 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
         let mut first_tire_pos: Option<[f32; 3]> = None;
         let mut last_tire_pos: Option<[f32; 3]> = None;
         if saw_switch {
-            // Drive forward (-X open lane) 160 ticks (8 chunks of 20) — past 563:73 (1.4s) + 563:25 (0.2s)
+            // Drive forward (-X open lane) 160 ticks (8 chunks of 20) 鈥?past 563:73 (1.4s) + 563:25 (0.2s)
             for _ in 0..8 {
                 client.pump_ticks(20, 0, 0, 127, 49_152, 0)?;
                 if let Some(te) = tire_entity {
@@ -732,7 +721,6 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
                 &runtime_dir,
                 &SpawnOptions {
                     mod_script: Some(s_lua),
-                    seed: Some(1009),
                     enable_lockstep: true,
                 },
             )?;
@@ -743,8 +731,8 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
                 &game_schemas,
                 "frag_splash",
             )?;
-            host.send_pick_hero(JUNKRAT_GUID)?;
-            guest.send_pick_hero(SOLDIER_GUID)?;
+            host.send_pick_hero(crate::roster::hero_guid("junkrat"))?;
+            guest.send_pick_hero(crate::roster::hero_guid("soldier"))?;
             let _ = host.wait_until_spawned(Duration::from_secs(15))?;
             let _ = guest.wait_until_spawned(Duration::from_secs(15))?;
             pump_ticks_pair(&mut host, &mut guest, 25, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
@@ -760,7 +748,7 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             let (ux, uz) = (dx / len, dz / len);
             let aim_pt = [g_pos[0] + (-uz) * 1.1, g_pos[1], g_pos[2] + ux * 1.1];
             let (yaw_h, _pitch_flat) = aim_angles([h_pos[0], h_pos[1] + 1.4, h_pos[2]], aim_pt);
-            // At ~10.5m, aiming ~+22° down bounces low and detonates at ~11.0m
+            // At ~10.5m, aiming ~+22掳 down bounces low and detonates at ~11.0m
             // (measured from h_pos), within Soldier's 2.0m blast radius without hitting directly.
             let pitch_h = ((22.0_f64 / 180.0) * 32768.0).round() as i16;
             host.pump_ticks(4, BTN_PRIMARY, 0, 0, yaw_h, pitch_h)?;
@@ -837,15 +825,14 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &runtime_dir,
             &SpawnOptions {
                 mod_script: Some(lua_mine),
-                seed: Some(1006),
                 enable_lockstep: true,
             },
         )?;
         let dbg = server.endpoints.debug_addr.ok_or("missing debug_addr")?;
         let (_hl, _gl, mut host, mut guest) =
             start_2p_custom(&server.endpoints, &lobby_schemas, &game_schemas, "mine")?;
-        host.send_pick_hero(JUNKRAT_GUID)?;
-        guest.send_pick_hero(SOLDIER_GUID)?;
+        host.send_pick_hero(crate::roster::hero_guid("junkrat"))?;
+        guest.send_pick_hero(crate::roster::hero_guid("soldier"))?;
         let _ = host.wait_until_spawned(Duration::from_secs(15))?;
         let _ = guest.wait_until_spawned(Duration::from_secs(15))?;
         pump_ticks_pair(&mut host, &mut guest, 25, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
@@ -926,15 +913,14 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &runtime_dir,
             &SpawnOptions {
                 mod_script: Some(lua_trap),
-                seed: Some(1007),
                 enable_lockstep: true,
             },
         )?;
         let dbg = server.endpoints.debug_addr.ok_or("missing debug_addr")?;
         let (_hl, _gl, mut host, mut guest) =
             start_2p_custom(&server.endpoints, &lobby_schemas, &game_schemas, "trap")?;
-        host.send_pick_hero(JUNKRAT_GUID)?;
-        guest.send_pick_hero(SOLDIER_GUID)?;
+        host.send_pick_hero(crate::roster::hero_guid("junkrat"))?;
+        guest.send_pick_hero(crate::roster::hero_guid("soldier"))?;
         let _ = host.wait_until_spawned(Duration::from_secs(15))?;
         let _ = guest.wait_until_spawned(Duration::from_secs(15))?;
         pump_ticks_pair(&mut host, &mut guest, 25, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
@@ -1064,13 +1050,11 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
     // Case 10: B1-UI-HSEL-02 (Practice Range 2F spawn room hero swap)
     // ------------------------------------------------------------------
     if crate::l3_client::case_enabled("B1-UI-HSEL-02") {
-        const TRACER_GUID: u64 = 0x02E0_0000_0000_0003;
         let server0 = ManagedServer::spawn_with_options(
             ServerKind::CurrentRust,
             &runtime_dir,
             &SpawnOptions {
                 mod_script: None,
-                seed: Some(1020),
                 enable_lockstep: true,
             },
         )?;
@@ -1081,7 +1065,7 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &game_schemas,
             "b1_hsel2f_0",
         )?;
-        let body_1f = pick_hero_and_settle(&mut c0, TRACER_GUID)?;
+        let body_1f = pick_hero_and_settle(&mut c0, crate::roster::hero_guid("tracer"))?;
         let pos0 = query_actor_pos(dbg0, body_1f).unwrap_or([0.0; 3]);
         c0.disconnect();
         drop(server0);
@@ -1094,7 +1078,6 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &runtime_dir,
             &SpawnOptions {
                 mod_script: Some(lua_2f),
-                seed: Some(1020),
                 enable_lockstep: true,
             },
         )?;
@@ -1105,13 +1088,13 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &game_schemas,
             "b1_hsel2f",
         )?;
-        let body0 = pick_hero_and_settle(&mut client, TRACER_GUID)?;
+        let body0 = pick_hero_and_settle(&mut client, crate::roster::hero_guid("tracer"))?;
         let pos1 = query_actor_pos(dbg, body0).unwrap_or(pos0);
         let at_2f = pos1[1] >= pos0[1] + 2.0;
         let hp_before = active_body_hp(&client).unwrap_or(0.0);
         let _ = client.send_open_or_close_hero_select(true);
         client.pump_ticks(10, 0, 0, 0, 0, 0)?;
-        client.send_pick_hero(SOLDIER_GUID)?;
+        client.send_pick_hero(crate::roster::hero_guid("soldier"))?;
         client.pump_ticks(40, 0, 0, 0, 0, 0)?;
         let body1 = active_body_id(&client);
         let max_hp1 = body1
@@ -1146,14 +1129,11 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
     // Case 11: B1-PR-TARGET-SWAP-01 (PR default target is Tracer, not Reaper)
     // ------------------------------------------------------------------
     if crate::l3_client::case_enabled("B1-PR-TARGET-SWAP-01") {
-        const REAPER_GUID: u64 = 0x02E0_0000_0000_0002;
-        const TRACER_GUID: u64 = 0x02E0_0000_0000_0003;
         let server = ManagedServer::spawn_with_options(
             ServerKind::CurrentRust,
             &runtime_dir,
             &SpawnOptions {
                 mod_script: None,
-                seed: Some(1021),
                 enable_lockstep: true,
             },
         )?;
@@ -1164,7 +1144,7 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &game_schemas,
             "b1_pr_target",
         )?;
-        let my_body = pick_hero_and_settle(&mut client, SOLDIER_GUID)?;
+        let my_body = pick_hero_and_settle(&mut client, crate::roster::hero_guid("soldier"))?;
         let bot_max_hps: Vec<(u32, Option<f64>)> = query_actors(dbg)
             .into_iter()
             .filter(|a| a["entity"].as_u64() != Some(u64::from(my_body)))
@@ -1213,18 +1193,17 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             &runtime_dir,
             &SpawnOptions {
                 mod_script: None,
-                seed: Some(1022),
                 enable_lockstep: true,
             },
         )?;
-        let dbg = server.endpoints.debug_addr.ok_or("missing debug_addr")?;
+        let _dbg = server.endpoints.debug_addr.ok_or("missing debug_addr")?;
         let (_lobby, mut client) = connect_pr(
             &server.endpoints,
             &lobby_schemas,
             &game_schemas,
             "b1_junk_mine",
         )?;
-        let _body = pick_hero_and_settle(&mut client, JUNKRAT_GUID)?;
+        let _body = pick_hero_and_settle(&mut client, crate::roster::hero_guid("junkrat"))?;
         let pitch_down = ((45.0_f64 / 180.0) * 32768.0).round() as i16;
         client.pump_ticks(4, BTN_ABILITY1, 0, 0, 0, pitch_down)?;
         client.pump_ticks(60, 0, 0, 0, 0, pitch_down)?;
@@ -1236,17 +1215,21 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
             .map(|(&id, e)| (id, e.pos.or(e.create_pos)));
         client.pump_ticks(20, 0, 0, 0, 0, pitch_down)?;
         let (mine_seen, drift) = if let Some((id, Some(p0))) = mine_id_pos {
-            let p1 = client
+            match client
                 .telemetry
                 .entities
                 .get(&id)
+                .filter(|e| !e.destroyed)
                 .and_then(|e| e.pos.or(e.create_pos))
-                .unwrap_or(p0);
-            let d = (p1[0] - p0[0]).hypot(p1[1] - p0[1]).hypot(p1[2] - p0[2]);
-            (true, d)
+            {
+                Some(p1) => {
+                    let d = (p1[0] - p0[0]).hypot(p1[1] - p0[1]).hypot(p1[2] - p0[2]);
+                    (true, d)
+                }
+                None => (false, f32::INFINITY),
+            }
         } else {
-            let pets = read_room_pets(dbg);
-            (!pets.is_empty(), 0.0)
+            (false, f32::INFINITY)
         };
         let pass = mirror_ok && pet_ok && mine_seen && drift < 0.05;
         eprintln!(
@@ -1294,9 +1277,13 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
     }
 
     // Write Batch 1 Report
-    let report_path = PathBuf::from(
-        r"C:\Users\dongl\.gemini\antigravity\brain\e45f5f04-724e-40e6-8070-9f3acfb3359b\CONFORMANCE_BATCH1_REPORT.md",
-    );
+    let report_path = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"))
+        .join("CONFORMANCE_UI_AND_MOBILITY_REPORT.md");
+    if let Some(parent) = report_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
     let mut md = String::from(
         "# Batch 0 + Batch 1 Conformance Closed-Loop Report (Current Rust Only)\n\n\
          - **Server**: `C:\\ORPHEUS\\target\\playtest\\orpheus.exe` (`--profile playtest --features \"inspector,lua-mods\"`)\n\

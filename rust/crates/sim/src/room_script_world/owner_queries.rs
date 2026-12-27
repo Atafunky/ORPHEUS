@@ -9,7 +9,6 @@ use super::RoomScriptWorld;
 use crate::{
     commands::Command,
     game_combat::eye_height,
-    game_content::is_junkenstein_mode,
     game_hitscan::{aim_direction, direction_for_angles},
     mover::{VelocityChange, sample_movement_flags},
     script_expr::{AngleQuery, BodyAngle, HealthQuery, SpatialRayHit, VelocityQuery, valid_entity},
@@ -121,6 +120,9 @@ impl RoomScriptWorld<'_> {
         {
             return false;
         }
+        if ops.is_empty() {
+            return true;
+        }
         let mut applied = false;
         for &op in ops {
             applied |=
@@ -170,8 +172,26 @@ impl RoomScriptWorld<'_> {
             forward
         };
         let delta = [dir[0] * distance, 0.0, dir[2] * distance];
-        let _ = duration_secs;
-        let Some(displacement) = SweptDisplacement::new(delta) else {
+        let ticks = if duration_secs.is_finite() && duration_secs > 0.0 {
+            (duration_secs / crate::game_clock::TICK_PERIOD.as_secs_f64())
+                .round()
+                .max(1.0) as u32
+        } else {
+            1
+        };
+        let (first_delta, remainder) = if ticks > 1 {
+            let step_delta = delta.map(|c| c / f64::from(ticks));
+            (
+                step_delta,
+                Some(super::components::BlinkSweepState {
+                    step_delta,
+                    remaining_ticks: ticks - 1,
+                }),
+            )
+        } else {
+            (delta, None)
+        };
+        let Some(displacement) = SweptDisplacement::new(first_delta) else {
             return false;
         };
         let queued =
@@ -179,7 +199,7 @@ impl RoomScriptWorld<'_> {
                 == Some(true);
         if queued {
             if let Some(pose) = self.pose_mut() {
-                pose.blink_sweep = None;
+                pose.blink_sweep = remainder;
             }
         }
         queued
@@ -198,10 +218,10 @@ impl RoomScriptWorld<'_> {
             .vitals_comp()
             .is_some_and(|v| v.vitals.death().is_some());
         let outbox = self.motion_outbox_mut()?;
-        if dead || outbox.scripted_motion.is_some() {
+        if dead || outbox.scripted_motion.len() >= super::components::MAX_SCRIPTED_MOTION_QUEUE {
             return Some(false);
         }
-        outbox.scripted_motion = Some((frame, motion));
+        outbox.scripted_motion.push_back((frame, motion));
         Some(true)
     }
 
@@ -264,7 +284,7 @@ impl RoomScriptWorld<'_> {
         if entity == GAME_MODE_ENTITY {
             return match self.graphs().mode_variables(self.mode()) {
                 Some(_) => Some(true),
-                None if is_junkenstein_mode(self.mode()) => Some(false),
+                None if self.env().has_encounter_mode => Some(false),
                 None => None,
             };
         }
@@ -285,7 +305,12 @@ impl RoomScriptWorld<'_> {
         {
             return Some(true);
         }
-        if self.spatial_frame().is_some() {
+        if self.spatial_frame().is_some()
+            || super::dynamic_definitions::exists(self.world, entity).is_some()
+            || self
+                .tags_mods()
+                .is_some_and(|t| t.bound_projectiles.contains(&entity))
+        {
             return Some(false);
         }
         None
@@ -649,6 +674,9 @@ impl RoomScriptWorld<'_> {
             (2, _) | (_, 1) => 2u64,
             _ => 0u64,
         };
+        let any_mask = filter.get("m_84065FD1").and_then(Json::as_u64).unwrap_or(0);
+        let all_mask = filter.get("m_1E14CCA8").and_then(Json::as_u64).unwrap_or(0);
+        let exclude_mask = filter.get("m_4EA686DB").and_then(Json::as_u64).unwrap_or(0);
         let mut matches = Vec::new();
         for candidate in frame
             .candidates()
@@ -663,6 +691,17 @@ impl RoomScriptWorld<'_> {
                 _ => !excludes_self || candidate.entity != sub.entity,
             })
         {
+            if (any_mask | all_mask | exclude_mask) != 0 {
+                let flags = self
+                    .ecs_entity_filter_flags(site, candidate.entity)
+                    .unwrap_or(crate::match_scene::HERO_BIT);
+                if !((any_mask == 0 || any_mask == 0x3fff_ffff || (flags & any_mask) != 0)
+                    && (flags & all_mask) == all_mask
+                    && (flags & exclude_mask) == 0)
+                {
+                    continue;
+                }
+            }
             let target = frame.actor_target_pose(candidate.entity, candidate.position);
             let distance = target.surface_distance(start, end);
             if distance <= radius
@@ -709,7 +748,9 @@ impl RoomScriptWorld<'_> {
                 (len > 1e-6).then(|| d.map(|a| a / len))
             })
             .unwrap_or_else(|| direction_for_angles(pose.movement.yaw, pose.movement.pitch));
-        let reach = length.filter(|l| l.is_finite() && *l > 0.0).unwrap_or(15.0);
+        let Some(reach) = length.filter(|l| l.is_finite() && *l > 0.0) else {
+            return Some(GenericBeamContact::default());
+        };
         let radius = if radius.is_finite() && radius > 0.0 {
             radius
         } else {

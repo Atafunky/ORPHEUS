@@ -25,7 +25,6 @@ pub(super) struct MovementContacts {
 
 pub(crate) struct MovementContactFrame {
     actors: BTreeMap<u32, (Option<u8>, CapsulePose)>,
-    solid_walls: BTreeMap<u32, CapsulePose>,
     attached: BTreeSet<(u32, u32)>,
 }
 
@@ -41,30 +40,7 @@ impl MovementContactFrame {
         team: u8,
         mut visible: impl FnMut(u32) -> bool,
     ) -> Vec<CapsulePose> {
-        let (walls, actors) = self.separated_blockers_where(source, team, &mut visible);
-        actors.into_iter().chain(walls).collect()
-    }
-
-    pub(crate) fn separated_blockers_where(
-        &self,
-        source: u32,
-        team: u8,
-        mut visible: impl FnMut(u32) -> bool,
-    ) -> (Vec<CapsulePose>, Vec<CapsulePose>) {
-        let solid_walls = self
-            .solid_walls
-            .iter()
-            .filter_map(|(&entity, &pose)| {
-                (entity != source
-                    && !self
-                        .attached
-                        .contains(&(source.min(entity), source.max(entity)))
-                    && visible(entity))
-                .then_some(pose)
-            })
-            .collect();
-        let soft_actors = self
-            .actors
+        self.actors
             .iter()
             .filter_map(|(&entity, &(other_team, pose))| {
                 (entity != source
@@ -75,8 +51,7 @@ impl MovementContactFrame {
                     && visible(entity))
                 .then_some(pose)
             })
-            .collect();
-        (solid_walls, soft_actors)
+            .collect()
     }
 
     pub(crate) fn ally_separation(&self, source: u32, team: u8, pose: CapsulePose) -> [f64; 2] {
@@ -290,12 +265,6 @@ impl RoomSimulation {
         Ok(())
     }
 
-    #[cfg(test)]
-    #[allow(dead_code)] // used by Stage 3/4 combat impulse tests
-    pub(crate) fn take_combat_impulse_trace_for_test(&mut self) -> Vec<(u32, u32, Vec3)> {
-        std::mem::take(&mut self.services_mut().combat_impulse_trace)
-    }
-
     pub(crate) fn enable_movement_contacts(
         &mut self,
         free_for_all: bool,
@@ -365,7 +334,9 @@ impl RoomSimulation {
             if bot.dead || state.vitals.death().is_some() {
                 continue;
             }
-            let settings = contacts.movers.for_body(Some(bot.spawn.body));
+            let Some(settings) = contacts.movers.for_body(bot.spawn.body) else {
+                continue;
+            };
             let enabled = state
                 .enemy
                 .as_ref()
@@ -395,27 +366,13 @@ impl RoomSimulation {
                 actors.insert(wire, (team(state.team), state.mover.contact_capsule()));
             }
         }
-        // Solid blocking world structures (e.g. Mei Ice Wall pillars): stored
-        // separately from hostile character capsules so both allies and enemies
-        // are hard-blocked AND can stand on top of them.
-        let mut solid_walls = BTreeMap::new();
-        for (wire, pose) in self.solid_wall_capsules() {
-            solid_walls.insert(wire, pose);
-        }
         let attached = self
             .attached_bodies()
             .into_iter()
             .map(|(a, b, _)| (a.min(b), a.max(b)))
             .collect();
         if let Some(contacts) = &mut self.spatial_mut().movement_contacts {
-            contacts.frame = Some((
-                tick,
-                Arc::new(MovementContactFrame {
-                    actors,
-                    solid_walls,
-                    attached,
-                }),
-            ));
+            contacts.frame = Some((tick, Arc::new(MovementContactFrame { actors, attached })));
             contacts.captured_player_count = player_count;
             contacts.refresh_for_peer = false;
         }

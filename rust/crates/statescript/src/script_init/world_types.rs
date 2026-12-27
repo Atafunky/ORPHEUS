@@ -11,6 +11,31 @@ use crate::{
     script_wire::{Value, Variables},
 };
 
+/// Evaluated operands for a scripted physics explosion.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PhysicsExplosion {
+    pub center: [f64; 3],
+    pub radius: f64,
+    pub direction: Option<[f64; 3]>,
+    /// The authored `m_6EFD110C` term.
+    pub strength: f64,
+    /// The authored `m_65438EEB` term.
+    pub impulse: f64,
+}
+
+#[derive(Default)]
+pub struct EmptyWorld;
+
+impl super::world::World for EmptyWorld {
+    fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
+        None
+    }
+
+    fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
+        None
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Site {
     pub entity: u32,

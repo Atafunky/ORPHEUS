@@ -287,6 +287,7 @@ pub fn player_entity_variables(body: &Body, health: f64, maximum_health: f64) ->
 }
 
 mod component_events;
+mod component_host;
 mod component_ops;
 mod physics_contact;
 pub use physics_contact::PhysicsContact;
@@ -568,6 +569,24 @@ impl Component {
     /// client does not predict locally (and therefore needs an owner correction
     /// window and 62.5 Hz streaming while active).
     ///
+    /// Whether an active `STU_C537444C` ball-roll state is running on this component.
+    pub fn is_ball_roll_active(&self) -> bool {
+        let Some(snapshot) = self.snapshot() else {
+            return false;
+        };
+        snapshot.instances.values().any(|instance| {
+            let Some(graph) = self.graphs.graph(instance.graph) else {
+                return false;
+            };
+            instance.states.iter().any(|(&raw, state)| {
+                state.active
+                    && graph
+                        .state(usize::from(raw))
+                        .is_some_and(|node| node.class == "STU_C537444C")
+            })
+        })
+    }
+
     /// Structural retail criteria (no hero/graph GUID hardcoding):
     /// 1. Any active `server_only` `STU_316CFEF2` movement modifier state.
     /// 2. Any active `STU_4773DA56` server-driven direction/dash state.

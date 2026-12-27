@@ -421,9 +421,15 @@ impl RoomSimulation {
                                 .source_body
                                 .is_some_and(|source| source.generation == entity.to_bits())
                     }) {
-                        let _ = runtime.receive_authored_hit_feedback(event, &context, variant);
+                        if let Err(error) =
+                            runtime.receive_authored_hit_feedback(event, &context, variant)
+                        {
+                            eprintln!("hit feedback {entity:?}: {error}");
+                        }
                     }
-                    let _ = runtime.receive_host_event(event, context);
+                    if let Err(error) = runtime.receive_host_event(event, context) {
+                        eprintln!("host event {entity:?}: {error}");
+                    }
                 }
             }
         } else if let Some(mut state) = self.world.get_mut::<BotState>(entity) {
@@ -433,10 +439,13 @@ impl RoomSimulation {
                     .as_mut()
                     .filter(|enemy| enemy.fault.is_none() && !enemy.scripts.retirement_requested)
                 {
-                    let _ = enemy
+                    if let Err(error) = enemy
                         .scripts
                         .body
-                        .queue_host_event_with_context(event, context);
+                        .queue_host_event_with_context(event, context)
+                    {
+                        eprintln!("enemy host event {entity:?}: {error}");
+                    }
                 } else if let Some(stock) = state.stock_script.as_mut() {
                     stock.receive_host_event(event, context);
                 }
@@ -527,12 +536,12 @@ mod tests {
             "index":121,"items":2,"fields":{},"containers":{},"unknown_nodes":[],
             "header":{"m_nodesBitCount":2,"m_statesBitCount":2,
                 "m_remoteSyncNodesBitCount":2,"m_syncVarsBitCount":2},
-            "states":[0],"entries":[1],"remote":[],"sync_vars":[],
+            "states":[0],"entries":[1],"remote":[],"sync_vars":[[1606,0,0],[1900,0,0]],
             "nodes":[
                 {"pos":0,"rid":0,"uid":0,"remote":-1,"state":0,"client_only":false,
-                    "server_only":true,"class":"STUStatescriptStateModifyHealth",
-                    "fields":{"m_2BBEEAB8":1,"m_ADEB6E05":0,
-                        "m_modifyHealth":{"m_amount":input["requested_per_second"]}}},
+                    "server_only":false,"class":"STUStatescriptStateModifyHealth",
+                    "fields":{"m_2BBEEAB8":1,"m_ADEB6E05":0,"m_7B2B3F5C":1,
+                        "m_modifyHealth":{"m_93CDFD2F":0,"m_loadout":1,"m_amount":input["requested_per_second"]}}},
                 {"pos":1,"rid":1,"uid":1,"remote":-1,"state":null,"client_only":false,
                     "server_only":true,"class":"STUStatescriptEntry",
                     "fields":{"m_outPlug":{"$":"Plug","links":[[0,"m_beginPlug"]]}}}
@@ -541,6 +550,12 @@ mod tests {
         let bundle = json!({
             "version":1,"graphs":[fixture["input"]["ai"]["listener_graph"],effect],
             "bodies":{},"missing":[],
+            "mode_scripts":{
+                format!("0x{JUNKENSTEIN_REVENGE:016X}"):{
+                    "pve":true,"scripted_loading":false,
+                    "teams":{"0":{"body":"0x0580000000000079"}}
+                }
+            },
             "junkenstein":{
                 "pairs":{"0x02E0000000000901":{"body":"0x0400000000000902",
                     "controller":"0x0400000000000903"}},
@@ -761,7 +776,20 @@ mod tests {
             Arc::clone(&ground),
             crate::script_graph::RoomSpatialNeeds::EntityFacts,
         );
-        let movers = MoverCatalog::default();
+        let movers = MoverCatalog::with_entries([
+            (
+                crate::mover_settings::SOLDIER_BODY,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0400_0000_0000_1403,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+            (
+                0x0000_0000_0000_0002,
+                crate::mover_settings::MoverSettings::default(),
+            ),
+        ]);
         let queries = BotQueries::new(false, &movers, &ground, None);
 
         let dealer = Death {

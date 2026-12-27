@@ -45,11 +45,7 @@ impl VelocityChange {
         }
     }
 
-    /// Apply this edit and report a positive launch that should leave the ground.
-    pub fn apply(self, velocity: &mut [f64; 3]) -> bool {
-        self.apply_with_jump(velocity, 6.0)
-    }
-
+    /// Apply this edit with the active mover's `jump_speed` and report a positive launch that should leave the ground.
     pub fn apply_with_jump(self, velocity: &mut [f64; 3], jump_speed: f64) -> bool {
         match self {
             Self::Delta(delta) => {
@@ -59,7 +55,7 @@ impl VelocityChange {
             }
             Self::Impulse(delta) => {
                 let mut next = *velocity;
-                Self::Delta(delta).apply(&mut next);
+                Self::Delta(delta).apply_with_jump(&mut next, jump_speed);
                 if next.iter().all(|axis| axis.is_finite()) {
                     *velocity = next;
                     return delta[1] > 0.0 && next[1] > 0.0;
@@ -76,7 +72,7 @@ impl VelocityChange {
             Self::VerticalImpulse { vertical, delta } => {
                 let mut next = *velocity;
                 next[1] = vertical;
-                Self::Delta(delta).apply(&mut next);
+                Self::Delta(delta).apply_with_jump(&mut next, jump_speed);
                 if next.iter().all(|axis| axis.is_finite()) {
                     *velocity = next;
                     return next[1] > 0.0;
@@ -141,7 +137,7 @@ impl VelocityChange {
                     }
                 }
                 VelocityAxis::Horizontal => {
-                    Self::HorizontalCap(max).apply(velocity);
+                    Self::HorizontalCap(max).apply_with_jump(velocity, jump_speed);
                 }
                 VelocityAxis::Vertical => {
                     if velocity[1].abs() > max {

@@ -1090,17 +1090,18 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::RayCast
             | StateKind::EntityAttach { .. }
             | StateKind::ModifierControl { .. }
-            | StateKind::KinematicsControl { .. }
+            | StateKind::FreeFlight
+            | StateKind::WallCollisionDetector
+            | StateKind::DirectionalDash
+            | StateKind::SurfaceTargetControl
+            | StateKind::MotionCurveControl
             | StateKind::CameraOrbit(_)
+            | StateKind::YawSteer(_)
             | StateKind::PlacementCast { .. }
             | StateKind::TeleportEffect
             | StateKind::ProximityTrigger { .. }
             | StateKind::EntityStatus { .. }
-            | StateKind::UxPresenter
             | StateKind::SyncVars
-            | StateKind::HeroOverride
-            | StateKind::AiTactic
-            | StateKind::FieldDrivenState
             | StateKind::FilterArray
             | StateKind::Shockwave { .. }
             | StateKind::PlacementSelector { .. }
@@ -1108,7 +1109,6 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::ShieldRecharge
             | StateKind::NamedShieldDecay
             | StateKind::ExplosionContact
-            | StateKind::DeadeyeEffects
             | StateKind::GroundRay
             | StateKind::WitchStaffEffect
             | StateKind::WitchStaffHealing
@@ -1138,6 +1138,7 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::Switch { .. }
             | StateKind::ActiveQuery
             | StateKind::Defer
+            | StateKind::PhaseScript
             | StateKind::GamePadVibration,
             Some("none"),
         ) if codec.empty() => StatePayload::new(),
@@ -1181,7 +1182,7 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::OutgoingDamageFilter { .. }
             | StateKind::ModifierControl { .. }
             | StateKind::RollMovementParameter,
-            Some("link"),
+            Some("link" | "linked_target"),
         )
         | (StateKind::Registered { .. }, Some("link" | "linked_target")) => StatePayload::new(),
         (StateKind::MessageIdle | StateKind::BossPauseReceiver { .. }, Some("message")) => {
@@ -1281,10 +1282,9 @@ fn state_payload(state: &State, codec: &Codec, now_ms: u64) -> Option<StatePaylo
             | StateKind::PlacementCast { .. },
             Some("none+u8"),
         )
-        | (
-            StateKind::SyncVars | StateKind::FieldDrivenState | StateKind::Plain,
-            Some("none+u16" | "63B7ADFD" | "239B1E64"),
-        ) => StatePayload::new(),
+        | (StateKind::SyncVars | StateKind::Plain, Some("none+u16" | "63B7ADFD" | "239B1E64")) => {
+            StatePayload::new()
+        }
         (StateKind::Plain | StateKind::Grapple, Some("start")) => StatePayload::from([(
             "start".into(),
             Value::Integer(i64::try_from(state.start_ms).ok()?),

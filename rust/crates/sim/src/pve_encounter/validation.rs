@@ -1,23 +1,53 @@
-//! Explicit local startup settings for the requested Normal Cassidy acceptance runs.
+//! Explicit local startup settings for Junkenstein encounter acceptance runs.
 
 use std::{fs::File, io, path::Path};
 
+use orpheus_core::HeroGuid;
 use serde::Deserialize;
 
-use crate::{game_content::JunkensteinCard, game_heroes::CASSIDY};
+use crate::game_content::JunkensteinCard;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JunkensteinValidation {
     #[serde(default)]
-    pub invulnerable_cassidy: bool,
+    pub protected_hero: Option<HeroGuid>,
     pub gate_capacity: Option<f64>,
 }
 
 impl JunkensteinValidation {
     pub fn load(path: &Path) -> io::Result<Self> {
-        let settings: Self = serde_json::from_reader(File::open(path)?)
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Raw {
+            #[serde(default)]
+            protected_hero: Option<String>,
+            gate_capacity: Option<f64>,
+        }
+        let raw: Raw = serde_json::from_reader(std::io::BufReader::new(File::open(path)?))
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        let protected_hero = match raw.protected_hero {
+            Some(text) => {
+                let guid = HeroGuid::parse(&text).ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("validation protected_hero must be a valid hero GUID: {text:?}"),
+                    )
+                })?;
+                if (guid.raw() >> 48) != 0x02E0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("validation protected_hero must use hero GUID type 0x02E0: {guid}"),
+                    ));
+                }
+                Some(guid)
+            }
+            None => None,
+        };
+        let settings = Self {
+            protected_hero,
+            gate_capacity: raw.gate_capacity,
+        };
         if settings.gate_capacity.is_some_and(|value| {
             let value = value as f32;
             !value.is_finite() || value <= 0.0
@@ -35,11 +65,11 @@ impl JunkensteinValidation {
     }
 
     pub fn protects(self, hero: Option<u64>) -> bool {
-        self.invulnerable_cassidy && hero == Some(CASSIDY)
+        self.protected_hero.is_some() && self.protected_hero.map(HeroGuid::raw) == hero
     }
 
     pub fn protected_hero(self) -> Option<u64> {
-        self.invulnerable_cassidy.then_some(CASSIDY)
+        self.protected_hero.map(HeroGuid::raw)
     }
 }
 

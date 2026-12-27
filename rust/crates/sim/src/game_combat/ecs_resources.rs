@@ -202,6 +202,8 @@ pub(super) struct RoomServicesResource {
     pub(super) interactive_prop_floor_y: f64,
     pub(super) pvp_objective: Option<PvpObjectiveRuntime>,
     pub(super) payload_contacts: Option<PayloadContacts>,
+    pub(super) base_contacts: Option<Arc<crate::contact_world::ContactWorld>>,
+    pub(super) dynamic_wall_contacts: Option<super::deployables::barriers::DynamicWallContacts>,
     pub(super) pvp_hud_room_managed: bool,
     pub(super) pvp_completion_emitted: bool,
     pub(super) pending_match_winner: Option<u8>,

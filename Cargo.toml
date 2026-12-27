@@ -206,9 +206,14 @@ log = "0.4.35"
 
 [profile.dev]
 debug = false
+incremental = true
 
 [profile.test]
 debug = false
+incremental = true
+
+[profile.release]
+incremental = true
 
 [profile.dev.package."*"]
 opt-level = 2

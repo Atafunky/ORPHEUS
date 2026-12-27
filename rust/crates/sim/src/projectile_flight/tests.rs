@@ -15,6 +15,7 @@ fn helix() -> ProjectileBallistics {
         speed: 50.0,
         lifetime: 2.0,
         max_distance: None,
+        sticks_on_impact: false,
         terrain_rebound: None,
         terrain_radius: 0.0,
         radius: 0.0,
@@ -410,7 +411,16 @@ fn authored_terrain_hull_contacts_early_without_widening_blast_visibility() {
     let ids = Default::default();
     let ground = CollisionScene::movement_probe(&cache, &ids).unwrap();
     let contacts = std::sync::Arc::new(ContactWorld::from_movement_cache(cache, &ids).unwrap());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, Some(&contacts));
     let mut fields = serde_json::json!({
         "m_projectileSpeed": input["speed"],
@@ -1078,13 +1088,14 @@ fn tether_slow_speed_and_effect_pool_consumption() {
 fn remote_sticky_mine_allows_zero_direct_and_parks_cleanly() {
     let mut ballistics = helix();
     ballistics.blast = None;
+    ballistics.sticks_on_impact = true;
     ballistics.direct = Some(HitDefinition {
         amount: 0.0,
         ..ballistics.direct.unwrap()
     });
     let mut flight =
         ProjectileFlight::new(ballistics, [0.0, 2.0, 0.0], [0.0, 0.0, 1.0], Some(0)).unwrap();
-    assert!(flight.is_remote_sticky_mine());
+    assert!(flight.sticks_on_impact());
     assert!(!flight.is_parked());
 
     let anchor = [1.5, 0.25, -3.0];
@@ -1093,13 +1104,14 @@ fn remote_sticky_mine_allows_zero_direct_and_parks_cleanly() {
     assert_eq!(flight.position, anchor);
     assert_eq!(flight.velocity, [0.0; 3]);
 
-    let mut damaging = helix();
-    damaging.blast = None;
-    damaging.direct = Some(HitDefinition {
+    let mut non_sticky = helix();
+    non_sticky.blast = None;
+    non_sticky.sticks_on_impact = false;
+    non_sticky.direct = Some(HitDefinition {
         amount: 25.0,
-        ..damaging.direct.unwrap()
+        ..non_sticky.direct.unwrap()
     });
     let non_mine =
-        ProjectileFlight::new(damaging, [0.0, 2.0, 0.0], [0.0, 0.0, 1.0], Some(0)).unwrap();
-    assert!(!non_mine.is_remote_sticky_mine());
+        ProjectileFlight::new(non_sticky, [0.0, 2.0, 0.0], [0.0, 0.0, 1.0], Some(0)).unwrap();
+    assert!(!non_mine.sticks_on_impact());
 }

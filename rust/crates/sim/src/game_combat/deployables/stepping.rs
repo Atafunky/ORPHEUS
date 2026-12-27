@@ -1,6 +1,65 @@
 use super::*;
 
 impl RoomSimulation {
+    pub(in crate::game_combat) fn despawn_room_pet(&mut self, pet_id: u32) {
+        let mut stack = vec![pet_id];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(current) = stack.pop() {
+            if !seen.insert(current) {
+                continue;
+            }
+            let info = self
+                .actors_index()
+                .pet_entities
+                .get(&current)
+                .and_then(|&e| self.world.get::<RoomPet>(e))
+                .map(|p| {
+                    (
+                        p.owner,
+                        p.definition,
+                        p.attach,
+                        p.solid_wall,
+                        p.receiver.is_some(),
+                    )
+                });
+            let children: Vec<u32> = self
+                .iter_pets()
+                .filter(|(id, p)| {
+                    p.parent_pet == Some(current)
+                        || p.owner == current
+                        || info.is_some_and(|(o, d, a, s, r)| {
+                            *id != current
+                                && a.is_none()
+                                && !s
+                                && !r
+                                && p.attach.is_none()
+                                && !p.solid_wall
+                                && p.receiver.is_none()
+                                && p.owner == o
+                                && p.definition == d
+                        })
+                })
+                .map(|(id, _)| id)
+                .collect();
+            stack.extend(children);
+            let child_deployables: Vec<u32> = self
+                .iter_deployables()
+                .filter(|(_, d)| d.owner == current)
+                .map(|(id, _)| id)
+                .collect();
+            for dep_id in child_deployables {
+                if self.remove_deployable_entity(dep_id).is_some() {
+                    Arc::make_mut(&mut self.actors_index_mut().retired_entity_ids).insert(dep_id);
+                    self.events_mut().retired_enemies.push(dep_id);
+                }
+            }
+            if self.remove_pet_entity(current).is_some() {
+                Arc::make_mut(&mut self.actors_index_mut().retired_entity_ids).insert(current);
+                self.events_mut().retired_enemies.push(current);
+            }
+        }
+    }
+
     /// Step generic room-authoritative deployable & lifecycle mechanics each tick:
     /// - Mercy Resurrect soul anchor expiry
     /// - Echo Duplicate expiry revert
@@ -36,7 +95,7 @@ impl RoomSimulation {
             .collect();
         for owner in expired_dups {
             if let Some(dup) = self.remove_active_duplicate(owner) {
-                self.finish_echo_duplicate_revert(owner, dup, tick);
+                self.finish_body_duplicate_revert(owner, dup, tick);
             }
         }
 
@@ -186,6 +245,18 @@ impl RoomSimulation {
                 .iter()
                 .map(|(&w, &e)| (w, e))
                 .collect();
+            let pet_cc_disabled: std::collections::HashSet<u32> = pet_pairs
+                .iter()
+                .filter_map(|&(w, _)| {
+                    self.actor_status(w)
+                        .is_some_and(|s| {
+                            s.sleep_until.is_some_and(|t| t > tick)
+                                || s.stunned_until.is_some_and(|t| t > tick)
+                                || s.hacked_until.is_some_and(|t| t > tick)
+                        })
+                        .then_some(w)
+                })
+                .collect();
             for (pet_wire, pet_entity) in pet_pairs {
                 let Some(mut pet) = self.world.get_mut::<RoomPet>(pet_entity) else {
                     continue;
@@ -204,6 +275,10 @@ impl RoomSimulation {
                 let is_bob = max_hp >= 800.0;
                 let is_turret = (180.0..=300.0).contains(&max_hp) && pet.component.is_none();
                 if !is_bob && !is_turret {
+                    continue;
+                }
+                if pet_cc_disabled.contains(&pet_wire) {
+                    pet.charge_ticks = 0;
                     continue;
                 }
                 if is_bob && pet.charge_ticks > 0 {
@@ -376,7 +451,9 @@ impl RoomSimulation {
         if !valid_body {
             return;
         }
-        self.start_echo_duplicate(owner, original_body, tick);
+        if !self.start_body_duplicate(owner, original_body, tick) {
+            return;
+        }
         self.insert_pending_duplicate_revert(owner, target_body);
     }
 
@@ -410,8 +487,7 @@ impl RoomSimulation {
         Some(anchor)
     }
 
-    /// Begin a Mercy Resurrect channel (5.0m initiate, 7.0m tether break, anti-reuse anchor consumed).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// Begin a Mercy Resurrect channel (5.0m initiate, 7.0m tether break).
     pub(in crate::game_combat) fn begin_resurrect_channel(
         &mut self,
         healer_wire: u32,
@@ -420,7 +496,13 @@ impl RoomSimulation {
         tick: u32,
         duration_ticks: u32,
     ) -> bool {
-        let Some((anchor_entity, anchor)) = self
+        if self.world.iter_entities().any(|e| {
+            e.get::<crate::game_combat::ecs_components::ResurrectChannelComponent>()
+                .is_some_and(|c| c.healer == healer_wire)
+        }) {
+            return false;
+        }
+        let Some((_anchor_entity, anchor)) = self
             .world
             .iter_entities()
             .filter_map(|e| {
@@ -438,8 +520,6 @@ impl RoomSimulation {
         else {
             return false;
         };
-        // Consume the soul anchor immediately so it cannot be reused by another attempt.
-        let _ = self.world.despawn(anchor_entity);
         self.world.spawn(
             crate::game_combat::ecs_components::ResurrectChannelComponent {
                 healer: healer_wire,
@@ -520,73 +600,66 @@ impl RoomSimulation {
                 }
             }
         } else {
-            self.schedule_player_respawn(anchor.body, now);
+            self.schedule_player_resurrect(anchor.body, anchor.position, now);
+        }
+        let stale: Vec<Entity> = self
+            .world
+            .iter_entities()
+            .filter_map(|e| {
+                let a = e.get::<SoulAnchorComponent>()?;
+                (a.body == anchor.body && a.bot == anchor.bot).then_some(e.id())
+            })
+            .collect();
+        for entity in stale {
+            let _ = self.world.despawn(entity);
         }
     }
 
-    /// Register an active Echo Duplicate transform (duration from authored `STUStatescriptStateWait`
-    /// or 15s default in headless unit fixtures without a graph bundle).
-    pub(in crate::game_combat) fn start_echo_duplicate(
+    /// Register an active body transform (duplicate) strictly from the
+    /// original body's authored StateScript transform contract and live vitals.
+    /// Returns `false` if the graph contract or live player vitals are absent.
+    pub(in crate::game_combat) fn start_body_duplicate(
         &mut self,
         owner: u32,
         original_body: u64,
         tick: u32,
-    ) {
-        let duration = self
-            .deployable_graphs()
-            .and_then(|(graphs, _)| {
-                let body = graphs.bodies().get(&original_body)?;
-                for binding in &body.graphs {
-                    let Some(graph) = binding.graph.and_then(|gid| graphs.graph(gid)) else {
-                        continue;
-                    };
-                    if !graph
-                        .nodes
-                        .iter()
-                        .any(|n| n.class == "STUStatescriptStateCreateEntity")
-                    {
-                        continue;
-                    }
-                    for node in &graph.nodes {
-                        if node.class == "STUStatescriptStateWait" {
-                            if let Some(secs) = node
-                                .field("m_timeout")
-                                .and_then(|v| script_expr::evaluate(v, &mut EmptyContext).ok())
-                                .and_then(|v| match v {
-                                    Value::Float(f) if f.is_finite() && f >= 5.0 => Some(f),
-                                    Value::Integer(i) if i >= 5 => Some(i as f64),
-                                    _ => None,
-                                })
-                            {
-                                return Some(
-                                    (secs * 1000.0 / crate::script_runtime::FRAME_MS as f64).ceil()
-                                        as u32,
-                                );
-                            }
-                        }
-                    }
-                }
-                None
-            })
-            .unwrap_or(62 * 15);
-        let pre_duplicate_hp = self
+    ) -> bool {
+        let Some((graphs, _)) = self.deployable_graphs() else {
+            return false;
+        };
+        let Some(contract) =
+            duplicate::DuplicateTransformContract::from_body(&graphs, original_body)
+        else {
+            return false;
+        };
+        let Some((pre_duplicate_hp, pre_duplicate_max_hp)) = self
             .player_body_by_owner(owner)
-            .and_then(|s| s.vitals().map(|v| v.total()))
-            .unwrap_or(200.0);
+            .and_then(|s| s.vitals().map(|v| (v.total(), v.maximum())))
+        else {
+            return false;
+        };
+        let revert_floor_hp = contract
+            .revert_hp_floor_ratio
+            .map(|r| pre_duplicate_hp.max(pre_duplicate_max_hp * r))
+            .or(Some(pre_duplicate_hp));
         if let Some(state) = self.player_body_by_owner_mut(owner) {
             if let Some(rt) = state.runtime.as_deref_mut() {
-                rt.set_ult_charge_scale(5.5);
+                rt.set_ult_charge_scale(contract.ult_charge_scale);
             }
         }
-        self.insert_active_duplicate(
+        self.insert_active_duplicate(DuplicateStateComponent {
             owner,
             original_body,
-            tick.saturating_add(duration),
+            expires_tick: tick.saturating_add(contract.duration_ticks),
             pre_duplicate_hp,
-        );
+            ult_charge_scale: contract.ult_charge_scale,
+            revert_floor_hp,
+            revert_invuln_ticks: contract.revert_invuln_ticks,
+        });
+        true
     }
 
-    pub(in crate::game_combat) fn finish_echo_duplicate_revert(
+    pub(in crate::game_combat) fn finish_body_duplicate_revert(
         &mut self,
         owner: u32,
         dup: DuplicateStateComponent,
@@ -596,10 +669,11 @@ impl RoomSimulation {
             if let Some(rt) = state.runtime.as_deref_mut() {
                 rt.set_ult_charge_scale(1.0);
             }
-            let floor_hp = dup.pre_duplicate_hp.max(100.0);
-            if let Some(cur) = state.vitals().map(|v| v.total()) {
-                if cur < floor_hp {
-                    let _ = state.heal(floor_hp - cur);
+            if let Some(floor_hp) = dup.revert_floor_hp {
+                if let Some(cur) = state.vitals().map(|v| v.total()) {
+                    if cur < floor_hp {
+                        let _ = state.heal(floor_hp - cur);
+                    }
                 }
             }
             Some(state.id.entity)
@@ -607,15 +681,65 @@ impl RoomSimulation {
             None
         };
         if let Some(wire) = player_wire {
-            let until = tick.saturating_add(30);
-            if let Some(mut entry) = self.actor_status_mut(wire) {
+            if dup.revert_invuln_ticks > 0 {
+                let until = tick.saturating_add(dup.revert_invuln_ticks);
+                if let Some(mut entry) = self.actor_status_mut(wire) {
+                    entry.invulnerable_until =
+                        Some(entry.invulnerable_until.map_or(until, |c| c.max(until)));
+                }
+            }
+        }
+        self.insert_pending_duplicate_revert_with_hp(
+            owner,
+            dup.original_body,
+            dup.revert_floor_hp,
+            dup.revert_invuln_ticks,
+        );
+    }
+
+    pub(crate) fn apply_pending_duplicate_revert(
+        &mut self,
+        body_id: crate::game_replication::BodyId,
+        pending: crate::game_combat::PendingDuplicateRevertComponent,
+        tick: u32,
+    ) {
+        if let Some(state) = self.player_body_mut(body_id) {
+            if let Some(floor_hp) = pending.revert_floor_hp {
+                if let Some(cur) = state.vitals().map(|v| v.total()) {
+                    if cur < floor_hp {
+                        let _ = state.heal(floor_hp - cur);
+                    }
+                }
+            }
+            if let Some(rt) = state.runtime.as_deref_mut() {
+                rt.set_ult_charge_scale(1.0);
+            }
+        }
+        if pending.revert_invuln_ticks > 0 {
+            let until = tick.saturating_add(pending.revert_invuln_ticks);
+            if let Some(mut entry) = self.actor_status_mut(body_id.entity) {
                 entry.invulnerable_until =
                     Some(entry.invulnerable_until.map_or(until, |c| c.max(until)));
             }
         }
-        self.insert_pending_duplicate_revert(owner, dup.original_body);
     }
 
+    pub(crate) fn take_pending_duplicate_revert_entry(
+        &mut self,
+        owner: u32,
+    ) -> Option<crate::game_combat::PendingDuplicateRevertComponent> {
+        self.remove_pending_duplicate_revert_entry(owner)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_pending_duplicate_revert_with_hp(
+        &mut self,
+        owner: u32,
+    ) -> Option<(u64, Option<f64>)> {
+        self.remove_pending_duplicate_revert_with_hp(owner)
+    }
+
+    #[cfg(test)]
     pub(crate) fn take_pending_duplicate_revert(&mut self, owner: u32) -> Option<u64> {
         self.remove_pending_duplicate_revert(owner)
     }

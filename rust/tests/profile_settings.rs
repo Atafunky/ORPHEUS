@@ -92,25 +92,7 @@ fn settings_cases_survive_save_and_reload() {
             "{name}: saved settings mismatch"
         );
 
-        let mut built = settings(&schemas, &reloaded).unwrap();
-        // This cross-language fixture pins the older Python baseline. The
-        // newer gameplay defaults have their own contract below.
-        for empty_block in [0x78u32, 0x120u32] {
-            let key = format!("+0x{empty_block:X}");
-            if !reloaded.settings.contains_key(&key) {
-                built.insert(empty_block, Value::Struct(Default::default()));
-            }
-        }
-        if reloaded
-            .settings
-            .get("+0x120")
-            .and_then(|v| v.get("+0x4"))
-            .is_none()
-        {
-            if let Some(Value::Struct(block)) = built.get_mut(&0x120) {
-                block.remove(&4);
-            }
-        }
+        let built = settings(&schemas, &reloaded).unwrap();
         let actual_20802 = Json::Object(fields_to_json(&built).unwrap());
         assert_eq!(
             actual_20802, expected["message_20802"],

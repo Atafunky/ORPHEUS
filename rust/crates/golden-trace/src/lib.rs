@@ -2,6 +2,7 @@
 //! Only validated semantic field values are retained for optional local diagnostics.
 
 #![forbid(unsafe_code)]
+#![warn(clippy::let_underscore_must_use)]
 
 mod reader;
 mod schema;
@@ -14,7 +15,7 @@ use reader::Stream;
 use schema::HEADER;
 use serde_json::Value;
 
-type Invalid<T> = Result<T, &'static str>;
+type Invalid<T> = Result<T, std::borrow::Cow<'static, str>>;
 
 #[derive(Debug, PartialEq)]
 pub struct Difference {
@@ -30,7 +31,7 @@ pub struct Difference {
 pub struct TraceError {
     side: &'static str,
     line: u32,
-    reason: &'static str,
+    reason: std::borrow::Cow<'static, str>,
 }
 
 impl fmt::Display for TraceError {
@@ -42,7 +43,11 @@ impl fmt::Display for TraceError {
 impl std::error::Error for TraceError {}
 
 fn require(ok: bool, reason: &'static str) -> Invalid<()> {
-    if ok { Ok(()) } else { Err(reason) }
+    if ok {
+        Ok(())
+    } else {
+        Err(std::borrow::Cow::Borrowed(reason))
+    }
 }
 
 #[derive(Debug)]
@@ -187,12 +192,111 @@ const RNG_SETUP_FIELDS: &[&str] = &[
     "setup.player_vm_random_model",
 ];
 
+/// Declarative trace profile descriptor replacing hardcoded `soldier-range-v1` constants.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SlotSpec {
+    pub name: String,
+    pub fields: Vec<String>,
+}
+
+/// Declarative header and slot schema for trace validation and comparison.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TraceProfile {
+    pub profile: String,
+    pub build: u64,
+    pub scenario: String,
+    pub slots: Vec<SlotSpec>,
+    pub input_slot: usize,
+}
+
+impl TraceProfile {
+    /// Parse a declarative profile descriptor from JSON.
+    pub fn from_json(text: &str) -> Result<Self, &'static str> {
+        let v: Value = serde_json::from_str(text).map_err(|_| "invalid profile JSON")?;
+        let profile = v["profile"]
+            .as_str()
+            .ok_or("missing profile name")?
+            .to_owned();
+        let build = v["build"].as_u64().ok_or("missing build number")?;
+        let scenario = v["scenario"]
+            .as_str()
+            .ok_or("missing scenario name")?
+            .to_owned();
+        let input_slot = v["input_slot"].as_u64().ok_or("missing input_slot")? as usize;
+        let raw_slots = v["slots"].as_array().ok_or("missing slots array")?;
+        let mut slots = Vec::with_capacity(raw_slots.len());
+        for s in raw_slots {
+            let name = s["name"].as_str().ok_or("missing slot name")?.to_owned();
+            let fields = s["fields"]
+                .as_array()
+                .ok_or("missing slot fields")?
+                .iter()
+                .map(|f| f.as_str().ok_or("non-string field name").map(str::to_owned))
+                .collect::<Result<Vec<_>, _>>()?;
+            slots.push(SlotSpec { name, fields });
+        }
+        if slots.is_empty() || input_slot >= slots.len() {
+            return Err("invalid slots or input_slot");
+        }
+        Ok(Self {
+            profile,
+            build,
+            scenario,
+            slots,
+            input_slot,
+        })
+    }
+
+    /// Built-in descriptor for the existing `soldier-range-v1` recordings.
+    pub fn soldier_range_v1() -> Self {
+        Self {
+            profile: "soldier-range-v1".into(),
+            build: 104319,
+            scenario: "soldier-range".into(),
+            slots: vec![
+                SlotSpec {
+                    name: "bot/0".into(),
+                    fields: ["alive", "health_bits", "position_bits"]
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect(),
+                },
+                SlotSpec {
+                    name: "player/0".into(),
+                    fields: [
+                        "accepted_frame",
+                        "aim",
+                        "alive",
+                        "ammo",
+                        "health_bits",
+                        "position_bits",
+                        "reloading",
+                    ]
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+                },
+            ],
+            input_slot: 1,
+        }
+    }
+}
+
 /// Validate both complete traces (including all checksums) before exposing the first semantic difference.
 pub fn compare_bound<R: BufRead, S: BufRead>(
     reference: R,
     candidate: S,
 ) -> Result<Comparison, TraceError> {
-    compare_traces(reference, candidate, false).map(|(comparison, _)| comparison)
+    compare_bound_with_profile(reference, candidate, &TraceProfile::soldier_range_v1())
+}
+
+/// Validate both complete traces against an explicit declarative [`TraceProfile`].
+pub fn compare_bound_with_profile<R: BufRead, S: BufRead>(
+    reference: R,
+    candidate: S,
+    profile: &TraceProfile,
+) -> Result<Comparison, TraceError> {
+    compare_traces(reference, candidate, false, profile).map(|(comparison, _)| comparison)
 }
 
 /// Also inspect recorded ticks when the only incompatibilities are RNG setup fields.
@@ -201,16 +305,22 @@ pub fn compare_with_rng_setup_diagnostic<R: BufRead, S: BufRead>(
     reference: R,
     candidate: S,
 ) -> Result<(Comparison, Option<RngSetupDiagnostic>), TraceError> {
-    compare_traces(reference, candidate, true)
+    compare_traces(
+        reference,
+        candidate,
+        true,
+        &TraceProfile::soldier_range_v1(),
+    )
 }
 
 fn compare_traces<R: BufRead, S: BufRead>(
     reference: R,
     candidate: S,
     diagnose_rng_setup: bool,
+    profile: &TraceProfile,
 ) -> Result<(Comparison, Option<RngSetupDiagnostic>), TraceError> {
-    let mut left = Stream::new(reference, "reference")?;
-    let mut right = Stream::new(candidate, "candidate")?;
+    let mut left = Stream::new(reference, "reference", profile)?;
+    let mut right = Stream::new(candidate, "candidate", profile)?;
     let differences = incompatible_fields(&left.header, &right.header);
     let scan_together = differences.is_empty()
         || (diagnose_rng_setup
@@ -237,7 +347,7 @@ fn compare_traces<R: BufRead, S: BufRead>(
                 return Err(TraceError {
                     side: "comparison",
                     line: left.line,
-                    reason: "different tick counts",
+                    reason: std::borrow::Cow::Borrowed("different tick counts"),
                 });
             }
         }
@@ -267,23 +377,71 @@ pub fn compare<R: BufRead, S: BufRead>(
         Comparison::Incompatible(_) => Err(TraceError {
             side: "comparison",
             line: 1,
-            reason: "incompatible trace headers",
+            reason: std::borrow::Cow::Borrowed("incompatible trace headers"),
         }),
     }
 }
 
+/// Validate a standalone reference recording using the given declarative [`TraceProfile`].
+pub fn validate_reference_with_profile<R: BufRead>(
+    source: R,
+    profile: &TraceProfile,
+) -> Result<(), TraceError> {
+    validate_role(source, "reference", profile)
+}
+
+/// Validate a standalone native candidate recording using the given declarative [`TraceProfile`].
+pub fn validate_candidate_with_profile<R: BufRead>(
+    source: R,
+    profile: &TraceProfile,
+) -> Result<(), TraceError> {
+    validate_role(source, "candidate", profile)
+}
+
 /// Validate a standalone Python recording through its footer and scenario coverage.
 pub fn validate_reference<R: BufRead>(source: R) -> Result<(), TraceError> {
-    validate_role(source, "reference")
+    validate_role(source, "reference", &TraceProfile::soldier_range_v1())
 }
 
 /// Validate an independent native recording, including its schedule and footer.
 pub fn validate_candidate<R: BufRead>(source: R) -> Result<(), TraceError> {
-    validate_role(source, "candidate")
+    validate_role(source, "candidate", &TraceProfile::soldier_range_v1())
 }
 
-fn validate_role<R: BufRead>(source: R, role: &'static str) -> Result<(), TraceError> {
-    let mut stream = Stream::new(source, role)?;
+fn validate_role<R: BufRead>(
+    source: R,
+    role: &'static str,
+    profile: &TraceProfile,
+) -> Result<(), TraceError> {
+    let mut stream = Stream::new(source, role, profile)?;
     while stream.next()?.is_some() {}
     Ok(())
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+
+    #[test]
+    fn custom_non_soldier_profile_parses_and_validates() {
+        let profile = TraceProfile::from_json(
+            r#"{
+                "profile": "duel-arena-v1",
+                "build": 104319,
+                "scenario": "tracer-vs-genji",
+                "input_slot": 0,
+                "slots": [
+                    {"name": "attacker/0", "fields": ["alive", "position_bits"]},
+                    {"name": "defender/0", "fields": ["alive", "health_bits"]}
+                ]
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(profile.profile, "duel-arena-v1");
+        assert_eq!(profile.slots.len(), 2);
+        assert_eq!(profile.input_slot, 0);
+        assert!(schema::identity("attacker/0/body/1", &profile) == Some((0, 1)));
+        assert!(schema::identity("defender/0/body/2", &profile) == Some((1, 2)));
+        assert!(schema::identity("player/0/body/1", &profile).is_none());
+    }
 }

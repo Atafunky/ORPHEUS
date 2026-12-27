@@ -106,7 +106,7 @@ fn server_only_motion_window_extends_and_retires_after_tail() {
         if (on_from..=on_through).contains(&frame) {
             history.server_motion(frame, frame_us);
         }
-        if let Some(update) = history.candidate_with_hero(frame, true, false) {
+        if let Some(update) = history.candidate_with_mode(frame, true, false) {
             assert!(history.sent(&update));
             sent.push(update.frame());
         }

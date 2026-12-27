@@ -1,5 +1,4 @@
 use crate::room_script_world::components::ScriptNpcPairComponent;
-use crate::script_control::LEGACY_PROJECTILE_CONTROL;
 
 use super::{
     weapons::{ShotConfigError, damage_tags},
@@ -7,66 +6,6 @@ use super::{
 };
 
 impl EnemyScripts {
-    pub fn apply_legacy_projectile_control(
-        &mut self,
-        graphs: &GraphStore,
-        binding: &EnemyBinding,
-        caller: Site,
-    ) -> Result<bool, String> {
-        if !LEGACY_PROJECTILE_CONTROL.matches_recipient_mode(binding.mode) {
-            return Ok(true);
-        }
-        let admission = self.legacy_projectile_control_allowed(graphs, binding);
-        // VM reaction delivery owns its own filtering. Queue it even if the
-        // room's control admission fails or the recipient reports an error.
-        self.queue_legacy_projectile_effect(graphs, binding, caller);
-        admission
-    }
-
-    pub fn legacy_projectile_control_allowed(
-        &self,
-        graphs: &GraphStore,
-        binding: &EnemyBinding,
-    ) -> Result<bool, String> {
-        if !LEGACY_PROJECTILE_CONTROL
-            .entry_admits(graphs, |variable| self.body.resolved_variable(0, variable))?
-            || !LEGACY_PROJECTILE_CONTROL.stack_admits(&self.body, graphs)?
-        {
-            return Ok(false);
-        }
-        let filter = LEGACY_PROJECTILE_CONTROL.exclusion_filter(graphs)?;
-        LEGACY_PROJECTILE_CONTROL
-            .exclusions_admit(filter, |tag| self.body_has_target_tag(graphs, binding, tag))
-    }
-
-    /// Queue the compatibility wrapper before its hit entry.
-    pub fn queue_legacy_projectile_effect(
-        &mut self,
-        graphs: &GraphStore,
-        binding: &EnemyBinding,
-        caller: Site,
-    ) {
-        let Some((request, message)) =
-            LEGACY_PROJECTILE_CONTROL.reaction(graphs, binding.mode, caller)
-        else {
-            return;
-        };
-        let graph = request.graph;
-        self.messages.push_back(PairDelivery {
-            target: binding.body,
-            input: PairInput::PlayScript { caller, request },
-        });
-        self.messages.push_back(PairDelivery {
-            target: binding.body,
-            input: PairInput::Message {
-                sender: caller.entity,
-                message,
-                parameters: Variables::new(),
-                required_graph: Some(graph),
-            },
-        });
-    }
-
     pub fn set_control_blocked(&mut self, blocked: bool) {
         self.control_records.control_blocked = blocked;
     }
@@ -77,19 +16,20 @@ impl EnemyScripts {
 
     pub fn clear_pending_script_motion(&mut self) {
         self.control_records.velocity_changes.clear();
-        self.control_records.scripted_motion = None;
+        self.control_records.scripted_motion.clear();
     }
 
     pub fn take_scripted_motion(&mut self, tick: u32) -> Option<script_init::ScriptedMotion> {
         if self
             .control_records
             .scripted_motion
-            .is_some_and(|(frame, _)| frame <= tick)
+            .front()
+            .is_some_and(|(frame, _)| *frame <= tick)
         {
             return self
                 .control_records
                 .scripted_motion
-                .take()
+                .pop_front()
                 .map(|(_, motion)| motion);
         }
         None
@@ -1015,7 +955,10 @@ impl EnemyScripts {
         request: PlayScript,
     ) -> bool {
         if caller.entity != GAME_MODE_ENTITY
-            || !is_junkenstein_mode(binding.mode)
+            || !self
+                .graphs
+                .mode_scripts(binding.mode)
+                .is_some_and(|s| s.is_pve_encounter())
             || self.messages.len() >= MAX_INIT_WORK
         {
             return false;

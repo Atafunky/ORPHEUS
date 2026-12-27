@@ -397,6 +397,8 @@ fn prepared_wrecking_ball_fireball_swings_into_enemy_for_damage_and_knockback() 
     let eye = [start_pos[0], start_pos[1] + 1.4, start_pos[2]];
     let grapple_pitch = -0x0400_i32;
     let mut grapple_yaw = 0i32;
+    let mut swing_right = 127i8;
+    let mut best_clearance = -1.0_f64;
     let mut best_dist = 0.0_f64;
     for k in 0..32 {
         let yaw = k * 0x0800;
@@ -406,9 +408,28 @@ fn prepared_wrecking_ball_fireball_swings_into_enemy_for_damage_and_knockback() 
                 .test_combat_rays()
                 .cast_ray(eye, dir, 18.0, crate::scene_assets::MOVER_CATEGORY)
         {
-            if (8.0..=17.0).contains(&hit.distance) && hit.distance > best_dist {
-                best_dist = hit.distance;
-                grapple_yaw = yaw;
+            if (8.0..=17.0).contains(&hit.distance) {
+                for (right, swing_yaw) in [(127i8, yaw - 0x2000), (-127i8, yaw + 0x2000)] {
+                    let swing_dir = crate::game_hitscan::direction_for_angles(swing_yaw, 0);
+                    let clearance = match scene.test_combat_rays().cast_ray(
+                        eye,
+                        swing_dir,
+                        20.0,
+                        crate::scene_assets::MOVER_CATEGORY,
+                    ) {
+                        Ok(Some(wall)) => wall.distance,
+                        Ok(None) => 20.0,
+                        Err(_) => continue,
+                    };
+                    if clearance > best_clearance
+                        || (clearance == best_clearance && hit.distance > best_dist)
+                    {
+                        best_clearance = clearance;
+                        best_dist = hit.distance;
+                        grapple_yaw = yaw;
+                        swing_right = right;
+                    }
+                }
             }
         }
     }
@@ -451,7 +472,7 @@ fn prepared_wrecking_ball_fireball_swings_into_enemy_for_damage_and_knockback() 
                 frame: tick,
                 yaw: grapple_yaw,
                 pitch: grapple_pitch,
-                right: if step >= MOVE { 127 } else { 0 },
+                right: if step >= MOVE { swing_right } else { 0 },
                 forward: if step >= MOVE { 127 } else { 0 },
                 buttons: if step == 70 {
                     roll_button

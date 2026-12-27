@@ -7,7 +7,7 @@ use serde_json::Value as Json;
 
 use super::RoomScriptWorld;
 use crate::{
-    game_content::{TUTORIAL_MODE, is_junkenstein_mode},
+    game_content::TUTORIAL_MODE,
     game_hitscan::direction_for_angles,
     mover::sample_movement_flags,
     pve_encounter::voice::{IntroCue, VoiceRequest},
@@ -151,7 +151,7 @@ impl RoomScriptWorld<'_> {
             .subject_comp()
             .map(|s| (s.entity, s.hero, s.body_definition))?;
         if site.entity != body
-            || !is_junkenstein_mode(self.mode())
+            || !self.env().has_encounter_mode
             || !self
                 .graphs()
                 .enemy_body(body_def)
@@ -193,7 +193,7 @@ impl RoomScriptWorld<'_> {
         let Some(body) = self.subject_comp().map(|s| s.entity) else {
             return false;
         };
-        if site.entity != body || !is_junkenstein_mode(self.mode()) {
+        if site.entity != body || !self.env().has_encounter_mode {
             return false;
         }
         if let Some(npc) = self.npc_pair_mut() {
@@ -273,7 +273,7 @@ impl RoomScriptWorld<'_> {
         active: bool,
     ) -> Option<bool> {
         let (body, controller) = self.subject_comp().map(|s| (s.entity, s.controller))?;
-        if site.entity != controller || !is_junkenstein_mode(self.mode()) {
+        if site.entity != controller || !self.env().has_encounter_mode {
             return None;
         }
         let dead = self
@@ -457,7 +457,25 @@ impl RoomScriptWorld<'_> {
     }
 
     pub(super) fn npc_forward(&self, entity: u32) -> Option<[f64; 3]> {
-        self.npc_pair()?.spawn_anchors.as_ref()?.forward(entity)
+        if let Some(dir) = self
+            .npc_pair()?
+            .spawn_anchors
+            .as_ref()
+            .and_then(|anchors| anchors.forward(entity))
+        {
+            return Some(dir);
+        }
+        if let Some(frame) = self.spatial_frame() {
+            let sub = self.subject_comp()?;
+            if entity == sub.entity {
+                let pose = &self.pose()?.movement;
+                return Some(direction_for_angles(pose.yaw, pose.pitch));
+            }
+            if let Some((_, [yaw, pitch])) = frame.actor_pose(entity) {
+                return Some(direction_for_angles(yaw, pitch));
+            }
+        }
+        None
     }
 
     pub(super) fn npc_authored_position(&self, entity: u32) -> Option<[f64; 3]> {
@@ -572,7 +590,7 @@ impl RoomScriptWorld<'_> {
         excluded: u64,
     ) -> Option<Vec<u32>> {
         let sub = self.subject_comp()?;
-        if site.entity != sub.entity || !is_junkenstein_mode(self.mode()) {
+        if site.entity != sub.entity || !self.env().has_encounter_mode {
             return None;
         }
         let anchors = self.npc_pair()?.spawn_anchors.as_ref()?;
@@ -616,8 +634,7 @@ impl RoomScriptWorld<'_> {
         let Some(sub) = self.subject_comp() else {
             return HealthQuery::Unavailable;
         };
-        if ![sub.entity, sub.controller].contains(&site.entity) || !is_junkenstein_mode(self.mode())
-        {
+        if ![sub.entity, sub.controller].contains(&site.entity) || !self.env().has_encounter_mode {
             return HealthQuery::Unavailable;
         }
         let total = self.vitals_comp().map_or(0.0, |v| v.vitals.total());
@@ -838,7 +855,7 @@ impl RoomScriptWorld<'_> {
         let Some(sub) = self.subject_comp() else {
             return false;
         };
-        let is_junk = is_junkenstein_mode(self.mode());
+        let is_junk = self.env().has_encounter_mode;
         if site.entity == sub.entity
             && crate::pve_encounter::navigation::is_contact_detonator(sub.hero)
             && is_junk
@@ -857,7 +874,7 @@ impl RoomScriptWorld<'_> {
 
     pub(super) fn npc_selects_ai_behavior(&self, site: Site) -> Option<bool> {
         let sub = self.subject_comp()?;
-        (site.entity == sub.controller && is_junkenstein_mode(self.mode())).then_some(false)
+        (site.entity == sub.controller && self.env().has_encounter_mode).then_some(false)
     }
 
     pub(super) fn npc_set_display_name(
@@ -888,7 +905,7 @@ impl RoomScriptWorld<'_> {
         let sub = self.subject_comp()?;
         let npc = self.npc_pair()?;
         let pose = &self.pose()?.movement;
-        let is_junk = is_junkenstein_mode(self.mode());
+        let is_junk = self.env().has_encounter_mode;
         if site.entity == sub.entity {
             let yaw = f64::from(pose.yaw) * std::f64::consts::TAU / 65_536.0;
             let (sin, cos) = yaw.sin_cos();

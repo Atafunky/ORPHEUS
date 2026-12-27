@@ -71,6 +71,7 @@ const NON_TRIVIAL_STATES: &[(&str, &str, &str, bool)] = &[
     ),
     ("63B7ADFD", "STU_63B7ADFD", "63B7ADFD", false),
     ("691BFA55", "STU_691BFA55", "counter2", true),
+    ("6A6BBB8D", "STU_6A6BBB8D", "none", false),
     ("6AE5D1A1", "STUStatescriptStateChaseVar", "chase", false),
     ("746F8777", "STU_746F8777", "two_vectors+s64", false),
     ("75D1C308", "STU_75D1C308", "link", false),

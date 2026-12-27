@@ -1,6 +1,7 @@
 //! Static geometry caches, scene queries and the shared character contact solver.
 
 #![forbid(unsafe_code)]
+#![warn(clippy::let_underscore_must_use)]
 
 pub mod collision_cache;
 mod collision_grid;

@@ -53,6 +53,7 @@ fn native_factory(pools: HealthPools) -> PlayerBodyFactory {
     let hero = Hero {
         guid: SOLDIER,
         name: "Health fixture".into(),
+        en_name: None,
         role: "Damage".into(),
         body: 0x0400_0000_0000_b193,
     };

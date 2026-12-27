@@ -1,5 +1,4 @@
 #![forbid(unsafe_code)]
-#![allow(dead_code)]
 
 #[path = "conformance/adapters.rs"]
 mod adapters;
@@ -19,6 +18,8 @@ mod p5_calibration;
 mod p5_full32_runner;
 #[path = "conformance/report.rs"]
 mod report;
+#[path = "conformance/roster.rs"]
+mod roster;
 #[path = "conformance/s2_s3.rs"]
 mod s2_s3;
 #[path = "conformance/stage_c_runner.rs"]
@@ -27,6 +28,8 @@ mod stage_c_runner;
 mod suite_barriers_and_absorbs;
 #[path = "conformance/suites/cc_cleanse_and_sustain.rs"]
 mod suite_cc_cleanse_and_sustain;
+#[path = "conformance/suites/summons_forms_and_amps.rs"]
+mod suite_summons_forms_and_amps;
 #[path = "conformance/suites/ui_and_mobility.rs"]
 mod suite_ui_and_mobility;
 #[path = "conformance/v2_cases.rs"]
@@ -44,9 +47,9 @@ use orpheus::world::{
 use orpheus_wire::jam_codec::Schemas;
 
 use oracle::{
-    CanonicalEntity, DependencyLayer, DivergenceSeverity, EntityAlignment, LayeredCase,
-    ObservableCapability, OracleSource, VerdictV2, align_events_by_frame, compare_guid_sets,
-    compare_numeric, compare_quantized_position, compare_timing_ticks, eval_inv01_low_ceiling_snap,
+    CanonicalEntity, DivergenceSeverity, EntityAlignment, LayeredCase, ObservableCapability,
+    OracleSource, VerdictV2, align_events_by_frame, compare_guid_sets, compare_numeric,
+    compare_quantized_position, compare_timing_ticks, eval_inv01_low_ceiling_snap,
     eval_inv06_lifecycle_zero_leak, eval_inv08_dot_temporal, eval_inv09_team_consistency,
     eval_o2_head_vs_body, propagate_blocks, require_observable, resolve_with_replay,
 };
@@ -598,13 +601,11 @@ fn v2_oracle_entity_alignment_and_severity_tiers() {
     let mut layered = vec![
         LayeredCase {
             id: "l2_move".to_owned(),
-            layer: DependencyLayer::L2Movement,
             depends_on: vec![],
             verdict: VerdictV2::Fail,
         },
         LayeredCase {
             id: "l4_anchor".to_owned(),
-            layer: DependencyLayer::L4TerrainInteraction,
             depends_on: vec!["l2_move".to_owned()],
             verdict: VerdictV2::Pass,
         },
@@ -808,8 +809,8 @@ fn live_p1_control_plane_verification() {
     let game_schemas =
         Arc::new(Schemas::load(data.join("game_schemas_174.json")).expect("game schemas"));
 
-    const CASSIDY: u64 = 0x02E0_0000_0000_0042;
-    const TRACER: u64 = 0x02E0_0000_0000_0003;
+    let cassidy = roster::hero_guid("cassidy");
+    let tracer = roster::hero_guid("tracer");
 
     let mut report = String::from("# Stage P1 Control Plane Live Verification\n\n");
     report.push_str(
@@ -832,7 +833,6 @@ fn live_p1_control_plane_verification() {
                 &runtime_dir,
                 &SpawnOptions {
                     mod_script: None,
-                    seed: Some(1337),
                     enable_lockstep: false,
                 },
             )?;
@@ -859,8 +859,8 @@ fn live_p1_control_plane_verification() {
                 .map_err(|e| format!("{e}"))?;
             let mut g1 = GameClient::connect(a1, &h1, Arc::clone(&game_schemas))?;
             let mut g2 = GameClient::connect(a2, &h2, Arc::clone(&game_schemas))?;
-            g1.send_pick_hero(CASSIDY)?;
-            g2.send_pick_hero(TRACER)?;
+            g1.send_pick_hero(cassidy)?;
+            g2.send_pick_hero(tracer)?;
             let b1 = g1.wait_until_spawned(Duration::from_secs(12))?;
             let b2 = g2.wait_until_spawned(Duration::from_secs(12))?;
             g1.disconnect();
@@ -896,7 +896,6 @@ fn live_p1_control_plane_verification() {
                     &runtime_dir,
                     &SpawnOptions {
                         mod_script: Some(script_path),
-                        seed: Some(1337),
                         enable_lockstep: true,
                     },
                 )?;
@@ -911,7 +910,7 @@ fn live_p1_control_plane_verification() {
                     .parse()
                     .map_err(|e| format!("{e}"))?;
                 let mut client = GameClient::connect(addr, &handoff, Arc::clone(&game_schemas))?;
-                client.send_pick_hero(CASSIDY)?;
+                client.send_pick_hero(cassidy)?;
                 let body_id = client.wait_until_spawned(Duration::from_secs(12))?;
                 let mut max_y = 0.0_f32;
                 let mut last_pos = [0.0_f32; 3];
@@ -930,7 +929,7 @@ fn live_p1_control_plane_verification() {
                 let hp_ok = dbg_state["rooms"][0]["actors"][0]["health"]
                     .as_f64()
                     .is_some_and(|h| (h - 77.0).abs() < 1.0);
-                if max_y >= 1.5 || hp_ok {
+                if max_y >= 1.5 && hp_ok {
                     Ok(format!(
                         "PASS (max_y={max_y:.3}m, health={}, last_pos={last_pos:?})",
                         dbg_state["rooms"][0]["actors"][0]["health"]
@@ -958,7 +957,6 @@ fn live_p1_control_plane_verification() {
                 &runtime_dir,
                 &SpawnOptions {
                     mod_script: None,
-                    seed: Some(1337),
                     enable_lockstep: true,
                 },
             )?;
@@ -984,7 +982,7 @@ fn live_p1_control_plane_verification() {
                     std::thread::sleep(Duration::from_millis(25));
                     Ok(())
                 })?;
-            client.send_pick_hero(CASSIDY)?;
+            client.send_pick_hero(cassidy)?;
             client.send_reliable_only()?;
             let target_start = 1060;
             while client.telemetry.server_tick < target_start {
@@ -1043,8 +1041,12 @@ fn live_p1_control_plane_verification() {
         ));
     }
 
-    let report_path = r"C:\Users\dongl\.gemini\antigravity\brain\e45f5f04-724e-40e6-8070-9f3acfb3359b\CONFORMANCE_P1_REPORT.md";
-    std::fs::write(report_path, &report).expect("write P1 report");
+    let report_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
+    let _ = std::fs::create_dir_all(&report_dir);
+    let report_path = report_dir.join("CONFORMANCE_P1_REPORT.md");
+    std::fs::write(&report_path, &report).expect("write P1 report");
     eprintln!("\n{report}");
     assert!(
         all_2p_ok,
@@ -1140,7 +1142,7 @@ fn s2_controller_select_open_roundtrip_if_runtime_present() {
             select_open: open,
             skins: open,
             hide_assemble: true,
-            hero: Some(0x02E0_0000_0000_0042),
+            hero: Some(roster::hero_guid("cassidy")),
             send_selection: true,
             ..orpheus::game_controller::ControllerFrame::default()
         };
@@ -1159,7 +1161,7 @@ fn s2_controller_select_open_roundtrip_if_runtime_present() {
             wire_client::classify_controller_select_open(
                 &ctrl,
                 &chunk,
-                Some(0x02E0_0000_0000_0042)
+                Some(roster::hero_guid("cassidy"))
             ),
             Some(open)
         );
@@ -1174,14 +1176,14 @@ fn p0_roundtrip_post_match_25011_25012_25013_notices() {
             star_entity: 0xa000_0101,
             target_entity: 0xa000_0201,
             category: 3,
-            star_hero: 0x02E0_0000_0000_0042,
+            star_hero: roster::hero_guid("cassidy"),
             start_tick: 1200,
             end_tick: 1560,
         },
         CombatNotice::CommendationCardNotice {
             card_index: 2,
             owner: 0xa000_0101,
-            hero: 0x02E0_0000_0000_0042,
+            hero: roster::hero_guid("cassidy"),
             stat_guid: 0x0580_0000_0000_0123,
             value: 42.5,
         },
@@ -1207,7 +1209,7 @@ fn p0_roundtrip_post_match_25011_25012_25013_notices() {
     assert_eq!(telemetry.highlight_headers[0].category, 3);
     assert_eq!(
         telemetry.highlight_headers[0].star_hero,
-        0x02E0_0000_0000_0042
+        roster::hero_guid("cassidy")
     );
     assert_eq!(telemetry.highlight_headers[0].start_tick, 1200);
     assert_eq!(telemetry.highlight_headers[0].end_tick, 1560);
@@ -1215,7 +1217,10 @@ fn p0_roundtrip_post_match_25011_25012_25013_notices() {
     assert_eq!(telemetry.commendation_cards.len(), 1);
     assert_eq!(telemetry.commendation_cards[0].card_index, 2);
     assert_eq!(telemetry.commendation_cards[0].owner, 0xa000_0101);
-    assert_eq!(telemetry.commendation_cards[0].hero, 0x02E0_0000_0000_0042);
+    assert_eq!(
+        telemetry.commendation_cards[0].hero,
+        roster::hero_guid("cassidy")
+    );
     assert!((telemetry.commendation_cards[0].value - 42.5).abs() < 1e-4);
 
     assert_eq!(telemetry.card_vote_updates.len(), 1);
@@ -1458,6 +1463,61 @@ fn golden_trace_offline_client_prediction_regression() {
             .unwrap_or_else(|e| panic!("golden trace {} failed: {e}", path.display()));
         assert!(res.matched_samples >= 15);
     }
+
+    // Anti-fake-green proof: corrupting static `server_samples` MUST NOT affect
+    // replay output because `replay_golden_trace` compares `sim_samples` vs `trace.samples`.
+    let base_res = live_harness::replay_golden_trace(&traces[0].1).expect("baseline trace passes");
+    let mut poisoned_server = traces[0].1.clone();
+    for s in &mut poisoned_server.server_samples {
+        s.position = [9999.0, 9999.0, 9999.0];
+    }
+    let poisoned_res = live_harness::replay_golden_trace(&poisoned_server)
+        .expect("poisoning static server_samples must not affect live Mover replay");
+    assert_eq!(base_res.mean_err_cm, poisoned_res.mean_err_cm);
+    assert_eq!(base_res.max_err_cm, poisoned_res.max_err_cm);
+
+    // Negative mutation guard: tampering client trajectory samples (leaving start pose intact) by +1.5m MUST fail replay.
+    let mut mutated = traces[0].1.clone();
+    for sample in mutated.samples.iter_mut().skip(1) {
+        sample.position[0] += 1.5;
+    }
+    assert!(
+        live_harness::replay_golden_trace(&mutated).is_err(),
+        "mutated golden trace (+1.5m offset) must be rejected by replay_golden_trace"
+    );
+
+    // Physics parameter mutation guards: broken speed or gravity MUST fail directly
+    // inside `compare_o4_trajectory_raw(&shifted_client, &sim_samples)`.
+    for bad_speed in [0.5_f64, 4.5_f64] {
+        let mut_settings = orpheus::mover_settings::MoverSettings {
+            run_forward: bad_speed,
+            ..orpheus::mover_settings::MoverSettings::default()
+        };
+        assert!(
+            live_harness::replay_golden_trace_with_settings(&traces[0].1, mut_settings).is_err(),
+            "mutated run_forward={bad_speed} must be rejected by replay_golden_trace_with_settings"
+        );
+    }
+    let airborne_trace = traces
+        .iter()
+        .map(|(_, t)| t)
+        .find(|t| {
+            t.command_tape
+                .iter()
+                .any(|f| f.velocity_impulse.is_some_and(|v| v[1] > 0.5) || (f.buttons & 1) != 0)
+        })
+        .expect("at least one golden trace must contain an airborne/jump command for gravity mutation check");
+    for bad_gravity in [-2.0_f64, 0.3_f64] {
+        let mut_settings = orpheus::mover_settings::MoverSettings {
+            gravity_scale: bad_gravity,
+            ..orpheus::mover_settings::MoverSettings::default()
+        };
+        assert!(
+            live_harness::replay_golden_trace_with_settings(airborne_trace, mut_settings).is_err(),
+            "mutated gravity_scale={bad_gravity} must be rejected on airborne trace {}",
+            airborne_trace.case_id
+        );
+    }
 }
 
 #[test]
@@ -1518,11 +1578,17 @@ fn live_suite_cc_cleanse_and_sustain() {
 #[test]
 #[ignore = "requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
 fn live_probe_quick_melee_freeze() {
-    const SOLDIER: u64 = 0x02E0_0000_0000_0004;
+    #[allow(non_snake_case)]
+    let SOLDIER: u64 = roster::hero_guid("soldier");
     let mut solo = l3_client::L3SoloSession::start(20_261_224).expect("start solo L3 session");
     let open_res = solo.probe_quick_melee(SOLDIER, l3_client::PR_DEFAULT_OPEN_SPOT);
     eprintln!(
         "[QuickMelee-Open] {} ({})",
+        open_res.verdict, open_res.summary
+    );
+    assert!(
+        open_res.passed,
+        "quick melee open probe failed: {} ({})",
         open_res.verdict, open_res.summary
     );
     let debug_addr = solo.debug_addr();
@@ -1540,14 +1606,16 @@ fn live_probe_quick_melee_freeze() {
                 p[1].as_f64()? as f32,
                 p[2].as_f64()? as f32,
             ])
-        });
-    if let Some(bp) = bot_pos {
-        let near = [bp[0] + 1.5, bp[1], bp[2]];
-        let bot_res = solo.probe_quick_melee(SOLDIER, near);
-        eprintln!("[QuickMelee-Bot] {} ({})", bot_res.verdict, bot_res.summary);
-    } else {
-        eprintln!("[QuickMelee-Bot] SKIPPED (no enemy bot found)");
-    }
+        })
+        .expect("expected an enemy training bot for quick melee bot probe");
+    let near = [bot_pos[0] + 1.5, bot_pos[1], bot_pos[2]];
+    let bot_res = solo.probe_quick_melee(SOLDIER, near);
+    eprintln!("[QuickMelee-Bot] {} ({})", bot_res.verdict, bot_res.summary);
+    assert!(
+        bot_res.passed,
+        "quick melee bot probe failed: {} ({})",
+        bot_res.verdict, bot_res.summary
+    );
     if let Ok(dir) = std::env::var("LOCALAPPDATA") {
         let lp = std::path::PathBuf::from(dir)
             .join("ORPHEUS")
@@ -1573,4 +1641,12 @@ fn live_probe_quick_melee_freeze() {
             }
         }
     }
+}
+
+#[test]
+#[ignore = "requires local retail Overwatch.exe (104319); run Stage 1 summons/forms/amps live suite"]
+fn live_suite_summons_forms_and_amps() {
+    let report = suite_summons_forms_and_amps::run_live_summons_forms_and_amps_suite()
+        .expect("Stage 1 summons_forms_and_amps live suite must pass");
+    eprintln!("Stage 1 report: {}", report.display());
 }

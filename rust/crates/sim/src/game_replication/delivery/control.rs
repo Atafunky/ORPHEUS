@@ -203,10 +203,19 @@ impl WorldDelivery {
                     _ => None,
                 })
                 .unwrap_or_default();
-            let mut actions =
-                control::actions(old_audio, &audio, previous, round, remaining, old_clock);
+            let mut actions = control::actions(
+                graphs,
+                scene.map().mode_guid,
+                old_audio,
+                &audio,
+                previous,
+                round,
+                remaining,
+                old_clock,
+            )?;
             actions.extend(control::setup_music(
                 graphs,
+                scene.map().mode_guid,
                 &mut snapshot,
                 previous,
                 &audio,

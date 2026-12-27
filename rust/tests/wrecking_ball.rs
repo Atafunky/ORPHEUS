@@ -120,10 +120,6 @@ impl WbTestWorld {
 }
 
 impl World for WbTestWorld {
-    fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-        true
-    }
-
     fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
         None
     }

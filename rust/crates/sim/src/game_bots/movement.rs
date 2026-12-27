@@ -1,7 +1,35 @@
 use super::*;
+use crate::contact_hull::HullContactError;
+
+impl BotCatalog {
+    /// Fallible variant of `make` so callers propagate missing mover errors instead of panicking.
+    pub fn try_make<E>(
+        &self,
+        map_guid: u64,
+        mover: impl Fn(u64) -> Result<BotWalk, E>,
+    ) -> Result<Vec<Bot>, E> {
+        let mut bots = Vec::new();
+        for (index, spawn) in self.maps.get(&map_guid).into_iter().flatten().enumerate() {
+            let walk = mover(spawn.body)?;
+            bots.push(Bot::new(BOT_ENTITY + index as u32, Arc::clone(spawn), walk));
+        }
+        Ok(bots)
+    }
+}
 
 impl Bot {
+    /// Update the bot's bound `ContactWorld` layer (e.g. when dynamic solid walls change).
+    pub(crate) fn set_contact_layer(&mut self, world: Arc<ContactWorld>) {
+        if let Some(collision) = &mut self.collision {
+            collision.body.set_contact_layer(world);
+        }
+    }
+
     /// Match the player mover's next-frame activation and retirement semantics.
+    pub(crate) fn knockback_scale_at(&self, tick: u32) -> f64 {
+        self.script_modifiers.at(tick).knockback_scale()
+    }
+
     pub(crate) fn track_movement_modifiers(
         &mut self,
         frame: u32,
@@ -64,12 +92,12 @@ impl Bot {
         tick: u32,
         settings: &MoverSettings,
         ground: &mut impl FnMut(f64, f64, f64, f64) -> Option<f64>,
-    ) -> bool {
+    ) -> Result<bool, crate::contact_hull::HullContactError> {
         if self.dead || !self.has_combat_motion() {
-            return false;
+            return Ok(false);
         }
         if self.combat_motion_tick == Some(tick) {
-            return true;
+            return Ok(true);
         }
         let earliest_due = self
             .velocity_changes
@@ -80,25 +108,25 @@ impl Bot {
         let start_prev = match (self.combat_motion_tick, earliest_due) {
             (Some(prev), _) => prev,
             (None, Some(due)) => due.saturating_sub(1),
-            (None, None) => return false,
+            (None, None) => return Ok(false),
         };
         let ticks = tick.saturating_sub(start_prev).clamp(1, CATCH_UP);
         let start = tick.saturating_sub(ticks - 1);
         let mut stepped_any = false;
         for at in start..=tick {
-            if !self.step_combat_motion_tick(at, settings, ground) {
+            if !self.step_combat_motion_tick(at, settings, ground)? {
                 if self.velocity_changes.iter().any(|&(due, _)| due <= tick) {
                     continue;
                 }
                 if stepped_any && at < tick {
                     // Landed and settled mid-catch-up; hand remaining ticks to AI steering.
-                    return false;
+                    return Ok(false);
                 }
-                return stepped_any;
+                return Ok(stepped_any);
             }
             stepped_any = true;
         }
-        stepped_any
+        Ok(stepped_any)
     }
 
     fn step_combat_motion_tick(
@@ -106,12 +134,12 @@ impl Bot {
         tick: u32,
         settings: &MoverSettings,
         ground: &mut impl FnMut(f64, f64, f64, f64) -> Option<f64>,
-    ) -> bool {
+    ) -> Result<bool, crate::contact_hull::HullContactError> {
         if self.dead || !self.has_combat_motion() {
-            return false;
+            return Ok(false);
         }
         if self.combat_motion_tick == Some(tick) {
-            return true;
+            return Ok(true);
         }
         let base_settings = settings;
         let active = self.script_modifiers.at(tick);
@@ -124,7 +152,7 @@ impl Bot {
         self.velocity_changes.retain(|&(due, change)| {
             if due <= tick {
                 let before = velocity;
-                change.apply(&mut velocity);
+                change.apply_with_jump(&mut velocity, settings.jump_speed);
                 applied_impulse |= matches!(
                     change,
                     VelocityChange::Impulse(_) | VelocityChange::SetVelocity(_)
@@ -136,11 +164,11 @@ impl Bot {
         });
         self.combat_motion_tick = None;
         if !continuing && !applied_impulse {
-            return false;
+            return Ok(false);
         }
         let blockers = self.movement_blocker_snapshot(tick);
         let Some(collision) = self.collision.as_mut() else {
-            return false;
+            return Ok(false);
         };
         let dt = TICK_PERIOD.as_secs_f64();
         let from = self.position;
@@ -154,7 +182,7 @@ impl Bot {
             // A sub-grid residue from contact or friction has no visible
             // motion and must release steering back to the AI.
             self.velocity = [0.0; 3];
-            return false;
+            return Ok(false);
         }
         let previous_flags = self.movement_flags;
         if grounded {
@@ -169,20 +197,9 @@ impl Bot {
         } else {
             self.movement_flags |= IN_AIR;
         }
-        // Bound extreme knockback speeds so impulses (e.g. Lucio Soundwave) can never
-        // tunnel bots through thin floors or produce out-of-world NaN coordinates.
         let speed = velocity[0].hypot(velocity[1]).hypot(velocity[2]);
         if !speed.is_finite() {
-            self.velocity = [0.0; 3];
-            return false;
-        }
-        if speed > 45.0 {
-            let scale = 45.0 / speed;
-            velocity = [
-                velocity[0] * scale,
-                velocity[1] * scale,
-                velocity[2] * scale,
-            ];
+            return Err(HullContactError::NonFiniteSweep);
         }
         let starting_velocity = velocity;
         let velocity = VelocityStep {
@@ -199,8 +216,7 @@ impl Bot {
         }
         .advance(velocity);
         if !velocity.into_iter().all(|axis| (axis as f32).is_finite()) {
-            self.velocity = [0.0; 3];
-            return false;
+            return Err(HullContactError::NonFiniteSweep);
         }
         let mut travel_velocity = velocity;
         let horizontal_impulse =
@@ -215,7 +231,8 @@ impl Bot {
         let mut velocity = velocity;
         let step_delta = std::array::from_fn::<f64, 3, _>(|axis| travel_velocity[axis] * dt);
         let total_dist = step_delta[0].hypot(step_delta[1]).hypot(step_delta[2]);
-        let substeps = ((total_dist / 0.25).ceil() as usize).clamp(1, 4);
+        let max_step = (settings.stand_radius * 0.5).max(0.05);
+        let substeps = (total_dist / max_step).ceil().max(1.0) as usize;
         let sub_dt = dt / substeps as f64;
         let blocker_slice = blockers.as_deref().unwrap_or(&[]);
         let mut cur = from;
@@ -229,69 +246,35 @@ impl Bot {
             if grounded && sub_to[1] < cur[1] {
                 sub_to[1] = cur[1];
             }
-            cur = match collision.try_advance(
+            cur = collision.try_advance(
                 tick,
                 cur,
                 sub_to,
                 sub_dt,
                 blocker_slice,
                 Some(&mut velocity),
-            ) {
-                Ok(next) => next,
-                Err(_) => {
-                    if grounded {
-                        velocity = [0.0; 3];
-                        break;
-                    }
-                    // Keep airborne gravity active even if a contact query fails mid-air.
-                    [cur[0], cur[1] + velocity[1] * sub_dt, cur[2]]
-                }
-            };
-            // Prevent any intermediate high-speed substep from dipping below walkable ground,
-            // using a probe ceiling above `from[1] + STEP_UP` so a downward actor push (>0.45m)
-            // still resolves back onto the floor without snapping ascending bots to ceilings.
-            if let Some(floor_y) =
-                ground(cur[0], cur[2], from[1] + STEP_UP, cur[1].min(from[1]) - 3.5)
-            {
-                if cur[1] < floor_y {
-                    cur[1] = floor_y;
-                    if velocity[1] < 0.0 {
-                        velocity[1] = 0.0;
-                    }
-                }
-            }
+            )?;
         }
         let mut after = cur;
-        // Clamp combat-motion vertical position against walkable ground beneath the
-        // actor's feet so explosive knockback impulses never push bots under the floor
-        // without accidentally snapping upward-launched bots onto overhead geometry.
         let floor_probe = ground(
             after[0],
             after[2],
-            from[1] + STEP_UP,
-            after[1].min(from[1]) - 3.5,
+            from[1] + ARRIVED,
+            after[1].min(from[1]) - ARRIVED,
         );
         if let Some(floor_y) = floor_probe {
-            if after[1] < floor_y || (velocity[1] <= 0.0 && after[1] <= floor_y + 0.02) {
+            if after[1] <= floor_y + ARRIVED && velocity[1] <= 0.0 {
                 after[1] = floor_y;
-                if velocity[1] < 0.0 {
-                    velocity[1] = 0.0;
-                }
-                if velocity[1] <= 0.0 {
-                    self.movement_flags &= !IN_AIR;
-                }
+                velocity[1] = 0.0;
+                self.movement_flags &= !IN_AIR;
             }
         } else {
             self.movement_flags |= IN_AIR;
         }
-        self.position = std::array::from_fn(|i| {
-            let v = after[i];
-            if v.is_finite() {
-                v.clamp(-8000.0, 8000.0)
-            } else {
-                from[i]
-            }
-        });
+        if !after.into_iter().all(f64::is_finite) {
+            return Err(HullContactError::NonFiniteSweep);
+        }
+        self.position = after;
         if after != from {
             self.walk_route = None;
             if self.patrol_active() {
@@ -308,20 +291,17 @@ impl Bot {
         }
         // The solver may move an overlapping capsule sideways to separate it.
         // That position correction must not create momentum for the next tick.
-        self.velocity = velocity.map(|v| {
-            if v.is_finite() {
-                v.clamp(-200.0, 200.0)
-            } else {
-                0.0
-            }
-        });
+        if !velocity.into_iter().all(f64::is_finite) {
+            return Err(HullContactError::NonFiniteSweep);
+        }
+        self.velocity = velocity;
         self.held = [0; 2];
         self.combat_motion_tick = Some(tick);
         self.last_tick = Some(tick);
         if after != from || self.movement_flags != previous_flags {
             self.moved_tick = Some(tick);
         }
-        true
+        Ok(true)
     }
 
     pub(in crate::game_bots) fn step_anchor_return(
@@ -581,14 +561,11 @@ impl Bot {
                 to
             }
         };
-        self.position = std::array::from_fn(|i| {
-            let v = after[i];
-            if v.is_finite() {
-                v.clamp(-8000.0, 8000.0)
-            } else {
-                from[i]
-            }
-        });
+        if !after.into_iter().all(f64::is_finite) {
+            eprintln!("bot scripted motion produced non-finite position {after:?} at tick {tick}");
+            return false;
+        }
+        self.position = after;
         if after != from {
             self.walk_route = None;
             self.moved_tick = Some(tick);
@@ -753,12 +730,14 @@ impl Bot {
             .any(|&(frame, _)| frame == tick)
         {
             let mut velocity = [x * fraction / dt, y * fraction / dt, z * fraction / dt];
+            // Patrol walk ticks do not carry a per-bot MoverSettings; plumb jump_speed via BotWalk when refactoring bot profiles.
+            let jump_speed = MoverSettings::default().jump_speed;
             for &(_, change) in self
                 .velocity_changes
                 .iter()
                 .filter(|&&(frame, _)| frame == tick)
             {
-                change.apply(&mut velocity);
+                change.apply_with_jump(&mut velocity, jump_speed);
             }
             intended = std::array::from_fn(|axis| start[axis] + velocity[axis] * dt);
         }

@@ -129,6 +129,7 @@ impl IdentityReader {
         let expected: BTreeMap<_, _> = snapshot
             .instances
             .iter()
+            .filter(|(_, instance)| !instance.is_server_only())
             .map(|(&id, instance)| (id, (instance.graph, instance.parent)))
             .collect();
         assert_eq!(self.live, expected);

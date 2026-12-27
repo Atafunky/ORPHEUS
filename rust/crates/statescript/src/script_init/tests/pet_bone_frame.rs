@@ -10,9 +10,6 @@ fn pet_named_bone_creation_keeps_guid_and_up_axes() {
         fn entity_variable(&mut self, _: u32, _: u32) -> Option<Value> {
             None
         }
-        fn admits_generic_player_runtime(&self, _: Site) -> bool {
-            true
-        }
         fn spawn_pet(&mut self, _: Site, spawn: PetSpawn) -> Option<u32> {
             self.0.push(spawn);
             Some(0xc008_7101)

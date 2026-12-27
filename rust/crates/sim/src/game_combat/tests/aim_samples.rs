@@ -21,6 +21,7 @@ fn sampled_aim_factory(spawn: OwnerBodySpawn) -> PlayerBodyFactory {
         guid: 0x02e0_0000_0000_f901,
         body: 0x0400_0000_0000_f902,
         name: "Sampled aim fixture".into(),
+        en_name: None,
         role: "Fixture".into(),
     };
     let output = json!({"$":"STUConfigVarDynamic","m_identifier":SAMPLE,"m_60DB8F99":true});
@@ -80,7 +81,11 @@ fn sampled_aim_factory(spawn: OwnerBodySpawn) -> PlayerBodyFactory {
         Arc::new(CodecTable::from_json(r#"{"classes":{}}"#).unwrap()),
         0,
         &hero,
-        None,
+        Some(crate::game_pools::HealthPools {
+            health: 200.0,
+            armour: 0.0,
+            shields: 0.0,
+        }),
         false,
         (spawn, OwnerBodySetup::default()),
     )
@@ -240,7 +245,20 @@ fn fresh_actor_aim_samples_gate_room_effects_through_occlusion_and_generation_ch
         Arc::new(fixture_ground()),
         RoomSpatialNeeds::EntityFacts,
     );
-    room.enable_spatial_actor_rays(Arc::new(MoverCatalog::default()));
+    room.enable_spatial_actor_rays(Arc::new(MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ])));
     let initial = health(&room, target);
     assert_eq!(sample(&room, source), None);
 
@@ -299,6 +317,7 @@ fn held_aim_factory(spawn: OwnerBodySpawn, authored_listener: bool) -> PlayerBod
         guid: 0x02e0_0000_0000_f911,
         body: 0x0400_0000_0000_f912,
         name: "Held aim fixture".into(),
+        en_name: None,
         role: "Fixture".into(),
     };
     let variable = |id| json!({"$":"STUConfigVarDynamic","m_identifier":id,"m_60DB8F99":false});
@@ -404,7 +423,11 @@ fn held_aim_factory(spawn: OwnerBodySpawn, authored_listener: bool) -> PlayerBod
         Arc::new(CodecTable::from_json(r#"{"classes":{}}"#).unwrap()),
         0,
         &hero,
-        None,
+        Some(crate::game_pools::HealthPools {
+            health: 200.0,
+            armour: 0.0,
+            shields: 0.0,
+        }),
         false,
         (spawn, OwnerBodySetup::default()),
     )
@@ -564,7 +587,20 @@ fn assert_held_aim_lifecycle(authored_listener: bool) {
         Arc::new(fixture_ground()),
         RoomSpatialNeeds::EntityFacts,
     );
-    room.enable_spatial_actor_rays(Arc::new(MoverCatalog::default()));
+    room.enable_spatial_actor_rays(Arc::new(MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ])));
     let (idle_owner, observer_bytes) = held_aim_projection(&room, source, false);
 
     advance_held_aim(&mut room, source, 1, true, true);
@@ -874,7 +910,20 @@ fn npc_facing_claim_controls_live_ray_samples_before_navigation_publication() {
         },
     };
     let ground = Arc::new(fixture_ground());
-    let movers = MoverCatalog::default();
+    let movers = MoverCatalog::with_entries([
+        (
+            crate::mover_settings::SOLDIER_BODY,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0000_1403,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+        (
+            0x0400_0000_0050_0202,
+            crate::mover_settings::MoverSettings::default(),
+        ),
+    ]);
     let queries = BotQueries::new(false, &movers, &ground, None);
     let mut room = RoomSimulation::new(Vec::new()).unwrap();
     room.enable_spatial_queries(false, Arc::clone(&ground), graphs.room_spatial_needs());

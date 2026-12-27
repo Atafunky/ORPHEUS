@@ -10,10 +10,6 @@ impl World for GenericPlayerWorld {
     fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
         None
     }
-
-    fn admits_generic_player_runtime(&self, _site: Site) -> bool {
-        true
-    }
 }
 
 #[test]

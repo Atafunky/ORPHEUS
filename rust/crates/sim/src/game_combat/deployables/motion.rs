@@ -11,14 +11,6 @@ pub(in crate::game_combat) struct ScriptMotion {
 }
 
 impl RoomDeployable {
-    #[cfg(test)]
-    #[allow(dead_code)]
-    pub(super) fn set_script_motion_radius(&mut self, radius: f32) {
-        if radius.is_finite() && radius >= 0.0 {
-            self.script_motion.radius = radius;
-        }
-    }
-
     pub(super) fn advance_script_motion(
         &mut self,
         spatial_frame: Option<&RoomSpatialFrame>,
@@ -41,27 +33,28 @@ impl RoomDeployable {
         let Some(snapshot) = component.snapshot() else {
             return;
         };
-        let mut requests = snapshot.instances.iter().flat_map(|(&instance, branch)| {
-            branch.states.iter().filter_map(move |(&raw, state)| {
-                let (destination, speed) = state.move_request()?;
-                Some((
-                    MoveToKey {
-                        instance,
-                        raw,
-                        activation: state.activation,
-                        start_ms: state.start_ms,
-                    },
-                    branch.graph,
-                    destination,
-                    speed,
-                ))
+        let request = snapshot
+            .instances
+            .iter()
+            .flat_map(|(&instance, branch)| {
+                branch.states.iter().filter_map(move |(&raw, state)| {
+                    let (destination, speed) = state.move_request()?;
+                    Some((
+                        MoveToKey {
+                            instance,
+                            raw,
+                            activation: state.activation,
+                            start_ms: state.start_ms,
+                        },
+                        branch.graph,
+                        destination,
+                        speed,
+                    ))
+                })
             })
-        });
-        let request = requests.next();
-        let ambiguous = requests.next().is_some();
-        drop(requests);
+            .max_by_key(|(key, ..)| (key.start_ms, key.activation, key.instance, key.raw));
         self.script_motion.velocity = [0.0; 3];
-        let Some((key, graph, destination, speed)) = request.filter(|_| !ambiguous) else {
+        let Some((key, graph, destination, speed)) = request else {
             return;
         };
         if self.script_motion.completed == Some(key) || !dt.is_finite() || dt <= 0.0 {

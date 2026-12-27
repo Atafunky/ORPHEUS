@@ -19,17 +19,6 @@ const BTN_ABILITY1: u16 = 0x0008;
 const BTN_ABILITY2: u16 = 0x0010;
 const BTN_ULTIMATE: u16 = 0x0020;
 
-const ANA_GUID: u64 = 0x02E0_0000_0000_013B;
-const MEI_GUID: u64 = 0x02E0_0000_0000_00DD;
-const SOMBRA_GUID: u64 = 0x02E0_0000_0000_012E;
-const ROADHOG_GUID: u64 = 0x02E0_0000_0000_0040;
-const BRIGITTE_GUID: u64 = 0x02E0_0000_0000_0195;
-const MOIRA_GUID: u64 = 0x02E0_0000_0000_01A2;
-const REAPER_GUID: u64 = 0x02E0_0000_0000_0002;
-const TRACER_GUID: u64 = 0x02E0_0000_0000_0003;
-const SOLDIER_GUID: u64 = 0x02E0_0000_0000_006E;
-const REINHARDT_GUID: u64 = 0x02E0_0000_0000_0007;
-
 const PR_OPEN_SPOT: [f32; 3] = [54.565, 1.0, 42.148];
 
 struct CaseResult {
@@ -241,7 +230,7 @@ fn spawn_duel(
     lobby_schemas: &Arc<Schemas>,
     game_schemas: &Arc<Schemas>,
     tag: &str,
-    seed: u64,
+    _seed: u64,
     dist_m: f32,
     host_hero: u64,
     guest_hero: u64,
@@ -271,7 +260,6 @@ fn spawn_duel(
             runtime_dir,
             &SpawnOptions {
                 mod_script: Some(lua.clone()),
-                seed: Some(seed),
                 enable_lockstep: true,
             },
         ) {
@@ -338,8 +326,8 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             "ana",
             3101,
             6.0,
-            ANA_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("ana"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, pitch_h) = aim_body(hp, gp, 1.5, 1.2);
@@ -364,7 +352,7 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
         let sleeping = query_actor_val(dbg, g_body)
             .and_then(|a| a["sleeping"].as_bool())
             .unwrap_or(false);
-        // Biotic Grenade (E) — aim slightly below center at 6m so grenade splash
+        // Biotic Grenade (E) 鈥?aim slightly below center at 6m so grenade splash
         // hits Soldier, waking him and applying anti-heal.
         let (yaw_gr, pitch_gr) = aim_body(hp, gp, 1.5, 0.5);
         pump_ticks_pair(
@@ -450,8 +438,8 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             "mei",
             3201,
             6.0,
-            MEI_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("mei"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, pitch_h) = aim_body(hp, gp, 1.5, 1.1);
@@ -492,8 +480,8 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             "mei_ult",
             3209,
             4.0,
-            MEI_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("mei"),
+            crate::roster::hero_guid("soldier"),
             true,
         )?;
         let (qyaw, qpitch) = aim_body(qhp, qgp, 1.4, 0.2);
@@ -562,8 +550,8 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             "sombra",
             3301,
             6.0,
-            SOMBRA_GUID,
-            REINHARDT_GUID,
+            crate::roster::hero_guid("sombra"),
+            crate::roster::hero_guid("reinhardt"),
             true,
         )?;
         let (yaw_g, pitch_g) = aim_body(gp, hp, 1.5, 1.2);
@@ -629,12 +617,12 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             "hog",
             3401,
             8.0,
-            ROADHOG_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("roadhog"),
+            crate::roster::hero_guid("soldier"),
             true,
         )?;
         let (yaw_h, pitch_h) = aim_body(hp, gp, 1.5, 1.2);
-        // Take a Breather (E) — expect incoming_damage_mult ~= 0.5
+        // Take a Breather (E) 鈥?expect incoming_damage_mult ~= 0.5
         pump_ticks_pair(
             &mut host,
             &mut guest,
@@ -657,7 +645,7 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
                 min_dr = min_dr.min(m);
             }
         }
-        // Whole Hog (Q) — expect knockback on Soldier
+        // Whole Hog (Q) 鈥?expect knockback on Soldier
         let gp0 = query_actor_val(dbg, g_body)
             .map(|a| actor_pos(&a))
             .unwrap_or(gp);
@@ -679,7 +667,7 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             .map(|a| actor_pos(&a))
             .unwrap_or(gp0);
         let disp = dist_xz(gp0, gp1);
-        let pass = min_dr <= 0.6;
+        let pass = min_dr <= 0.6 && disp > 0.5;
         let note = format!("breather_dr={min_dr:.2} whole_hog_disp={disp:.2}");
         eprintln!(
             "[Batch3] B3-HOG-KIT-01: {} {note}",
@@ -706,8 +694,8 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             "brig",
             3501,
             6.0,
-            BRIGITTE_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("brigitte"),
+            crate::roster::hero_guid("soldier"),
             true,
         )?;
         let (yaw_h, pitch_h) = aim_body(hp, gp, 1.5, 1.2);
@@ -762,8 +750,8 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             "moira",
             3601,
             8.0,
-            MOIRA_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("moira"),
+            crate::roster::hero_guid("soldier"),
             false,
         )?;
         let (yaw_h, pitch_h) = aim_body(hp, gp, 1.5, 1.2);
@@ -812,7 +800,7 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             .map(|a| actor_pos(&a))
             .unwrap_or(hp_fade0);
         let fade_disp = dist_xz(hp_fade0, hp_fade1);
-        let pass = g_hp1 < g_hp0 - 15.0 && fade_disp > 4.0;
+        let pass = g_hp1 < g_hp0 - 15.0 && saw_invuln && fade_disp > 4.0;
         let note = format!(
             "drain_hp={g_hp0:.0}->{g_hp1:.0} fade_invuln={saw_invuln} fade_disp={fade_disp:.2}"
         );
@@ -841,8 +829,8 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             "reaper",
             3701,
             6.0,
-            REAPER_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("reaper"),
+            crate::roster::hero_guid("soldier"),
             true,
         )?;
         let (yaw_h, pitch_h) = aim_body(hp, gp, 1.5, 1.2);
@@ -895,8 +883,8 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             "tracer",
             3801,
             6.0,
-            TRACER_GUID,
-            SOLDIER_GUID,
+            crate::roster::hero_guid("tracer"),
+            crate::roster::hero_guid("soldier"),
             true,
         )?;
         let (yaw_h, pitch_h) = aim_body(hp, gp, 1.5, 1.6);
@@ -948,7 +936,7 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             .unwrap_or(p_before);
         let dx = p_after[0] - p_before[0];
         let blink_right_ok = dx < -4.0;
-        // Recall (E) — rewind toward pre-Blink position
+        // Recall (E) 鈥?rewind toward pre-Blink position
         pump_ticks_pair(
             &mut host,
             &mut guest,
@@ -1000,19 +988,23 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             r.verdict = "SETUP_FAILED";
         }
     }
-    let report_path = PathBuf::from(
-        r"C:\Users\dongl\.gemini\antigravity\brain\e45f5f04-724e-40e6-8070-9f3acfb3359b\CONFORMANCE_BATCH3_REPORT.md",
-    );
+    let report_path = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"))
+        .join("CONFORMANCE_CC_CLEANSE_AND_SUSTAIN_REPORT.md");
+    if let Some(parent) = report_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
     let passed = results.iter().filter(|r| r.passed).count();
     let total = results.len();
     let mut md = String::new();
-    md.push_str("# Batch 3 (控制、打断、净化、禁疗、持续效果与吸血机制族) 四层闭环验收报告\n\n");
+    md.push_str("# Batch 3 (鎺у埗銆佹墦鏂€佸噣鍖栥€佺鐤椼€佹寔缁晥鏋滀笌鍚歌鏈哄埗鏃? 鍥涘眰闂幆楠屾敹鎶ュ憡\n\n");
     md.push_str("- **Server**: `C:\\ORPHEUS\\target\\playtest\\orpheus.exe` (`--profile playtest --features \"inspector,lua-mods\"`)\n");
     md.push_str("- **Branch**: `feat/memcpy-unified`\n");
     md.push_str(
         "- **Mode**: Current Rust Only (no MemcpyRust / PythonZxym); no visible game window.\n\n",
     );
-    md.push_str("| Case ID | Hero | L1 逻辑 | L2 协议/房间快照 | L3 实机/3D | L4 终审 | 最终结论 | 证据/备注 |\n");
+    md.push_str("| Case ID | Hero | L1 閫昏緫 | L2 鍗忚/鎴块棿蹇収 | L3 瀹炴満/3D | L4 缁堝 | 鏈€缁堢粨璁?| 璇佹嵁/澶囨敞 |\n");
     md.push_str("| --- | --- | --- | --- | --- | --- | --- | --- |\n");
     for (r, l3_txt) in results.iter().zip(l3_col.iter()) {
         md.push_str(&format!(

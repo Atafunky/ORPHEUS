@@ -15,9 +15,9 @@ use crate::{
     game_bots::BOT_RECORD_DELAY,
     game_clock::{MAX_LEASE_FRAME, SEND_EVERY, TICK_PERIOD},
     game_combat::{
-        AdmittedFlight, BIOTIC_CANISTER, BIOTIC_FIELD_ENTITY, BioticField, BotReplacement,
-        CombatError, FlightOutcome, HealingPulse, PlayerBodyState, PosedBioticField, PosedHitscan,
-        PosedProjectile, PosedShot, RoomSimulation,
+        AdmittedFlight, BioticField, BotReplacement, CombatError, FlightOutcome, HealingPulse,
+        PlayerBodyState, PosedBioticField, PosedHitscan, PosedProjectile, PosedShot,
+        RoomSimulation,
     },
     game_controller::ControllerFrame,
     game_egress::{DeliveryReport, FrameRecords, GameEgress, RecordSource, SendError, SentFrame},
@@ -313,8 +313,8 @@ pub trait OwnerBodyRuntime: Send + Sync {
         None
     }
 
-    fn ball_roll_speed(&self) -> Option<f64> {
-        None
+    fn is_ball_roll_active(&self) -> bool {
+        false
     }
 
     fn mover_override(&self) -> Option<crate::mover_settings::MoverSettings> {

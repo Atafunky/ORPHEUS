@@ -8,9 +8,6 @@ struct PetOwnerHost {
 }
 
 impl World for PetOwnerHost {
-    fn admits_generic_player_runtime(&self, site: Site) -> bool {
-        site.entity == self.creator
-    }
     fn related_entity(
         &mut self,
         site: Site,
