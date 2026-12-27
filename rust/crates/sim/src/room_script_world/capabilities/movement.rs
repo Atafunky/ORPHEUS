@@ -82,7 +82,7 @@ impl WorldMovement for RoomScriptWorld<'_> {
     }
 
     fn can_simulate_physics_explosion(&self, site: Site) -> bool {
-        self.admits_dynamic_definition_source(site)
+        dynamic_definitions::is_authorized_site(self.world, site.entity, self.subject)
             && dynamic_definitions::has_live_bodies(self.world) == Some(true)
     }
 

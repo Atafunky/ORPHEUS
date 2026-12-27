@@ -992,7 +992,7 @@ impl RoomSimulation {
                 self.debug_assert_encounter_invariants();
             }
             Err(fault) => {
-                eprintln!("Junkenstein encounter halted: {fault}");
+                self.record_diagnostic(format!("Junkenstein encounter halted: {fault}"));
                 self.set_mode_boss_pause(false);
                 self.world.despawn(encounter_entity);
                 self.actors_index_mut().encounter_entity = None;

@@ -230,11 +230,20 @@ impl WorldDelivery {
             mine_owner_handoffs: HashMap::new(),
             mine_observer_handoffs: HashMap::new(),
             observer_clean_identities: HashMap::new(),
+            runtime_diagnostics: Vec::new(),
         }
     }
 
     pub fn owner(&self) -> u32 {
         self.owner
+    }
+
+    pub(crate) fn record_diagnostic(&mut self, message: impl Into<String>) {
+        const MAX_RUNTIME_DIAGNOSTICS: usize = 256;
+        if self.runtime_diagnostics.len() >= MAX_RUNTIME_DIAGNOSTICS {
+            self.runtime_diagnostics.remove(0);
+        }
+        self.runtime_diagnostics.push(message.into());
     }
 
     pub fn clear(&mut self) {

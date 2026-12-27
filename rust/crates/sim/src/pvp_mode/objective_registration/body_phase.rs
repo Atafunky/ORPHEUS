@@ -202,11 +202,12 @@ impl BodyPhase {
             let mut players = ecs.query::<&mut PlayerBodyState>();
             for mut player in players.iter_mut(ecs).filter(|player| player.alive()) {
                 if let Some(body) = player.runtime.as_mut() {
-                    let _ = body.receive_authored_room_message(
+                    body.receive_authored_room_message(
                         dispatch.source.entity,
                         dispatch.message.clone(),
                         emitted_ms,
-                    );
+                    )
+                    .map_err(|err| io::Error::other(err.to_string()))?;
                 }
             }
         }

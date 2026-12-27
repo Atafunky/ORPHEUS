@@ -88,7 +88,7 @@ impl RoomScriptWorld<'_> {
             return false;
         };
         site.entity == sub.entity
-            && self.env().has_encounter_mode
+            && self.npc_pair().is_some()
             && self
                 .graphs()
                 .enemy_body(sub.body_definition)
@@ -97,7 +97,7 @@ impl RoomScriptWorld<'_> {
 
     pub(super) fn npc_local_command_present(&self, site: Site) -> Option<bool> {
         let sub = self.subject_comp()?;
-        (site.entity == sub.entity && self.env().has_encounter_mode).then_some(false)
+        (site.entity == sub.entity && self.npc_pair().is_some()).then_some(false)
     }
 
     pub(super) fn npc_has_dynamic_map_rigid_bodies(&self, site: Site) -> Option<bool> {
@@ -325,7 +325,7 @@ impl RoomScriptWorld<'_> {
     }
 
     pub(super) fn npc_entity_velocity(&self, entity: u32) -> VelocityQuery {
-        if !self.env().has_encounter_mode {
+        if self.npc_pair().is_none() {
             return VelocityQuery::Unavailable;
         }
         if entity == 0 {
@@ -405,12 +405,10 @@ impl RoomScriptWorld<'_> {
 
     pub(super) fn npc_team_members(&self, team: u8) -> Option<u32> {
         let npc = self.npc_pair()?;
-        self.env().has_encounter_mode.then(|| {
-            if team == 0 {
-                npc.control_records.defenders.len() as u32
-            } else {
-                0
-            }
+        Some(if team == 0 {
+            npc.control_records.defenders.len() as u32
+        } else {
+            0
         })
     }
 
@@ -578,7 +576,7 @@ impl RoomScriptWorld<'_> {
         let Some(body) = self.subject_comp().map(|s| s.entity) else {
             return false;
         };
-        if site.entity != body || site.entity == source || !self.env().has_encounter_mode {
+        if site.entity != body || site.entity == source || self.npc_pair().is_none() {
             return false;
         }
         let paused = self
@@ -595,7 +593,7 @@ impl RoomScriptWorld<'_> {
 
     pub(super) fn npc_combat_targets(&self, site: Site, config: &Json) -> Option<Vec<u32>> {
         let sub = self.subject_comp()?;
-        if site.entity != sub.entity || !self.env().has_encounter_mode {
+        if site.entity != sub.entity || self.npc_pair().is_none() {
             return None;
         }
         let primary = &config["m_9C7BD8B8"];
@@ -643,7 +641,7 @@ impl RoomScriptWorld<'_> {
         let Some((body, controller)) = self.subject_comp().map(|s| (s.entity, s.controller)) else {
             return false;
         };
-        if site.entity != body || !self.env().has_encounter_mode {
+        if site.entity != body || self.npc_pair().is_none() {
             return false;
         }
         let Some(npc) = self.npc_pair_mut() else {
@@ -679,7 +677,7 @@ impl RoomScriptWorld<'_> {
         let Some(body) = self.subject_comp().map(|s| s.entity) else {
             return false;
         };
-        if !self.env().has_encounter_mode || site.entity != body || message != SIGHTING {
+        if self.npc_pair().is_none() || site.entity != body || message != SIGHTING {
             return false;
         }
         let contains = self
@@ -723,7 +721,7 @@ impl RoomScriptWorld<'_> {
         let Some((body, controller)) = self.subject_comp().map(|s| (s.entity, s.controller)) else {
             return false;
         };
-        let is_junk = self.env().has_encounter_mode;
+        let is_junk = self.npc_pair().is_some();
         if (site.entity, target, message) == (body, GAME_MODE_ENTITY, BOSS_INTRO_STARTED)
             && is_junk
             && parameters.len() == 1
@@ -791,7 +789,7 @@ impl RoomScriptWorld<'_> {
         let Some((body, controller)) = self.subject_comp().map(|s| (s.entity, s.controller)) else {
             return false;
         };
-        if (caller.entity, target) != (controller, body) || !self.env().has_encounter_mode {
+        if (caller.entity, target) != (controller, body) || self.npc_pair().is_none() {
             return false;
         }
         let Some(npc) = self.npc_pair_mut() else {
@@ -926,7 +924,7 @@ impl RoomScriptWorld<'_> {
         let Some(body) = self.subject_comp().map(|s| s.entity) else {
             return false;
         };
-        if site.entity != body || !self.env().has_encounter_mode {
+        if site.entity != body || self.npc_pair().is_none() {
             return false;
         }
         let aim = if let Some(degrees) = degrees {

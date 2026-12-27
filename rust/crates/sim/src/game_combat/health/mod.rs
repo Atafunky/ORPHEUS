@@ -98,7 +98,7 @@ impl RoomSimulation {
         };
         if let Some(state) = self.player_body_mut(id) {
             let max_hp = state.vitals().map_or(200.0, |v| v.maximum());
-            let _ = state.heal(max_hp);
+            state.heal(max_hp);
         }
         self.insert_pending_duplicate_revert(owner, revert_body);
         true
@@ -493,8 +493,8 @@ impl RoomSimulation {
                     }
                     let reverted = if outcome.killed {
                         if boundary {
-                            let _ = self.remove_active_duplicate(owner);
-                            let _ = self.remove_pending_duplicate_revert(owner);
+                            self.remove_active_duplicate(owner);
+                            self.remove_pending_duplicate_revert(owner);
                             false
                         } else {
                             self.try_revert_dying_player_body(owner, id, source.frame)
@@ -818,7 +818,10 @@ impl RoomSimulation {
         let stun_secs = extract_wrapper_stun_seconds(store, mode, graph_id);
 
         if has_sleep_wake && !is_ally {
-            let sleep_ticks = secs_to_ticks(stun_secs.unwrap_or(5.0));
+            let Some(sleep_secs) = stun_secs else {
+                return;
+            };
+            let sleep_ticks = secs_to_ticks(sleep_secs);
             if self.hold_actor(target_wire, tick, sleep_ticks, Control::Sleep) {
                 self.attach_control_script(
                     target_wire,
@@ -848,13 +851,16 @@ impl RoomSimulation {
 
         if has_stack_buildup && !is_ally {
             if !self.actor_is_cc_immune(target_wire, tick) {
+                let Some((decay_ticks, threshold)) = extract_chill_stack_params(graph) else {
+                    return;
+                };
                 let triggered_freeze = if let Some(mut entry) = self.actor_status_mut(target_wire) {
-                    if tick.saturating_sub(entry.chill_last_tick) > 62 {
+                    if tick.saturating_sub(entry.chill_last_tick) > decay_ticks {
                         entry.chill_stacks = 0;
                     }
                     entry.chill_last_tick = tick;
                     entry.chill_stacks = entry.chill_stacks.saturating_add(1);
-                    if entry.chill_stacks >= 20 {
+                    if entry.chill_stacks >= threshold {
                         entry.chill_stacks = 0;
                         true
                     } else {
@@ -864,7 +870,6 @@ impl RoomSimulation {
                     false
                 };
                 if triggered_freeze {
-                    let freeze_ticks = secs_to_ticks(stun_secs.unwrap_or(1.3));
                     let freeze_graph_id = graph
                         .nodes
                         .iter()
@@ -875,6 +880,19 @@ impl RoomSimulation {
                         })
                         .and_then(|guid| self.config().status_scripts.graph_for(guid))
                         .unwrap_or(graph_id);
+                    let Some(freeze_secs) = stun_secs.or_else(|| {
+                        store.graph(freeze_graph_id).and_then(|fg| {
+                            fg.nodes.iter().find_map(|n| {
+                                (n.class == "STUStatescriptStateWait")
+                                    .then(|| n.field("m_timeout.m_value").and_then(|v| v.as_f64()))
+                                    .flatten()
+                                    .filter(|&s| s.is_finite() && s > 0.0)
+                            })
+                        })
+                    }) else {
+                        return;
+                    };
+                    let freeze_ticks = secs_to_ticks(freeze_secs);
                     if self.hold_actor(target_wire, tick, freeze_ticks, Control::Stun) {
                         self.attach_control_script(
                             target_wire,
@@ -907,7 +925,7 @@ impl RoomSimulation {
                         target_wire,
                         effect_guid,
                         tick,
-                        62,
+                        decay_ticks,
                     );
                 }
             }
@@ -1010,7 +1028,7 @@ impl RoomSimulation {
         // when the graph does not contain unsupported combat-modifier action nodes.
         let has_unsupported_modifier = graph.nodes.iter().any(|n| n.class == "STU_FF3471E9");
         if !has_unsupported_modifier {
-            let _ = self.run_status_script(
+            self.run_status_script(
                 target_wire,
                 StatusScriptOp::Attach {
                     graph: graph_id,
@@ -1208,7 +1226,7 @@ impl RoomSimulation {
                 continue;
             }
             let pull_speed = 32.0_f64.min(dist * 18.0);
-            let _ = self.queue_combat_impulse(
+            if let Err(err) = self.queue_combat_impulse(
                 victim,
                 tick,
                 [
@@ -1216,7 +1234,9 @@ impl RoomSimulation {
                     dir[1] * 4.0,
                     dir[2] * pull_speed * 0.15,
                 ],
-            );
+            ) {
+                self.record_diagnostic(format!("hook pull impulse {victim:08X}: {err:?}"));
+            }
         }
         for wire in unstunned_players {
             if self
@@ -1282,6 +1302,30 @@ impl RoomSimulation {
 
 /// Inspect a retail effect wrapper graph for a `STUStatescriptActionPlayScript`
 /// overriding the authored stun/control duration variable (`0x0D800000000000D7`).
+pub(crate) fn extract_chill_stack_params(graph: &crate::script_graph::Graph) -> Option<(u32, u8)> {
+    let decay_secs = graph.nodes.iter().find_map(|node| {
+        (node.class == "STUStatescriptStateWait")
+            .then(|| node.field("m_timeout.m_value").and_then(|v| v.as_f64()))
+            .flatten()
+            .filter(|&s| s.is_finite() && s > 0.0)
+    })?;
+    let decay_ticks = (decay_secs / crate::game_clock::TICK_PERIOD.as_secs_f64())
+        .ceil()
+        .max(1.0) as u32;
+    let threshold = graph.nodes.iter().find_map(|node| {
+        if node.class != "STUStatescriptStateBooleanSwitch" {
+            return None;
+        }
+        node.fields
+            .pointer("/m_condition/m_expression/m_D99EF254")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|arr| arr.iter().find_map(serde_json::Value::as_f64))
+            .filter(|&v| v.is_finite() && v >= 1.0 && v <= f64::from(u8::MAX))
+            .map(|v| v.round() as u8)
+    })?;
+    Some((decay_ticks, threshold))
+}
+
 pub(crate) fn extract_wrapper_stun_seconds(
     graphs: &crate::script_graph::GraphStore,
     mode: u64,

@@ -50,7 +50,7 @@ impl Trace {
             .name(format!("orpheus-{label}-trace"))
             .spawn(move || {
                 if let Err(error) = write_trace(output, receiver, &counter, label) {
-                    eprintln!("{label} trace output stopped: {error}");
+                    record_trace_error(format!("{label} trace output stopped: {error}"));
                 }
             })?;
         Ok(Self {
@@ -77,6 +77,17 @@ impl Trace {
     }
 }
 
+static TRACE_ERRORS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn record_trace_error(message: String) {
+    if let Ok(mut errors) = TRACE_ERRORS.lock() {
+        if errors.len() >= 64 {
+            errors.remove(0);
+        }
+        errors.push(message);
+    }
+}
+
 pub fn enabled() -> bool {
     TRACE
         .get_or_init(|| {
@@ -86,7 +97,7 @@ pub fn enabled() -> bool {
             match Trace::start(std::env::var_os("ORPHEUS_OWNER_TRACE_FILE"), "owner-volley") {
                 Ok(trace) => Some(trace),
                 Err(error) => {
-                    eprintln!("owner trace output unavailable: {error}");
+                    record_trace_error(format!("owner trace output unavailable: {error}"));
                     None
                 }
             }
@@ -109,7 +120,7 @@ pub fn start_playtest_capture() {
                 Some(trace)
             }
             Err(error) => {
-                eprintln!("playtest capture unavailable: {error}");
+                record_trace_error(format!("playtest capture unavailable: {error}"));
                 None
             }
         }
@@ -135,7 +146,9 @@ pub fn flush_after_stop() {
     {
         let (reply, done) = mpsc::sync_channel(1);
         if trace.sender.try_send(Entry::Flush(reply)).is_ok() {
-            let _ = done.recv_timeout(2 * FLUSH_INTERVAL);
+            if let Err(error) = done.recv_timeout(2 * FLUSH_INTERVAL) {
+                record_trace_error(format!("trace flush timeout: {error}"));
+            }
         }
     }
 }
@@ -167,7 +180,9 @@ fn write_trace(
             due = Instant::now() + FLUSH_INTERVAL;
         }
         if let Some(reply) = flush {
-            let _ = reply.try_send(());
+            if let Err(error) = reply.try_send(()) {
+                record_trace_error(format!("trace flush reply dropped: {error}"));
+            }
         }
         if stopped {
             return Ok(());

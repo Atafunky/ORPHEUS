@@ -183,6 +183,16 @@ pub(crate) fn subject_matches(world: &World, wire: u32, actor: Entity) -> bool {
     subject(world, wire) == Some(actor) && world.get::<DynamicDefinition>(actor).is_some()
 }
 
+pub(crate) fn is_authorized_site(world: &World, wire: u32, actor: Entity) -> bool {
+    world.contains_resource::<RoomActorsIndexResource>()
+        && world.contains_resource::<crate::room_script_world::components::ScriptEnvResource>()
+        && ((wire == crate::script_runtime::GAME_MODE_ENTITY
+            && world
+                .get::<crate::room_script_world::components::RoomPublicationSubject>(actor)
+                .is_some_and(|subject| subject.wire == wire))
+            || subject_matches(world, wire, actor))
+}
+
 pub(crate) fn exists(world: &World, wire: u32) -> Option<bool> {
     let entry = world.get_resource::<DynamicDefinitions>()?.0.get(&wire)?;
     Some(entry.is_some_and(|entity| world.get::<DynamicDefinition>(entity).is_some()))
@@ -333,7 +343,7 @@ pub(crate) fn retire(world: &mut World, wire: u32) {
                 }
             }
         }
-        let _ = world.despawn(actor);
+        world.despawn(actor);
     }
 }
 
@@ -790,7 +800,7 @@ mod tests {
         velocity(&host, concentric, "directed");
         velocity(&host, outside, "untouched");
         for wire in [receiver, concentric, outside] {
-            let _ = host.retire_definitions(mode_site, &[wire]);
+            assert!(host.retire_definitions(mode_site, &[wire]));
             assert_eq!(host.entity_velocity(wire), VelocityQuery::Unbound);
         }
         assert_eq!(host.has_dynamic_map_rigid_bodies(mode_site), Some(false));
@@ -876,8 +886,8 @@ mod tests {
         assert!(body.has_target_tag(site(next), next, local).unwrap());
         assert_eq!(body.remove_target_tag(site(next), next, local), Some(true));
         let mut host = RoomScriptWorld::new(&mut room.world, mode);
-        let _ = host.retire_definitions(mode_site, &[wire]);
-        let _ = host.retire_definitions(mode_site, &[wire]);
+        assert!(host.retire_definitions(mode_site, &[wire]));
+        assert!(host.retire_definitions(mode_site, &[wire]));
         assert_eq!(host.add_target_tag(mode_site, wire, local), Some(false));
         assert_eq!(host.entity_exists(wire), Some(false));
         assert_eq!(host.entity_definition(mode_site, wire), None);
@@ -886,7 +896,7 @@ mod tests {
         assert_eq!(host.forward(wire), None);
         assert_eq!(host.live_tag_targets(mode_site, local), Some(vec![]));
         assert_eq!(host.live_tag_targets(mode_site, shared), Some(vec![next]));
-        let _ = host.retire_definitions(mode_site, &[next]);
+        assert!(host.retire_definitions(mode_site, &[next]));
         assert_eq!(host.live_tag_targets(mode_site, shared), Some(vec![]));
         assert_eq!(host.create_entity(mode_site, &request), Ok(Some(next + 1)));
         assert_eq!(
@@ -931,8 +941,8 @@ mod tests {
             if index > 0 {
                 assert_eq!(host.entity_exists(wire - 1), Some(false));
             }
-            let _ = host.retire_definitions(mode_site, &[wire]);
-            let _ = host.retire_definitions(mode_site, &[wire]);
+            assert!(host.retire_definitions(mode_site, &[wire]));
+            assert!(host.retire_definitions(mode_site, &[wire]));
             assert_eq!(host.entity_exists(wire), Some(false));
             assert_eq!(host.position(wire), None);
             assert_eq!(host.entity_definition(mode_site, wire), None);
@@ -979,14 +989,14 @@ mod tests {
 
         let mut host = RoomScriptWorld::new(&mut room.world, mode);
         assert_eq!(host.create_entity(mode_site, &valid), Ok(Some(next)));
-        let _ = host.retire_definitions(mode_site, &[GAME_MODE_ENTITY]);
+        assert!(host.retire_definitions(mode_site, &[GAME_MODE_ENTITY]));
         assert_eq!(host.entity_exists(GAME_MODE_ENTITY), Some(true));
         for (subject, wire) in [(player, player_wire), (placement, placement_wire)] {
             let mut host = RoomScriptWorld::new(&mut room.world, subject);
             assert!(!host.retire_definitions(site(wire), &[next]));
             assert!(!host.retire_definitions(mode_site, &[next]));
             assert_eq!(host.create_entity(site(wire), &valid), Ok(None));
-            let _ = host.retire_definitions(site(wire), &[next]);
+            assert!(!host.retire_definitions(site(wire), &[next]));
             assert_eq!(host.entity_exists(next), Some(true));
         }
         let actor = subject(&room.world, next).unwrap();

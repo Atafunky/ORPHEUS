@@ -151,7 +151,7 @@ impl RoomScriptWorld<'_> {
             .subject_comp()
             .map(|s| (s.entity, s.hero, s.body_definition))?;
         if site.entity != body
-            || !self.env().has_encounter_mode
+            || self.npc_pair().is_none()
             || !self
                 .graphs()
                 .enemy_body(body_def)
@@ -193,7 +193,7 @@ impl RoomScriptWorld<'_> {
         let Some(body) = self.subject_comp().map(|s| s.entity) else {
             return false;
         };
-        if site.entity != body || !self.env().has_encounter_mode {
+        if site.entity != body || self.npc_pair().is_none() {
             return false;
         }
         if let Some(npc) = self.npc_pair_mut() {
@@ -273,7 +273,7 @@ impl RoomScriptWorld<'_> {
         active: bool,
     ) -> Option<bool> {
         let (body, controller) = self.subject_comp().map(|s| (s.entity, s.controller))?;
-        if site.entity != controller || !self.env().has_encounter_mode {
+        if site.entity != controller || self.npc_pair().is_none() {
             return None;
         }
         let dead = self
@@ -590,7 +590,7 @@ impl RoomScriptWorld<'_> {
         excluded: u64,
     ) -> Option<Vec<u32>> {
         let sub = self.subject_comp()?;
-        if site.entity != sub.entity || !self.env().has_encounter_mode {
+        if site.entity != sub.entity || self.npc_pair().is_none() {
             return None;
         }
         let anchors = self.npc_pair()?.spawn_anchors.as_ref()?;
@@ -634,7 +634,7 @@ impl RoomScriptWorld<'_> {
         let Some(sub) = self.subject_comp() else {
             return HealthQuery::Unavailable;
         };
-        if ![sub.entity, sub.controller].contains(&site.entity) || !self.env().has_encounter_mode {
+        if ![sub.entity, sub.controller].contains(&site.entity) || self.npc_pair().is_none() {
             return HealthQuery::Unavailable;
         }
         let total = self.vitals_comp().map_or(0.0, |v| v.vitals.total());
@@ -855,7 +855,7 @@ impl RoomScriptWorld<'_> {
         let Some(sub) = self.subject_comp() else {
             return false;
         };
-        let is_junk = self.env().has_encounter_mode;
+        let is_junk = self.npc_pair().is_some();
         if site.entity == sub.entity
             && crate::pve_encounter::navigation::is_contact_detonator(sub.hero)
             && is_junk
@@ -874,7 +874,7 @@ impl RoomScriptWorld<'_> {
 
     pub(super) fn npc_selects_ai_behavior(&self, site: Site) -> Option<bool> {
         let sub = self.subject_comp()?;
-        (site.entity == sub.controller && self.env().has_encounter_mode).then_some(false)
+        (site.entity == sub.controller && self.npc_pair().is_some()).then_some(false)
     }
 
     pub(super) fn npc_set_display_name(
@@ -905,7 +905,7 @@ impl RoomScriptWorld<'_> {
         let sub = self.subject_comp()?;
         let npc = self.npc_pair()?;
         let pose = &self.pose()?.movement;
-        let is_junk = self.env().has_encounter_mode;
+        let is_junk = self.npc_pair().is_some();
         if site.entity == sub.entity {
             let yaw = f64::from(pose.yaw) * std::f64::consts::TAU / 65_536.0;
             let (sin, cos) = yaw.sin_cos();

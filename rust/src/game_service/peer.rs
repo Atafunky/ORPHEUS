@@ -110,7 +110,7 @@ pub(super) fn initial_controller(
             tick,
             ControllerFrame {
                 select_open: true,
-                skins: !scene.map().is_junkenstein(),
+                skins: !scene.map().pve_encounter,
                 hide_assemble: scene.hide_assemble(),
                 ..ControllerFrame::default()
             },

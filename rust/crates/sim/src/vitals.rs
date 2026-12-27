@@ -213,7 +213,7 @@ impl Vitals {
                 } else {
                     amount
                 };
-                let _ = vitals.add_pool(kind, amount, current);
+                vitals.add_pool(kind, amount, current);
             }
         }
         vitals.clear_changed();

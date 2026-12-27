@@ -431,7 +431,7 @@ impl RoomSimulation {
                     {
                         self.events_mut().retired_enemies.push(wire);
                     }
-                    let _ = self.world.despawn(entity);
+                    self.world.despawn(entity);
                     outcomes.push(FlightOutcome::Ended {
                         token,
                         travelled: end.travelled,

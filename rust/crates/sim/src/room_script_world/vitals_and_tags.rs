@@ -773,7 +773,7 @@ impl RoomScriptWorld<'_> {
                 if let Some((prev, prev_effect, _)) = removed {
                     for prev_target in prev {
                         if crate::script_expr::valid_entity(prev_target) {
-                            let _ = outbox.script_requests.queue_detach_aura_status(
+                            outbox.script_requests.queue_detach_aura_status(
                                 frame,
                                 prev_target,
                                 site,
@@ -801,7 +801,7 @@ impl RoomScriptWorld<'_> {
                 if crate::script_expr::valid_entity(prev_target)
                     && (effect_changed || !targets.contains(&prev_target))
                 {
-                    let _ = outbox.script_requests.queue_detach_aura_status(
+                    outbox.script_requests.queue_detach_aura_status(
                         frame,
                         prev_target,
                         site,
@@ -813,7 +813,7 @@ impl RoomScriptWorld<'_> {
                 if crate::script_expr::valid_entity(target)
                     && (effect_changed || !previously_latched.contains(&target))
                 {
-                    let _ = outbox.script_requests.queue_attach_aura_status(
+                    outbox.script_requests.queue_attach_aura_status(
                         frame,
                         target,
                         site,
@@ -1164,7 +1164,6 @@ impl RoomScriptWorld<'_> {
             let right = target.filter_flags?;
             return crate::pve_encounter::host::ordinary_hostility(left, right);
         }
-        let _ = (site, source, target, option);
         None
     }
 

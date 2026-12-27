@@ -205,17 +205,9 @@ impl RoomScriptWorld<'_> {
             if !team_ok {
                 continue;
             }
-            let cap_r = 0.45;
-            let cap_a = [
-                candidate.position[0],
-                candidate.position[1] + cap_r,
-                candidate.position[2],
-            ];
-            let cap_b = [
-                candidate.position[0],
-                candidate.position[1] + 1.45,
-                candidate.position[2],
-            ];
+            let target_pose = frame.actor_target_pose(candidate.entity, candidate.position);
+            let cap_r = target_pose.radius;
+            let [cap_a, cap_b] = target_pose.segment();
             if crate::static_ray::segment_distance(center, cap_a, cap_b) <= radius + cap_r {
                 hits.push(candidate.entity);
             }
@@ -632,8 +624,15 @@ impl RoomScriptWorld<'_> {
         direction: [f64; 3],
         length: f64,
     ) -> Option<Option<SpatialRayHit>> {
-        self.spatial_frame()?
-            .profile_ray_cast(site, frame, origin, direction, length, 0x1fdf)
+        const ABILITY_GROUND_RAY_PROFILE: u16 = 0x1fdf;
+        self.spatial_frame()?.profile_ray_cast(
+            site,
+            frame,
+            origin,
+            direction,
+            length,
+            ABILITY_GROUND_RAY_PROFILE,
+        )
     }
 
     pub(super) fn ecs_spatial_ray_cast(
@@ -659,7 +658,6 @@ impl RoomScriptWorld<'_> {
         if self.owner_input().is_some() {
             return self.owner_profiled_static_ray(site, origin, direction, max_distance, category);
         }
-        let _ = site;
         self.spatial_frame()?
             .profiled_static_ray(origin, direction, max_distance, category)
     }

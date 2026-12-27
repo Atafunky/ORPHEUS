@@ -537,16 +537,11 @@ impl RoomSimulation {
             frame: tick,
             killer: source,
         };
+        let mut diag: Option<String> = None;
         let applied = if is_pet {
             self.pet_mut(wire).and_then(|mut pet| {
                 let owner = pet.owner;
-                let is_barrier = pet.attach.is_some()
-                    || pet.solid_wall
-                    || pet.receiver.is_some()
-                    || pet
-                        .vitals
-                        .as_ref()
-                        .is_some_and(|v| v.maximum() >= 450.0 && pet.ai_fire_cooldown == 0);
+                let is_barrier = pet.is_barrier;
                 let position = pet.position;
                 let wire_vitals = pet.create_components.1;
                 let vitals = pet.vitals.as_mut()?;
@@ -573,7 +568,7 @@ impl RoomSimulation {
                                 parameters: params,
                             },
                         ) {
-                            eprintln!("pet {wire:08X} damage message: {error}");
+                            diag = Some(format!("pet {wire:08X} damage message: {error}"));
                         }
                     }
                 }
@@ -619,7 +614,7 @@ impl RoomSimulation {
                                 parameters: params,
                             },
                         ) {
-                            eprintln!("deployable {wire:08X} damage message: {error}");
+                            diag = Some(format!("deployable {wire:08X} damage message: {error}"));
                         }
                     }
                 }
@@ -634,13 +629,18 @@ impl RoomSimulation {
                 ))
             })
         };
+        if let Some(msg) = diag {
+            self.record_diagnostic(msg);
+        }
+        #[cfg_attr(
+            not(any(test, feature = "inspector", feature = "test-support")),
+            allow(unused_variables)
+        )]
         let Some((outcome, max_hp, remaining, position, prop_owner, is_barrier, health_update)) =
             applied
         else {
             return 0.0;
         };
-        #[cfg(not(any(test, feature = "inspector", feature = "test-support")))]
-        let _ = (remaining, position);
         self.events_mut().scripted_health.extend(health_update);
         if outcome.dealt > 0.0 && is_barrier && source != prop_owner {
             #[cfg(any(test, feature = "inspector", feature = "test-support"))]

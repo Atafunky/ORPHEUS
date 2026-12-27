@@ -438,10 +438,10 @@ impl WorldDelivery {
         let (mut runtime, mut script) = match candidate {
             Ok(candidate) => candidate,
             Err(error) => {
-                eprintln!(
+                self.record_diagnostic(format!(
                     "body startup rejected for controller {:08X}: {error}",
                     self.owner
-                );
+                ));
                 return Ok(());
             }
         };
@@ -473,24 +473,24 @@ impl WorldDelivery {
                                 script = swapped_script;
                             }
                             Ok((None, _)) => {
-                                eprintln!(
+                                self.record_diagnostic(format!(
                                     "body swap startup returned None for {:016X} -> {:016X}",
                                     effective_hero.body, swap_body
-                                );
+                                ));
                             }
                             Err(error) => {
-                                eprintln!(
+                                self.record_diagnostic(format!(
                                     "body swap startup rejected for {:016X} -> {:016X}: {error}",
                                     effective_hero.body, swap_body
-                                );
+                                ));
                             }
                         }
                     }
                     Err(error) => {
-                        eprintln!(
+                        self.record_diagnostic(format!(
                             "body swap mover rejected for {:016X} -> {:016X}: {error}",
                             effective_hero.body, swap_body
-                        );
+                        ));
                     }
                 }
             }
@@ -717,7 +717,7 @@ impl WorldDelivery {
         {
             scene.picker_assembling(&mut self.picker, self.viewer_team, self.owner)?
         } else {
-            open && !scene.map().is_junkenstein()
+            open && !scene.map().pve_encounter
                 && (self.controller.latest_data() == 0
                     || scene.map().mode_guid == crate::game_content::PRACTICE_RANGE_MODE
                     || matches!(

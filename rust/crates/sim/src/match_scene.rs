@@ -562,7 +562,7 @@ fn mode_instances_for_mode(
             let mut root = Instance::new(1, Layout::try_from(mode_graph).map_err(invalid)?, None);
             enable_remote_message(&mut root, mode_graph, MSG_SCOREBOARD_ENABLE)?;
             if let Some(phase) = phase {
-                let _ = enable_remote_message(&mut root, mode_graph, phase_message(phase))?;
+                enable_remote_message(&mut root, mode_graph, phase_message(phase))?;
             }
             // When 0CB6 is nested under the mode graph, its own remote state stays off.
             let ui = Instance::new(
@@ -589,7 +589,7 @@ fn mode_instances_for_mode(
             // instead of showing "UNSPECIFIED 0.0".
             let desired_phase = phase.unwrap_or(crate::pvp_mode::MatchPhase::Assemble);
             if !enable_remote_message(&mut root, mode_graph, phase_message(desired_phase))? {
-                let _ = enable_remote_message(&mut root, mode_graph, MSG_PHASE_ASSEMBLE)?;
+                enable_remote_message(&mut root, mode_graph, MSG_PHASE_ASSEMBLE)?;
             }
             Ok(vec![root])
         }
@@ -804,7 +804,7 @@ fn junkenstein_presentation_instances(
         graphs.graph(root.graph),
         instances.iter_mut().find(|instance| instance.id == 2),
     ) {
-        let _ = enable_remote_message(root_wire, root_graph, MSG_SCOREBOARD_ENABLE)?;
+        enable_remote_message(root_wire, root_graph, MSG_SCOREBOARD_ENABLE)?;
     }
     let post_match_listener = |graph: &Graph, instance: &crate::script_init::Instance| {
         instance.states.iter().find_map(|(&raw, state)| {

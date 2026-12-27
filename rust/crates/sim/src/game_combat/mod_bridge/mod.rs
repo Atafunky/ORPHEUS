@@ -280,7 +280,7 @@ impl RoomSimulation {
             })
     }
 
-    #[cfg_attr(not(any(test, feature = "inspector")), allow(dead_code))]
+    #[cfg(any(test, feature = "inspector"))]
     pub fn mod_stack_status(&self) -> Vec<String> {
         self.services()
             .mod_state
@@ -340,7 +340,7 @@ impl RoomSimulation {
         }
     }
 
-    pub(super) fn mod_healing_scale_for(&self, healer: u32, target: u32) -> f64 {
+    pub(super) fn mod_healing_scale_for(&self, healer: u32, _target: u32) -> f64 {
         if self.services().mod_host.is_none() {
             return 1.0;
         }
@@ -352,7 +352,6 @@ impl RoomSimulation {
             .get(&healer)
             .copied()
             .unwrap_or(1.0);
-        let _ = target;
         (base * out).max(0.0)
     }
 
@@ -524,14 +523,20 @@ impl RoomSimulation {
                 .get(&wire)
                 .copied()
                 .map_or(base_speed, |s| s * time_scale);
+            let mut scale_diag = None;
             if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(entity) {
                 if let Err(err) = state.mover.set_mod_scales(gravity, speed) {
-                    eprintln!("invalid mod scales ({gravity}, {speed}) for 0x{wire:08x}: {err}");
+                    scale_diag = Some(format!(
+                        "invalid mod scales ({gravity}, {speed}) for 0x{wire:08x}: {err}"
+                    ));
                 }
                 if let Some(runtime) = state.runtime.as_deref_mut() {
                     runtime.set_ult_charge_scale(ult_scale);
                     runtime.set_cooldown_scale(cd_scale);
                 }
+            }
+            if let Some(msg) = scale_diag {
+                self.record_diagnostic(msg);
             }
         }
     }
@@ -570,15 +575,20 @@ impl RoomSimulation {
         hook: &'static str,
         error: impl std::fmt::Display,
     ) {
-        let count = self
-            .services_mut()
-            .mod_state
-            .fault_counts
-            .entry(hook)
-            .or_insert(0);
-        *count = count.saturating_add(1);
-        if *count <= MAX_FAULTS_PER_HOOK {
-            eprintln!("[mod] hook `{hook}` fault #{count} (gen {generation}): {error}");
+        let count = {
+            let entry = self
+                .services_mut()
+                .mod_state
+                .fault_counts
+                .entry(hook)
+                .or_insert(0);
+            *entry = entry.saturating_add(1);
+            *entry
+        };
+        if count <= MAX_FAULTS_PER_HOOK {
+            self.record_diagnostic(format!(
+                "[mod] hook `{hook}` fault #{count} (gen {generation}): {error}"
+            ));
         }
     }
 
@@ -607,20 +617,17 @@ impl RoomSimulation {
         let scripts = std::mem::take(&mut self.services_mut().mod_state.room_scripts);
         self.services_mut().mod_state.in_mod_callback = true;
         let mut combined = Vec::new();
-        let mut first_err = None;
+        let mut errors = Vec::new();
         for script in &scripts {
             match f(script, self) {
                 Ok(actions) => combined.extend(actions),
-                Err(err) if first_err.is_none() => first_err = Some(err),
-                Err(_) => {}
+                Err(err) => errors.push(err),
             }
         }
         self.services_mut().mod_state.in_mod_callback = false;
         self.services_mut().mod_state.room_scripts = scripts;
-        if let Some(err) = first_err {
-            if combined.is_empty() {
-                return Some(Err(err));
-            }
+        if let Some(first_err) = errors.into_iter().next() {
+            return Some(Err(first_err));
         }
         Some(Ok(combined))
     }
@@ -954,7 +961,7 @@ impl RoomSimulation {
 
     #[cfg(test)]
     pub fn mod_dispatch_chat(&mut self, sender: &str, text: &str, tick: u32, now: Duration) {
-        let _ = self.mod_dispatch_chat_from(None, sender, text, tick, now);
+        self.mod_dispatch_chat_from(None, sender, text, tick, now);
     }
 
     pub(super) fn step_mod_host(

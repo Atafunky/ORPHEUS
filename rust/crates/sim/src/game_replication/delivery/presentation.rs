@@ -72,7 +72,10 @@ impl WorldDelivery {
             Ok(Some(record)) => record,
             Ok(None) => return,
             Err(error) => {
-                eprintln!("body {:08X} owner statescript stopped: {error}", id.entity);
+                self.record_diagnostic(format!(
+                    "body {:08X} owner statescript stopped: {error}",
+                    id.entity
+                ));
                 #[cfg(any(test, feature = "test-support"))]
                 {
                     self.owner_script_fault =
@@ -257,7 +260,7 @@ impl WorldDelivery {
             && self.controller.latest_data() == 0
             && self.created.contains(&self.owner)
             && !self.team_updates.contains_key(&self.owner)
-            && (!scene.map().is_junkenstein() || self.mode_ready())
+            && (!scene.map().pve_encounter || self.mode_ready())
             && phase_ready
         {
             if self.controller_pending.is_none() {

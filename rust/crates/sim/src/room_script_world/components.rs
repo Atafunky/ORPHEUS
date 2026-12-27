@@ -258,7 +258,6 @@ pub(crate) struct ScriptCommandView {
 pub(crate) struct ScriptEnvResource {
     pub(crate) graphs: Arc<GraphStore>,
     pub(crate) mode: u64,
-    pub(crate) has_encounter_mode: bool,
     pub(crate) spatial_frame: Option<Arc<RoomSpatialFrame>>,
     pub(crate) anim_timing: Option<Arc<AnimationTiming>>,
     pub(crate) team_member_counts: Option<TeamMemberCounts>,
@@ -275,13 +274,9 @@ pub(crate) struct ScriptEnvResource {
 
 impl ScriptEnvResource {
     pub(crate) fn new(graphs: Arc<GraphStore>, mode: u64) -> Self {
-        let has_encounter_mode = graphs
-            .mode_scripts(mode)
-            .is_some_and(|s| s.is_pve_encounter());
         Self {
             graphs,
             mode,
-            has_encounter_mode,
             spatial_frame: None,
             anim_timing: None,
             team_member_counts: None,

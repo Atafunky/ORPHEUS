@@ -120,18 +120,18 @@ pub fn load_npc_profiles(path: &std::path::Path) -> io::Result<()> {
 }
 
 fn with_npc_profiles<R>(f: impl FnOnce(&NpcCombatProfiles) -> R) -> R {
+    #[cfg(test)]
     let needs_init = {
         let guard = NPC_PROFILES_TABLE.read().unwrap_or_else(|e| e.into_inner());
         guard.is_none()
     };
     #[cfg(test)]
     if needs_init {
-        let _ = init_npc_profiles_from_json(include_str!(
+        init_npc_profiles_from_json(include_str!(
             "../../../../../fixtures/behavior/npc-combat-profiles-fallback-v1.json"
-        ));
+        ))
+        .expect("npc-combat-profiles fallback fixture must be valid");
     }
-    #[cfg(not(test))]
-    let _ = needs_init;
     let guard = NPC_PROFILES_TABLE.read().unwrap_or_else(|e| e.into_inner());
     match guard.as_ref() {
         Some(table) => f(table),

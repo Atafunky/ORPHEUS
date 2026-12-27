@@ -982,11 +982,11 @@ fn duplicate_expiry_and_soul_anchor_resurrect_settle_cleanly() {
     };
     sim.spawn_soul_anchor(body, None, 0, [10.0, 0.0, 10.0], 1000);
     assert!(
-        sim.try_resurrect_nearest_ally(0, 0, [25.0, 0.0, 25.0], 200, Duration::from_secs(3))
+        sim.try_resurrect_nearest_ally(0, 0, [25.0, 0.0, 25.0], 200, Duration::from_secs(3), 5.0)
             .is_none()
     );
     let revived =
-        sim.try_resurrect_nearest_ally(0, 0, [12.0, 0.0, 11.0], 200, Duration::from_secs(3));
+        sim.try_resurrect_nearest_ally(0, 0, [12.0, 0.0, 11.0], 200, Duration::from_secs(3), 5.0);
     assert_eq!(revived.map(|a| a.body), Some(body));
     let remaining_anchors = sim
         .world
@@ -2431,10 +2431,26 @@ fn resurrect_channel_5m_initiate_7m_tether_and_anti_reuse() {
         700,
     );
     // 5.2m > 5.0m initiate boundary -> rejected.
-    assert!(!room.begin_resurrect_channel(healer, healer_team, [0.0, 0.0, 0.0], 100, 109));
+    assert!(!room.begin_resurrect_channel(
+        healer,
+        healer_team,
+        [0.0, 0.0, 0.0],
+        100,
+        109,
+        5.0,
+        7.0
+    ));
     // 4.8m <= 5.0m -> accepted, and consumes soul anchor immediately (anti-reuse).
-    assert!(room.begin_resurrect_channel(healer, healer_team, [0.4, 0.0, 0.0], 100, 109));
-    assert!(!room.begin_resurrect_channel(healer, healer_team, [0.4, 0.0, 0.0], 101, 109));
+    assert!(room.begin_resurrect_channel(healer, healer_team, [0.4, 0.0, 0.0], 100, 109, 5.0, 7.0));
+    assert!(!room.begin_resurrect_channel(
+        healer,
+        healer_team,
+        [0.4, 0.0, 0.0],
+        101,
+        109,
+        5.0,
+        7.0
+    ));
     // Stunned healer cancels channel.
     room.actor_status_mut(healer).unwrap().stunned_until = Some(150);
     room.step_resurrect_channels(105, Duration::from_secs(2));

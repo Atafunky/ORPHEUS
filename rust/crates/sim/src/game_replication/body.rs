@@ -713,19 +713,12 @@ impl InputQueue {
             self.first_admitted.get_or_insert(command.frame);
             self.admitted = Some(command.frame);
         }
-        if let Some(frame) = boundary {
-            eprintln!("input queue hit lease frame boundary at frame {frame}");
+        if let Some(_frame) = boundary {
             self.close_after_prefix("command lease frame boundary");
         }
     }
 
-    fn close_after_prefix(&mut self, reason: &'static str) {
-        eprintln!(
-            "input queue closing peer after prefix ({reason}; queued={}, admitted={:?}, processed={:?})",
-            self.work.len(),
-            self.admitted,
-            self.processed
-        );
+    fn close_after_prefix(&mut self, _reason: &'static str) {
         self.work.push_back(InputWork::Leave);
         self.closing = true;
     }

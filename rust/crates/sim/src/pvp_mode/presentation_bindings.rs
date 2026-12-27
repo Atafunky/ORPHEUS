@@ -247,7 +247,7 @@ pub(super) fn checkpoint_sound_bindings(
     }
     if effects.len() < 2 {
         let collected = std::cell::RefCell::new(effects);
-        let _ = graphs.find_graph(|g| {
+        graphs.find_graph(|g| {
             let mut set = collected.borrow_mut();
             for node in &g.nodes {
                 collect_guids_with_prefix(&node.fields, EFFECT_ASSET_PREFIX, &mut set);
@@ -711,7 +711,7 @@ fn find_receiver_attachment<'a>(
         let Some(state) = node.state else {
             continue;
         };
-        let Some(guid) = node
+        let Some(_guid) = node
             .field("m_36F7B64C.m_36F7B64C.m_C974E369.m_graph")
             .and_then(asset_guid)
         else {
@@ -720,7 +720,6 @@ fn find_receiver_attachment<'a>(
         let Ok(attached) = child(graphs, root, state) else {
             continue;
         };
-        let _ = guid;
         let has_phase_entries = attached.nodes.iter().any(|n| {
             matches!(
                 n.class.as_str(),
@@ -1209,7 +1208,7 @@ pub(super) fn control_bindings(graphs: &GraphStore, mode_guid: u64) -> io::Resul
         .map(|n| n.pos)
         .collect();
     let setup_music_from_graphs = std::cell::Cell::new(None);
-    let _ = graphs.find_graph(|g| {
+    graphs.find_graph(|g| {
         for node in &g.nodes {
             if node.class == "STUStatescriptActionSetVar"
                 && node.field("m_out_Var.m_identifier").and_then(Json::as_u64) == Some(19816)
@@ -1282,8 +1281,7 @@ pub(super) fn control_bindings(graphs: &GraphStore, mode_guid: u64) -> io::Resul
     })
 }
 
-pub(super) fn room_visual_graph_binding(graphs: &GraphStore, graph: &Graph) -> io::Result<u16> {
-    let _ = graphs;
+pub(super) fn room_visual_graph_binding(_graphs: &GraphStore, graph: &Graph) -> io::Result<u16> {
     match (is_room_sign_graph(graph), is_room_overlay_graph(graph)) {
         (true, false) => room_visual_state(graph, true),
         (false, true) => room_visual_state(graph, false),

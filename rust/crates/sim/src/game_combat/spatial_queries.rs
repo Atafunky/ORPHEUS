@@ -11,6 +11,7 @@ impl RoomSimulation {
 
     pub fn queue_enemy_result(&mut self, parameters: &crate::script_wire::Variables) {
         let handles: Vec<Entity> = self.actors_index().by_wire.values().copied().collect();
+        let mut pending_diags: Vec<String> = Vec::new();
         for handle in handles {
             let state = self
                 .world
@@ -37,13 +38,16 @@ impl RoomSimulation {
                     crate::pve_encounter::messages::ENCOUNTER_RESULT,
                     parameters.clone(),
                 ) {
-                    eprintln!(
+                    pending_diags.push(format!(
                         "enemy {} result delivery failed: {error}",
                         enemy.binding.body
-                    );
+                    ));
                     enemy.halt(&mut state.bot, error.to_string());
                 }
             }
+        }
+        for msg in pending_diags {
+            self.record_diagnostic(msg);
         }
     }
 

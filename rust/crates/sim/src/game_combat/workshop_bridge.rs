@@ -48,7 +48,6 @@ impl RoomSimulation {
         self.services().workshop_state.vm.is_some()
     }
 
-    #[cfg_attr(not(any(test, feature = "inspector")), allow(dead_code))]
     pub fn workshop_status(&self) -> Option<WorkshopStatus> {
         self.services()
             .workshop_state
@@ -221,7 +220,7 @@ impl RoomSimulation {
                         if let Some(id) = self.world.get::<PlayerBodyState>(ecs).map(|s| s.id) {
                             let now_secs =
                                 f64::from(tick) * crate::game_clock::TICK_PERIOD.as_secs_f64();
-                            let _ = self.damage_player_body_by_wire(
+                            self.damage_player_body_by_wire(
                                 id,
                                 amount,
                                 Death {
@@ -260,7 +259,7 @@ impl RoomSimulation {
                         if let Some(id) = self.world.get::<PlayerBodyState>(ecs).map(|s| s.id) {
                             let now_secs =
                                 f64::from(tick) * crate::game_clock::TICK_PERIOD.as_secs_f64();
-                            let _ = self.damage_player_body_by_wire(
+                            self.damage_player_body_by_wire(
                                 id,
                                 10_000.0,
                                 Death {
@@ -274,12 +273,18 @@ impl RoomSimulation {
                     }
                 }
                 WorkshopEffect::SetUltimateCharge { entity, percent } => {
+                    let mut diag = None;
                     if let Some(ecs) = self.resolve_workshop_player_ecs(entity) {
                         if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(ecs) {
                             if let Some(rt) = state.runtime.as_deref_mut() {
-                                let _ = rt.set_ult_charge_percent(percent);
+                                if let Err(err) = rt.set_ult_charge_percent(percent) {
+                                    diag = Some(format!("workshop set ult charge: {err}"));
+                                }
                             }
                         }
+                    }
+                    if let Some(msg) = diag {
+                        self.record_diagnostic(msg);
                     }
                 }
                 WorkshopEffect::SmallMessage { text, .. }

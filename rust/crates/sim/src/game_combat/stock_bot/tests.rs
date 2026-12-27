@@ -1748,6 +1748,7 @@ fn prepared_stock_bot_nano_boost_heal_and_mercy_resurrect() {
         [bot_pos[0] + 1.0, bot_pos[1], bot_pos[2]],
         tick,
         now,
+        5.0,
     );
     assert!(
         resurrected.is_some_and(|a| a.bot == Some(bot_wire)),

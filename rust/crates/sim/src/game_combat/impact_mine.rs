@@ -316,7 +316,7 @@ fn first_wait_timeout(
     waits.sort_by(|(left, left_pos, _), (right, right_pos, _)| {
         left.cmp(right).then_with(|| left_pos.cmp(right_pos))
     });
-    let (state, _, timeout) = *waits
+    let (_state, _, timeout) = *waits
         .first()
         .ok_or(MineContractError::MissingNode("arming wait"))?;
     let timeout = number(timeout, literals).ok_or(MineContractError::Unresolved(
@@ -326,7 +326,6 @@ fn first_wait_timeout(
             "arming wait timeout is not a positive literal"
         },
     ))?;
-    let _ = state;
     Ok(timeout)
 }
 

@@ -195,13 +195,12 @@ impl RoomScriptWorld<'_> {
         if self.owner_input().is_some() {
             return self.owner_queue_blink(site, frame, distance, duration_secs);
         }
-        let Some(sub) = self.subject_comp() else {
+        let Some(_sub) = self.subject_comp() else {
             return false;
         };
         if self.is_live_rigid_subject(site) || !distance.is_finite() || distance <= 0.0 {
             return false;
         }
-        let _ = sub;
         let Some(pose) = self.pose() else {
             return false;
         };
@@ -344,8 +343,9 @@ impl RoomScriptWorld<'_> {
         let trail: Vec<(u32, [f64; 3])> = window.iter().rev().map(|&(f, p, _)| (f, p)).collect();
         pose.recall_history.clear();
         let total_ticks = (duration_secs * ticks_per_sec).round().max(1.0) as u32;
-        let entry_ticks = (0.1_f64 * ticks_per_sec).round() as u32;
-        let exit_ticks = (0.1_f64 * ticks_per_sec).round() as u32;
+        let phase_ticks = (total_ticks / 12).max(1);
+        let entry_ticks = phase_ticks;
+        let exit_ticks = phase_ticks;
         pose.blink_sweep = None;
         pose.recall_rewind = Some(super::components::RecallRewindState {
             trail,
@@ -357,7 +357,7 @@ impl RoomScriptWorld<'_> {
         });
         if let Some(frame) = self.env().spatial_frame.clone() {
             if let Some(outbox) = self.requests_mut() {
-                let _ = outbox.script_requests.queue_message(
+                outbox.script_requests.queue_message(
                     &frame,
                     entity,
                     RoomMessage {
@@ -917,7 +917,7 @@ impl RoomScriptWorld<'_> {
                     ]);
                 }
             }
-            return self.spatial_frame()?.actor_hardpoint_fallback_position(
+            return self.spatial_frame()?.actor_unhardpointed_root_position(
                 self.graphs(),
                 entity,
                 hardpoint,
@@ -933,7 +933,7 @@ impl RoomScriptWorld<'_> {
             return None;
         }
         let pose = self.pose()?;
-        crate::game_combat::hardpoint_position_fallback(
+        crate::game_combat::unhardpointed_root_position(
             self.graphs(),
             sub.body_definition,
             hardpoint,

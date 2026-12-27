@@ -368,7 +368,9 @@ impl ProjectileDelivery {
         match self {
             Self::Confirm {
                 entity, definition, ..
-            } => Ok(projectile_wire::confirmation(entity, definition)),
+            } => Ok(projectile_wire::confirmation_at(
+                entity, definition, [0.0; 3],
+            )),
             Self::Destroy {
                 entity,
                 explosion_frame,
@@ -657,7 +659,10 @@ impl OwnerProjectiles {
                 })
             });
             let impact_frame = release.filter(|&(_, impact)| impact).map(|_| {
-                projectile_wire::release_frame(tick, projectile_wire::DEFAULT_RELEASE_HORIZON)
+                projectile_wire::release_frame(
+                    tick,
+                    projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW,
+                )
             });
             if release.is_some_and(|(due, _)| tick >= due.saturating_add(DELIVERY_GRACE)) {
                 retire(pending, &mut self.occupied, impact_frame, &mut out);

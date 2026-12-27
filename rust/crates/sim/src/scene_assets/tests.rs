@@ -2377,7 +2377,7 @@ fn prepare_scene_filters_health_packs_and_ultimate_station_by_mode() {
         "orpheus-prepare-scene-mode-filter-{}",
         std::process::id()
     ));
-    let _ = fs::create_dir_all(&collision_dir);
+    fs::create_dir_all(&collision_dir).unwrap();
     let col_path = collision_dir.join(format!("{:04X}.col", map_guid as u32));
     fs::write(&col_path, b"").unwrap();
     let empty_cache = crate::collision_cache::CollisionCache {
@@ -2585,7 +2585,7 @@ fn prepare_scene_filters_health_packs_and_ultimate_station_by_mode() {
     let env = &prepared.simulation().config().environment;
     assert!(env.lethal_at([0.0, authored, 0.0]));
     assert!(!env.lethal_at([0.0, authored + 0.01, 0.0]));
-    let _ = fs::remove_dir_all(&collision_dir);
+    drop(fs::remove_dir_all(&collision_dir));
 }
 
 #[test]
@@ -2755,7 +2755,7 @@ fn prepare_scene_filters_spawn_room_visuals_against_barriers_and_replaced_placem
         "orpheus-prepare-scene-visual-filter-{}",
         std::process::id()
     ));
-    let _ = fs::create_dir_all(&collision_dir);
+    fs::create_dir_all(&collision_dir).unwrap();
     let col_path = collision_dir.join(format!("{:04X}.col", map_guid as u32));
     fs::write(&col_path, b"").unwrap();
     let empty_cache = crate::collision_cache::CollisionCache {
@@ -2878,7 +2878,7 @@ fn prepare_scene_filters_spawn_room_visuals_against_barriers_and_replaced_placem
         vec![101],
         "only the mode-applicable visual with no objective barrier survives preparation"
     );
-    let _ = fs::remove_dir_all(&collision_dir);
+    drop(fs::remove_dir_all(&collision_dir));
 }
 
 #[test]

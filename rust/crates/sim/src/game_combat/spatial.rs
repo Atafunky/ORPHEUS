@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) fn hardpoint_position_fallback(
+pub(crate) fn unhardpointed_root_position(
     graphs: &crate::script_graph::GraphStore,
     definition: u64,
     hardpoint: u64,
@@ -212,7 +212,7 @@ impl RoomSpatialFrame {
         )
     }
 
-    pub(crate) fn actor_hardpoint_fallback_position(
+    pub(crate) fn actor_unhardpointed_root_position(
         &self,
         graphs: &crate::script_graph::GraphStore,
         entity: u32,
@@ -223,7 +223,7 @@ impl RoomSpatialFrame {
         }
         let target = self.script_targets.get(&entity)?;
         let (definition, _) = target.model?;
-        hardpoint_position_fallback(graphs, definition, hardpoint, target.position)
+        unhardpointed_root_position(graphs, definition, hardpoint, target.position)
     }
 
     pub(crate) fn actor_hardpoint_position(
@@ -763,15 +763,14 @@ impl RoomSpatialFrame {
 
     pub(crate) fn profile_ray_cast(
         &self,
+        #[cfg_attr(not(any(test, feature = "inspector")), allow(unused_variables))]
         site: crate::script_init::Site,
-        vm_frame: u32,
+        #[cfg_attr(not(any(test, feature = "inspector")), allow(unused_variables))] vm_frame: u32,
         origin: Vec3,
         direction: Vec3,
         max_distance: f64,
         category: u16,
     ) -> Option<Option<crate::script_expr::SpatialRayHit>> {
-        #[cfg(not(any(test, feature = "inspector")))]
-        let _ = (site, vm_frame);
         let result = self
             .ground
             .checked_cast_ray_with_breakables(
@@ -806,7 +805,7 @@ impl RoomSpatialFrame {
         result
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn actor_piercing_beam_cast(
         &self,
@@ -919,16 +918,15 @@ impl RoomSpatialFrame {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn actor_beam_cast(
         &self,
+        #[cfg_attr(not(any(test, feature = "inspector")), allow(unused_variables))]
         site: crate::script_init::Site,
-        vm_frame: u32,
+        #[cfg_attr(not(any(test, feature = "inspector")), allow(unused_variables))] vm_frame: u32,
         origin: Vec3,
         direction: Vec3,
         max_distance: f64,
         beam_radius: f64,
         targets: &[u32],
     ) -> Option<Option<crate::script_expr::SpatialActorRayHit>> {
-        #[cfg(not(any(test, feature = "inspector")))]
-        let _ = (site, vm_frame);
         #[cfg(any(test, feature = "inspector", feature = "test-support"))]
         let mut occluding_point = None;
         let extra_radius = if beam_radius.is_finite() && beam_radius > 0.0 {

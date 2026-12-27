@@ -15,10 +15,9 @@ impl RoomScriptWorld<'_> {
             }
             if let Some(frame) = self.env().spatial_frame.clone() {
                 if let Some(outbox) = self.requests_mut() {
-                    let _ =
-                        outbox
-                            .script_requests
-                            .queue_assign_team(&frame, site.entity, entity, team);
+                    outbox
+                        .script_requests
+                        .queue_assign_team(&frame, site.entity, entity, team);
                 }
             }
             return true;

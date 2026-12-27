@@ -50,23 +50,6 @@ impl RoomScriptWorld<'_> {
         true
     }
 
-    pub(super) fn admits_dynamic_definition_source(&self, site: Site) -> bool {
-        self.world
-            .contains_resource::<crate::game_combat::RoomActorsIndexResource>()
-            && self
-                .world
-                .contains_resource::<super::components::ScriptEnvResource>()
-            && ((site.entity == GAME_MODE_ENTITY
-                && self
-                    .publication_subject()
-                    .is_some_and(|subject| subject.wire == site.entity))
-                || crate::game_combat::dynamic_definitions::subject_matches(
-                    self.world,
-                    site.entity,
-                    self.subject,
-                ))
-    }
-
     pub(super) fn placement_sample(
         &self,
         source: Site,
@@ -109,7 +92,7 @@ impl RoomScriptWorld<'_> {
         message: u64,
         parameters: &Variables,
     ) -> bool {
-        if self.admits_dynamic_definition_source(source)
+        if super::dynamic_definitions::is_authorized_site(self.world, source.entity, self.subject)
             && super::dynamic_definitions::exists(self.world, target).is_some()
         {
             return crate::game_combat::definition_messages::enqueue(
@@ -325,7 +308,7 @@ impl RoomScriptWorld<'_> {
                     message,
                     parameters: parameters.clone(),
                 });
-            let _ = crate::game_combat::queue_defender_message_in_world(
+            crate::game_combat::queue_defender_message_in_world(
                 self.world,
                 DefenderMessage {
                     target: None,
@@ -365,7 +348,12 @@ impl RoomScriptWorld<'_> {
             CreationKind::Definition {
                 definition,
                 yaw_radians,
-            } if self.admits_dynamic_definition_source(site) => {
+            } if super::dynamic_definitions::is_authorized_site(
+                self.world,
+                site.entity,
+                self.subject,
+            ) =>
+            {
                 let graphs = Arc::clone(&self.env().graphs);
                 return super::dynamic_definitions::create(
                     self.world,
@@ -464,7 +452,7 @@ impl RoomScriptWorld<'_> {
                 if let Some(ticks) = extract_play_script_stun_ticks(&graphs, &request) {
                     let frame = self.env().spatial_frame.clone();
                     if let (Some(frame), Some(outbox)) = (frame.as_deref(), self.requests_mut()) {
-                        let _ = outbox.script_requests.queue_stun(frame, target, ticks);
+                        outbox.script_requests.queue_stun(frame, target, ticks);
                     }
                 }
             }
@@ -637,7 +625,7 @@ impl RoomScriptWorld<'_> {
             choose,
         ) {
             if let Some(outbox) = self.requests_mut() {
-                let _ = outbox.script_requests.queue_speaker_cue(
+                outbox.script_requests.queue_speaker_cue(
                     frame,
                     site.entity,
                     speaker,

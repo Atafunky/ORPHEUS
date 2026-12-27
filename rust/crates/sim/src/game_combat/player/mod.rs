@@ -608,7 +608,6 @@ impl RoomSimulation {
         #[cfg(feature = "lua-mods")]
         self.mod_on_player_spawn(id, spawn_frame);
         #[cfg(not(feature = "lua-mods"))]
-        let _ = spawn_frame;
         self.debug_assert_player_invariants();
         Ok(handle)
     }
@@ -765,7 +764,7 @@ impl RoomSimulation {
         self.remove_actor_status(id.entity);
         for key in self.status_script_keys_for_wire(id.entity) {
             if let Some(e) = self.find_status_script_entity(key.0, key.1) {
-                let _ = self.world.despawn(e);
+                self.world.despawn(e);
             }
         }
         Arc::make_mut(&mut self.actors_index_mut().retired_entity_ids).insert(id.entity);
@@ -795,7 +794,7 @@ impl RoomSimulation {
                 })
                 .collect();
             for stale in stale_entities {
-                let _ = self.world.despawn(stale);
+                self.world.despawn(stale);
             }
             self.retire_owner_pets_and_deployables(id.entity);
         }
@@ -833,7 +832,7 @@ impl RoomSimulation {
             {
                 self.events_mut().retired_enemies.push(wire);
             }
-            let _ = self.world.despawn(entity);
+            self.world.despawn(entity);
         }
     }
 
@@ -852,7 +851,7 @@ impl RoomSimulation {
             })
             .collect();
         for entity in stale {
-            let _ = self.world.despawn(entity);
+            self.world.despawn(entity);
         }
     }
 
@@ -1104,10 +1103,10 @@ impl RoomSimulation {
             .is_some_and(crate::script_init::Snapshot::initialization_complete)
         {
             if let Err(error) = runtime.set_encounter_active(activity.encounter_active()) {
-                eprintln!(
+                self.record_diagnostic(format!(
                     "Owner encounter admission failed for {:08x}: {error}",
                     id.entity
-                );
+                ));
             }
         }
     }
@@ -1141,17 +1140,21 @@ impl RoomSimulation {
     }
 
     pub fn deliver_applied_damage(&mut self, owner: u32, damage: AppliedDamage) {
+        let mut diag = None;
         if let Some(state) = self.player_body_by_owner_mut(owner) {
             if state.id.entity == damage.source {
                 if let Some(runtime) = &mut state.runtime {
                     if let Err(error) = runtime.receive_applied_damage(damage) {
-                        eprintln!(
+                        diag = Some(format!(
                             "Owner damage event failed for {:08x}: {error}",
                             state.id.entity
-                        );
+                        ));
                     }
                 }
             }
+        }
+        if let Some(msg) = diag {
+            self.record_diagnostic(msg);
         }
     }
 

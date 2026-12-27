@@ -25,7 +25,6 @@ impl RoomSimulation {
     /// Query all 4 combat actor families (`Player`, `StockBot`, `EncounterEnemy`,
     /// `Deployable`) directly from their authoritative `bevy_ecs::Component`
     /// storage in `self.world` with zero temporary mirror entity churn.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn query_ecs_combat_actors(&self) -> Vec<crate::sim_ecs::CombatActorSummary> {
         use crate::sim_ecs::{CombatActorKind, CombatActorSummary};
 
@@ -141,7 +140,7 @@ impl RoomSimulation {
             .get_entity_mut(entity)
             .ok()
             .and_then(|mut e| e.take::<deployables::RoomPet>());
-        let _ = self.world.despawn(entity);
+        self.world.despawn(entity);
         pet
     }
 
@@ -196,7 +195,7 @@ impl RoomSimulation {
             .get_entity_mut(entity)
             .ok()
             .and_then(|mut e| e.take::<deployables::RoomDeployable>());
-        let _ = self.world.despawn(entity);
+        self.world.despawn(entity);
         dep
     }
 
@@ -707,12 +706,10 @@ impl RoomSimulation {
             let team = (!queries.free_for_all).then_some(bot.spawn.team);
             if !alive {
                 let script_state = state.script_state();
-                let filter_flags = state.native_filter_flags();
                 dead_bodies.insert(
                     bot.entity,
                     super::DeadCombatBody {
                         position: bot.position,
-                        filter_flags,
                         script_state,
                     },
                 );
@@ -826,7 +823,6 @@ impl RoomSimulation {
                     wire,
                     super::DeadCombatBody {
                         position: state.mover.pose().position,
-                        filter_flags: state.native_filter_flags(),
                         script_state: player_script_state.clone(),
                     },
                 );

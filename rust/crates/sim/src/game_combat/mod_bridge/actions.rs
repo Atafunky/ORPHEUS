@@ -54,12 +54,10 @@ impl RoomSimulation {
                         if let Some(state) = self.world.get_mut::<PlayerBodyState>(ecs_entity) {
                             let state = state.into_inner();
                             if state.alive() {
-                                if let Some(runtime) = state.runtime.as_deref_mut() {
+                                if let Some(_runtime) = state.runtime.as_deref_mut() {
                                     // Temporary shields replicate via the native named shield slot.
-                                    let _ = runtime;
                                 }
                                 // Heal + add temporary shield pool when vitals support it.
-                                let _ = kind;
                                 state.heal(amount);
                                 if let Some(component) = state.take_health_update() {
                                     self.events_mut().scripted_health.push(EntityUpdate {
@@ -71,12 +69,19 @@ impl RoomSimulation {
                             }
                         }
                     } else if let Some(&ecs_entity) = self.actors_index().by_wire.get(&entity) {
+                        let mut shield_diag = None;
                         if let Some(state) = self.world.get_mut::<BotState>(ecs_entity) {
                             let state = state.into_inner();
                             let update = if !state.bot.dead {
                                 if kind.eq_ignore_ascii_case("shield") {
-                                    let _ =
-                                        state.vitals.add_temporary_shield(pool_id, amount, true);
+                                    if state
+                                        .vitals
+                                        .add_temporary_shield(pool_id, amount, true)
+                                        .is_none()
+                                    {
+                                        shield_diag =
+                                            Some("mod temporary shield rejected".to_string());
+                                    }
                                 } else {
                                     state.vitals.heal(amount);
                                 }
@@ -87,6 +92,9 @@ impl RoomSimulation {
                             if let Some(update) = update {
                                 self.events_mut().scripted_health.push(update);
                             }
+                        }
+                        if let Some(msg) = shield_diag {
+                            self.record_diagnostic(msg);
                         }
                     }
                 }
@@ -210,18 +218,23 @@ impl RoomSimulation {
                 ModAction::PlayEmote { entity, slot } => {
                     let guid = EMOTE_WHEEL_ACTIONS[usize::from(slot.min(3))];
                     if let Some(&ecs_entity) = self.actors_index().players_by_wire.get(&entity) {
+                        let mut emote_diag = None;
                         let triggered = self
                             .world
                             .get_mut::<PlayerBodyState>(ecs_entity)
                             .and_then(|mut s| {
                                 let rt = s.runtime.as_deref_mut()?;
-                                let _ = rt.queue_wheel_selection(
-                                    ClientWheelAction::synthetic(guid),
-                                    None,
-                                );
+                                if let Err(err) = rt
+                                    .queue_wheel_selection(ClientWheelAction::synthetic(guid), None)
+                                {
+                                    emote_diag = Some(format!("mod wheel select: {err}"));
+                                }
                                 Some(())
                             })
                             .is_some();
+                        if let Some(msg) = emote_diag {
+                            self.record_diagnostic(msg);
+                        }
                         if triggered && !self.hook_silenced("on_emote") {
                             if let Some(snap) = self.snapshot_player_for_mod(entity) {
                                 let (ctx, world_view) =
@@ -420,7 +433,9 @@ impl RoomSimulation {
                     if let Some(&ecs_entity) = self.actors_index().players_by_wire.get(&entity) {
                         if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(ecs_entity) {
                             if let Some(rt) = state.runtime.as_deref_mut() {
-                                let _ = rt.set_ult_charge_percent(percent);
+                                if let Err(err) = rt.set_ult_charge_percent(percent) {
+                                    self.record_diagnostic(format!("mod set ult charge: {err}"));
+                                }
                             }
                         }
                     }
@@ -429,7 +444,9 @@ impl RoomSimulation {
                     if let Some(&ecs_entity) = self.actors_index().players_by_wire.get(&entity) {
                         if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(ecs_entity) {
                             if let Some(rt) = state.runtime.as_deref_mut() {
-                                let _ = rt.add_ult_charge_points(amount);
+                                if let Err(err) = rt.add_ult_charge_points(amount) {
+                                    self.record_diagnostic(format!("mod add ult charge: {err}"));
+                                }
                             }
                         }
                     }
@@ -438,7 +455,9 @@ impl RoomSimulation {
                     if let Some(ecs_entity) = self.resolve_mod_player_ecs(entity) {
                         if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(ecs_entity) {
                             if let Some(rt) = state.runtime.as_deref_mut() {
-                                let _ = rt.reset_all_cooldowns();
+                                if let Err(err) = rt.reset_all_cooldowns() {
+                                    self.record_diagnostic(format!("mod reset cooldowns: {err}"));
+                                }
                             }
                         }
                     }
@@ -517,11 +536,17 @@ impl RoomSimulation {
                 }
                 ModAction::TriggerUltimate { entity } => {
                     if let Some(ecs_entity) = self.resolve_mod_player_ecs(entity) {
+                        let mut ult_diag = None;
                         if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(ecs_entity) {
                             if let Some(rt) = state.runtime.as_deref_mut() {
-                                let _ = rt.set_ult_charge_percent(100.0);
+                                if let Err(err) = rt.set_ult_charge_percent(100.0) {
+                                    ult_diag = Some(format!("mod fill ult charge: {err}"));
+                                }
                             }
                             state.pending_mod_buttons |= 0x0020;
+                        }
+                        if let Some(msg) = ult_diag {
+                            self.record_diagnostic(msg);
                         }
                     }
                 }
@@ -537,16 +562,25 @@ impl RoomSimulation {
                     };
                     if mask != 0 {
                         if let Some(ecs_entity) = self.resolve_mod_player_ecs(entity) {
+                            let mut ability_diags = Vec::new();
                             if let Some(mut state) =
                                 self.world.get_mut::<PlayerBodyState>(ecs_entity)
                             {
                                 if let Some(rt) = state.runtime.as_deref_mut() {
-                                    let _ = rt.reset_all_cooldowns();
+                                    if let Err(err) = rt.reset_all_cooldowns() {
+                                        ability_diags.push(format!("mod reset cooldowns: {err}"));
+                                    }
                                     if mask == 0x0020 {
-                                        let _ = rt.set_ult_charge_percent(100.0);
+                                        if let Err(err) = rt.set_ult_charge_percent(100.0) {
+                                            ability_diags
+                                                .push(format!("mod fill ult charge: {err}"));
+                                        }
                                     }
                                 }
                                 state.pending_mod_buttons |= mask;
+                            }
+                            for msg in ability_diags {
+                                self.record_diagnostic(msg);
                             }
                         }
                     }
@@ -688,7 +722,7 @@ impl RoomSimulation {
                 ModAction::BroadcastChat { text }
                 | ModAction::SendChat { text, .. }
                 | ModAction::Announce { text } => {
-                    eprintln!("[mod] {text}");
+                    self.record_diagnostic(format!("[mod] {text}"));
                     if self.services().mod_state.broadcast_log.len() >= MAX_BROADCAST_LOG {
                         self.services_mut().mod_state.broadcast_log.remove(0);
                     }
@@ -718,8 +752,11 @@ impl RoomSimulation {
             if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(ecs_entity) {
                 if state.alive() {
                     if let Some(rt) = state.runtime.as_deref_mut() {
-                        let _ = rt
-                            .queue_wheel_selection(ClientWheelAction::synthetic(action_guid), None);
+                        if let Err(err) = rt
+                            .queue_wheel_selection(ClientWheelAction::synthetic(action_guid), None)
+                        {
+                            self.record_diagnostic(format!("mod wheel select failed: {err}"));
+                        }
                     }
                 }
             }

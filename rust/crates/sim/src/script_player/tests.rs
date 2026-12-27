@@ -3408,7 +3408,13 @@ fn authored_player_facing_claims_seed_the_mover_and_release_with_runtime() {
 fn authored_pose_queries_read_live_player_position_and_aim_outside_encounter_mode() {
     let (factory, spawn) = fixture_body_factory();
     let mut runtime_tmp = factory.start(spawn).unwrap();
-    assert!(!runtime_tmp.env().has_encounter_mode);
+    assert!(
+        !runtime_tmp
+            .env()
+            .graphs
+            .mode_scripts(runtime_tmp.env().mode)
+            .is_some_and(|s| s.is_pve_encounter())
+    );
     let current = [0.0, 1.5, -6.25];
     runtime_tmp.pose_mut().position = current;
     runtime_tmp.pose_mut().movement.yaw = 16_384;
@@ -3563,11 +3569,24 @@ fn owner_mode_entity_query_reads_the_active_mode_at_any_script_site() {
 
     let spawn = fixture_body_factory().1;
     let mut runtime = fixture_hitscan_factory(20.0).start(spawn).unwrap();
+    let junk_mode_key = format!("0x{JUNKENSTEIN_REVENGE:016X}");
     runtime.env_mut().graphs = Arc::new(
         GraphStore::from_json(
             &serde_json::to_vec(&json!({
-                "version":1,"graphs":[],"bodies":{},"missing":[],
-                "mode_variables":input["mode_variables"]
+                "version": 1,
+                "graphs": [],
+                "bodies": {},
+                "missing": [],
+                "mode_variables": input["mode_variables"],
+                "mode_scripts": {
+                    junk_mode_key: {
+                        "pve": true,
+                        "scripted_loading": false,
+                        "teams": {
+                            "0": { "body": "0x0580000000000001" }
+                        }
+                    }
+                }
             }))
             .unwrap(),
         )
@@ -3616,7 +3635,6 @@ fn owner_mode_entity_query_reads_the_active_mode_at_any_script_site() {
     assert_eq!(evaluate(&mut runtime, &malformed), unsupported);
 
     runtime.env_mut().mode = JUNKENSTEIN_REVENGE;
-    runtime.env_mut().has_encounter_mode = true;
     assert_eq!(evaluate(&mut runtime, &exists), known_absent);
     assert_eq!(evaluate(&mut runtime, &stored), known_absent);
     assert_eq!(runtime.script_world().native(foreign_site, &exists), None);
@@ -3624,7 +3642,6 @@ fn owner_mode_entity_query_reads_the_active_mode_at_any_script_site() {
     assert_eq!(evaluate(&mut runtime, &malformed), unsupported);
 
     runtime.env_mut().mode = input["unknown_mode"].as_u64().unwrap();
-    runtime.env_mut().has_encounter_mode = false;
     assert_eq!(evaluate(&mut runtime, &exists), unsupported);
     assert_eq!(
         evaluate(&mut runtime, &stored),
@@ -4739,6 +4756,7 @@ fn prepared_wheel_packet_bindings_reach_both_authored_handlers() {
             drive_jump_cancelled: None,
             ult_charge_scale: 1.0,
             ult_charge_inhibited: false,
+            diagnostics: Vec::new(),
         };
         assert_eq!(
             runtime.wheel_actions_available(),
@@ -6805,7 +6823,7 @@ fn all_32_heroes_targeted_abilities_crouch_emotes_and_refuse_audit() {
             hero.name
         );
         // Grant 100% ultimate charge so Ultimate (`0x20`) actually enters its ult state.
-        let _ = player.set_entity_variable(342, Value::Float(100.0));
+        drop(player.set_entity_variable(342, Value::Float(100.0)));
 
         let mut frame = FIRST_TICK;
         // Include Crouch (`0x200`) + all targeted combat/ability/ult inputs.

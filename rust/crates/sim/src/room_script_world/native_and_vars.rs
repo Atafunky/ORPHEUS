@@ -842,7 +842,7 @@ impl RoomScriptWorld<'_> {
         }
         let frame = self.env().spatial_frame.clone();
         if let (Some(frame), Some(outbox)) = (frame.as_deref(), self.requests_mut()) {
-            let _ = outbox
+            outbox
                 .script_requests
                 .queue_record_stat(frame, target, stat, amount);
         }

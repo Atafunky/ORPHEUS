@@ -54,6 +54,7 @@ pub struct PlayerBodyRuntime {
     pub(super) drive_jump_cancelled: Option<u32>,
     pub(super) ult_charge_scale: f64,
     pub(super) ult_charge_inhibited: bool,
+    pub(super) diagnostics: Vec<String>,
 }
 
 /// One-shot cancellation classification for the owner movement drive:
@@ -236,7 +237,12 @@ impl PlayerBodyRuntime {
 
     pub(super) fn own_filter_flags(&self) -> u64 {
         let mut flags = self.subject_comp().body_filter;
-        if self.env().has_encounter_mode {
+        if self
+            .env()
+            .graphs
+            .mode_scripts(self.env().mode)
+            .is_some_and(|s| s.is_pve_encounter())
+        {
             flags |= 1;
             if self.vitals_comp().vitals.death().is_some() {
                 flags |= 0x10;
@@ -268,7 +274,8 @@ impl PlayerBodyRuntime {
             if let Err(error) = self.component.sync_body_health(
                 &mut crate::room_script_world::RoomScriptWorld::new(&mut self.ecs, self.subject),
             ) {
-                eprintln!("Owner health synchronization failed: {error}");
+                self.diagnostics
+                    .push(format!("Owner health synchronization failed: {error}"));
             }
         }
     }
@@ -626,7 +633,11 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
     }
 
     fn receive_sighting(&mut self, message: DefenderSighting) -> io::Result<()> {
-        if !self.env().has_encounter_mode
+        if !self
+            .env()
+            .graphs
+            .mode_scripts(self.env().mode)
+            .is_some_and(|s| s.is_pve_encounter())
             || message.target != self.subject_comp().entity
             || self.vitals_comp().vitals.death().is_some()
         {
@@ -648,7 +659,13 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
     }
 
     fn receive_defender_message(&mut self, message: DefenderMessage) -> io::Result<usize> {
-        if !self.env().has_encounter_mode || !message.accepts_body(self.subject_comp().entity) {
+        if !self
+            .env()
+            .graphs
+            .mode_scripts(self.env().mode)
+            .is_some_and(|s| s.is_pve_encounter())
+            || !message.accepts_body(self.subject_comp().entity)
+        {
             return Ok(0);
         }
         let queued = self
@@ -805,7 +822,10 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
 
     fn set_control_blocked(&mut self, blocked: bool) {
         let mut world = crate::room_script_world::RoomScriptWorld::new(&mut self.ecs, self.subject);
-        let _ = self.component.set_control_blocked(blocked, &mut world);
+        if let Err(err) = self.component.set_control_blocked(blocked, &mut world) {
+            self.diagnostics
+                .push(format!("set_control_blocked failed: {err}"));
+        }
     }
 
     fn active_critical_profile(&self) -> Option<u64> {
@@ -896,11 +916,14 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
                 .snapshot()
                 .is_some_and(|s| s.variables.get(&34841) != Some(&Value::Bool(true)))
         {
-            let _ = self.component.set_entity_variable(
+            if let Err(err) = self.component.set_entity_variable(
                 34841,
                 Value::Bool(true),
                 &mut crate::room_script_world::RoomScriptWorld::new(&mut self.ecs, self.subject),
-            );
+            ) {
+                self.diagnostics
+                    .push(format!("on-fire var 34841 failed: {err}"));
+            }
         }
     }
 
@@ -1019,7 +1042,8 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
             self.motion_outbox_mut().velocity_changes.clear();
             self.component.set_owner_dead(true);
             if let Err(error) = self.sync_charge_admission(false) {
-                eprintln!("Owner death charge cleanup failed: {error}");
+                self.diagnostics
+                    .push(format!("Owner death charge cleanup failed: {error}"));
             }
         } else if result.dealt > 0.0
             && self.env().spatial_frame.is_some()
@@ -1048,12 +1072,16 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
                 .queue_entity_message_from(source.killer, DAMAGE_TAKEN_MESSAGE, params)
                 .is_ok_and(|queued| queued > 0)
             {
-                let _ =
+                if let Err(err) =
                     self.component
                         .run_now(&mut crate::room_script_world::RoomScriptWorld::new(
                             &mut self.ecs,
                             self.subject,
-                        ));
+                        ))
+                {
+                    self.diagnostics
+                        .push(format!("damage taken run_now failed: {err}"));
+                }
             }
         }
         Self::sync_body_health_logged(self);

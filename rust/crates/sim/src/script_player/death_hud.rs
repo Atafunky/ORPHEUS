@@ -20,14 +20,24 @@ pub(crate) fn sync_death_hud(
         return false;
     }
     let mut world = RoomScriptWorld::new(&mut runtime.ecs, runtime.subject);
-    let _ = runtime
+    if let Err(err) = runtime
         .component
-        .set_entity_variable(478, Value::Bool(true), &mut world);
-    let _ = runtime
+        .set_entity_variable(478, Value::Bool(true), &mut world)
+    {
+        runtime.diagnostics.push(format!("death hud 478: {err}"));
+    }
+    if let Err(err) =
+        runtime
+            .component
+            .set_entity_variable(6034, Value::Float(quantized), &mut world)
+    {
+        runtime.diagnostics.push(format!("death hud 6034: {err}"));
+    }
+    if let Err(err) = runtime
         .component
-        .set_entity_variable(6034, Value::Float(quantized), &mut world);
-    let _ = runtime
-        .component
-        .set_entity_variable(6036, Value::Float(ratio), &mut world);
+        .set_entity_variable(6036, Value::Float(ratio), &mut world)
+    {
+        runtime.diagnostics.push(format!("death hud 6036: {err}"));
+    }
     true
 }

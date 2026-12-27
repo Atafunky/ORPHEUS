@@ -145,7 +145,7 @@ fn each_prediction_releases_at_its_own_confirmation_after_contact() {
             entity: original,
             explosion_frame: Some(projectile_wire::release_frame(
                 original_at,
-                projectile_wire::DEFAULT_RELEASE_HORIZON,
+                projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW,
             )),
             impact_point: None,
             authoritative_explosion: false,
@@ -165,7 +165,7 @@ fn each_prediction_releases_at_its_own_confirmation_after_contact() {
             entity: alias,
             explosion_frame: Some(projectile_wire::release_frame(
                 alias_at,
-                projectile_wire::DEFAULT_RELEASE_HORIZON,
+                projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW,
             )),
             impact_point: None,
             authoritative_explosion: false,
@@ -221,7 +221,7 @@ fn an_introduction_in_flight_keeps_its_prediction_eligible_after_original_releas
                 entity: original,
                 explosion_frame: Some(projectile_wire::release_frame(
                     impact_tick,
-                    projectile_wire::DEFAULT_RELEASE_HORIZON,
+                    projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW,
                 )),
                 impact_point: None,
                 authoritative_explosion: false,
@@ -249,7 +249,7 @@ fn an_introduction_in_flight_keeps_its_prediction_eligible_after_original_releas
                     entity: alias,
                     explosion_frame: Some(projectile_wire::release_frame(
                         alias_release,
-                        projectile_wire::DEFAULT_RELEASE_HORIZON,
+                        projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW,
                     )),
                     impact_point: None,
                     authoritative_explosion: false,
@@ -336,7 +336,7 @@ fn confirmed_impact_releases_without_delaying_for_later_owner_report_frame() {
     assert_eq!(due, frame + 7);
     let explosion_frame = Some(projectile_wire::release_frame(
         due,
-        projectile_wire::DEFAULT_RELEASE_HORIZON,
+        projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW,
     ));
     assert_eq!(
         tracker.advance(due),
@@ -541,7 +541,7 @@ fn terminal_projectile_position_survives_late_aliases_and_reliable_release() {
             entity: original,
             explosion_frame: Some(projectile_wire::release_frame(
                 contact,
-                projectile_wire::DEFAULT_RELEASE_HORIZON,
+                projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW,
             )),
             impact_point: Some(point),
             authoritative_explosion: false,
@@ -559,7 +559,7 @@ fn terminal_projectile_position_survives_late_aliases_and_reliable_release() {
             entity: alias,
             explosion_frame: Some(projectile_wire::release_frame(
                 contact + 2,
-                projectile_wire::DEFAULT_RELEASE_HORIZON,
+                projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW,
             )),
             impact_point: Some(point),
             authoritative_explosion: false,
@@ -578,7 +578,7 @@ fn terminal_projectile_position_survives_late_aliases_and_reliable_release() {
             r.var_b().unwrap(),
             projectile_wire::release_frame(
                 contact + offset,
-                projectile_wire::DEFAULT_RELEASE_HORIZON
+                projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW
             ) + 1
         );
         assert_eq!(r.bits(2).unwrap(), 0);

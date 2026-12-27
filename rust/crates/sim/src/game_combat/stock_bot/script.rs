@@ -322,7 +322,7 @@ impl StockBotScript {
         catalog: &StockBotCatalog,
         bot: &Bot,
         tick: u32,
-        entry: BodyEntry,
+        _entry: BodyEntry,
     ) -> Option<Self> {
         let entity_body = if bot.spawn.hero_body {
             catalog.graphs.bodies().get(&bot.spawn.body)
@@ -331,8 +331,7 @@ impl StockBotScript {
         }?;
         let mut roots = match script_init::body_roots(entity_body) {
             Ok(roots) => roots,
-            Err(error) => {
-                eprintln!("stock bot {:08X} roots unavailable: {error}", bot.entity);
+            Err(_error) => {
                 return None;
             }
         };
@@ -453,8 +452,7 @@ impl StockBotScript {
                 MAX_INIT_WORK,
             ) {
                 Ok(component) => component,
-                Err(error) => {
-                    eprintln!("stock bot {:08X} startup stopped: {error}", bot.entity);
+                Err(_error) => {
                     return None;
                 }
             }
@@ -469,7 +467,6 @@ impl StockBotScript {
             weapon_inputs,
             faulted: false,
         };
-        let _ = entry;
         let queued =
             script
                 .component
@@ -686,7 +683,9 @@ impl StockBotScript {
         message: RoomMessage,
     ) {
         if self.accepts_room_messages() {
-            let _ = self.component.queue_room_message_from(sender, message);
+            if let Err(err) = self.component.queue_room_message_from(sender, message) {
+                self.stop_script(err);
+            }
         }
     }
 
@@ -696,9 +695,12 @@ impl StockBotScript {
         message: RoomMessage,
     ) {
         if self.accepts_room_messages() {
-            let _ = self
+            if let Err(err) = self
                 .component
-                .queue_authored_entity_message_from(sender, message);
+                .queue_authored_entity_message_from(sender, message)
+            {
+                self.stop_script(err);
+            }
         }
     }
 
@@ -923,11 +925,7 @@ impl StockBotScript {
         }
     }
 
-    pub(super) fn stop_script(&mut self, reason: impl std::fmt::Display) {
-        eprintln!(
-            "stock bot {:08X} script stopped: {reason}",
-            self.subject_comp().entity
-        );
+    pub(super) fn stop_script(&mut self, _reason: impl std::fmt::Display) {
         self.faulted = true;
     }
 

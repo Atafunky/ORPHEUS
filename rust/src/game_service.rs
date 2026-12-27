@@ -414,7 +414,7 @@ impl GameService {
                 "this map cannot start in the native world worker",
             ));
         }
-        if scene.map().is_junkenstein() && scene.encounter_snapshot().is_none() {
+        if scene.map().pve_encounter && scene.encounter_snapshot().is_none() {
             return Err(invalid("Junkenstein world has no initialized encounter"));
         }
         let controller = initial_controller(&scene, FIRST_TICK)?;

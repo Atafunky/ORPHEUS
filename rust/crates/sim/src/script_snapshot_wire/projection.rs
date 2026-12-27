@@ -945,13 +945,71 @@ impl<'a> SnapshotEncoder<'a> {
                     },
                 );
             }
+            let manager_projected_vars: BTreeSet<u32> = if id == manager {
+                let synced: BTreeSet<u32> = graph
+                    .sync_vars
+                    .iter()
+                    .filter(|var| var.1 == 0 && var.2 == 1)
+                    .filter_map(|var| var.0)
+                    .collect();
+                let mut referenced = BTreeSet::new();
+                for node in &graph.nodes {
+                    if node.class == "STUStatescriptStateGameMessageEntry" {
+                        if let Some(params) = node
+                            .fields
+                            .get("m_params")
+                            .and_then(serde_json::Value::as_array)
+                        {
+                            for param in params {
+                                if let Some(var) = param
+                                    .pointer("/m_out_Var/m_identifier")
+                                    .and_then(serde_json::Value::as_u64)
+                                {
+                                    referenced.insert(var as u32);
+                                }
+                            }
+                        }
+                    } else if matches!(
+                        node.class.as_str(),
+                        "STUStatescriptActionSetVar"
+                            | "STUStatescriptStateChaseVar"
+                            | "STUStatescriptStateStack"
+                            | "STU_77E13026"
+                    ) {
+                        if let Some(var) = node
+                            .fields
+                            .pointer("/m_out_Var/m_identifier")
+                            .and_then(serde_json::Value::as_u64)
+                        {
+                            referenced.insert(var as u32);
+                        }
+                        if let Some(vars) = node
+                            .fields
+                            .get("m_8BF03679")
+                            .and_then(serde_json::Value::as_array)
+                        {
+                            for sv in vars {
+                                if let Some(guid) = sv
+                                    .get("m_0D09D2D9")
+                                    .and_then(crate::script_graph::asset_guid)
+                                {
+                                    referenced.insert((guid & 0xFFFF_FFFF) as u32);
+                                }
+                            }
+                        }
+                    }
+                }
+                synced.intersection(&referenced).copied().collect()
+            } else {
+                BTreeSet::new()
+            };
             let mut variables = ProjectedVariables::default();
             let excluded: BTreeSet<_> = graph.server_only_variables().collect();
             for (&key, value) in &instance.variables {
                 // Preserve the manager's resolved 0695 inputs alongside its
                 // sequence clock. Its observer listener does not run the
                 // server-side parameter assignment on the client.
-                if (id == manager && !matches!(key, 59 | 7525 | 10186 | 11251 | 13151))
+                if (id == manager && !manager_projected_vars.contains(&key))
                     || excluded.contains(&key)
                 {
                     continue;
@@ -962,10 +1020,31 @@ impl<'a> SnapshotEncoder<'a> {
                 }
             }
             if Self::seeds_post_match_winner(graph) {
-                if let Some(winner) = screen_manager.variables.get(&7525) {
-                    // The banner starts its client-only 0695 listener after the
-                    // phase handoff. Seed the same resolved parameter at creation.
-                    variables.values.insert(7525, winner.clone());
+                for node in &graph.nodes {
+                    if !node.client_only
+                        || node.class != "STUStatescriptStateGameMessageEntry"
+                        || node.game_message_id()
+                            != Some(crate::pve_encounter::messages::POST_MATCH_PHASE)
+                    {
+                        continue;
+                    }
+                    if let Some(params) = node
+                        .fields
+                        .get("m_params")
+                        .and_then(serde_json::Value::as_array)
+                    {
+                        for param in params {
+                            if let Some(var) = param
+                                .pointer("/m_out_Var/m_identifier")
+                                .and_then(serde_json::Value::as_u64)
+                                .map(|v| v as u32)
+                            {
+                                if let Some(winner) = screen_manager.variables.get(&var) {
+                                    variables.values.insert(var, winner.clone());
+                                }
+                            }
+                        }
+                    }
                 }
             }
             instances.insert(

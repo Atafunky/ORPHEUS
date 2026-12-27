@@ -309,7 +309,7 @@ fn despawn_mine_wire(world: &mut World, wire: u32) {
         })
         .collect();
     for entity in to_despawn {
-        let _ = world.despawn(entity);
+        world.despawn(entity);
     }
 }
 
@@ -409,7 +409,7 @@ pub(crate) fn step_mines_ecs(
         })
         .collect();
     for entity in stale_mines {
-        let _ = world.despawn(entity);
+        world.despawn(entity);
     }
 
     let stale_poisons: Vec<Entity> = world
@@ -420,7 +420,7 @@ pub(crate) fn step_mines_ecs(
         })
         .collect();
     for entity in stale_poisons {
-        let _ = world.despawn(entity);
+        world.despawn(entity);
     }
 
     let mut mines: Vec<(Entity, DeployedMineComponent)> = world
@@ -436,7 +436,7 @@ pub(crate) fn step_mines_ecs(
 
     let mut settlement = Vec::new();
     for (mine_ecs, mine) in detonated {
-        let _ = world.despawn(mine_ecs);
+        world.despawn(mine_ecs);
         for (target, pose) in targets(mine.team) {
             if target == mine.owner {
                 continue;
@@ -452,7 +452,7 @@ pub(crate) fn step_mines_ecs(
                 })
                 .collect();
             for entity in replaced {
-                let _ = world.despawn(entity);
+                world.despawn(entity);
             }
             let spawn_order = world.resource_mut::<MineTrackerResource>().alloc_order();
             world.spawn(MinePoisonComponent {
@@ -516,7 +516,7 @@ pub(crate) fn step_mines_ecs(
         }
     }
     for entity in done {
-        let _ = world.despawn(entity);
+        world.despawn(entity);
     }
     Ok(settlement)
 }
@@ -595,7 +595,7 @@ pub(crate) fn retire_body_mines_ecs(world: &mut World, body: u32) {
         })
         .collect();
     for entity in to_despawn {
-        let _ = world.despawn(entity);
+        world.despawn(entity);
     }
 }
 
@@ -609,7 +609,7 @@ pub(crate) fn clear_mines_ecs(world: &mut World) {
         })
         .collect();
     for entity in to_despawn {
-        let _ = world.despawn(entity);
+        world.despawn(entity);
     }
     world.insert_resource(MineTrackerResource::default());
 }

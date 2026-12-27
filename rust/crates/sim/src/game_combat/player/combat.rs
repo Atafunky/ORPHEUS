@@ -7,14 +7,15 @@ impl RoomSimulation {
         }
         let mut heal_cue = None;
         let mut self_heal_owner = None;
+        let mut heal_diag = None;
         if let Some(id) = self.player_handle_for_wire(source) {
             if let Some(state) = self.player_body_mut(id) {
                 if let Some(runtime) = &mut state.runtime {
                     if let Err(error) = runtime.receive_applied_heal(source, target, amount) {
-                        eprintln!(
+                        heal_diag = Some(format!(
                             "Owner heal event failed for {:08x}: {error}",
                             state.id.entity
-                        );
+                        ));
                     }
                 }
                 if target != source {
@@ -23,6 +24,9 @@ impl RoomSimulation {
                     self_heal_owner = Some((state.owner, state.frame));
                 }
             }
+        }
+        if let Some(msg) = heal_diag {
+            self.record_diagnostic(msg);
         }
         if let Some((owner, shot_frame)) = self_heal_owner {
             self.services_mut().scoreboard.record_self_heal(
@@ -226,16 +230,21 @@ impl RoomSimulation {
         if state.junkenstein_defender() != Some(message.target) {
             return false;
         }
+        let mut diag_and_retire = None;
         if let Some(runtime) = &mut state.runtime {
             if let Err(error) = runtime.receive_sighting(message) {
                 let id = state.id;
-                eprintln!(
+                let msg = format!(
                     "Junkenstein defender message failed for {:08x}: {error}",
                     id.entity
                 );
-                if runtime.snapshot().is_none() {
-                    self.retire_faulted_player_script(id);
-                }
+                diag_and_retire = Some((msg, runtime.snapshot().is_none().then_some(id)));
+            }
+        }
+        if let Some((msg, retire)) = diag_and_retire {
+            self.record_diagnostic(msg);
+            if let Some(id) = retire {
+                self.retire_faulted_player_script(id);
             }
         }
         true
@@ -256,25 +265,33 @@ impl RoomSimulation {
         if let Some(scene) = deadeye {
             runtime.set_deadeye_targets(scene);
         }
-        match runtime.receive_defender_message(message) {
+        let (ok, diag_and_retire) = match runtime.receive_defender_message(message) {
             Ok(_) => {
                 state.mover.set_cinematic_aim(runtime.cinematic_aim());
                 state.mover.set_authored_facing(runtime.authored_facing());
-                true
+                (true, None)
             }
             Err(error) => {
-                eprintln!(
+                let msg = format!(
                     "Junkenstein defender message failed for {:08x}: {error}",
                     id.entity
                 );
-                if runtime.snapshot().is_none() {
-                    self.retire_faulted_player_script(id);
+                let retire = if runtime.snapshot().is_none() {
+                    Some(id)
                 } else {
                     state.mover.set_authored_facing(None);
-                }
-                false
+                    None
+                };
+                (false, Some((msg, retire)))
+            }
+        };
+        if let Some((msg, retire)) = diag_and_retire {
+            self.record_diagnostic(msg);
+            if let Some(id) = retire {
+                self.retire_faulted_player_script(id);
             }
         }
+        ok
     }
 
     pub fn deliver_player_defender_messages(
@@ -398,7 +415,7 @@ impl RoomSimulation {
             );
         }
         if let Some(error) = death_script_fault {
-            eprintln!("player {entity:08X} death script stopped: {error}");
+            self.record_diagnostic(format!("player {entity:08X} death script stopped: {error}"));
             self.retire_faulted_player_script(id);
         }
         if outcome.dealt > 0.0 {
@@ -671,8 +688,7 @@ impl RoomSimulation {
         } else {
             1.0
         };
-        let is_critical = impact.critical && crit_scale >= 1.0;
-        let _ = is_critical;
+        let _is_critical = impact.critical && crit_scale >= 1.0;
         let raw_damage = if invulnerable {
             0.0
         } else {

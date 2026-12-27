@@ -216,6 +216,7 @@ pub(super) struct RoomServicesResource {
     #[cfg(feature = "lua-mods")]
     pub(super) mod_state: crate::game_combat::mod_bridge::RoomModState,
     pub(super) practice_target_bot: Option<PracticeTargetBotState>,
+    pub(super) runtime_diagnostics: Vec<String>,
     #[cfg(test)]
     pub(super) combat_impulse_trace: Vec<(u32, u32, crate::static_ray::Vec3)>,
 }

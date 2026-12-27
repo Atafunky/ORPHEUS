@@ -200,28 +200,17 @@ pub fn load_voice_table(path: &Path) -> io::Result<()> {
     init_voice_table_from_json(&raw_text)
 }
 
-fn empty_voice_table() -> &'static EncounterVoiceTable {
-    static EMPTY: OnceLock<EncounterVoiceTable> = OnceLock::new();
-    EMPTY.get_or_init(|| EncounterVoiceTable {
-        narration: BTreeMap::new(),
-        defeat_lines: BTreeMap::new(),
-        victory_lines: BTreeMap::new(),
-        victory_default: (0, 0),
-        gate_lines: BTreeMap::new(),
-        body_voice_sets: BTreeMap::new(),
-        body_intro_lines: BTreeMap::new(),
-        barrier_lines: Vec::new(),
-    })
-}
-
 fn voice_table() -> &'static EncounterVoiceTable {
     #[cfg(test)]
     if VOICE_TABLE.get().is_none() {
-        let _ = init_voice_table_from_json(include_str!(
+        init_voice_table_from_json(include_str!(
             "../../../../../fixtures/behavior/pve-voice-fallback-v1.json"
-        ));
+        ))
+        .expect("pve-voice fallback fixture must be valid");
     }
-    VOICE_TABLE.get().unwrap_or_else(empty_voice_table)
+    VOICE_TABLE
+        .get()
+        .expect("PvE encounter voice table must be loaded via load_voice_table before use")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

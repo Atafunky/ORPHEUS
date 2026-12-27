@@ -1187,6 +1187,20 @@ fn from_game_map_auto_mounts_all_four_pvp_modes() {
         obj("control point", [0.0, 200.0, 0.0]),
     ]);
     control.mode_guid = MODE_CONTROL;
+    control.capture_course = Some(crate::game_content::CaptureCourse {
+        barrier_scripts: Default::default(),
+        barriers: Vec::new(),
+        later_spawns: Vec::new(),
+        room_models: Default::default(),
+        speed_scale: 1.0,
+        control: Some(crate::game_content::ControlCourse {
+            rules: crate::pvp_mode::ControlRuleSettings {
+                points_to_win: Some(2),
+                ..Default::default()
+            },
+            healing_rooms: Vec::new(),
+        }),
+    });
     assert!(matches!(
         PvpObjectiveRuntime::from_game_map(&control),
         Some(PvpObjectiveRuntime::Control(_))

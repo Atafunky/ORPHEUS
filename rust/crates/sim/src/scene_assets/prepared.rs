@@ -426,7 +426,7 @@ impl PreparedScene {
     }
 
     pub fn owner_room_activity(&self) -> OwnerRoomActivity {
-        if self.map.is_junkenstein() {
+        if self.map.pve_encounter {
             OwnerRoomActivity::Encounter {
                 active: self.simulation.encounter_active(),
             }
@@ -647,7 +647,7 @@ impl PreparedScene {
     }
 
     pub fn hide_assemble(&self) -> bool {
-        !self.map.is_junkenstein()
+        !self.map.pve_encounter
             && !self
                 .custom_mode_view()
                 .is_some_and(|(phase, _)| phase == MatchPhase::Assemble)
@@ -974,11 +974,7 @@ impl PreparedScene {
                     match bot.step_combat_motion(tick, settings, &mut ground) {
                         Ok(true) => return,
                         Ok(false) => {}
-                        Err(error) => {
-                            eprintln!(
-                                "Combat motion for bot {:08x} stopped at frame {tick}: {error}",
-                                bot.entity
-                            );
+                        Err(_error) => {
                             return;
                         }
                     }
@@ -987,11 +983,8 @@ impl PreparedScene {
             if rejoin_budget > 0 && queries.rejoin_patrol(bot, tick, category) {
                 rejoin_budget -= 1;
             }
-            if let Err(error) = bot.step(tick, patrol, ground) {
-                eprintln!(
-                    "Patrol for bot {:08x} stopped at frame {tick}: {error}",
-                    bot.entity
-                );
+            if let Err(_error) = bot.step(tick, patrol, ground) {
+                bot.stop_objective(tick);
             }
         })
     }

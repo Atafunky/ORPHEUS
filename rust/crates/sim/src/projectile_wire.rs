@@ -13,34 +13,17 @@ use crate::{
 
 const NO_BASELINE: u32 = u32::MAX;
 
-/// Build 104319 wire sentinel used only for predicted owner confirmation creates
-/// and non-authoritative release ch2 updates to suppress duplicate local impact
-/// VFX (see `fixtures/behavior/projectile-predicted-release-visual-v1.json`).
-const SUPPRESSED_WIRE_ORIGIN: [f32; 3] = [0.0, -1000.0, 0.0];
-
-/// Shared release-frame horizon for predicted/observed projectile releases
-/// (single protocol constant replacing duplicated hardcoded `+ 4096` offsets).
-pub const DEFAULT_RELEASE_HORIZON: u32 = 4096;
+/// Build 104319 wire protocol release-frame window added to the impact frame
+/// so predicted/observed projectile releases do not cut off the native client's
+/// delayed impact presentation prematurely.
+pub const BUILD_104319_RELEASE_FRAME_WINDOW: u32 = 4096;
 
 pub fn release_frame(impact_frame: u32, horizon_ticks: u32) -> u32 {
     impact_frame.saturating_add(horizon_ticks)
 }
 
-pub fn confirmation(entity: u32, definition: u64) -> EntityUpdate {
-    confirmation_at(entity, definition, SUPPRESSED_WIRE_ORIGIN)
-}
-
 pub fn confirmation_at(entity: u32, definition: u64, position: [f32; 3]) -> EntityUpdate {
     confirmation_with_team_at(entity, definition, None, None, position)
-}
-
-pub fn confirmation_with_team(
-    entity: u32,
-    definition: u64,
-    team: Option<u8>,
-    pet_owner: Option<u32>,
-) -> EntityUpdate {
-    confirmation_with_team_at(entity, definition, team, pet_owner, SUPPRESSED_WIRE_ORIGIN)
 }
 
 pub fn confirmation_with_team_at(
@@ -76,10 +59,18 @@ pub fn release_at(frame: u32, position: [f32; 3], impacts: u32) -> Result<BitWri
     state_at(frame, position, None, Some(impacts))
 }
 
-/// Release a predicted owner projectile using the build-104319 suppressed
-/// wire origin so the client does not replay a duplicate impact effect.
+/// Release a predicted owner projectile using the build-104319 native-client
+/// VFX suppression sentinel so the client does not replay a duplicate impact
+/// effect at world coordinates (see
+/// `fixtures/behavior/projectile-predicted-release-visual-v1.json`).
 pub fn release_suppressed(frame: u32, impacts: u32) -> Result<BitWriter, BitError> {
-    state_at(frame, SUPPRESSED_WIRE_ORIGIN, None, Some(impacts))
+    const BUILD_104319_PREDICTED_RELEASE_VFX_SUPPRESS_POS: [f32; 3] = [0.0, -1000.0, 0.0];
+    state_at(
+        frame,
+        BUILD_104319_PREDICTED_RELEASE_VFX_SUPPRESS_POS,
+        None,
+        Some(impacts),
+    )
 }
 
 /// Publish an authoritative mid-flight position and velocity update (e.g. rebound/deflect).
@@ -285,7 +276,7 @@ mod tests {
 
     #[test]
     fn confirmation_and_release_match_the_python_wire_bytes() {
-        let update = confirmation(0xa090_0400, 0x0400_0000_0000_072c);
+        let update = confirmation_at(0xa090_0400, 0x0400_0000_0000_072c, [0.0, -1000.0, 0.0]);
         assert_eq!(update.entity, 0xa090_0400);
         let Some(Operation::Create(definition)) = update.operation else {
             panic!("projectile create")

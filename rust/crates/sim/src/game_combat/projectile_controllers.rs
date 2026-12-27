@@ -389,6 +389,7 @@ impl RoomSimulation {
         }
         let mut queued = false;
         let mut termination_queued = false;
+        let mut pull_diag: Option<String> = None;
         let mut pull_retained = false;
         let has_termination = self.deployable(wire).is_some_and(|dep| {
             self.config()
@@ -441,16 +442,21 @@ impl RoomSimulation {
                 let activate = pull.activate;
                 let owner = dep.owner;
                 if let Some(component) = dep.component.as_mut() {
-                    let _ = component.queue_room_message_from(
+                    if let Err(err) = component.queue_room_message_from(
                         owner,
                         crate::script_init::RoomMessage {
                             id: activate,
                             parameters: Default::default(),
                         },
-                    );
+                    ) {
+                        pull_diag = Some(format!("deployable pull activate: {err}"));
+                    }
                     queued = true;
                 }
             }
+        }
+        if let Some(msg) = pull_diag {
+            self.record_diagnostic(msg);
         }
         if let Some(ecs) = ecs_to_sync {
             if let Some(mut pose) =

@@ -41,7 +41,7 @@ impl WorldSpawnsAi for RoomScriptWorld<'_> {
     }
 
     fn retire_definitions(&mut self, site: Site, entities: &[u32]) -> bool {
-        if !self.admits_dynamic_definition_source(site) {
+        if !dynamic_definitions::is_authorized_site(self.world, site.entity, self.subject) {
             // NPC pairs retire via `request_corpse_retirement` so their teardown hooks run.
             if self.npc_pair().is_some() {
                 return false;

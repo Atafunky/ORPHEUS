@@ -228,7 +228,9 @@ impl WorldDelivery {
             }
         }
         if let Some((frame, step, error)) = fault {
-            eprintln!("body owner statescript stopped at frame {frame} during {step:?}: {error}");
+            self.record_diagnostic(format!(
+                "body owner statescript stopped at frame {frame} during {step:?}: {error}"
+            ));
             #[cfg(any(test, feature = "test-support"))]
             {
                 self.owner_script_fault = Some(OwnerScriptFault {
@@ -242,10 +244,10 @@ impl WorldDelivery {
         }
         match stepped {
             Ok(n) => used += n,
-            Err(error) => eprintln!(
+            Err(error) => self.record_diagnostic(format!(
                 "mover contact fault for controller {:08X}: {error}",
                 self.owner
-            ),
+            )),
         }
         Ok((used, complete))
     }

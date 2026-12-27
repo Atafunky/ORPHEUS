@@ -194,7 +194,7 @@ impl super::RoomSimulation {
                 e.remove::<DuplicateStateComponent>();
             }
         } else {
-            let _ = self.world.despawn(entity);
+            self.world.despawn(entity);
         }
         Some(dup)
     }
@@ -220,7 +220,7 @@ impl super::RoomSimulation {
             })
             .collect();
         for entity in stale {
-            let _ = self.world.despawn(entity);
+            self.world.despawn(entity);
         }
         self.world.spawn(PendingDuplicateRevertComponent {
             owner,
@@ -238,7 +238,7 @@ impl super::RoomSimulation {
             let p = e.get::<PendingDuplicateRevertComponent>()?;
             (p.owner == owner).then_some((e.id(), *p))
         })?;
-        let _ = self.world.despawn(entity);
+        self.world.despawn(entity);
         Some(pending)
     }
 
@@ -269,7 +269,7 @@ impl super::RoomSimulation {
             .collect();
         let mut out = indexmap::IndexMap::with_capacity(links.len());
         for (entity, link) in links {
-            let _ = self.world.despawn(entity);
+            self.world.despawn(entity);
             out.insert(link.source_wire, (link.target_wire, link.instance));
         }
         out
@@ -311,7 +311,7 @@ impl super::RoomSimulation {
             .world
             .iter_entities()
             .filter_map(|e| {
-                let _ = e.get::<crate::script_enemy::EnemyProjectile>()?;
+                e.get::<crate::script_enemy::EnemyProjectile>()?;
                 let order = e.get::<EnemyFlightOrderComponent>().map_or(0, |o| o.0);
                 Some((order, e.id()))
             })

@@ -12,7 +12,7 @@ use crate::{
 
 impl WorldSpatial for RoomScriptWorld<'_> {
     fn has_dynamic_map_rigid_bodies(&self, site: Site) -> Option<bool> {
-        if self.admits_dynamic_definition_source(site) {
+        if dynamic_definitions::is_authorized_site(self.world, site.entity, self.subject) {
             return dynamic_definitions::has_live_bodies(self.world);
         }
         self.ecs_has_dynamic_map_rigid_bodies(site)
@@ -333,7 +333,7 @@ impl WorldSpatial for RoomScriptWorld<'_> {
     }
 
     fn live_tag_targets(&self, site: Site, tag: u64) -> Option<Vec<u32>> {
-        if !self.admits_dynamic_definition_source(site) {
+        if !dynamic_definitions::is_authorized_site(self.world, site.entity, self.subject) {
             return None;
         }
         dynamic_definitions::live_targets(self.world, tag)

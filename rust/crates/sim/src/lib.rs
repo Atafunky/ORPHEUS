@@ -7,6 +7,7 @@
 //! StateScript host, and the full combat/replication/scene simulation runtime.
 
 #![forbid(unsafe_code)]
+#![deny(clippy::let_underscore_must_use)]
 
 pub use orpheus_content::{catalog, game_heroes, skin_resolver};
 pub use orpheus_physics::{

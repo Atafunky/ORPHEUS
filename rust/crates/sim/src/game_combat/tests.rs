@@ -95,6 +95,7 @@ fn autonomous_pet_movement_remains_separate_from_reliable_health() {
         }],
         "bodies": {(definition): {
             "name": "Synthetic moving pet", "manager": null,
+            "mover_capsule": [0.75, 4.0],
             "graphs": [{"graph": BODY_GRAPH, "m_75408640": 0}], "weapons": []
         }}
     });
@@ -7229,6 +7230,8 @@ fn pet_and_deployable_spatial_targets_expose_absent_instead_of_unavailable_scrip
             parent_pet: None,
             ai_fire_cooldown: 0,
             charge_ticks: 0,
+            autonomous_kind: None,
+            is_barrier: false,
             receiver: None,
             control_mover: None,
             control_frame_offset: None,

@@ -193,8 +193,13 @@ impl RoomSimulation {
                     {
                         if player.alive() {
                             if let Some(runtime) = &mut player.runtime {
-                                let _ =
-                                    runtime.receive_authored_room_message(source, message, None);
+                                if let Err(err) =
+                                    runtime.receive_authored_room_message(source, message, None)
+                                {
+                                    self.record_diagnostic(format!(
+                                        "authored room message rejected: {err}"
+                                    ));
+                                }
                             }
                         }
                     } else {
@@ -581,9 +586,17 @@ impl RoomSimulation {
                             .iter(&self.world)
                             .any(|ch| ch.healer == source.wire);
                         if !has_channel {
-                            let _ = self.begin_resurrect_channel(source.wire, team, pos, tick, 109);
+                            self.begin_resurrect_channel(
+                                source.wire,
+                                team,
+                                pos,
+                                tick,
+                                109,
+                                5.0,
+                                7.0,
+                            );
                         } else if self
-                            .try_resurrect_nearest_ally(source.wire, team, pos, tick, now)
+                            .try_resurrect_nearest_ally(source.wire, team, pos, tick, now, 5.0)
                             .is_some()
                         {
                             self.award_retail_score_event(
@@ -718,7 +731,7 @@ impl RoomSimulation {
                 duration_ticks,
             } => {
                 if let Some(team) = self.actor_team(source.wire) {
-                    let _ = self.hack_health_pack(
+                    self.hack_health_pack(
                         position,
                         forward,
                         range,
@@ -1258,10 +1271,16 @@ impl RoomSimulation {
         if let Some(runtime) = player.runtime.as_mut() {
             runtime.set_on_fire(owner_on_fire);
         }
+        let mut elim_diag = None;
         if let Some((target, runtime)) = target.zip(player.runtime.as_mut()) {
-            let _ = runtime.receive_authored_elimination_feedback(target.into());
+            if let Err(err) = runtime.receive_authored_elimination_feedback(target.into()) {
+                elim_diag = Some(format!("elim feedback: {err}"));
+            }
         }
         if !eligible {
+            if let Some(msg) = elim_diag {
+                self.record_diagnostic(msg);
+            }
             return;
         }
         let streak = player.elimination_streak.get_or_insert(EliminationStreak {
@@ -1270,6 +1289,9 @@ impl RoomSimulation {
             count: 0,
         });
         if frame < streak.last_frame {
+            if let Some(msg) = elim_diag {
+                self.record_diagnostic(msg);
+            }
             // Older settlements cannot rewind the announcer's window.
             return;
         }
@@ -1285,6 +1307,9 @@ impl RoomSimulation {
         }
         streak.last_frame = frame;
         let count = streak.count;
+        if let Some(msg) = elim_diag {
+            self.record_diagnostic(msg);
+        }
         if let Some((stimulus, line)) = self
             .config()
             .combat_voice
@@ -1321,11 +1346,14 @@ impl RoomSimulation {
         if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(entity) {
             if state.alive() {
                 if let Some(runtime) = &mut state.runtime {
-                    let _ = if authored {
+                    let result = if authored {
                         runtime.receive_authored_entity_message(source, message)
                     } else {
                         runtime.receive_room_message(source, message)
                     };
+                    if let Err(err) = result {
+                        self.record_diagnostic(format!("player message rejected: {err}"));
+                    }
                 }
             }
         } else if let Some(mut state) = self.world.get_mut::<BotState>(entity) {
@@ -1335,13 +1363,16 @@ impl RoomSimulation {
                     .as_mut()
                     .filter(|enemy| enemy.fault.is_none() && !enemy.scripts.retirement_requested)
                 {
-                    let _ = if authored {
+                    let result = if authored {
                         enemy
                             .scripts
                             .receive_authored_entity_message(source, message)
                     } else {
                         enemy.scripts.receive_room_message(source, message)
                     };
+                    if let Err(err) = result {
+                        self.record_diagnostic(format!("enemy message rejected: {err}"));
+                    }
                 } else if let Some(script) = &mut state.stock_script {
                     if authored {
                         script.receive_authored_entity_message(source, message);
@@ -1355,11 +1386,14 @@ impl RoomSimulation {
             .get_mut::<super::super::deployables::RoomPet>(entity)
         {
             if let Some(component) = pet.component.as_mut() {
-                let _ = if authored {
+                let result = if authored {
                     component.queue_authored_entity_message_from(source, message)
                 } else {
                     component.queue_room_message_from(source, message)
                 };
+                if let Err(err) = result {
+                    self.record_diagnostic(format!("pet message rejected: {err}"));
+                }
             }
         } else if let Some(mut dep) = self
             .world
@@ -1373,11 +1407,14 @@ impl RoomSimulation {
                 }
             }
             if let Some(component) = dep.component.as_mut() {
-                let _ = if authored {
+                let result = if authored {
                     component.queue_authored_entity_message_from(source, message)
                 } else {
                     component.queue_room_message_from(source, message)
                 };
+                if let Err(err) = result {
+                    self.record_diagnostic(format!("deployable message rejected: {err}"));
+                }
             }
         }
     }
@@ -1389,10 +1426,13 @@ impl RoomSimulation {
         variable: u32,
         value: crate::script_wire::Value,
     ) {
+        let mut diag = None;
         if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(entity) {
             if state.alive() {
                 if let Some(runtime) = &mut state.runtime {
-                    let _ = runtime.set_entity_variable(variable, value);
+                    if let Err(err) = runtime.set_entity_variable(variable, value) {
+                        diag = Some(format!("player var {variable}: {err}"));
+                    }
                 }
             }
         } else if let Some(mut state) = self.world.get_mut::<BotState>(entity) {
@@ -1402,9 +1442,13 @@ impl RoomSimulation {
                     .as_mut()
                     .filter(|enemy| enemy.fault.is_none() && !enemy.scripts.retirement_requested)
                 {
-                    let _ = enemy.scripts.set_entity_variable(variable, value);
+                    if let Err(err) = enemy.scripts.set_entity_variable(variable, value) {
+                        diag = Some(format!("enemy var {variable}: {err}"));
+                    }
                 } else if let Some(script) = &mut state.stock_script {
-                    let _ = script.set_entity_variable(variable, value);
+                    if let Err(err) = script.set_entity_variable(variable, value) {
+                        diag = Some(format!("stock var {variable}: {err}"));
+                    }
                 }
             }
         } else if let Some(mut component) = self
@@ -1413,8 +1457,11 @@ impl RoomSimulation {
             .and_then(|mut pet| pet.component.take())
         {
             let mut host = crate::room_script_world::RoomScriptWorld::new(&mut self.world, entity);
-            let _ = component.set_entity_variable(variable, value, &mut host);
-            let _ = component.run_now(&mut host);
+            if let Err(err) = component.set_entity_variable(variable, value, &mut host) {
+                diag = Some(format!("pet var {variable}: {err}"));
+            } else if let Err(err) = component.run_now(&mut host) {
+                diag = Some(format!("pet run_now: {err}"));
+            }
             if let Some(mut pet) = self
                 .world
                 .get_mut::<super::super::deployables::RoomPet>(entity)
@@ -1427,14 +1474,20 @@ impl RoomSimulation {
             .and_then(|mut dep| dep.component.take())
         {
             let mut host = crate::room_script_world::RoomScriptWorld::new(&mut self.world, entity);
-            let _ = component.set_entity_variable(variable, value, &mut host);
-            let _ = component.run_now(&mut host);
+            if let Err(err) = component.set_entity_variable(variable, value, &mut host) {
+                diag = Some(format!("dep var {variable}: {err}"));
+            } else if let Err(err) = component.run_now(&mut host) {
+                diag = Some(format!("dep run_now: {err}"));
+            }
             if let Some(mut dep) = self
                 .world
                 .get_mut::<super::super::deployables::RoomDeployable>(entity)
             {
                 dep.component = Some(component);
             }
+        }
+        if let Some(msg) = diag {
+            self.record_diagnostic(msg);
         }
     }
 }

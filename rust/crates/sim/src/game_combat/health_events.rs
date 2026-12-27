@@ -400,6 +400,7 @@ impl RoomSimulation {
     fn queue_health_event(&mut self, entity: Entity, event: HostEvent, context: HostHealthContext) {
         let authored_hit_variant = self.services().health_events.authored_hit_variant;
         // A full or halted VM only drops its own notification.
+        let mut diags: Vec<String> = Vec::new();
         if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(entity) {
             if state.alive() {
                 let HostEvent::HealthApplied { target, killed, .. } = event;
@@ -424,11 +425,11 @@ impl RoomSimulation {
                         if let Err(error) =
                             runtime.receive_authored_hit_feedback(event, &context, variant)
                         {
-                            eprintln!("hit feedback {entity:?}: {error}");
+                            diags.push(format!("hit feedback {entity:?}: {error}"));
                         }
                     }
                     if let Err(error) = runtime.receive_host_event(event, context) {
-                        eprintln!("host event {entity:?}: {error}");
+                        diags.push(format!("host event {entity:?}: {error}"));
                     }
                 }
             }
@@ -444,12 +445,15 @@ impl RoomSimulation {
                         .body
                         .queue_host_event_with_context(event, context)
                     {
-                        eprintln!("enemy host event {entity:?}: {error}");
+                        diags.push(format!("enemy host event {entity:?}: {error}"));
                     }
                 } else if let Some(stock) = state.stock_script.as_mut() {
                     stock.receive_host_event(event, context);
                 }
             }
+        }
+        for msg in diags {
+            self.record_diagnostic(msg);
         }
     }
 }

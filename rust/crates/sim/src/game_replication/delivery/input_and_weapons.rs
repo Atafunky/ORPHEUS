@@ -399,7 +399,7 @@ impl WorldDelivery {
                             .is_some_and(|b| b.alive() && !scene.player_in_spawn_room(b.id.entity));
                         if needs_membership {
                             if let Err(e) = scene.simulation_mut().step_room_membership(tick) {
-                                eprintln!("room membership: {e}");
+                                self.record_diagnostic(format!("room membership: {e}"));
                             }
                         }
                     }
@@ -945,6 +945,7 @@ impl WorldDelivery {
                 .any(|&(token, parent, _, _)| token == view.token && parent == view.parent)
         });
         for (token, parent, faded, field_definition) in active {
+            let mut pending_diag: Option<String> = None;
             let existing = self
                 .biotic_views
                 .iter_mut()
@@ -959,7 +960,7 @@ impl WorldDelivery {
                         if let Err(e) =
                             component.advance_frame(tick, &mut crate::script_init::EmptyWorld)
                         {
-                            eprintln!("biotic view: {e}");
+                            pending_diag = Some(format!("biotic view: {e}"));
                         }
                         if let Some(snapshot) = component.snapshot() {
                             let encoder = runtime.encoder();
@@ -975,6 +976,9 @@ impl WorldDelivery {
                         }
                     }
                     view.faded = Some(faded);
+                    if let Some(msg) = pending_diag {
+                        self.record_diagnostic(msg);
+                    }
                     if let Some(record) = record {
                         self.push(record);
                     }
@@ -1131,11 +1135,12 @@ impl WorldDelivery {
                         .as_ref()
                         .and_then(|s| s.projectile_components.get(&definition).copied())
                         .unwrap_or((false, false));
-                    crate::projectile_wire::confirmation_with_team(
+                    crate::projectile_wire::confirmation_with_team_at(
                         entity,
                         definition,
                         has_26.then_some(self.viewer_team),
                         has_72.then_some(id.entity),
+                        [0.0; 3],
                     )
                 }
                 other => other.update().map_err(invalid)?,
@@ -1210,7 +1215,7 @@ impl WorldDelivery {
                     if let Some(runtime) = runtime {
                         // A full or halted VM queue rejects the request locally.
                         if let Err(e) = runtime.queue_wheel_selection(action, command_frame) {
-                            eprintln!("wheel select: {e}");
+                            self.record_diagnostic(format!("wheel select: {e}"));
                         }
                     }
                     remaining -= 1;
@@ -1229,7 +1234,7 @@ impl WorldDelivery {
                             .and_then(|state| state.runtime.as_mut())
                         {
                             if let Err(e) = runtime.queue_wheel_use(report, sent_instance_start) {
-                                eprintln!("wheel use: {e}");
+                                self.record_diagnostic(format!("wheel use: {e}"));
                             }
                         }
                     }

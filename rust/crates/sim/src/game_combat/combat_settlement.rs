@@ -136,7 +136,7 @@ impl RoomSimulation {
                     self.events_mut().retired_enemies.push(wire);
                 }
                 // Cleanup must remain usable while retiring a damaged room.
-                let _ = self.world.despawn(entity);
+                self.world.despawn(entity);
             }
         }
     }
@@ -164,7 +164,7 @@ impl RoomSimulation {
             {
                 self.events_mut().retired_enemies.push(wire);
             }
-            let _ = self.world.despawn(entity);
+            self.world.despawn(entity);
         }
     }
 
@@ -209,8 +209,7 @@ impl RoomSimulation {
         } else {
             1.0
         };
-        let is_critical = impact.critical && crit_scale >= 1.0;
-        let _ = is_critical;
+        let _is_critical = impact.critical && crit_scale >= 1.0;
         let raw_damage = if invulnerable {
             0.0
         } else {
@@ -391,7 +390,6 @@ impl RoomSimulation {
         );
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(in crate::game_combat) fn damage_bot_with_hit(
         state: &mut BotState,
         amount: f64,
@@ -595,6 +593,7 @@ impl RoomSimulation {
         }
         let mut pending_scene_messages = Vec::new();
         let mut pending_scripted_health = Vec::new();
+        let mut pending_diags: Vec<String> = Vec::new();
         for entity in bot_entities {
             let mut is_heal_beam_source = false;
             {
@@ -623,7 +622,9 @@ impl RoomSimulation {
                         }
                         if enemy.objective_mover_attached {
                             if let Err(err) = bot.apply_scripted_motion(tick, motion) {
-                                eprintln!("enemy scripted motion failed at tick {tick}: {err:?}");
+                                pending_diags.push(format!(
+                                    "enemy scripted motion failed at tick {tick}: {err:?}"
+                                ));
                             }
                         }
                     }
@@ -724,7 +725,7 @@ impl RoomSimulation {
                             .advance(&enemy.graphs, &enemy.binding, vitals, tick);
                     enemy.binding.pose = navigation_pose;
                     if let Err(error) = advanced {
-                        eprintln!("enemy {} halted: {error}", enemy.binding.body);
+                        pending_diags.push(format!("enemy {} halted: {error}", enemy.binding.body));
                         bot.stop_objective(tick);
                         enemy.halt(bot, error);
                     } else if let Some(aim) = enemy.scripts.cinematic_aim() {
@@ -836,10 +837,10 @@ impl RoomSimulation {
                                         }
                                     }
                                     Err(error) => {
-                                        eprintln!(
+                                        pending_diags.push(format!(
                                             "enemy {} hitscan ray cast failed at tick {tick}: {error}",
                                             bot.entity
-                                        );
+                                        ));
                                     }
                                 }
                             }
@@ -897,6 +898,9 @@ impl RoomSimulation {
         self.collect_local_health_events();
         // +80 voice callbacks are a separate phase after all ordinary actor updates.
         // Select through read-only facts before taking a mutable actor reference.
+        for msg in pending_diags {
+            self.record_diagnostic(msg);
+        }
         let voiced =
             self.states()
                 .try_fold(Vec::new(), |mut bodies, state| -> Result<_, CombatError> {
@@ -1380,7 +1384,7 @@ impl RoomSimulation {
                 })
                 .collect();
             for entity in stale_anchors {
-                let _ = self.world.despawn(entity);
+                self.world.despawn(entity);
             }
             self.remove_actor_status(retired);
             let stale_scripts: Vec<Entity> = self
@@ -1397,7 +1401,7 @@ impl RoomSimulation {
                 })
                 .collect();
             for entity in stale_scripts {
-                let _ = self.world.despawn(entity);
+                self.world.despawn(entity);
             }
             let mut next_state = BotState::new(fresh, Some(tick));
             next_state.base_target_tags = base_target_tags;

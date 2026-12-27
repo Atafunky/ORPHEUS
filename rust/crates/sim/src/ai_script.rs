@@ -55,7 +55,6 @@ pub enum TargetRole {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-#[cfg_attr(not(test), allow(dead_code))]
 pub struct AiTargetSnapshot {
     pub body: Option<BodyId>,
     pub entity: u32,
@@ -77,7 +76,7 @@ pub struct AiSnapshot {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub enum AiEvent {
     Spawn { tick: u32 },
     Release { tick: u32 },
@@ -140,7 +139,7 @@ impl From<AiScriptError> for io::Error {
 }
 
 #[derive(Clone, Copy)]
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub enum HandleQueryResult<'a> {
     LivePlayer(&'a PlayerBodyState),
     StalePlayer(BodyId),
@@ -148,7 +147,7 @@ pub enum HandleQueryResult<'a> {
 }
 
 /// Validates a player `BodyId` handle read-only against `RoomSimulation`'s ECS world.
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub fn query_body_handle<'a>(sim: &'a RoomSimulation, id: BodyId) -> HandleQueryResult<'a> {
     if !sim.player_body_generation_current(id) {
         return HandleQueryResult::StalePlayer(id);
@@ -161,7 +160,7 @@ pub fn query_body_handle<'a>(sim: &'a RoomSimulation, id: BodyId) -> HandleQuery
     HandleQueryResult::UnknownHandle(id)
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub fn validate_player_body_handle(
     sim: &RoomSimulation,
     id: BodyId,
@@ -175,7 +174,7 @@ pub fn validate_player_body_handle(
     }
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(test)]
 pub fn validate_commands_against_simulation(
     commands: &[AiCommand],
     simulation: &RoomSimulation,

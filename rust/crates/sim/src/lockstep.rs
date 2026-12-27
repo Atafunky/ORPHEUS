@@ -172,7 +172,7 @@ impl LockstepRoom {
                 team: client.team,
                 card: &client.card,
             };
-            let _ = client
+            client
                 .world
                 .advance_input(&mut self.scene, &viewer, RETAIL_QUANTA, 16)?;
         }
@@ -203,7 +203,7 @@ impl LockstepRoom {
             team: client.team,
             card: &client.card,
         };
-        let _ = client
+        client
             .world
             .advance_input(&mut self.scene, &viewer, RETAIL_QUANTA, 16)?;
         let body_id = client
@@ -255,12 +255,9 @@ impl LockstepRoom {
                             team: client.team,
                             card: &client.card,
                         };
-                        let _ = client.world.advance_input(
-                            &mut self.scene,
-                            &viewer,
-                            RETAIL_QUANTA,
-                            16,
-                        )?;
+                        client
+                            .world
+                            .advance_input(&mut self.scene, &viewer, RETAIL_QUANTA, 16)?;
                     }
                 }
             }

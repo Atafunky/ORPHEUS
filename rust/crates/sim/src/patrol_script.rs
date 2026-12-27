@@ -44,7 +44,6 @@ pub enum WaitEvent {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-#[cfg_attr(not(feature = "lua-debug"), allow(dead_code))]
 pub struct AiPatrolSnapshot {
     pub route_index: usize,
     pub route_count: usize,
@@ -53,7 +52,6 @@ pub struct AiPatrolSnapshot {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-#[cfg_attr(not(feature = "lua-debug"), allow(dead_code))]
 pub struct AiActorSnapshot {
     pub entity: u32,
     pub generation: Option<u64>,
@@ -93,7 +91,9 @@ impl AiActorSnapshot {
 pub fn format_digest(digest: &[u8; 32]) -> String {
     let mut out = String::with_capacity(64);
     for byte in digest {
-        let _ = write!(&mut out, "{byte:02x}");
+        if write!(&mut out, "{byte:02x}").is_err() {
+            unreachable!("writing into String is infallible");
+        }
     }
     out
 }
@@ -221,7 +221,7 @@ impl PatrolScript {
         let Policy::Lua(lua) = &self.policy else {
             return Ok(());
         };
-        let _ = lua.wait_checked(
+        lua.wait_checked(
             AiActorSnapshot::patrol_fixture(0, 4),
             WaitEvent::Spawn,
             FIRST_TICK,
@@ -232,7 +232,7 @@ impl PatrolScript {
                 "smoke check patrol_slot {slot} out of bounds for 4 slots"
             )));
         }
-        let _ = lua.wait_checked(
+        lua.wait_checked(
             AiActorSnapshot::patrol_fixture(0, 4),
             WaitEvent::Release,
             FIRST_TICK + 2,

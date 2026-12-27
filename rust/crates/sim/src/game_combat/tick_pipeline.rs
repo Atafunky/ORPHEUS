@@ -21,7 +21,7 @@ impl RoomSimulation {
             .map(|(_, entity)| entity)
             .collect();
         for entity in bot_entities {
-            let _ = self.world.despawn(entity);
+            self.world.despawn(entity);
         }
         self.clear_players();
         self.clear_projectiles();
@@ -34,7 +34,7 @@ impl RoomSimulation {
             })
             .collect();
         for entity in enemy_proj {
-            let _ = self.world.despawn(entity);
+            self.world.despawn(entity);
         }
         let misc_entities: Vec<Entity> = self
             .world
@@ -47,7 +47,7 @@ impl RoomSimulation {
             })
             .collect();
         for entity in misc_entities {
-            let _ = self.world.despawn(entity);
+            self.world.despawn(entity);
         }
         self.clear_all_status_scripts_ecs();
         {

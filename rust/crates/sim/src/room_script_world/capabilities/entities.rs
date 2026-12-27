@@ -131,7 +131,7 @@ impl WorldEntities for RoomScriptWorld<'_> {
     }
 
     fn has_target_tag(&self, site: Site, entity: u32, tag: u64) -> Option<bool> {
-        if self.admits_dynamic_definition_source(site) {
+        if dynamic_definitions::is_authorized_site(self.world, site.entity, self.subject) {
             if let Some(present) = dynamic_definitions::has_tag(self.world, entity, tag) {
                 return Some(present);
             }
@@ -140,7 +140,7 @@ impl WorldEntities for RoomScriptWorld<'_> {
     }
 
     fn add_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> Option<bool> {
-        if !self.admits_dynamic_definition_source(site) {
+        if !dynamic_definitions::is_authorized_site(self.world, site.entity, self.subject) {
             return None;
         }
         Some(
@@ -151,7 +151,7 @@ impl WorldEntities for RoomScriptWorld<'_> {
     }
 
     fn remove_target_tag(&mut self, site: Site, entity: u32, tag: u64) -> Option<bool> {
-        if !self.admits_dynamic_definition_source(site) {
+        if !dynamic_definitions::is_authorized_site(self.world, site.entity, self.subject) {
             return None;
         }
         Some(

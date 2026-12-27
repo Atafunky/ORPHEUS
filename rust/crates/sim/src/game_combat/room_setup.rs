@@ -897,10 +897,9 @@ impl RoomSimulation {
         now: Duration,
         rays: &crate::collision_index::TriangleIndex,
     ) -> Result<(), CombatError> {
-        const MELEE_BUTTON_BIT: u32 = 0x0800;
         let now_secs = now.as_secs_f64();
-        let mut interact_positions = Vec::new();
-        let mut melee_centers = Vec::new();
+        let interact_positions = Vec::new();
+        let melee_centers = Vec::new();
         #[cfg(feature = "lua-mods")]
         let mut button_edges = Vec::new();
         let has_props = !self.services().interactive_props.props.is_empty()
@@ -958,13 +957,14 @@ impl RoomSimulation {
                     }
                 }
             }
-            let has_practice_target = self.services().practice_target_bot.is_some();
+            let _has_practice_target = self.services().practice_target_bot.is_some();
             let players: Vec<(u32, Entity)> = self
                 .actors_index()
                 .players_by_wire
                 .iter()
                 .map(|(&w, &e)| (w, e))
                 .collect();
+            #[cfg_attr(not(feature = "lua-mods"), allow(unused_variables))]
             for (wire, entity) in players {
                 if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(entity) {
                     let pressed = std::mem::take(&mut state.pending_pressed_buttons);
@@ -975,7 +975,6 @@ impl RoomSimulation {
                     #[cfg(feature = "lua-mods")]
                     button_edges.push((wire, pressed, released));
                     #[cfg(not(feature = "lua-mods"))]
-                    let _ = wire;
                     if (has_props || has_practice_target) && pressed != 0 {
                         let pose = state.mover.pose();
                         if pressed & crate::room_primitives::INTERACT_BUTTON_BIT != 0 {

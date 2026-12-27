@@ -284,7 +284,13 @@ impl RoomScriptWorld<'_> {
         if entity == GAME_MODE_ENTITY {
             return match self.graphs().mode_variables(self.mode()) {
                 Some(_) => Some(true),
-                None if self.env().has_encounter_mode => Some(false),
+                None if self
+                    .graphs()
+                    .mode_scripts(self.mode())
+                    .is_some_and(|s| s.is_pve_encounter()) =>
+                {
+                    Some(false)
+                }
                 None => None,
             };
         }
@@ -837,9 +843,23 @@ impl RoomScriptWorld<'_> {
             .map(|c| c.entity)
             .filter(|&e| e != sub.entity)
             .collect();
+        let Some(range) = self
+            .graphs()
+            .graph(site.graph)
+            .and_then(|g| site.node.and_then(|pos| g.node(pos)))
+            .and_then(|n| {
+                n.field("m_range.m_value")
+                    .or_else(|| n.field("m_distance.m_value"))
+                    .or_else(|| n.field("m_radius.m_value"))
+                    .and_then(Json::as_f64)
+            })
+            .filter(|&r| r.is_finite() && r > 0.0)
+        else {
+            return Some(BeamContact::default());
+        };
         let vm_frame = pose.movement.frame.unwrap_or(0);
         if let Some(Some(hit)) =
-            frame.actor_ray_cast(site, vm_frame, origin, direction, 12.0, &candidates)
+            frame.actor_ray_cast(site, vm_frame, origin, direction, range, &candidates)
         {
             return Some(BeamContact {
                 entity: Some(hit.entity),
@@ -1169,9 +1189,6 @@ impl RoomScriptWorld<'_> {
                 .spatial_frame()
                 .is_some_and(|frame| frame.actor_pose(entity).is_some())
             {
-                if id == 8193 {
-                    return Some(Value::Float(250.0));
-                }
                 return Some(Value::Null);
             }
             return None;

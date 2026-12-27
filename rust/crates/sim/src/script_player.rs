@@ -729,6 +729,7 @@ impl PlayerBodyFactory {
             drive_jump_cancelled: None,
             ult_charge_scale: 1.0,
             ult_charge_inhibited: false,
+            diagnostics: Vec::new(),
         };
         runtime
             .sync_charge_admission(true)

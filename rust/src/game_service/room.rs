@@ -1047,7 +1047,7 @@ impl Room {
             return Ok(RoomUpdates::default());
         };
         world.scene.simulation_mut().prepare_spatial_frame(tick)?;
-        let junkenstein = world.scene.map().is_junkenstein();
+        let junkenstein = world.scene.map().pve_encounter;
         let respawn_delay = world
             .scene
             .simulation()

@@ -232,7 +232,7 @@ impl RoomSimulation {
             })
             .collect();
         for entity in to_despawn {
-            let _ = self.world.despawn(entity);
+            self.world.despawn(entity);
         }
     }
 
@@ -263,7 +263,9 @@ impl RoomSimulation {
                 match self.capture_spatial_frame(*frame) {
                     Ok(snapshot) => snapshot,
                     Err(error) => {
-                        eprintln!("status script {wire:08X} admission frame: {error}");
+                        self.record_diagnostic(format!(
+                            "status script {wire:08X} admission frame: {error}"
+                        ));
                         return Some(Err(error.to_string()));
                     }
                 }
@@ -447,7 +449,7 @@ impl RoomSimulation {
             outcome
         };
         if let Err(error) = &result {
-            eprintln!("status script {wire:08X} {op:?}: {error}");
+            self.record_diagnostic(format!("status script {wire:08X} {op:?}: {error}"));
         }
         Some(result)
     }
@@ -530,7 +532,7 @@ impl RoomSimulation {
                 return false;
             }
         }
-        let _ = self.world.despawn(entity);
+        self.world.despawn(entity);
         true
     }
 
@@ -693,23 +695,12 @@ impl RoomSimulation {
                             .is_some_and(|args| {
                                 args.iter().any(|arg| {
                                     let source = &arg["m_source"];
-                                    let effect = crate::script_graph::asset_guid(
-                                        &node.fields["m_effect"]["m_effect"],
-                                    );
                                     arg["$"] == "STU_A58C1E63"
                                         && arg["m_target"]["$"] == "STU_1FF67CA6"
-                                        && match effect {
-                                            Some(0x0300_0000_0000_02FF) => {
-                                                source["$"] == "STUConfigVarDynamic"
-                                                    && source["m_identifier"] == 27
-                                            }
-                                            Some(0x0300_0000_0000_0520) => {
-                                                source["$"] == "STU_2B2E2F6D"
-                                                    && source["m_7BDB02D1"] == 0
-                                                    && source["m_81A364DE"]["m_identifier"] == 40
-                                            }
-                                            _ => false,
-                                        }
+                                        && (source["$"] == "STUConfigVarDynamic"
+                                            || (source["$"] == "STU_2B2E2F6D"
+                                                && source["m_81A364DE"]["$"]
+                                                    == "STUConfigVarDynamic"))
                                 })
                             })
                 })
@@ -725,9 +716,7 @@ impl RoomSimulation {
                 .and_then(|status| {
                     status.nodes.iter().find_map(|node| {
                         let source = &node.fields["m_3E3E203A"];
-                        (node.class == "STU_72DDE005"
-                            && source["$"] == "STUConfigVarDynamic"
-                            && source["m_identifier"] == 27)
+                        (node.class == "STU_72DDE005" && source["$"] == "STUConfigVarDynamic")
                             .then(|| {
                                 crate::script_graph::asset_guid(
                                     &node.fields["m_888BCD8B"]["m_bone"],
@@ -793,7 +782,7 @@ impl RoomSimulation {
                 return false;
             }
         }
-        let _ = self.world.despawn(entity);
+        self.world.despawn(entity);
         true
     }
 

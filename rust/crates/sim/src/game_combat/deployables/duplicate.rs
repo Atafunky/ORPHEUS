@@ -12,7 +12,7 @@ const ULT_CHARGE_RATE_VAR: u64 = 342;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::game_combat) struct DuplicateTransformContract {
     pub(in crate::game_combat) duration_ticks: u32,
-    pub(in crate::game_combat) ult_charge_scale: f64,
+    pub(in crate::game_combat) ult_charge_scale: Option<f64>,
     pub(in crate::game_combat) revert_hp_floor_ratio: Option<f64>,
     pub(in crate::game_combat) revert_invuln_ticks: u32,
 }
@@ -45,7 +45,7 @@ impl DuplicateTransformContract {
             if duration_ticks == 0 {
                 continue;
             }
-            let ult_charge_scale = extract_ult_charge_scale(graphs, graph).unwrap_or(1.0);
+            let ult_charge_scale = extract_ult_charge_scale(graphs, graph);
             let revert_hp_floor_ratio = extract_revert_hp_floor_ratio(graph);
             let revert_invuln_ticks = extract_revert_invuln_ticks(graph).unwrap_or(0);
             return Some(Self {
@@ -67,51 +67,76 @@ fn secs_to_ticks(secs: f64) -> u32 {
 }
 
 fn extract_duration_secs(graph: &Graph) -> Option<f64> {
+    let mut visited = std::collections::BTreeSet::new();
+    let mut queue = std::collections::VecDeque::new();
     for node in &graph.nodes {
-        if node.class != "STUStatescriptStateWait" {
-            continue;
-        }
-        if let Some(secs) = node
-            .field("m_timeout")
-            .and_then(|v| script_expr::evaluate(v, &mut EmptyContext).ok())
-            .and_then(as_positive_float)
-            .filter(|&f| f >= 5.0)
-        {
-            return Some(secs);
+        if node.class == "STUStatescriptStateCreateEntity" && visited.insert(node.pos) {
+            queue.push_back(node.pos);
         }
     }
-    // Check dynamic wait timeout written by STUStatescriptActionSetVar in the same graph.
-    for node in &graph.nodes {
-        if node.class != "STUStatescriptStateWait" {
-            continue;
-        }
-        let Some(var_id) = node
-            .field("m_timeout.m_identifier")
-            .and_then(|v| v.as_u64())
-        else {
+    while let Some(pos) = queue.pop_front() {
+        let Some(node) = graph.node(pos) else {
             continue;
         };
-        if let Some(secs) = graph.nodes.iter().find_map(|setter| {
-            if setter.class != "STUStatescriptActionSetVar" {
-                return None;
-            }
-            if setter
-                .field("m_out_Var.m_identifier")
-                .and_then(|v| v.as_u64())
-                != Some(var_id)
-            {
-                return None;
-            }
-            setter
-                .field("m_value")
+        if node.class == "STUStatescriptStateWait" {
+            if let Some(secs) = node
+                .field("m_timeout")
                 .and_then(|v| script_expr::evaluate(v, &mut EmptyContext).ok())
                 .and_then(as_positive_float)
-                .filter(|&f| f >= 5.0)
-        }) {
-            return Some(secs);
+            {
+                return Some(secs);
+            }
+            if let Some(var_id) = node
+                .field("m_timeout.m_identifier")
+                .and_then(|v| v.as_u64())
+            {
+                if let Some(secs) = graph.nodes.iter().find_map(|setter| {
+                    if setter.class != "STUStatescriptActionSetVar" {
+                        return None;
+                    }
+                    if setter
+                        .field("m_out_Var.m_identifier")
+                        .and_then(|v| v.as_u64())
+                        != Some(var_id)
+                    {
+                        return None;
+                    }
+                    setter
+                        .field("m_value")
+                        .and_then(|v| script_expr::evaluate(v, &mut EmptyContext).ok())
+                        .and_then(as_positive_float)
+                }) {
+                    return Some(secs);
+                }
+            }
+        }
+        for plug in node.plugs().into_values() {
+            if let Some(links) = plug.get("links").and_then(serde_json::Value::as_array) {
+                for link in links {
+                    if let Some(next) = link
+                        .as_array()
+                        .and_then(|pair| pair.first())
+                        .and_then(serde_json::Value::as_u64)
+                    {
+                        let next = next as u16;
+                        if visited.insert(next) {
+                            queue.push_back(next);
+                        }
+                    }
+                }
+            }
         }
     }
-    None
+    graph
+        .nodes
+        .iter()
+        .filter(|n| n.class == "STUStatescriptStateWait")
+        .filter_map(|n| {
+            n.field("m_timeout")
+                .and_then(|v| script_expr::evaluate(v, &mut EmptyContext).ok())
+                .and_then(as_positive_float)
+        })
+        .reduce(f64::max)
 }
 
 fn extract_ult_charge_scale(graphs: &GraphStore, graph: &Graph) -> Option<f64> {
@@ -200,7 +225,44 @@ fn extract_revert_hp_floor_ratio(graph: &Graph) -> Option<f64> {
 }
 
 fn extract_revert_invuln_ticks(graph: &Graph) -> Option<u32> {
-    graph
+    let mut visited = std::collections::BTreeSet::new();
+    let mut queue = std::collections::VecDeque::new();
+    for node in &graph.nodes {
+        if node.class == "STUStatescriptStateModifyHealth" && visited.insert(node.pos) {
+            queue.push_back(node.pos);
+        }
+    }
+    while let Some(pos) = queue.pop_front() {
+        let Some(node) = graph.node(pos) else {
+            continue;
+        };
+        if node.class == "STUStatescriptStateWait" {
+            if let Some(secs) = node
+                .field("m_timeout")
+                .and_then(|v| script_expr::evaluate(v, &mut EmptyContext).ok())
+                .and_then(as_positive_float)
+            {
+                return Some(secs_to_ticks(secs));
+            }
+        }
+        for plug in node.plugs().into_values() {
+            if let Some(links) = plug.get("links").and_then(serde_json::Value::as_array) {
+                for link in links {
+                    if let Some(next) = link
+                        .as_array()
+                        .and_then(|pair| pair.first())
+                        .and_then(serde_json::Value::as_u64)
+                    {
+                        let next = next as u16;
+                        if visited.insert(next) {
+                            queue.push_back(next);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut waits: Vec<f64> = graph
         .nodes
         .iter()
         .filter(|n| n.class == "STUStatescriptStateWait")
@@ -208,10 +270,17 @@ fn extract_revert_invuln_ticks(graph: &Graph) -> Option<u32> {
             n.field("m_timeout")
                 .and_then(|v| script_expr::evaluate(v, &mut EmptyContext).ok())
                 .and_then(as_positive_float)
-                .filter(|&secs| (0.25..=1.0).contains(&secs))
         })
-        .map(secs_to_ticks)
-        .min()
+        .collect();
+    if waits.len() >= 2 {
+        waits.sort_by(f64::total_cmp);
+        if let Some(&last) = waits.last() {
+            if waits[0] < last {
+                return Some(secs_to_ticks(waits[0]));
+            }
+        }
+    }
+    None
 }
 
 fn as_positive_float(value: Value) -> Option<f64> {

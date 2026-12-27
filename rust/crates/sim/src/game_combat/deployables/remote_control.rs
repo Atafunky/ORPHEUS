@@ -214,21 +214,23 @@ impl RoomSimulation {
                     sv.vitals = v.clone();
                 }
                 let mut host = RoomScriptWorld::new(&mut self.world, ecs_entity);
-                let _ = component.set_entity_variable(
-                    crate::script_init::OWNER_HEALTH,
-                    crate::script_wire::Value::Float(v.total()),
-                    &mut host,
-                );
-                let _ = component.set_entity_variable(
-                    crate::script_init::HUD_HEALTH,
-                    crate::script_wire::Value::Float(v.total()),
-                    &mut host,
-                );
-                let _ = component.set_entity_variable(
-                    crate::script_init::HUD_MAX_HEALTH,
-                    crate::script_wire::Value::Float(v.maximum()),
-                    &mut host,
-                );
+                let mut diags: Vec<String> = Vec::new();
+                for (var, val) in [
+                    (crate::script_init::OWNER_HEALTH, v.total()),
+                    (crate::script_init::HUD_HEALTH, v.total()),
+                    (crate::script_init::HUD_MAX_HEALTH, v.maximum()),
+                ] {
+                    if let Err(err) = component.set_entity_variable(
+                        var,
+                        crate::script_wire::Value::Float(val),
+                        &mut host,
+                    ) {
+                        diags.push(format!("remote control var {var}: {err}"));
+                    }
+                }
+                for msg in diags {
+                    self.record_diagnostic(msg);
+                }
             }
         }
         if let Some(modifiers) = component.published_movement_modifiers() {

@@ -475,7 +475,10 @@ impl SceneAssets {
         card: JunkensteinCard,
         admitted_team: u8,
     ) -> io::Result<PreparedScene> {
-        if !map.is_junkenstein()
+        if !self
+            .graphs
+            .mode_scripts(map.mode_guid)
+            .is_some_and(|s| s.is_pve_encounter())
             || map.mode_guid != card.mode
             || map.team_sizes.first() != Some(&card.players)
             || admitted_team != 0
@@ -720,7 +723,11 @@ impl SceneAssets {
                 .filter_map(|placement| placement.spec.placeable)
                 .collect();
         }
-        let (junkenstein_gate, junkenstein_anchors) = if map.is_junkenstein() {
+        map.pve_encounter = self
+            .graphs
+            .mode_scripts(map.mode_guid)
+            .is_some_and(|s| s.is_pve_encounter());
+        let (junkenstein_gate, junkenstein_anchors) = if map.pve_encounter {
             let (gate, anchors) =
                 read_junkenstein_map(&self.junkenstein_map_world, &map, &self.graphs)?;
             (Some(gate), anchors)
@@ -795,7 +802,7 @@ impl SceneAssets {
         }
         let controller = Controller::load(&self.graphs, map.mode_guid)?;
         let encounter = map
-            .is_junkenstein()
+            .pve_encounter
             .then(|| {
                 self.encounter_roots(map.mode_guid)
                     .map(|(_, encounter)| encounter)

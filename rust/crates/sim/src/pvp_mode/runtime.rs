@@ -120,7 +120,7 @@ impl PvpObjectiveRuntime {
     /// Automatically construct a data-driven PvP objective runtime from a retail
     /// `GameMap`'s authored `objectives` list (`game_maps_174.json`).
     pub fn from_game_map(map: &crate::game_content::GameMap) -> Option<Self> {
-        if map.is_junkenstein() {
+        if map.pve_encounter {
             return None;
         }
         if map.mode_guid == MODE_FFA {
@@ -256,7 +256,9 @@ impl PvpObjectiveRuntime {
             if stages.is_empty() {
                 return None;
             }
-            let points_to_win = rules.points_to_win.unwrap_or(2);
+            let points_to_win = rules
+                .points_to_win
+                .unwrap_or_else(|| ((stages.len() / 2) + 1) as u32);
             let order = control_stage_order(stages.len(), points_to_win);
             let fixed_stage = rules.fixed_stage.filter(|&stage| stage < stages.len());
             let barriers = DynamicBarrierRegistry::new(

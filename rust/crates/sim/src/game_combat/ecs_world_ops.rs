@@ -58,7 +58,7 @@ impl RoomSimulation {
             state.voice_variation = gate.voice_variation;
         }
         if existing.is_none() {
-            let _ = self.world.despawn(subject);
+            self.world.despawn(subject);
         }
         result
     }
@@ -108,7 +108,7 @@ impl RoomSimulation {
             *screens_complete = enc.screens_complete;
         }
         if existing.is_none() {
-            let _ = self.world.despawn(subject);
+            self.world.despawn(subject);
         }
         result
     }

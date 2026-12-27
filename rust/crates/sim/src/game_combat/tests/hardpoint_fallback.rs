@@ -61,17 +61,17 @@ fn room_hardpoint_position_fallback_rejects_unknown_partial_and_retired_models()
             None
         );
         assert_eq!(
-            initial.actor_hardpoint_fallback_position(&graphs, body.entity, point),
+            initial.actor_unhardpointed_root_position(&graphs, body.entity, point),
             expected,
             "{}",
             case["name"]
         );
         assert_eq!(
-            initial.actor_hardpoint_fallback_position(&graphs, 72, point),
+            initial.actor_unhardpointed_root_position(&graphs, 72, point),
             None
         );
         assert_eq!(
-            hardpoint_position_fallback(&graphs, definition, point, [f64::INFINITY, 4.0, 5.0]),
+            unhardpointed_root_position(&graphs, definition, point, [f64::INFINITY, 4.0, 5.0]),
             None
         );
         assert!(room.retire_player_body(body));
@@ -79,11 +79,11 @@ fn room_hardpoint_position_fallback_rejects_unknown_partial_and_retired_models()
         assert_eq!(
             room.spatial_frame()
                 .unwrap()
-                .actor_hardpoint_fallback_position(&graphs, body.entity, point),
+                .actor_unhardpointed_root_position(&graphs, body.entity, point),
             None
         );
         assert_eq!(
-            initial.actor_hardpoint_fallback_position(&graphs, body.entity, point),
+            initial.actor_unhardpointed_root_position(&graphs, body.entity, point),
             expected,
             "a frozen living snapshot must preserve its own position"
         );

@@ -159,7 +159,7 @@ impl ProjectileView {
                         ch2: impact_info.and_then(|(frame, point)| {
                             let release = projectile_wire::release_frame(
                                 real_through.max(frame),
-                                projectile_wire::DEFAULT_RELEASE_HORIZON,
+                                projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW,
                             );
                             let pos = point.unwrap_or(self.shot.origin);
                             projectile_wire::release_at(release, pos, 1).ok()
@@ -507,11 +507,12 @@ impl WorldDelivery {
                         view.pending.extend(view.entities.iter().copied());
                         for &entity in &view.entities {
                             queue(
-                                projectile_wire::confirmation_with_team(
+                                projectile_wire::confirmation_with_team_at(
                                     entity,
                                     view.shot.definition,
                                     view.shot.team,
                                     view.shot.pet_owner,
+                                    view.shot.origin,
                                 ),
                                 ProjectileDelivery::Create(entity),
                             );

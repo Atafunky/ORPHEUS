@@ -3214,7 +3214,7 @@ fn room_flight_outcomes_release_only_the_current_owner_alias() {
                 reader.var_b().unwrap(),
                 crate::projectile_wire::release_frame(
                     138,
-                    crate::projectile_wire::DEFAULT_RELEASE_HORIZON
+                    crate::projectile_wire::BUILD_104319_RELEASE_FRAME_WINDOW
                 ) + 1
             );
         }

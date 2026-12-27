@@ -60,7 +60,11 @@ impl RoomScriptWorld<'_> {
             return 0;
         };
         let mut flags = sub.body_filter;
-        if self.env().has_encounter_mode {
+        if self
+            .graphs()
+            .mode_scripts(self.mode())
+            .is_some_and(|s| s.is_pve_encounter())
+        {
             flags |= 1;
             if self
                 .vitals_comp()
@@ -175,7 +179,20 @@ impl RoomScriptWorld<'_> {
         };
         let target_pose = frame.actor_target_pose(site.entity, pose.position);
         let dir = direction_for_angles(pose.movement.yaw, pose.movement.pitch);
-        let reach = 15.0;
+        let Some(reach) = self
+            .graphs()
+            .graph(site.graph)
+            .and_then(|g| site.node.and_then(|pos| g.node(pos)))
+            .and_then(|n| {
+                n.field("m_range.m_value")
+                    .or_else(|| n.field("m_distance.m_value"))
+                    .or_else(|| n.field("m_radius.m_value"))
+                    .and_then(Json::as_f64)
+            })
+            .filter(|&r| r.is_finite() && r > 0.0)
+        else {
+            return LandingSelection::Invalid;
+        };
         let vm_frame = pose.movement.frame.unwrap_or(0);
         let max_slope_cos = pose
             .mover_settings
@@ -199,7 +216,7 @@ impl RoomScriptWorld<'_> {
         };
         let down_origin = [probe[0], probe[1] + target_pose.eye, probe[2]];
         if let Some(floor) = frame
-            .ray_cast(site, vm_frame, down_origin, [0.0, -1.0, 0.0], 25.0)
+            .ray_cast(site, vm_frame, down_origin, [0.0, -1.0, 0.0], reach * 2.0)
             .flatten()
         {
             if floor.normal[1] >= max_slope_cos {
@@ -305,15 +322,18 @@ impl RoomScriptWorld<'_> {
                     [local_x, y, local_z]
                 }
             } else if spawn.bone_attached {
-                [0.0, 1.15, 1.35]
+                let eye_h = self
+                    .pose()
+                    .and_then(|p| p.eye_position.map(|e| e[1] - p.position[1]))
+                    .unwrap_or(0.0);
+                [0.0, eye_h, 0.0]
             } else {
                 [0.0, 0.0, 0.0]
             }
         });
-        let cached_hp = max_health.unwrap_or_else(|| {
-            self.vitals_comp()
-                .map_or(200.0, |v| v.vitals.maximum().max(200.0))
-        });
+        let cached_hp = max_health
+            .or_else(|| self.vitals_comp().map(|v| v.vitals.maximum()))
+            .unwrap_or(0.0);
         self.tags_mods_mut()?
             .pet_positions
             .insert(pet_id, (pos, cached_hp));
@@ -328,7 +348,7 @@ impl RoomScriptWorld<'_> {
             });
         let frame = self.env().spatial_frame.clone();
         if let Some(outbox) = self.requests_mut() {
-            let _ = outbox.script_requests.queue_spawn_pet_for_owner(
+            outbox.script_requests.queue_spawn_pet_for_owner(
                 frame.as_deref(),
                 entity,
                 pet_id,
@@ -361,7 +381,7 @@ impl RoomScriptWorld<'_> {
         }
         let frame = self.env().spatial_frame.clone();
         if let (Some(frame), Some(outbox)) = (frame.as_deref(), self.requests_mut()) {
-            let _ = outbox
+            outbox
                 .script_requests
                 .queue_despawn_pet(frame, entity, pet_entity);
         }
@@ -482,31 +502,41 @@ impl RoomScriptWorld<'_> {
             let removed = self
                 .tags_mods_mut()
                 .and_then(|t| t.active_auras.remove(&site));
-            let hack_params = (effect != 0 && param.is_none()).then(|| {
-                let forward = self
-                    .pose()
-                    .map(|p| direction_for_angles(p.movement.yaw, p.movement.pitch))
-                    .unwrap_or([0.0, 0.0, 1.0]);
-                let hack_range = self
-                    .graphs()
-                    .graph(site.graph)
-                    .and_then(|g| site.node.and_then(|pos| g.node(pos)))
-                    .and_then(|n| {
-                        n.field("m_radius.m_value")
-                            .or_else(|| n.field("m_FEC435C6.m_value"))
-                            .and_then(Json::as_f64)
-                    })
-                    .filter(|&r| r.is_finite() && r > 0.0)
-                    .unwrap_or(15.0);
-                let duration_ticks =
-                    (45.0 / crate::game_clock::TICK_PERIOD.as_secs_f64()).ceil() as u32;
-                (forward, hack_range, duration_ticks)
-            });
+            let hack_params = (effect != 0 && param.is_none())
+                .then(|| {
+                    let forward = self
+                        .pose()
+                        .map(|p| direction_for_angles(p.movement.yaw, p.movement.pitch))
+                        .unwrap_or([0.0, 0.0, 1.0]);
+                    let node = self
+                        .graphs()
+                        .graph(site.graph)
+                        .and_then(|g| site.node.and_then(|pos| g.node(pos)));
+                    let hack_range = node
+                        .and_then(|n| {
+                            n.field("m_radius.m_value")
+                                .or_else(|| n.field("m_FEC435C6.m_value"))
+                                .and_then(Json::as_f64)
+                        })
+                        .filter(|&r| r.is_finite() && r > 0.0)?;
+                    let duration_secs = node
+                        .and_then(|n| {
+                            n.field("m_duration.m_value")
+                                .or_else(|| n.field("m_timeout.m_value"))
+                                .and_then(Json::as_f64)
+                        })
+                        .filter(|&d| d.is_finite() && d > 0.0)?;
+                    let duration_ticks = (duration_secs
+                        / crate::game_clock::TICK_PERIOD.as_secs_f64())
+                    .ceil() as u32;
+                    Some((forward, hack_range, duration_ticks))
+                })
+                .flatten();
             if let (Some(frame), Some(outbox)) = (frame.as_deref(), self.requests_mut()) {
                 if let Some((prev, prev_effect, _)) = removed {
                     for prev_target in prev {
                         if valid_entity(prev_target) {
-                            let _ = outbox.script_requests.queue_detach_aura_status(
+                            outbox.script_requests.queue_detach_aura_status(
                                 frame,
                                 prev_target,
                                 site,
@@ -516,7 +546,7 @@ impl RoomScriptWorld<'_> {
                     }
                 }
                 if let Some((forward, hack_range, duration_ticks)) = hack_params {
-                    let _ = outbox.script_requests.queue_hack_health_pack(
+                    outbox.script_requests.queue_hack_health_pack(
                         frame,
                         entity,
                         position,
@@ -545,12 +575,9 @@ impl RoomScriptWorld<'_> {
         };
         for &prev_target in &previously_latched {
             if valid_entity(prev_target) && !targets.contains(&prev_target) {
-                let _ = outbox.script_requests.queue_detach_aura_status(
-                    frame,
-                    prev_target,
-                    site,
-                    effect,
-                );
+                outbox
+                    .script_requests
+                    .queue_detach_aura_status(frame, prev_target, site, effect);
             }
         }
         let dt = (elapsed_ms as f64 / 1000.0).min(0.05);
@@ -560,7 +587,7 @@ impl RoomScriptWorld<'_> {
                 continue;
             }
             if !previously_latched.contains(&target) {
-                let _ = outbox.script_requests.queue_attach_aura_status(
+                outbox.script_requests.queue_attach_aura_status(
                     frame,
                     target,
                     site,
@@ -576,7 +603,7 @@ impl RoomScriptWorld<'_> {
                     .is_some_and(|c| own_team.is_some() && c.team == own_team);
             if is_ally && dt > 0.0 && effect == 0 {
                 if let Some(rate) = param.filter(|r| r.is_finite() && *r > 1.0 && *r <= 300.0) {
-                    let _ = outbox
+                    outbox
                         .script_requests
                         .queue_health(frame, target, rate * dt);
                 }
@@ -601,7 +628,10 @@ impl RoomScriptWorld<'_> {
         else {
             return false;
         };
-        if self.env().has_encounter_mode
+        if self
+            .graphs()
+            .mode_scripts(self.mode())
+            .is_some_and(|s| s.is_pve_encounter())
             && message == SIGHTING
             && self
                 .owner_input()
@@ -629,7 +659,7 @@ impl RoomScriptWorld<'_> {
         }
         if valid_entity(target) {
             if let (Some(frame), Some(outbox)) = (frame.as_deref(), self.requests_mut()) {
-                let _ = outbox.script_requests.queue_authored_message(
+                outbox.script_requests.queue_authored_message(
                     frame,
                     target,
                     RoomMessage {
@@ -657,7 +687,7 @@ impl RoomScriptWorld<'_> {
         };
         let frame = self.env().spatial_frame.clone();
         if let (Some(frame), Some(outbox)) = (frame.as_deref(), self.requests_mut()) {
-            let _ = outbox.script_requests.queue_broadcast_others(
+            outbox.script_requests.queue_broadcast_others(
                 frame,
                 entity,
                 RoomMessage {
@@ -688,7 +718,7 @@ impl RoomScriptWorld<'_> {
                 crate::game_combat::extract_play_script_stun_ticks(&graphs, &request)
             {
                 if let (Some(frame), Some(outbox)) = (frame.as_deref(), self.requests_mut()) {
-                    let _ = outbox.script_requests.queue_stun(frame, target, ticks);
+                    outbox.script_requests.queue_stun(frame, target, ticks);
                 }
             }
         }

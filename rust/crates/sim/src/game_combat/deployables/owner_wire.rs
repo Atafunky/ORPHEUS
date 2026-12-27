@@ -406,8 +406,8 @@ fn owner_transfer_emits_component_72_wire_update_and_retire_cascades_nested_pets
         11,
         None,
     );
-    let _ = sim.take_created();
-    let _ = sim.take_scripted_health();
+    sim.take_created();
+    sim.take_scripted_health();
 
     sim.transfer_owner_pets_and_deployables(CREATOR, REPLACEMENT);
     let updates = sim.take_scripted_health();

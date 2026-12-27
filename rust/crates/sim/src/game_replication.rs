@@ -304,8 +304,7 @@ pub trait OwnerBodyRuntime: Send + Sync {
     /// exactly once for that same frame instead of subtracting the drive
     /// contribution, without any added impulse. The stamp is always consumed,
     /// so a missed frame cannot leak a late release.
-    fn take_owner_motion_release(&mut self, at_frame: Option<u32>) -> bool {
-        let _ = at_frame;
+    fn take_owner_motion_release(&mut self, _at_frame: Option<u32>) -> bool {
         false
     }
 
@@ -365,7 +364,6 @@ pub trait OwnerBodyRuntime: Send + Sync {
 
     fn set_control_blocked(&mut self, _blocked: bool) {}
 
-    #[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
     fn set_ult_charge_scale(&mut self, _scale: f64) {}
 
     fn set_ult_charge_inhibited(&mut self, _inhibited: bool) {}
@@ -374,20 +372,16 @@ pub trait OwnerBodyRuntime: Send + Sync {
         false
     }
 
-    #[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
     fn set_cooldown_scale(&mut self, _scale: f64) {}
 
-    #[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
     fn ult_charge_percent(&self) -> f64 {
         0.0
     }
 
-    #[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
     fn add_ult_charge_points(&mut self, _points: f64) -> io::Result<()> {
         Ok(())
     }
 
-    #[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
     fn set_ult_charge_percent(&mut self, _percent: f64) -> io::Result<()> {
         Ok(())
     }
@@ -396,12 +390,10 @@ pub trait OwnerBodyRuntime: Send + Sync {
         Ok(false)
     }
 
-    #[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
     fn reset_all_cooldowns(&mut self) -> io::Result<usize> {
         Ok(0)
     }
 
-    #[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
     fn is_emoting(&self) -> bool {
         false
     }
@@ -676,6 +668,7 @@ pub struct WorldDelivery {
     /// (create acknowledgements, retirements), so a clean fast return also
     /// requires the table to be unchanged since the snapshot was marked.
     observer_clean_identities: HashMap<u32, BTreeSet<(u32, u32)>>,
+    runtime_diagnostics: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

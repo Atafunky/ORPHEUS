@@ -140,6 +140,43 @@ pub struct BarrierProbeEntry {
     pub(super) receiver: Option<Arc<receivers::ReceiverShape>>,
 }
 
+/// Autonomous combat role for spawned pets derived from body metadata rather
+/// than runtime HP-range guessing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AutonomousPetKind {
+    Turret,
+    ChargingCompanion,
+}
+
+pub(super) fn classify_pet_role(
+    graphs: Option<&crate::script_graph::GraphStore>,
+    definition: u64,
+    attach: Option<u32>,
+    solid_wall: bool,
+    has_receiver: bool,
+    has_component: bool,
+) -> (Option<AutonomousPetKind>, bool) {
+    let body = graphs.and_then(|g| {
+        g.bodies()
+            .get(&definition)
+            .or_else(|| g.entity_body(definition))
+    });
+    let is_barrier = attach.is_some()
+        || solid_wall
+        || has_receiver
+        || body.is_some_and(|b| b.raycast_receiver.is_some());
+    if is_barrier {
+        return (None, true);
+    }
+    if body.is_some_and(|b| b.mover_capsule.is_some()) {
+        (Some(AutonomousPetKind::ChargingCompanion), false)
+    } else if !has_component && body.is_some_and(|b| b.mover_capsule.is_none()) {
+        (Some(AutonomousPetKind::Turret), false)
+    } else {
+        (None, false)
+    }
+}
+
 #[derive(bevy_ecs::component::Component)]
 pub(super) struct RoomPet {
     pub(super) owner: u32,
@@ -167,8 +204,10 @@ pub(super) struct RoomPet {
     pub(super) parent_pet: Option<u32>,
     /// Autonomous combat turret / companion (Torbj枚rn Turret / Ashe B.O.B.) fire cooldown in ticks.
     pub(super) ai_fire_cooldown: u16,
-    /// Opening charge ticks remaining for high-HP autonomous companions (B.O.B.).
+    /// Opening charge ticks remaining for charging autonomous companions.
     pub(super) charge_ticks: u16,
+    pub(super) autonomous_kind: Option<AutonomousPetKind>,
+    pub(super) is_barrier: bool,
     pub(super) receiver: Option<Arc<receivers::ReceiverShape>>,
     pub(super) control_mover: Option<crate::mover::Mover>,
     pub(super) control_frame_offset: Option<i64>,
@@ -448,7 +487,9 @@ impl RoomSimulation {
         )
         .ok()?;
         if let Some(extra) = extra_idx.filter(|_| extra_is_play_entry) {
-            let _ = comp.attach_target_subscript(extra, owner, &[], &mut host);
+            if let Err(err) = comp.attach_target_subscript(extra, owner, &[], &mut host) {
+                self.record_diagnostic(format!("attach_target_subscript {extra}: {err}"));
+            }
         }
         Some(comp)
     }
@@ -633,9 +674,9 @@ impl RoomSimulation {
         let mut component = match started {
             Ok(component) => component,
             Err(error) => {
-                eprintln!(
+                self.record_diagnostic(format!(
                     "mine actor {wire:08X}: authored presentation VM refused to start: {error}"
-                );
+                ));
                 return;
             }
         };
@@ -645,15 +686,21 @@ impl RoomSimulation {
             let mut host =
                 crate::room_script_world::RoomScriptWorld::new(&mut self.world, ecs_entity);
             if let Err(error) = component.run_now(&mut host) {
-                eprintln!("mine actor {wire:08X}: deploy-time action chain failed: {error}");
+                self.record_diagnostic(format!(
+                    "mine actor {wire:08X}: deploy-time action chain failed: {error}"
+                ));
             }
         }
         let Some(snapshot) = component.snapshot() else {
-            eprintln!("mine actor {wire:08X}: presentation VM lost its snapshot",);
+            self.record_diagnostic(format!(
+                "mine actor {wire:08X}: presentation VM lost its snapshot"
+            ));
             return;
         };
         let Some((store, codecs)) = self.script_graphs_and_codecs() else {
-            eprintln!("mine actor {wire:08X}: no codec table for the presentation projection",);
+            self.record_diagnostic(format!(
+                "mine actor {wire:08X}: no codec table for the presentation projection"
+            ));
             return;
         };
         let encoder = crate::script_snapshot_wire::SnapshotEncoder::new(store, codecs);
@@ -661,14 +708,18 @@ impl RoomSimulation {
         {
             Ok(projected) => projected,
             Err(error) => {
-                eprintln!("mine actor {wire:08X}: idle baseline does not project: {error}");
+                self.record_diagnostic(format!(
+                    "mine actor {wire:08X}: idle baseline does not project: {error}"
+                ));
                 return;
             }
         };
         let payload = match encoder.full(&projected) {
             Ok(payload) => payload,
             Err(error) => {
-                eprintln!("mine actor {wire:08X}: idle baseline does not encode: {error}");
+                self.record_diagnostic(format!(
+                    "mine actor {wire:08X}: idle baseline does not encode: {error}"
+                ));
                 return;
             }
         };
@@ -1322,7 +1373,7 @@ fn queue_deployable_volley_hits(
         if amount == 0.0 {
             continue;
         }
-        let max_range = node
+        let Some(max_range) = node
             .field("m_range")
             .or_else(|| node.field("m_244723D6"))
             .and_then(|expr| component.evaluate_shot_config(&shot, expr, host).ok())
@@ -1331,7 +1382,9 @@ fn queue_deployable_volley_hits(
                 Value::Integer(n) if n > 0 => Some(n as f64),
                 _ => None,
             })
-            .unwrap_or(40.0);
+        else {
+            continue;
+        };
         let filter = node.field("m_filter");
         let team_mode = filter
             .and_then(|f| f.get("m_66747E7D"))

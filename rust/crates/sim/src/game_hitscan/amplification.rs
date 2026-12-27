@@ -112,7 +112,7 @@ impl RayAmplification {
             }
             for &tag in modifier.added.as_slice() {
                 if !impact.tags.as_slice().contains(&tag) {
-                    let _ = impact.tags.push(tag);
+                    impact.tags.push(tag);
                 }
             }
             if (!modifier.multiplicative && value > 0.0) || (modifier.multiplicative && value > 1.0)

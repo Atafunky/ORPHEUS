@@ -293,7 +293,7 @@ impl RoomSimulation {
             effective_pet_owner,
             with_create_movement && !hidden_by_script,
         ) else {
-            let _ = self.world.despawn(ecs_entity);
+            self.world.despawn(ecs_entity);
             return;
         };
         if hidden_by_script {
@@ -308,7 +308,7 @@ impl RoomSimulation {
             }
         }
         self.apply_body_presentation(owner, definition, &mut update);
-        let max_hp = vitals.as_ref().map_or(0.0, Vitals::maximum);
+        let _max_hp = vitals.as_ref().map_or(0.0, Vitals::maximum);
         let receiver = self
             .deployable_graphs()
             .and_then(|(g, _)| receivers::ReceiverShape::from_definition(&g, definition));
@@ -346,12 +346,20 @@ impl RoomSimulation {
         } else {
             None
         };
-        let charge_ticks =
-            if attach.is_none() && !solid_wall && receiver.is_none() && max_hp >= 800.0 {
-                186
-            } else {
-                0
-            };
+        let graphs_for_role = self.deployable_graphs();
+        let (autonomous_kind, is_barrier) = classify_pet_role(
+            graphs_for_role.as_ref().map(|(g, _)| g.as_ref()),
+            definition,
+            attach,
+            solid_wall,
+            receiver.is_some(),
+            component.is_some(),
+        );
+        let charge_ticks = if autonomous_kind == Some(AutonomousPetKind::ChargingCompanion) {
+            186
+        } else {
+            0
+        };
         self.insert_pet_entity(
             pet_id,
             RoomPet {
@@ -378,6 +386,8 @@ impl RoomSimulation {
                 parent_pet: None,
                 ai_fire_cooldown: 16,
                 charge_ticks,
+                autonomous_kind,
+                is_barrier,
                 receiver,
                 control_mover: None,
                 control_frame_offset: None,
@@ -530,6 +540,8 @@ impl RoomSimulation {
                 parent_pet: None,
                 ai_fire_cooldown: 0,
                 charge_ticks: 0,
+                autonomous_kind: None,
+                is_barrier: true,
                 receiver: self
                     .deployable_graphs()
                     .and_then(|(g, _)| receivers::ReceiverShape::from_definition(&g, definition)),
@@ -710,7 +722,7 @@ impl RoomSimulation {
             pet_owner,
             with_create_movement,
         ) else {
-            let _ = self.world.despawn(ecs_entity);
+            self.world.despawn(ecs_entity);
             return;
         };
         if let Some(pitch) = surface_pitch {
@@ -833,7 +845,7 @@ impl RoomSimulation {
                 if hit.is_none_or(|(_, prev, _, _)| dist < prev) {
                     // Always detonate at the current authoritative position `head`, never `tail`.
                     hit = Some((script_wire.unwrap_or(0), dist, head, true));
-                    let _ = self.world.despawn(f_ent);
+                    self.world.despawn(f_ent);
                     break;
                 }
             }
@@ -861,15 +873,25 @@ impl RoomSimulation {
             if from_air_flight {
                 let has_vm = self.deployable(wire).is_some_and(|d| d.component.is_some());
                 if has_vm {
+                    let mut diag = None;
+                    let mut triggered = false;
                     if let Some(mut dep) = self.deployable_mut(wire) {
                         dep.position = center;
                         if let Some(comp) = dep.component.as_mut() {
-                            let _ = comp.queue_entity_message(
+                            if let Err(err) = comp.queue_entity_message(
                                 fuse::DAMAGED,
                                 crate::script_wire::Variables::new(),
-                            );
-                            return Some(dist);
+                            ) {
+                                diag = Some(format!("deployable damaged msg {wire:08X}: {err}"));
+                            }
+                            triggered = true;
                         }
+                    }
+                    if let Some(msg) = diag {
+                        self.record_diagnostic(msg);
+                    }
+                    if triggered {
+                        return Some(dist);
                     }
                 }
             }
@@ -978,517 +1000,5 @@ impl RoomSimulation {
             }
         }
         None
-    }
-
-    #[cfg(test)]
-    pub(in crate::game_combat) fn advance_deployables(&mut self, tick: u32) {
-        let now =
-            Duration::from_secs_f64(f64::from(tick) * crate::game_clock::TICK_PERIOD.as_secs_f64());
-        self.advance_deployables_at(tick, now);
-    }
-
-    pub(in crate::game_combat) fn advance_deployables_at(&mut self, tick: u32, now: Duration) {
-        self.step_status_effects(tick);
-        self.step_aura_los_timeouts(tick);
-        self.step_burn_zones(tick, now);
-        self.advance_scheduled_voices(tick);
-        self.advance_progression_and_replay(tick);
-        self.step_hero_mechanics(tick, now);
-        let frame = self
-            .spatial()
-            .spatial_frame
-            .as_ref()
-            .map(|(_, f)| Arc::clone(f));
-
-        // Step active room pets (barriers, turrets, walls, teleporters).
-        if !self.actors_index().pet_entities.is_empty() {
-            let mut dead_pets = Vec::new();
-            let attached_poses: Vec<(u32, Vec3, i32, i32)> = self
-                .iter_pets()
-                .filter_map(|(id, pet)| {
-                    if pet.control_mover.is_some() {
-                        return None;
-                    }
-                    let parent = pet.attach.or_else(|| {
-                        if pet.receiver.is_some() && !pet.solid_wall {
-                            pet.relative_model_pose
-                                .as_ref()
-                                .and_then(|m| m.parent.map(|(e, _)| e))
-                        } else {
-                            None
-                        }
-                    })?;
-                    let (pos, angles) = frame.as_deref()?.actor_pose(parent)?;
-                    Some((id, pos, angles[0], angles[1]))
-                })
-                .collect();
-            for (id, pos, yaw, pitch) in attached_poses {
-                if let Some(mut pet) = self.pet_mut(id) {
-                    pet.position = pos;
-                    pet.yaw = yaw;
-                    pet.pitch = pitch;
-                }
-            }
-            let pet_pairs: Vec<(u32, Entity)> = self
-                .actors_index()
-                .pet_entities
-                .iter()
-                .map(|(&w, &e)| (w, e))
-                .collect();
-            for (id, entity) in pet_pairs {
-                let (mut component_opt, pet_pos, pet_yaw, pet_vitals) = {
-                    let Some(mut pet) = self.world.get_mut::<RoomPet>(entity) else {
-                        continue;
-                    };
-                    if pet.control_mover.is_some() {
-                        // Temporarily possessed pets are stepped exclusively by
-                        // `advance_temporary_control` (command-driven mover + VM).
-                        (None, pet.position, pet.yaw, None)
-                    } else {
-                        let speed = pet.velocity[0].hypot(pet.velocity[2]);
-                        let unattached_dome = pet.attach.is_none()
-                            && !pet.solid_wall
-                            && !pet.hidden_by_script
-                            && pet.receiver.is_some()
-                            && pet.vitals.as_ref().is_some_and(|v| v.maximum() >= 250.0);
-                        if unattached_dome && (speed > 0.1 || pet.velocity[1].abs() > 0.05) {
-                            let dt = crate::game_clock::TICK_PERIOD.as_secs_f64();
-                            pet.velocity[1] -= 9.8 * dt;
-                            let step = [
-                                pet.velocity[0] * dt,
-                                pet.velocity[1] * dt,
-                                pet.velocity[2] * dt,
-                            ];
-                            let next_y = pet.position[1] + step[1];
-                            let grounded = pet.velocity[1] <= 0.0
-                                && frame.as_deref().is_some_and(|f| {
-                                    let site = Site {
-                                        entity: id,
-                                        instance: 0,
-                                        graph: 0,
-                                        node: None,
-                                    };
-                                    f.ray_cast(
-                                        site,
-                                        tick,
-                                        [pet.position[0], pet.position[1] + 0.5, pet.position[2]],
-                                        [0.0, -1.0, 0.0],
-                                        (0.5 - step[1]).max(0.55),
-                                    )
-                                    .flatten()
-                                    .is_some()
-                                });
-                            if grounded {
-                                pet.velocity = [0.0; 3];
-                                pet.published_movement = true;
-                            } else {
-                                pet.position[0] += step[0];
-                                pet.position[1] = next_y;
-                                pet.position[2] += step[2];
-                                pet.velocity[0] *= 0.98;
-                                pet.velocity[2] *= 0.98;
-                                pet.published_movement = true;
-                            }
-                        } else if unattached_dome
-                            && pet.velocity == [0.0; 3]
-                            && pet.charge_ticks == 0
-                        {
-                            // Trigger gravity for mid-air Barrier Projector domes spawned with zero velocity.
-                            let airborne = frame.as_deref().is_some_and(|f| {
-                                let site = Site {
-                                    entity: id,
-                                    instance: 0,
-                                    graph: 0,
-                                    node: None,
-                                };
-                                f.ray_cast(
-                                    site,
-                                    tick,
-                                    [pet.position[0], pet.position[1] + 0.2, pet.position[2]],
-                                    [0.0, -1.0, 0.0],
-                                    0.35,
-                                )
-                                .flatten()
-                                .is_none()
-                            });
-                            if airborne {
-                                let dt = crate::game_clock::TICK_PERIOD.as_secs_f64();
-                                pet.velocity[1] = -9.8 * dt;
-                            }
-                        } else if speed > 0.1 {
-                            let dt = crate::game_clock::TICK_PERIOD.as_secs_f64();
-                            let step = [
-                                pet.velocity[0] * dt,
-                                pet.velocity[1] * dt,
-                                pet.velocity[2] * dt,
-                            ];
-                            let step_len = step[0].hypot(step[1]).hypot(step[2]);
-                            let blocked = step_len > 1e-4
-                                && frame.as_deref().is_some_and(|f| {
-                                    let origin =
-                                        [pet.position[0], pet.position[1] + 0.9, pet.position[2]];
-                                    let dir = [
-                                        step[0] / step_len,
-                                        step[1] / step_len,
-                                        step[2] / step_len,
-                                    ];
-                                    let site = Site {
-                                        entity: id,
-                                        instance: 0,
-                                        graph: 0,
-                                        node: None,
-                                    };
-                                    f.ray_cast(site, tick, origin, dir, step_len + 0.7)
-                                        .flatten()
-                                        .is_some()
-                                });
-                            if blocked {
-                                pet.velocity = [0.0; 3];
-                            } else {
-                                pet.position[0] += step[0];
-                                pet.position[1] += step[1];
-                                pet.position[2] += step[2];
-                                pet.velocity[0] *= 0.97;
-                                pet.velocity[2] *= 0.97;
-                                if let Some(floor_hit) = frame.as_deref().and_then(|f| {
-                                    let site = Site {
-                                        entity: id,
-                                        instance: 0,
-                                        graph: 0,
-                                        node: None,
-                                    };
-                                    f.ray_cast(
-                                        site,
-                                        tick,
-                                        [pet.position[0], pet.position[1] + 0.5, pet.position[2]],
-                                        [0.0, -1.0, 0.0],
-                                        1.0,
-                                    )
-                                    .flatten()
-                                }) {
-                                    let floor_y = pet.position[1] + 0.5 - floor_hit.distance;
-                                    if pet.position[1] <= floor_y + 0.02 {
-                                        pet.position[1] = floor_y;
-                                        pet.velocity[1] = 0.0;
-                                    } else {
-                                        pet.velocity[1] -= 9.81 * dt;
-                                    }
-                                } else {
-                                    pet.velocity[1] -= 9.81 * dt;
-                                }
-                                pet.published_movement = true;
-                            }
-                        }
-                        (
-                            pet.component.take(),
-                            pet.position,
-                            pet.yaw,
-                            pet.vitals.clone(),
-                        )
-                    }
-                };
-                if let Some(mut component) = component_opt.take() {
-                    let graphs = self.deployable_graphs().map(|(graphs, _)| graphs);
-                    if let Some(mut env) = self
-                    .world
-                    .get_resource_mut::<crate::room_script_world::components::ScriptEnvResource>(
-                ) {
-                    env.frame = tick;
-                    env.spatial_frame = frame.clone();
-                }
-                    if let Some(mut pose) =
-                        self.world
-                            .get_mut::<crate::room_script_world::components::ScriptPoseComponent>(
-                                entity,
-                            )
-                    {
-                        pose.position = pet_pos;
-                        pose.movement.yaw = pet_yaw;
-                    }
-                    if let Some(vitals) = pet_vitals.as_ref().filter(|v| v.maximum() > 0.0) {
-                        if let Some(mut sv) = self
-                            .world
-                            .get_mut::<crate::room_script_world::components::ScriptVitalsComponent>(
-                                entity,
-                            )
-                        {
-                            sv.vitals = vitals.clone();
-                        }
-                    }
-                    let mut host =
-                        crate::room_script_world::RoomScriptWorld::new(&mut self.world, entity);
-                    let adv = component.advance_unposed(tick, false, &mut host);
-                    if adv.is_ok() {
-                        let pose_update = graphs.as_deref().and_then(|graphs| {
-                            pet_model_attachment::evaluate_pet_script_controls(
-                                &component, graphs, &mut host,
-                            )
-                        });
-                        if let Some(shots) = component.take_reported_shots() {
-                            if !shots.is_empty() {
-                                queue_deployable_volley_hits(&component, &mut host, &shots, tick);
-                            }
-                        }
-                        if let Some(mut pet) = self.world.get_mut::<RoomPet>(entity) {
-                            if let Some((hidden, rel_pose, pos_override, yaw_override)) =
-                                pose_update
-                            {
-                                pet.observe_script_hidden(hidden);
-                                let forbids_parent = resolve_entity_create_components(
-                                    graphs.as_deref(),
-                                    pet.definition,
-                                )
-                                .forbids_parent_attachment();
-                                let rel_pose = if forbids_parent {
-                                    rel_pose.filter(|m| m.parent.is_none())
-                                } else {
-                                    rel_pose
-                                };
-                                if pet.relative_model_pose != rel_pose {
-                                    pet.relative_model_pose = rel_pose;
-                                    pet.published_movement = true;
-                                }
-                                if let Some(p) = pos_override {
-                                    if pet.attach.is_none() {
-                                        if pet.receiver.is_some()
-                                            && !pet.solid_wall
-                                            && pet
-                                                .vitals
-                                                .as_ref()
-                                                .is_some_and(|v| v.maximum() >= 200.0)
-                                            && pet
-                                                .relative_model_pose
-                                                .as_ref()
-                                                .is_some_and(|m| m.parent.is_some())
-                                        {
-                                            let rad = f64::from(yaw_override.unwrap_or(pet.yaw))
-                                                * std::f64::consts::TAU
-                                                / 65_536.0;
-                                            let (sy, cy) = rad.sin_cos();
-                                            pet.position = [p[0] + sy * 1.0, p[1], p[2] + cy * 1.0];
-                                        } else {
-                                            pet.position = p;
-                                        }
-                                        pet.published_movement = true;
-                                    }
-                                }
-                                if let Some(y) = yaw_override {
-                                    pet.yaw = y;
-                                }
-                            }
-                            pet.component = Some(component);
-                        }
-                    }
-                }
-                let script_dead = self
-                    .world
-                    .get::<crate::room_script_world::components::ScriptSubjectComponent>(entity)
-                    .is_some_and(|s| s.dead);
-                let synced_vitals = self
-                    .world
-                    .get::<crate::room_script_world::components::ScriptVitalsComponent>(entity)
-                    .map(|sv| sv.vitals.clone());
-                let health_info = self.world.get_mut::<RoomPet>(entity).and_then(|mut pet| {
-                    if let Some(sv) = synced_vitals {
-                        if sv.maximum() > 0.0
-                            && pet.vitals.as_ref().is_none_or(|existing| existing != &sv)
-                        {
-                            pet.vitals = Some(sv);
-                        }
-                    }
-                    let wire_vitals = pet.create_components.1;
-                    pet.vitals.as_mut().map(|vitals| {
-                        (
-                            vitals.clone(),
-                            take_entity_health(id, vitals, wire_vitals),
-                            vitals.death().is_some(),
-                        )
-                    })
-                });
-                if let Some((latest_vitals, health_update, died)) = health_info {
-                    if latest_vitals.maximum() > 0.0 {
-                        if let Some(mut sv) = self
-                            .world
-                            .get_mut::<crate::room_script_world::components::ScriptVitalsComponent>(
-                                entity,
-                            )
-                        {
-                            sv.vitals = latest_vitals.clone();
-                        }
-                        if let Some(mut comp) = self
-                            .world
-                            .get_mut::<RoomPet>(entity)
-                            .and_then(|mut p| p.component.take())
-                        {
-                            let mut host = crate::room_script_world::RoomScriptWorld::new(
-                                &mut self.world,
-                                entity,
-                            );
-                            let _ = comp.set_entity_variable(
-                                crate::script_init::OWNER_HEALTH,
-                                crate::script_wire::Value::Float(latest_vitals.total()),
-                                &mut host,
-                            );
-                            let _ = comp.set_entity_variable(
-                                crate::script_init::HUD_HEALTH,
-                                crate::script_wire::Value::Float(latest_vitals.total()),
-                                &mut host,
-                            );
-                            let _ = comp.set_entity_variable(
-                                crate::script_init::ENTITY_MAX_HEALTH,
-                                crate::script_wire::Value::Float(latest_vitals.maximum()),
-                                &mut host,
-                            );
-                            if let Some(mut p) = self.world.get_mut::<RoomPet>(entity) {
-                                p.component = Some(comp);
-                            }
-                        }
-                    }
-                    self.events_mut().scripted_health.extend(health_update);
-                    if died || script_dead {
-                        dead_pets.push(id);
-                    }
-                } else if script_dead {
-                    dead_pets.push(id);
-                }
-            }
-            for id in dead_pets {
-                self.despawn_room_pet(id);
-            }
-        }
-        let _ = self.sync_dynamic_wall_contacts(crate::game_clock::TICK_PERIOD.as_secs_f64());
-
-        if self.actors_index().deployable_entities.is_empty() {
-            return;
-        }
-        let graphs_and_codecs = self
-            .config()
-            .script_graphs
-            .as_ref()
-            .map(|(g, _)| Arc::clone(g))
-            .zip(self.config().script_codecs.as_ref().map(Arc::clone))
-            .or_else(|| {
-                self.config()
-                    .stock_bots
-                    .as_ref()
-                    .map(|c| (Arc::clone(&c.graphs), Arc::clone(&c.codecs)))
-            });
-        let encoder = graphs_and_codecs.as_ref().map(|(graphs, codecs)| {
-            crate::script_snapshot_wire::SnapshotEncoder::new(graphs, codecs)
-        });
-        let mut expired = Vec::new();
-        let dep_pairs: Vec<(u32, Entity)> = self
-            .actors_index()
-            .deployable_entities
-            .iter()
-            .map(|(&w, &e)| (w, e))
-            .collect();
-        for (id, entity) in dep_pairs {
-            let (mut component_opt, dep_pos, dep_yaw, dep_vitals) = self
-                .world
-                .get_mut::<RoomDeployable>(entity)
-                .map_or((None, [0.0; 3], 0, None), |mut d| {
-                    (d.component.take(), d.position, d.yaw, d.vitals.clone())
-                });
-            if let Some(mut component) = component_opt.take() {
-                if let Some(mut env) = self
-                    .world
-                    .get_resource_mut::<crate::room_script_world::components::ScriptEnvResource>(
-                ) {
-                    env.frame = tick;
-                    env.spatial_frame = frame.clone();
-                }
-                if let Some(mut pose) = self
-                    .world
-                    .get_mut::<crate::room_script_world::components::ScriptPoseComponent>(
-                    entity,
-                ) {
-                    pose.position = dep_pos;
-                    pose.movement.yaw = dep_yaw;
-                }
-                if let Some(vitals) = dep_vitals.as_ref().filter(|v| v.maximum() > 0.0) {
-                    if let Some(mut sv) =
-                        self.world
-                            .get_mut::<crate::room_script_world::components::ScriptVitalsComponent>(
-                                entity,
-                            )
-                    {
-                        sv.vitals = vitals.clone();
-                    }
-                }
-                let mut host =
-                    crate::room_script_world::RoomScriptWorld::new(&mut self.world, entity);
-                let adv = component.advance_unposed(tick, false, &mut host);
-                if adv.is_ok() {
-                    if let Some(shots) = component.take_reported_shots() {
-                        if !shots.is_empty() {
-                            queue_deployable_volley_hits(&component, &mut host, &shots, tick);
-                        }
-                    }
-                }
-                if let Some(mut deployable) = self.world.get_mut::<RoomDeployable>(entity) {
-                    deployable.component = Some(component);
-                }
-            }
-            let subject_entity = self
-                .world
-                .get::<crate::room_script_world::components::ScriptSubjectComponent>(entity)
-                .map(|s| s.entity);
-            let graphs_ref = graphs_and_codecs.as_ref().map(|(g, _)| g.as_ref());
-            if let Some(mut dep) = self.world.get_mut::<RoomDeployable>(entity) {
-                dep.advance_script_motion(
-                    frame.as_deref(),
-                    graphs_ref,
-                    subject_entity,
-                    tick,
-                    crate::game_clock::TICK_PERIOD.as_secs_f64(),
-                );
-            }
-            use crate::room_script_world::components::{
-                ScriptSubjectComponent as Subject, ScriptVitalsComponent as Vitals,
-            };
-            let script_dead = self.world.get::<Subject>(entity).is_some_and(|s| s.dead);
-            let synced_vitals = self.world.get::<Vitals>(entity).map(|sv| sv.vitals.clone());
-            let Some(mut deployable) = self.world.get_mut::<RoomDeployable>(entity) else {
-                continue;
-            };
-            let deployable = &mut *deployable;
-            if let Some(sv) = synced_vitals {
-                if sv.maximum() > 0.0 && deployable.vitals.as_ref() != Some(&sv) {
-                    deployable.vitals = Some(sv);
-                }
-            }
-            if let (Some(effects), Some(encoder)) = (&deployable.armed_effects, &encoder) {
-                if deployable.observer_baseline.is_none()
-                    && tick.saturating_sub(deployable.spawned_tick) >= effects.ticks
-                    && effects.enabled(deployable.component.as_ref().and_then(Component::snapshot))
-                {
-                    let snapshot = effects.snapshot(id);
-                    if let Ok(payload) = encoder.full(&snapshot) {
-                        deployable.observer_baseline =
-                            Some(crate::script_snapshot_wire::StaticSceneBaseline {
-                                snapshot,
-                                payload,
-                            });
-                    }
-                }
-            }
-            let wire_vitals = deployable.create_components.1;
-            let health_update = deployable
-                .vitals
-                .as_mut()
-                .and_then(|vitals| take_entity_health(id, vitals, wire_vitals));
-            let is_expired = script_dead || deployable.is_expired(tick);
-            self.events_mut().scripted_health.extend(health_update);
-            if is_expired {
-                expired.push(id);
-            }
-        }
-        for id in expired {
-            if self.remove_deployable_entity(id).is_some() {
-                Arc::make_mut(&mut self.actors_index_mut().retired_entity_ids).insert(id);
-                self.events_mut().retired_enemies.push(id);
-            }
-        }
     }
 }

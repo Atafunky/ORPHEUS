@@ -432,8 +432,6 @@ pub struct RoomSpatialFrame {
 #[derive(Clone)]
 pub(crate) struct DeadCombatBody {
     pub(crate) position: Vec3,
-    #[allow(dead_code)]
-    pub(crate) filter_flags: Option<u64>,
     pub(crate) script_state: crate::script_entity_state::EntityScriptState,
 }
 
@@ -451,7 +449,7 @@ pub mod projectile_controllers;
 mod projectile_fields;
 mod room_setup;
 mod spatial;
-pub(crate) use spatial::hardpoint_position_fallback;
+pub(crate) use spatial::unhardpointed_root_position;
 mod spatial_queries;
 mod tick_pipeline;
 
@@ -524,6 +522,15 @@ impl RoomSimulation {
         self.world
             .resource_mut::<RoomServicesResource>()
             .into_inner()
+    }
+
+    pub(crate) fn record_diagnostic(&mut self, message: impl Into<String>) {
+        const MAX_RUNTIME_DIAGNOSTICS: usize = 256;
+        let diags = &mut self.services_mut().runtime_diagnostics;
+        if diags.len() >= MAX_RUNTIME_DIAGNOSTICS {
+            diags.remove(0);
+        }
+        diags.push(message.into());
     }
 
     #[cfg(any(test, feature = "test-support"))]

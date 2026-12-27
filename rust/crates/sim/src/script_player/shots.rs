@@ -333,13 +333,14 @@ impl PlayerBodyRuntime {
                 if count == 1.0 {
                     let direction =
                         posed_projectile_direction(node, aim_direction(&command), &mut evaluate)?;
+                    let default_critical = ballistics.direct.map_or(1.0, |hit| hit.critical);
                     let expiry_volley = node.field("m_747ECB51").and_then(|transition| {
                         crate::script_enemy::projectile_expiry_pattern(
                             transition,
                             direction,
                             &shot,
                             node.pos,
-                            2.0,
+                            default_critical,
                             &mut evaluate,
                         )
                     });
@@ -397,6 +398,7 @@ impl PlayerBodyRuntime {
                         &mut evaluate,
                         |direction| directions.push(direction),
                     );
+                    let default_critical = ballistics.direct.map_or(1.0, |hit| hit.critical);
                     let directions: Vec<_> = directions
                         .into_iter()
                         .map(|direction| {
@@ -406,7 +408,7 @@ impl PlayerBodyRuntime {
                                     direction,
                                     &shot,
                                     node.pos,
-                                    2.0,
+                                    default_critical,
                                     &mut evaluate,
                                 )
                             });

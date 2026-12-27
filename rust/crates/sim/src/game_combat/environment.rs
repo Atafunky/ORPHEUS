@@ -213,6 +213,7 @@ impl RoomSimulation {
             let Some(mut body) = self.world.get_mut::<PlayerBodyState>(entity) else {
                 continue;
             };
+            let mut refill_diag = None;
             if !body.alive() {
                 tracker.was_ult_active = false;
                 tracker.refill_at_tick = None;
@@ -228,7 +229,9 @@ impl RoomSimulation {
                     } else if tracker.was_ult_active {
                         tracker.refill_at_tick = Some(tick.saturating_add(REFILL_DELAY_TICKS));
                     } else if tracker.refill_at_tick.is_some_and(|t| tick >= t) {
-                        let _ = rt.refill_ultimate();
+                        if let Err(err) = rt.refill_ultimate() {
+                            refill_diag = Some(format!("ult station refill: {err}"));
+                        }
                         tracker.refill_at_tick = None;
                     }
                 }
@@ -238,6 +241,9 @@ impl RoomSimulation {
                 if let Ok(mut ent) = self.world.get_entity_mut(entity) {
                     ent.insert(tracker);
                 }
+            }
+            if let Some(msg) = refill_diag {
+                self.record_diagnostic(msg);
             }
         }
     }
@@ -397,11 +403,13 @@ impl RoomSimulation {
                 }
             }
             for (wire, vel) in carries {
-                let _ = self.queue_combat_impulse(
+                if let Err(err) = self.queue_combat_impulse(
                     wire,
                     tick,
                     [vel[0] * 0.06, vel[1] * 0.06, vel[2] * 0.06],
-                );
+                ) {
+                    self.record_diagnostic(format!("platform carry impulse {wire:08X}: {err:?}"));
+                }
             }
         }
         Ok(())

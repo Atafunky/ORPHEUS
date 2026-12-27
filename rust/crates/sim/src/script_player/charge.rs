@@ -14,9 +14,7 @@ use crate::{
 use super::{OwnerBodyPreparationError, lifecycle::PlayerBodyRuntime, unsupported};
 
 const COMMON_CHARGE_ADMISSION_VAR: u32 = 2426;
-#[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
 const COMMON_ULT_CHARGE_VAR: u32 = 342;
-#[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
 const COMMON_ULT_CAP_VAR: u32 = 338;
 const COMMON_DAMAGE_CHARGE_MESSAGE: u64 = 0x0240_0000_0000_0012;
 const COMMON_HEAL_CHARGE_MESSAGE: u64 = 0x0240_0000_0000_0044;
@@ -417,7 +415,6 @@ impl PlayerBodyRuntime {
         Some((number(COMMON_ULT_CHARGE_VAR).unwrap_or(0.0), cap))
     }
 
-    #[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
     pub(crate) fn ult_charge_percent(&self) -> f64 {
         self.ult_charge_meter().map_or(0.0, |(points, cap)| {
             ((points / cap) * 100.0).clamp(0.0, 100.0)
@@ -444,7 +441,6 @@ impl PlayerBodyRuntime {
             .map_err(unsupported)
     }
 
-    #[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
     pub(crate) fn add_ult_charge_points(&mut self, points: f64) -> io::Result<()> {
         if self.ult_charge_inhibited || !points.is_finite() || points == 0.0 {
             return Ok(());
@@ -452,7 +448,6 @@ impl PlayerBodyRuntime {
         self.update_ult_charge(|current, _cap| current + points)
     }
 
-    #[cfg_attr(not(feature = "lua-mods"), allow(dead_code))]
     pub(crate) fn set_ult_charge_percent(&mut self, percent: f64) -> io::Result<()> {
         if !percent.is_finite() {
             return Ok(());

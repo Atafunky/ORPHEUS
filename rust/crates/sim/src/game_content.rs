@@ -262,13 +262,10 @@ pub struct GameMap {
     pub practice_health_packs: Vec<u32>,
     pub hero_target_spawn: Option<Spawn>,
     pub hero_target_console: Option<TargetConsole>,
+    pub pve_encounter: bool,
 }
 
 impl GameMap {
-    pub fn is_junkenstein(&self) -> bool {
-        self.map_guid == JUNKENSTEIN_MAP
-            && matches!(self.mode_guid, JUNKENSTEIN_REVENGE | JUNKENSTEIN_ENDLESS)
-    }
     /// The training route has an explicit map, mode, and first spawn.
     pub fn practice_range() -> Self {
         Self {
@@ -298,6 +295,7 @@ impl GameMap {
             practice_health_packs: Vec::new(),
             hero_target_spawn: None,
             hero_target_console: None,
+            pve_encounter: false,
         }
     }
 
@@ -719,6 +717,7 @@ impl MapCatalog {
                 practice_health_packs,
                 hero_target_spawn,
                 hero_target_console: entry.hero_target_console,
+                pve_encounter: false,
             });
         }
         let entry = self.entries.get(&map_guid)?;
@@ -942,6 +941,7 @@ impl MapCatalog {
             practice_health_packs: Vec::new(),
             hero_target_spawn: None,
             hero_target_console: None,
+            pve_encounter: false,
         })
     }
 }
