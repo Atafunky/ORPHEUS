@@ -30,6 +30,11 @@ impl Hero {
         orpheus_core::HeroGuid::new(self.guid)
     }
 
+    /// Strongly typed entity definition GUID for the hero's body.
+    pub fn body_guid(&self) -> orpheus_core::EntityGuid {
+        orpheus_core::EntityGuid::new(self.body)
+    }
+
     /// Opaque localized display label for user-facing output only.
     pub fn display_name(&self) -> orpheus_core::LocalizedText {
         orpheus_core::LocalizedText::new(self.name.clone())

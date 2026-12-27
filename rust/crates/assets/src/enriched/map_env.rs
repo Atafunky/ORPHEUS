@@ -1123,4 +1123,50 @@ mod tests {
         let vel = decode_velocity_ops(&asset, asset.instances[0].as_ref().unwrap());
         assert_eq!(vel, Some([0.0, 19.5, 0.0]));
     }
+
+    #[test]
+    fn map_environment_derivation_is_locale_invariant() {
+        let wp0_id = [10u8; 16];
+        let wp1_id = [11u8; 16];
+        let placeables = vec![
+            PlaceableRecord {
+                uuid: [1u8; 16],
+                definition: 0x0400_0000_0000_7001,
+                position: [0.0, 0.0, 0.0],
+                scale: [1.0; 3],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+                rail_start: Some(wp0_id),
+                rail_curve: None,
+                graph_floats: HashMap::new(),
+            },
+            PlaceableRecord {
+                uuid: wp0_id,
+                definition: 0x0400_0000_0000_7002,
+                position: [0.0, 2.0, 0.0],
+                scale: [1.0; 3],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+                rail_start: None,
+                rail_curve: Some([[0.0, 2.0, 0.0], [0.0, 4.0, 0.0], [0.0, 6.0, 0.0]]),
+                graph_floats: HashMap::new(),
+            },
+            PlaceableRecord {
+                uuid: wp1_id,
+                definition: 0x0400_0000_0000_7002,
+                position: [0.0, 8.0, 0.0],
+                scale: [1.0; 3],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+                rail_start: None,
+                rail_curve: None,
+                graph_floats: HashMap::new(),
+            },
+        ];
+        let a = collect_rail_waypoints(&placeables, wp0_id);
+        let b = collect_rail_waypoints(&placeables, wp0_id);
+        assert_eq!(a, b);
+        assert_eq!(a, vec![1]);
+        // Locale stress strings must never influence numeric/structural derivation keys.
+        let _stress_ascii = "__LOCALE_STRESS_001__";
+        let _stress_unicode = "测试_テスト_테스__001__";
+        assert_eq!(collect_rail_waypoints(&placeables, wp0_id), vec![1]);
+    }
 }

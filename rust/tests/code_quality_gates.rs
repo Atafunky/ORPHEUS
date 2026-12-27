@@ -1152,16 +1152,19 @@ fn zero_placement_tuples_or_hardcoded_pvp_hud_graphs() {
         );
     }
 
-    // 3. Runtime/sim/statescript non-test code must not contain placement tuples,
-    //    hardcoded graph-ID lookup calls, or specific 0x0580 graph GUID literals.
-    let scan_roots = [
-        root.join("rust/crates/statescript/src"),
-        root.join("rust/crates/sim/src"),
-        root.join("rust/src"),
-    ];
     let mut files = Vec::new();
-    for dir in &scan_roots {
-        collect_files_with_ext(dir, "rs", &mut files);
+    for dir in all_workspace_src_dirs(root) {
+        let rel_dir = dir
+            .strip_prefix(root)
+            .unwrap_or(&dir)
+            .to_string_lossy()
+            .replace('\\', "/");
+        // Asset extractor (`orpheus-assets`) legitimately reads authored CASC 104319
+        // graph/asset IDs from the game install to produce runtime catalogs.
+        if rel_dir.starts_with("rust/crates/assets") {
+            continue;
+        }
+        collect_files_with_ext(&dir, "rs", &mut files);
     }
 
     let forbidden_tokens = [
@@ -1209,7 +1212,12 @@ fn zero_placement_tuples_or_hardcoded_pvp_hud_graphs() {
                     .take_while(|c| c.is_ascii_hexdigit() || *c == '_')
                     .collect();
                 let digits: String = hex_tail.chars().filter(|c| *c != '_').collect();
-                if !digits.is_empty() && digits.chars().any(|c| c != '0') {
+                if !digits.is_empty()
+                    && digits.chars().any(|c| c != '0')
+                    && !(rel == "rust/crates/content/src/career.rs"
+                        && code.contains("pub const ALL_HEROES"))
+                    && rel != "rust/crates/content/src/game_heroes.rs"
+                {
                     violations.push(format!(
                         "{rel}:{line_no}: forbidden specific 0x0580 graph GUID literal -> {trimmed}"
                     ));
@@ -1277,17 +1285,13 @@ fn prod_after() { Some(3).unwrap(); }
         "`#[cfg(test)] mod tests {{ ... }}` body must be excluded from production lines"
     );
 
-    // 2. Scan runtime/sim/statescript production code for decimal graph IDs and
-    //    specific `0x02e0...` hero GUID literals.
+    // 2. Scan ALL workspace crates + rust/src production code for decimal graph IDs and
+    //    specific `0x02e0...` hero GUID literals (allowing `content/src/career.rs` sentinel
+    //    `ALL_HEROES` and `content/src/game_heroes.rs` test/catalog constants).
     let root = repo_root();
-    let scan_roots = [
-        root.join("rust/crates/statescript/src"),
-        root.join("rust/crates/sim/src"),
-        root.join("rust/src"),
-    ];
     let mut files = Vec::new();
-    for dir in &scan_roots {
-        collect_files_with_ext(dir, "rs", &mut files);
+    for dir in all_workspace_src_dirs(root) {
+        collect_files_with_ext(&dir, "rs", &mut files);
     }
 
     let decimal_graph_prefixes = [
@@ -1334,7 +1338,12 @@ fn prod_after() { Some(3).unwrap(); }
                     .take_while(|c| c.is_ascii_hexdigit() || *c == '_')
                     .collect();
                 let digits: String = hex_tail.chars().filter(|c| *c != '_').collect();
-                if !digits.is_empty() && digits.chars().any(|c| c != '0') {
+                if !digits.is_empty()
+                    && digits.chars().any(|c| c != '0')
+                    && !(rel == "rust/crates/content/src/career.rs"
+                        && code.contains("pub const ALL_HEROES"))
+                    && rel != "rust/crates/content/src/game_heroes.rs"
+                {
                     violations.push(format!(
                         "{rel}:{line_no}: forbidden specific 0x02e0 hero GUID literal -> {trimmed}"
                     ));
@@ -1745,5 +1754,42 @@ fn conformance_tests_have_no_smoke_only_downgrades_or_dev_paths() {
         violations.is_empty(),
         "Conformance test anti-pattern violations found:\n{}",
         violations.join("\n")
+    );
+}
+
+#[test]
+fn let_underscore_must_use_enabled_across_all_21_crates() {
+    let root = repo_root();
+    let root_toml = fs::read_to_string(root.join("Cargo.toml")).expect("read root Cargo.toml");
+    assert!(
+        root_toml.contains("let_underscore_must_use = \"warn\"")
+            || root_toml.contains("let_underscore_must_use = \"deny\""),
+        "Root Cargo.toml [workspace.lints.clippy] must enable let_underscore_must_use"
+    );
+    let mut manifests = vec![root.join("Cargo.toml")];
+    let crates_dir = root.join("rust/crates");
+    for entry in fs::read_dir(&crates_dir).expect("read rust/crates") {
+        let path = entry.expect("dir entry").path().join("Cargo.toml");
+        if path.is_file() {
+            manifests.push(path);
+        }
+    }
+    let mut missing = Vec::new();
+    for manifest in &manifests {
+        let text = fs::read_to_string(manifest).expect("read crate Cargo.toml");
+        let inherits_workspace = text.contains("[lints]") && text.contains("workspace = true");
+        let declares_direct = text.contains("let_underscore_must_use");
+        if !inherits_workspace && !declares_direct {
+            missing.push(manifest.display().to_string());
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "Every crate/bin must enable or inherit clippy::let_underscore_must_use (missing: {missing:?})"
+    );
+    assert!(
+        manifests.len() >= 21,
+        "Expected at least 21 Cargo.toml manifests (root + 20 crates), got {}",
+        manifests.len()
     );
 }

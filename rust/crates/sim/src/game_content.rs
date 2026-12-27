@@ -266,6 +266,21 @@ pub struct GameMap {
 }
 
 impl GameMap {
+    /// Strongly typed CASC map GUID for all map-level logic and indexing.
+    pub fn map_guid_typed(&self) -> orpheus_core::MapGuid {
+        orpheus_core::MapGuid::new(self.map_guid)
+    }
+
+    /// Strongly typed CASC mode GUID for all mode-level logic and indexing.
+    pub fn mode_guid_typed(&self) -> orpheus_core::ModeGuid {
+        orpheus_core::ModeGuid::new(self.mode_guid)
+    }
+
+    /// Opaque localized map display name for user-facing output only.
+    pub fn display_name(&self) -> orpheus_core::LocalizedText {
+        orpheus_core::LocalizedText::new(self.name.clone())
+    }
+
     /// The training route has an explicit map, mode, and first spawn.
     pub fn practice_range() -> Self {
         Self {
