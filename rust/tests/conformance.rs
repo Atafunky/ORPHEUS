@@ -30,10 +30,20 @@ mod stage_c_runner;
 mod suite_barriers_and_absorbs;
 #[path = "conformance/suites/cc_cleanse_and_sustain.rs"]
 mod suite_cc_cleanse_and_sustain;
+#[path = "conformance/suites/cross_hero_interactions.rs"]
+mod suite_cross_hero_interactions;
 #[path = "conformance/suites/dual_view_and_voice.rs"]
 mod suite_dual_view_and_voice;
+#[path = "conformance/suites/late_join_and_ghost_state.rs"]
+mod suite_late_join_and_ghost_state;
+#[path = "conformance/suites/micro_los_and_real_maps.rs"]
+mod suite_micro_los_and_real_maps;
 #[path = "conformance/suites/mobility_edge_ults_and_stress.rs"]
 mod suite_mobility_edge_ults_and_stress;
+#[path = "conformance/suites/netcode_fuzz_and_isolation.rs"]
+mod suite_netcode_fuzz_and_isolation;
+#[path = "conformance/suites/soak_and_perf_sla.rs"]
+mod suite_soak_and_perf_sla;
 #[path = "conformance/suites/summons_forms_and_amps.rs"]
 mod suite_summons_forms_and_amps;
 #[path = "conformance/suites/ui_and_mobility.rs"]
@@ -1762,4 +1772,36 @@ fn live_suite_mobility_edge_ults_and_stress() {
     let path = suite_mobility_edge_ults_and_stress::run_live_mobility_edge_ults_and_stress_suite()
         .expect("live mobility/edge/ults/stress suite failed");
     eprintln!("[Stage2] Report written to {}", path.display());
+}
+
+#[test]
+fn deep_cross_hero_interactions_suite() {
+    suite_cross_hero_interactions::verify_three_way_interception_chain();
+    suite_cross_hero_interactions::verify_anti_heal_vs_transcendence_and_lamp();
+    suite_cross_hero_interactions::verify_echo_duplicate_and_carrier_linkage();
+}
+
+#[test]
+fn deep_late_join_and_ghost_state_suite() {
+    suite_late_join_and_ghost_state::verify_late_join_full_snapshot_parity();
+    suite_late_join_and_ghost_state::verify_disconnect_swap_and_post_death_attribution();
+    suite_late_join_and_ghost_state::verify_same_tick_race_and_120_frame_burst();
+}
+
+#[test]
+fn deep_micro_los_and_real_maps_suite() {
+    suite_micro_los_and_real_maps::verify_micro_los_geometry();
+    suite_micro_los_and_real_maps::verify_platforms_jump_pads_and_cliff_kill();
+}
+
+#[test]
+fn deep_netcode_fuzz_and_isolation_suite() {
+    suite_netcode_fuzz_and_isolation::verify_weak_net_and_aes_gcm_nonce_monotonicity();
+    suite_netcode_fuzz_and_isolation::verify_nan_anticheat_and_concurrent_room_isolation();
+}
+
+#[test]
+fn deep_soak_and_perf_sla_suite() {
+    suite_soak_and_perf_sla::verify_virtual_clock_soak_and_6v6_sla();
+    suite_soak_and_perf_sla::verify_multithread_and_locale_deterministic_equivalence();
 }
