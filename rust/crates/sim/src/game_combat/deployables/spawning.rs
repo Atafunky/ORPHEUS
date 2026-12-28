@@ -53,6 +53,18 @@ impl RoomSimulation {
                 movement: Some(pet.presentation_movement()),
                 ..EntityUpdate::default()
             })
+            .chain(self.iter_deployables().filter_map(|(entity, dep)| {
+                let heading = self.world.get::<sentry::SentryHeading>(dep.ecs_entity)?.0;
+                Some(EntityUpdate {
+                    entity,
+                    movement: Some(Movement {
+                        position: dep.position,
+                        yaw: heading.yaw,
+                        ..Movement::default()
+                    }),
+                    ..EntityUpdate::default()
+                })
+            }))
     }
 
     /// Whether `entity` is an unattached, moving pet owned or created by this player.
@@ -1336,14 +1348,37 @@ impl RoomSimulation {
             .iter()
             .map(|(&w, &e)| (w, e))
             .collect();
+        let mut sentry_shots = Vec::new();
         for (id, entity) in dep_pairs {
-            let (mut component_opt, dep_pos, dep_yaw, dep_vitals) = self
+            let (mut component_opt, dep_pos, mut dep_yaw, dep_vitals) = self
                 .world
                 .get_mut::<RoomDeployable>(entity)
                 .map_or((None, [0.0; 3], 0, None), |mut d| {
                     (d.component.take(), d.position, d.yaw, d.vitals.clone())
                 });
             if let Some(mut component) = component_opt.take() {
+                let sentry = graphs_and_codecs
+                    .as_ref()
+                    .zip(frame.as_deref())
+                    .zip(self.world.get::<RoomDeployable>(entity))
+                    .filter(|(((graphs, _), _), dep)| sentry::is_sentry(graphs, dep.definition))
+                    .map(|((_, frame), dep)| {
+                        let source = sentry::Source {
+                            entity: id,
+                            owner: dep.owner,
+                            team: dep.team,
+                        };
+                        (source, self.sentry_aim(frame, tick, source, dep_pos))
+                    });
+                if let Some((_, Some(aim))) = sentry {
+                    dep_yaw = aim.yaw;
+                    if let Some(mut dep) = self.world.get_mut::<RoomDeployable>(entity) {
+                        dep.yaw = aim.yaw;
+                    }
+                    self.world
+                        .entity_mut(entity)
+                        .insert(sentry::SentryHeading(aim));
+                }
                 if let Some(mut env) = self
                     .world
                     .get_resource_mut::<crate::room_script_world::components::ScriptEnvResource>(
@@ -1371,11 +1406,25 @@ impl RoomSimulation {
                 }
                 let mut host =
                     crate::room_script_world::RoomScriptWorld::new(&mut self.world, entity);
-                let adv = component.advance_unposed(tick, false, &mut host);
+                let adv = match sentry {
+                    Some((_, aim)) => {
+                        component.advance_command(sentry::command(tick, dep_yaw, aim), &mut host)
+                    }
+                    None => component.advance_unposed(tick, false, &mut host).map(drop),
+                };
                 if adv.is_ok() {
-                    if let Some(shots) = component.take_reported_shots() {
-                        if !shots.is_empty() {
-                            queue_deployable_volley_hits(&component, &mut host, &shots, tick);
+                    if let Some(shots) = component
+                        .take_reported_shots()
+                        .filter(|shots| !shots.is_empty())
+                    {
+                        match (sentry, &graphs_and_codecs) {
+                            (Some((source, Some(aim))), Some((graphs, codecs))) => {
+                                sentry_shots.extend(sentry::shots(
+                                    &component, &mut host, graphs, codecs, shots, source, aim,
+                                ));
+                            }
+                            (Some(_), _) => {}
+                            _ => queue_deployable_volley_hits(&component, &mut host, &shots, tick),
                         }
                     }
                 }
@@ -1444,6 +1493,9 @@ impl RoomSimulation {
             if is_expired {
                 expired.push(id);
             }
+        }
+        if let Some(frame) = frame.as_deref().filter(|_| !sentry_shots.is_empty()) {
+            self.settle_sentry_shots(frame, sentry_shots, tick, now);
         }
         for id in expired {
             if self.remove_deployable_entity(id).is_some() {

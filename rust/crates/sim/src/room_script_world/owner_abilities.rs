@@ -913,35 +913,9 @@ impl RoomScriptWorld<'_> {
                         .get("m_B2ABF4FF")
                         .is_some_and(|owner| native_shape(owner, "STU_B5A0CAF0", None)) =>
             {
-                let max_range = config
-                    .pointer("/m_2BA6230F/m_value")
-                    .and_then(Json::as_f64)
-                    .unwrap_or(0.0);
-                let allies: Vec<Value> = if let Some(frame) = self.spatial_frame() {
-                    let bits = (sub.body_filter >> 23) & 31;
-                    let own_team = (bits != 0).then(|| bits.trailing_zeros() as u8);
-                    frame
-                        .candidates()
-                        .iter()
-                        .filter(|c| {
-                            if c.entity == sub.entity || own_team.is_none() || c.team != own_team {
-                                return false;
-                            }
-                            if max_range > 0.0 {
-                                let dx = c.position[0] - pose.position[0];
-                                let dy = c.position[1] - pose.position[1];
-                                let dz = c.position[2] - pose.position[2];
-                                dx.hypot(dy).hypot(dz) <= max_range
-                            } else {
-                                true
-                            }
-                        })
-                        .map(|c| Value::Entity(c.entity))
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                Some(Value::Array(allies))
+                let bits = (sub.body_filter >> 23) & 31;
+                let own_team = (bits != 0).then(|| bits.trailing_zeros() as u8);
+                Some(self.ally_entities(config, sub.entity, own_team, pose.position))
             }
             "STU_65ABFCCC"
                 if is_owner
@@ -965,5 +939,34 @@ impl RoomScriptWorld<'_> {
             }
             _ => None,
         }
+    }
+
+    /// The team-mates of `entity` that an `STU_ED45C5E8` selector reaches.
+    pub(super) fn ally_entities(
+        &self,
+        config: &Json,
+        entity: u32,
+        team: Option<u8>,
+        position: [f64; 3],
+    ) -> Value {
+        let max_range = config
+            .pointer("/m_2BA6230F/m_value")
+            .and_then(Json::as_f64)
+            .unwrap_or(0.0);
+        let Some((frame, team)) = self.spatial_frame().zip(team) else {
+            return Value::Array(Vec::new());
+        };
+        let in_range = |other: [f64; 3]| {
+            let [dx, dy, dz]: [f64; 3] = std::array::from_fn(|axis| other[axis] - position[axis]);
+            max_range <= 0.0 || dx.hypot(dy).hypot(dz) <= max_range
+        };
+        Value::Array(
+            frame
+                .candidates()
+                .iter()
+                .filter(|c| c.entity != entity && c.team == Some(team) && in_range(c.position))
+                .map(|c| Value::Entity(c.entity))
+                .collect(),
+        )
     }
 }

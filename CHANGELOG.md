@@ -35,7 +35,7 @@ This log records tested changes and their acceptance status. Entries are grouped
 
 ### Bug Fixes
 
-- **Torbjörn's Deploy Turret:** A landed projectile whose spawn names no extra script still deploys its entity. The empty reference was read as malformed, so the turret vanished where it landed.
+- **Torbjörn's Deploy Turret:** A landed projectile whose spawn names no extra script still deploys its entity. The empty reference was read as malformed, so the turret vanished where it landed. An emplaced turret also aims at and fires on enemies in sight.
 
 ## v0.2.4 (2026-12-26)
 

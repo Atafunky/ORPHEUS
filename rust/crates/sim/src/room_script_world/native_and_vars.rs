@@ -199,6 +199,26 @@ impl RoomScriptWorld<'_> {
                         {
                             return Some(Value::Null);
                         }
+                        // An owned actor calls out to its team exactly as its owner does.
+                        "STU_ED45C5E8"
+                            if sub.owner != 0
+                                && config
+                                    .get("m_B2ABF4FF")
+                                    .is_some_and(|own| native_shape(own, "STU_B5A0CAF0", None)) =>
+                        {
+                            let position = self.pose()?.position;
+                            return Some(
+                                self.ally_entities(config, sub.entity, sub.team, position),
+                            );
+                        }
+                        "STU_65ABFCCC"
+                            if sub.owner != 0
+                                && config
+                                    .get("m_target")
+                                    .is_some_and(|own| native_shape(own, "STU_B5A0CAF0", None)) =>
+                        {
+                            return Some(Value::Null);
+                        }
                         "STU_A3DEF368" if sub.owner != 0 => {
                             return self
                                 .graphs()

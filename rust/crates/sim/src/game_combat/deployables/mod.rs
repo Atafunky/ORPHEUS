@@ -25,6 +25,7 @@ mod motion;
 mod pet_model_attachment;
 mod proximity;
 mod remote_control;
+mod sentry;
 mod sight_queries;
 
 use bevy_ecs::entity::Entity;

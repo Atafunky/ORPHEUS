@@ -146,11 +146,11 @@ impl Companion {
 }
 
 #[derive(Clone, Copy)]
-struct Aim {
-    origin: Vec3,
-    direction: Vec3,
-    yaw: i32,
-    pitch: i32,
+pub(super) struct Aim {
+    pub(super) origin: Vec3,
+    pub(super) direction: Vec3,
+    pub(super) yaw: i32,
+    pub(super) pitch: i32,
 }
 
 #[allow(dead_code)]
@@ -542,7 +542,7 @@ impl RoomSimulation {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn companion_damage(
+    pub(super) fn companion_damage(
         &mut self,
         owner: u32,
         target: u32,
@@ -586,7 +586,7 @@ fn forward(yaw: i32) -> Vec3 {
     [x, 0.0, z]
 }
 
-fn weapon_shot(
+pub(super) fn weapon_shot(
     component: &Component,
     host: &mut crate::room_script_world::RoomScriptWorld<'_>,
     graphs: Option<&GraphStore>,
