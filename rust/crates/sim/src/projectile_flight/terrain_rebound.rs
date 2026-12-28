@@ -19,6 +19,10 @@ pub(crate) struct TerrainRebound {
 }
 
 impl TerrainRebound {
+    pub(crate) fn off_actors(&self) -> bool {
+        self.rebound_actor
+    }
+
     pub(super) fn from_authored(
         config: Option<&Json>,
         evaluate: &mut impl FnMut(&Json) -> Result<Value, EvalError>,
