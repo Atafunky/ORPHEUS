@@ -132,6 +132,9 @@ impl WorldDelivery {
                 detached_component,
             )
         };
+        scene
+            .simulation_mut()
+            .retire_boarded_pet(body.id.entity, swap.0);
         if let Some(component) = swap.5 {
             scene.simulation_mut().retain_unpossessed_entity_pet(
                 body.id.entity,

@@ -854,11 +854,26 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             Value::Asset(tag) if tag >> 48 == 0x0d60 => self.world.static_target(tag),
             _ => None,
         };
-        let Some(entity) = entity.filter(|&id| script_expr::valid_entity(id)) else {
+        let entities = match entity.filter(|&id| script_expr::valid_entity(id)) {
+            Some(entity) => Some(vec![entity]),
+            // A player body has no encounter anchors. Its room placements answer
+            // instead, and none of them carrying the tag is an authored empty
+            // result (Call Mech's proximity test counts the array first).
+            None => match value {
+                Value::Asset(tag) if tag >> 48 == 0x0d60 => {
+                    self.world.tagged_scene_placements(site, tag)
+                }
+                _ => None,
+            },
+        };
+        let Some(entities) = entities else {
             self.report(site, Issue::UnsupportedField("unique static target"));
             return Ok(false);
         };
-        self.write(target, Value::Array(vec![Value::Entity(entity)]))?;
+        self.write(
+            target,
+            Value::Array(entities.into_iter().map(Value::Entity).collect()),
+        )?;
         Ok(true)
     }
 

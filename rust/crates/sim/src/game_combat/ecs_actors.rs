@@ -971,6 +971,7 @@ impl RoomSimulation {
             sight_receivers: self.barrier_probe_entries(),
             actor_voice,
             map_guid: self.config().map_guid,
+            tagged_placements: self.world.get_resource().cloned(),
             retired: Arc::clone(&self.actors_index().retired_entity_ids),
             captured_tick: frame,
             #[cfg(any(test, feature = "inspector", feature = "test-support"))]

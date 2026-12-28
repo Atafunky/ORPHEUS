@@ -33,6 +33,11 @@ This log records tested changes and their acceptance status. Entries are grouped
   (destroyed, triggered); the lifecycle was accepted on the original
   104319 client.
 
+### Bug Fixes
+
+- **D.Va's Call Mech:** The summoned mech is a live entity until it lands, so its script reports the landing and the pilot boards it. Player scripts can also read the room's tagged placements; the missing list used to stop her whole body script, which froze firing and damage.
+- **D.Va and Echo:** Only a lethal hit ejects D.Va from her mech or ends Echo's Duplicate. The first bullet used to do it.
+
 ## v0.2.4 (2026-12-26)
 
 ### Bug Fixes / 问题修复

@@ -399,6 +399,8 @@ pub struct RoomSpatialFrame {
     sight_receivers: Vec<deployables::BarrierProbeEntry>,
     actor_voice: Option<Arc<ActorVoiceCatalog>>,
     map_guid: Option<u64>,
+    pub(crate) tagged_placements:
+        Option<crate::room_script_world::components::RoomTaggedPlacements>,
     retired: Arc<std::collections::BTreeSet<u32>>,
     captured_tick: u32,
     #[cfg(any(test, feature = "inspector", feature = "test-support"))]

@@ -1205,9 +1205,7 @@ impl World for RoomScriptWorld<'_> {
         self.ecs_tagged_collection_placements(site, tag)
     }
     fn tagged_scene_placements(&self, site: Site, tag: u64) -> Option<Vec<u32>> {
-        self.publication_subject()
-            .filter(|subject| subject.wire == site.entity)?;
-        let placements = self.world.get_resource::<RoomTaggedPlacements>()?;
+        let placements = self.scene_placements(site.entity)?;
         Some(
             placements
                 .by_tag

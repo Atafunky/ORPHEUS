@@ -735,16 +735,33 @@ impl RoomScriptWorld<'_> {
             if let Some(subject) = owner.deadeye_scene.view_subjects.get(&entity) {
                 return Some(subject.position);
             }
+            return self.tagged_pose(entity).map(|anchor| anchor.position);
         }
         None
     }
 
+    /// Room subjects read the mounted resource. A player body runs in its own
+    /// world, so it reads the same index from the captured room frame.
+    pub(super) fn scene_placements(
+        &self,
+        source: u32,
+    ) -> Option<&super::components::RoomTaggedPlacements> {
+        if let Some(subject) = self.publication_subject() {
+            return (subject.wire == source)
+                .then(|| self.world.get_resource())
+                .flatten();
+        }
+        self.subject_comp()
+            .filter(|subject| self.owner_input().is_some() && subject.entity == source)?;
+        self.spatial_frame()?.tagged_placements.as_ref()
+    }
+
     fn tagged_pose(&self, entity: u32) -> Option<&super::components::TaggedPose> {
-        self.publication_subject()?;
-        self.world
-            .get_resource::<super::components::RoomTaggedPlacements>()?
-            .poses
-            .get(&entity)
+        let source = match self.publication_subject() {
+            Some(subject) => subject.wire,
+            None => self.subject_comp()?.entity,
+        };
+        self.scene_placements(source)?.poses.get(&entity)
     }
 
     pub(super) fn ecs_forward(&self, entity: u32) -> Option<[f64; 3]> {

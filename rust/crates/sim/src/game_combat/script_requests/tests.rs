@@ -195,6 +195,7 @@ pub(in crate::game_combat) fn request_frame(bodies: &[(u32, bool, bool)]) -> Roo
         sight_receivers: Vec::new(),
         actor_voice: None,
         map_guid: None,
+        tagged_placements: None,
         retired: Arc::default(),
         captured_tick: 0,
         debug_rays: Arc::default(),

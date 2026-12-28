@@ -246,7 +246,12 @@ impl RoomScriptWorld<'_> {
             self.tags_mods_mut()?
                 .spawned_possessables
                 .insert(pet_id, spawn.definition);
-            return Some(pet_id);
+            // A body boards at once during its startup. One summoned in play
+            // (Call Mech) falls first, and its own script reports the landing
+            // the owner waits for before boarding.
+            if self.env().frame == 0 || self.env().spatial_frame.is_none() {
+                return Some(pet_id);
+            }
         }
         let (entity, own_pos, yaw) = {
             let sub = self.subject_comp()?;

@@ -96,6 +96,19 @@ impl RoomSimulation {
         position
     }
 
+    /// Remove the summoned entity its owner boards. The swap replaces the body
+    /// VM, so a despawn queued by that VM would be lost with it.
+    pub(crate) fn retire_boarded_pet(&mut self, owner: u32, definition: u64) {
+        let boarded: Vec<u32> = self
+            .iter_pets()
+            .filter(|(_, pet)| pet.owner == owner && pet.definition == definition)
+            .map(|(wire, _)| wire)
+            .collect();
+        for wire in boarded {
+            self.despawn_room_pet(wire);
+        }
+    }
+
     pub(crate) fn temporary_control_movement(&self, target: u32) -> Option<Movement> {
         let &ecs_entity = self.actors_index().pet_entities.get(&target)?;
         let pet = self.world.get::<RoomPet>(ecs_entity)?;
