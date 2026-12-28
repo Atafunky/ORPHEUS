@@ -33,6 +33,10 @@ This log records tested changes and their acceptance status. Entries are grouped
   (destroyed, triggered); the lifecycle was accepted on the original
   104319 client.
 
+### Bug Fixes
+
+- **Wrecking Ball's Grappling Claw:** The hook publishes the point it will hit when it launches. It used to publish the launch point first, so the client measured a zero-length cable and snapped the ball next to the anchor.
+
 ## v0.2.4 (2026-12-26)
 
 ### Bug Fixes / 问题修复

@@ -232,7 +232,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             promoted,
             standing: feet,
         };
-        self.trace_write(key, node, "m_5ED803CF", Value::Vector(origin))?;
+        // The ray is already resolved, so publish its destination now. A client
+        // cable that starts while this still holds the launch point measures a
+        // zero-length rope and snaps its owner to the minimum length.
+        let destination = feet.or(anchor).unwrap_or(origin);
+        self.trace_write(key, node, "m_5ED803CF", Value::Vector(destination))?;
         self.trace_write(key, node, "m_F2F8606D", Value::Vector(origin))?;
         self.trace_write(key, node, "m_64801077", Value::Vector(direction))?;
         self.register_tick(key, self.machine.now_ms);

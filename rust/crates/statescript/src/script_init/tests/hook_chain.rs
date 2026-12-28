@@ -300,6 +300,37 @@ fn prepared_hook_unavailable_recast_does_not_reuse_a_hit() {
     );
 }
 
+/// The client measures a cable from this output when its state begins, so the
+/// launch point must never be on the wire while the tip is still flying.
+#[test]
+#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+fn prepared_hook_publishes_its_destination_while_the_tip_flies() {
+    let point = [0.0, 1.5, 6.0];
+    let mut world = chain_world(Some(SpatialRayHit {
+        point,
+        normal: [0.0, 0.0, -1.0],
+        distance: 6.0,
+    }));
+    let mut component = hook_component(world.hit, 0.0);
+    let mut frame = 0;
+    let hook = loop {
+        frame += 1;
+        assert!(frame < 60, "the hook never launched");
+        let command = Command {
+            frame,
+            buttons: 0x040 | 0x008,
+            ..Command::default()
+        };
+        component.advance_command(command, &mut world).unwrap();
+        let hook = &component.snapshot().unwrap().instances[&1];
+        if hook.states.get(&0).is_some_and(|state| state.active) {
+            break hook.clone();
+        }
+    };
+    assert_ne!(hook.variables.get(&435), Some(&Value::Bool(true)));
+    assert_eq!(hook.variables.get(&431), Some(&Value::Vector(point)));
+}
+
 #[test]
 #[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_hook_press_with_hit_launches_the_authored_move() {
