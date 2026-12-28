@@ -32,6 +32,9 @@ This log records tested changes and their acceptance status. Entries are grouped
   carrier, the display window, the helper lifecycle and both outcomes
   (destroyed, triggered); the lifecycle was accepted on the original
   104319 client.
+### Bug Fixes
+- **Storm Arrows:** An enabled rebound with no authored count now bounces once instead of never.
+- **Concussion Mine:** Harmless thrown devices honour their authored "bounce off actors" flag. The mine used to end on the first body it touched.
 
 ## v0.2.4 (2026-12-26)
 
