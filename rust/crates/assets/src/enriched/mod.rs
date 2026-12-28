@@ -62,6 +62,8 @@ const STU_ANIM_BLEND_TREE_SET: u32 = 0xFC47_A2ED;
 const STU_ANIM_GAME_DATA: u32 = 0x7D00_A73D;
 const STU_SCALAR_MODEL: u32 = 0xB38E_3226;
 const STU_IK_NODE: u32 = 0x30C2_E3AE;
+/// Animation alias every hero's blend tree set maps to the standing idle.
+const STANDING_IDLE_ALIAS: u64 = 0x0C80_0000_0000_0001;
 const STU_LEAF_NODE: u32 = 0x3C8F_B392;
 const STU_EMBED_NODE: u32 = 0x331B_7B06;
 const STU_SWITCH_NODE: u32 = 0x4178_508A;
@@ -855,30 +857,33 @@ fn find_idle_animation_guid(install: &Install, blend_tree_set_guid: u64) -> u64 
     if items.is_empty() {
         return 0;
     }
-    let root_alias = set.u64_or_guid("m_rootAnimAliasGUID");
-    let mut root_item = None;
-    if root_alias != 0 {
-        if let Some(Value::Array(aliases)) = set.get("m_253EE7C8") {
-            for (alias_val, item_val) in aliases.iter().zip(items.iter()) {
-                if let Value::UInt(u) | Value::Guid(u) = alias_val {
-                    if *u == root_alias {
-                        root_item = asset.resolve(item_val);
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    let Some(root_item) = root_item.or_else(|| asset.resolve(&items[0])) else {
-        return 0;
+    let item_for = |alias: u64| {
+        let Some(Value::Array(aliases)) = set.get("m_253EE7C8") else {
+            return None;
+        };
+        aliases
+            .iter()
+            .zip(items.iter())
+            .find(|(value, _)| matches!(value, Value::UInt(u) | Value::Guid(u) if *u == alias))
+            .and_then(|(_, item)| asset.resolve(item))
     };
+    let root = item_for(set.u64_or_guid("m_rootAnimAliasGUID")).or_else(|| asset.resolve(&items[0]));
+    let found = root.map_or(0, |item| first_item_animation(&asset, item));
+    if found != 0 {
+        return found;
+    }
+    // A hero's root tree only refers to other trees by alias.
+    item_for(STANDING_IDLE_ALIAS).map_or(0, |item| first_item_animation(&asset, item))
+}
+
+fn first_item_animation(asset: &Asset, root_item: &Object) -> u64 {
     let Some(gd) = root_item.get("m_gameData").and_then(|v| asset.resolve(v)) else {
         return 0;
     };
     if gd.class != STU_ANIM_GAME_DATA {
         return 0;
     }
-    let found = find_first_anim_guid(&asset, gd, first_anim_node(&asset, gd), 0);
+    let found = find_first_anim_guid(asset, gd, first_anim_node(asset, gd), 0);
     if found != 0 {
         return found;
     }
@@ -1010,6 +1015,16 @@ fn try_compute_idle_bone_world(
     }
     let bytes = install.game().read(anim_guid).ok()?;
     let tracks = parse_animation_first_frames(&bytes)?;
+    Some(idle_world(&tracks, skel, bind_world))
+}
+
+/// Pose the skeleton with an animation's first frame. Untracked bones keep
+/// their bind-local transform.
+fn idle_world(
+    tracks: &HashMap<u32, crate::model::BoneFirstFrame>,
+    skel: &Skeleton,
+    bind_world: &[Mat4],
+) -> Vec<Mat4> {
     let count = skel.bones_abs;
     let mut world = vec![Mat4::IDENTITY; count];
     let mut computed = vec![false; count];
@@ -1087,9 +1102,9 @@ fn try_compute_idle_bone_world(
     }
 
     for i in 0..count {
-        resolve(i, 0, skel, bind_world, &tracks, &mut world, &mut computed);
+        resolve(i, 0, skel, bind_world, tracks, &mut world, &mut computed);
     }
-    Some(world)
+    world
 }
 
 fn valid_vec(v: [f32; 3]) -> bool {

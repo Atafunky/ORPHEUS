@@ -147,7 +147,12 @@ pub(super) fn extract_engine_hurt_capsules_from_model(
                 .iter()
                 .map(|c| c.a[1].min(c.b[1]) - c.radius)
                 .fold(f64::INFINITY, f64::min);
-            if (0.8..=3.8).contains(&idle_max_y) && idle_min_y >= -0.45 {
+            let bind_max_y = bind_caps
+                .iter()
+                .map(|c| c.a[1].max(c.b[1]) + c.radius)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let standing = is_standing(idle_max_y, bind_max_y);
+            if (0.8..=3.8).contains(&idle_max_y) && idle_min_y >= -0.45 && standing {
                 return (Some(idle_caps), alt_model);
             }
         }
@@ -1121,4 +1126,22 @@ fn is_moving_platform_graph(install: &Install, graph_guid: u64) -> bool {
         }
     }
     false
+}
+
+/// An idle this much lower than the bind pose is a seated or prone body, not
+/// the stance it is fought in.
+fn is_standing(idle_top: f64, bind_top: f64) -> bool {
+    idle_top >= bind_top * 0.6
+}
+
+#[cfg(test)]
+mod stance_tests {
+    use super::is_standing;
+
+    #[test]
+    fn a_leaning_idle_stands_and_a_collapsed_one_does_not() {
+        assert!(is_standing(1.55, 1.73));
+        assert!(is_standing(1.15, 1.54));
+        assert!(!is_standing(0.73, 1.96));
+    }
 }

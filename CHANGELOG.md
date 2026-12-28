@@ -32,6 +32,8 @@ This log records tested changes and their acceptance status. Entries are grouped
   carrier, the display window, the helper lifecycle and both outcomes
   (destroyed, triggered); the lifecycle was accepted on the original
   104319 client.
+### Bug Fixes
+- **Hero hurt volumes:** Heroes whose root blend tree only refers to other trees by alias now use their standing idle instead of the bind pose. Tracer's head volume sat 18 cm above her face. The combat data is derived again on the first start.
 
 ## v0.2.4 (2026-12-26)
 
