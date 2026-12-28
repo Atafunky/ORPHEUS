@@ -1,5 +1,20 @@
 # Verification & Parity State (`rust`)
 
+### Latest Pre-Merge Health Check (`feat/conformance-summons-forms-amps`, 2026-12-28)
+
+Verified locally on build `104319` (`runtime-104319-fresh`), **without** launching live `Overwatch.exe` (`T4` remains opt-in and deferred until explicitly run):
+
+- **`cargo xtask test pre-merge`** (`625.28s`, exit `0`):
+  - `T0`: `cargo fmt --all -- --check`, `code_quality_gates` **24/24** (including Gate 20 standard tier tags and Gate 21 anti-fake-green checks), default & `--features inspector,lua-mods` `clippy --workspace --all-targets -- -D warnings`.
+  - `T1`: `cargo test --workspace --lib` all green.
+  - `T2`: `conformance`, `cli_unified`, `protocol`, `runtime_preflight` (including 5 deep-water real-`RoomSimulation`/UDP suites and Golden Trace offline replay + mutation checks) all green.
+  - `T3a` (`393.44s`): `statescript` **32/32**, `sim` **288/288**, `lobby` **14/14**, `physics` **5/5**, `content` **3/3**, `bnet` **2/2**, `wire` **2/2**.
+- **`cargo xtask test t3b`** (`1435.32s`, exit `0`): `orpheus-assets --test live_104319` **6/6** (full CASC derivation oracle, real PE `header_prefixes`, 32-hero skeletal crouch capsules, raycast receiver extraction).
+- **`cargo run --release --example nightly_stress`** (`15.95s`, exit `0`): `soak` 112,500 ticks in `0.18s` (`actors=12`, `dump=3245B`), `6v6 SLA` 300 ticks (`P95=0.103ms < 8ms`, `Max=0.154ms < 16ms`, `max_dgram=918B <= 1264B`), `fuzz` 50,000 deterministic seeds in `0.10s`.
+- **`cargo xtask fuzz-spatial`** (`257.25s`, exit `0`): 6 maps × 32 heroes, **5,080 runs / 146,624 ticks / 0 clusters / 0 alarms** (with independent 2.5m–6.0m mid-range breakable railing checks and playable-space BFS wall validation).
+- **MSRV `1.85.0`**: `cargo +1.85.0 check --locked --workspace --all-targets --features "inspector,lua-mods"` exit `0` after replacing a single `let`-chain in `player_projectiles.rs`.
+- **Live T4 (`Overwatch.exe` hidden-window acceptance)**: **Not run** in this pass (deferred by user request). `HybridLiveRig (1+N)` is implemented and compiled cleanly with zero `#[allow(dead_code)]`, ready for live T4 execution when approved.
+
 ### Selectable Practice Range targets
 
 On build 104319, the prepared room test puts Doomfist 1.5 m and 4 m in front of a selectable Doomfist target and holds Rocket Punch for 50 commands. The target takes damage and moves forward in both cases. In a separate catalog test, a 10-point hit leaves observer HUD health equal to the settled total on all 32 targets, including armoured heroes. The script retains its projection after lethal damage. The [respawn fixture](../fixtures/behavior/selectable-target-respawn-v1.json) covers identity, pool composition and reselection with synthetic data.

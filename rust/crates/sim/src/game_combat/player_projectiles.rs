@@ -1258,13 +1258,15 @@ fn status_graph_excluded_target_tags(
                 continue;
             };
             let push_tag = |value: &serde_json::Value, out: &mut Vec<u64>| {
-                if value.get("$").and_then(serde_json::Value::as_str) == Some("STU_357DABBB")
-                    && let Some(tag) = value
+                if value.get("$").and_then(serde_json::Value::as_str) == Some("STU_357DABBB") {
+                    if let Some(tag) = value
                         .get("m_7D7C86A1")
                         .and_then(crate::script_graph::asset_guid)
-                    && !out.contains(&tag)
-                {
-                    out.push(tag);
+                    {
+                        if !out.contains(&tag) {
+                            out.push(tag);
+                        }
+                    }
                 }
             };
             if excluded.get("$").and_then(serde_json::Value::as_str) == Some("STU_06610EBC") {

@@ -4,6 +4,12 @@ This log records tested changes and their acceptance status. Entries are grouped
 
 ## Unreleased
 
+### Testing Infrastructure, `HybridLiveRig (1+N)`, `fuzz-spatial` & MSRV 1.85.0
+
+- **`HybridLiveRig (1+N)` & hardened conformance gates:** Implemented the real `HybridLiveRig` (`1` hidden `Overwatch.exe` + `N` pure-Rust `LobbyClient`/`GameClient` peers with 5 `WirePeerRole`s, real server log `assert_zero_vm_kills`, 3-perspective `WireTelemetry` voice matrix, and Component 26 team coloring) in `rust/tests/conformance/live_harness.rs` with zero `#[allow(dead_code)]`. Upgraded Gate 21 (`no_fake_green_or_json_only_conformance_tests`) and separated 12 synthetic traces into `fixtures/conformance/synthetic_physics_traces/`.
+- **Headless 6-map × 32-hero spatial fuzzer (`cargo xtask fuzz-spatial`):** Added independent 2.5m–6.0m mid-range breakable railing checks (`doomfist`, `junkrat`, `pharah`, `reinhardt`, resolved via `roster::hero_guid`), fixed `miner.rs` BFS to seed from all `map.spawns` with `TEAM_0_MOVER_CATEGORY` front-face wall checks, and aligned `ALARM-TUNNEL` with retail one-sided mesh normals, `mover.placement_probe()`, and doorway corner-detour validation — achieving **5,080 runs / 146,624 ticks / 0 alarms**.
+- **Pre-merge health check (no live T4 `Overwatch.exe` run):** Passed `cargo xtask test pre-merge` (`T0` 24/24 gates + `clippy -D warnings`, `T1`, `T2`, `T3a` 32/288/14/5/3/2/2), `cargo xtask test t3b` (6/6), `nightly_stress` (112,500-tick Soak, 6v6 SLA P95 `0.103ms` / Max `0.154ms` / `918B`, 50,000-seed Fuzz), and MSRV `1.85.0` (`player_projectiles.rs` `let`-chain compatibility fix). Live T4 `Overwatch.exe` acceptance remains pending explicit execution.
+
 ### Venom Mine deployed-actor lifecycle on the authored ECS route
 
 - **Terminal notice at the event, model retired on the acknowledgement:** A
