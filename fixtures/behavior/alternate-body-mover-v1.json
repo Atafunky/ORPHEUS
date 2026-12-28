@@ -14,7 +14,7 @@
       "radius": 0.5
     },
     "capsules": 13,
-    "head_ray": [0.0, 1.567, -4.0],
+    "head_ray": [0.133, 1.385, -4.0],
     "outside_model_ray": [0.42, 1.35, -4.0]
   }
 }
