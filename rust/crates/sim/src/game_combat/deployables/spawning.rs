@@ -41,32 +41,6 @@ impl RoomSimulation {
         pets.chain(deployables)
     }
 
-    pub fn published_pet_movements(&self) -> impl Iterator<Item = EntityUpdate> + '_ {
-        self.iter_pets()
-            .filter(|(_, pet)| {
-                pet.published_movement
-                    && !pet.hidden_by_script
-                    && (pet.attach.is_none() || pet.relative_model_pose.is_some())
-            })
-            .map(|(entity, pet)| EntityUpdate {
-                entity,
-                movement: Some(pet.presentation_movement()),
-                ..EntityUpdate::default()
-            })
-            .chain(self.iter_deployables().filter_map(|(entity, dep)| {
-                let heading = self.world.get::<sentry::SentryHeading>(dep.ecs_entity)?.0;
-                Some(EntityUpdate {
-                    entity,
-                    movement: Some(Movement {
-                        position: dep.position,
-                        yaw: heading.yaw,
-                        ..Movement::default()
-                    }),
-                    ..EntityUpdate::default()
-                })
-            }))
-    }
-
     /// Whether `entity` is an unattached, moving pet owned or created by this player.
     pub fn is_player_owned_moving_pet(
         &self,
@@ -936,40 +910,6 @@ impl RoomSimulation {
             }
         }
         Some(dist)
-    }
-
-    /// Teleporter interact (`F`): when an allied player presses Interact within 2.5m
-    /// of one pad of a paired allied deployable/pet (e.g. Symmetra Teleporter),
-    /// return the paired exit pad position.
-    pub(in crate::game_combat) fn teleporter_exit_for(
-        &self,
-        position: Vec3,
-        team: u8,
-    ) -> Option<(Vec3, u32)> {
-        let pads: Vec<(u32, u64, Vec3, u32)> = self
-            .iter_pets()
-            .filter(|(_, p)| p.team == team && p.attach.is_none())
-            .map(|(w, p)| (w, p.definition, p.position, p.owner))
-            .chain(
-                self.iter_deployables()
-                    .filter(|(_, d)| d.team == team)
-                    .map(|(w, d)| (w, d.definition, d.position, d.owner)),
-            )
-            .collect();
-        for &(wire, def, pos, owner) in &pads {
-            let dist = (pos[0] - position[0])
-                .hypot(pos[2] - position[2])
-                .hypot(pos[1] - position[1]);
-            if dist <= 2.5 {
-                if let Some(&(_, _, dest, _)) = pads
-                    .iter()
-                    .find(|&&(other_w, other_def, _, _)| other_w != wire && other_def == def)
-                {
-                    return Some(([dest[0], dest[1] + 0.1, dest[2]], owner));
-                }
-            }
-        }
-        None
     }
 
     #[cfg(test)]
