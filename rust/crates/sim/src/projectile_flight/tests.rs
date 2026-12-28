@@ -1011,6 +1011,28 @@ fn terrain_response_applies_authored_directional_loss_and_retention() {
 }
 
 #[test]
+fn enabled_rebound_without_a_count_bounces_once() {
+    let parse = |enabled: bool| {
+        let flag = serde_json::json!({"$": "STUConfigVarBool", "m_value": enabled});
+        let config = serde_json::json!({
+            "$": "STU_3FE1A93B",
+            "m_360294F0": null,
+            "m_D9EFD182": flag,
+            "m_8BCA0BAF": flag,
+            "m_E94D94BA": flag,
+        });
+        TerrainRebound::from_authored(Some(&config), &mut |value| {
+            crate::script_expr::evaluate(value, &mut crate::script_expr::EmptyContext)
+        })
+        .unwrap()
+    };
+    let response = parse(true).unwrap();
+    assert_eq!(response.limit, 1);
+    assert!(response.rebound_floor);
+    assert_eq!(parse(false), None);
+}
+
+#[test]
 fn nullable_aim_uses_default_channel_zero_and_rejects_other_non_null() {
     let contract: Json = serde_json::from_str(include_str!(
         "../../../../../fixtures/behavior/projectile-nullable-aim-v1.json"

@@ -275,14 +275,17 @@ impl TerrainRebound {
         if !rebound_wall && !rebound_floor && !rebound_ceiling {
             return Ok(None);
         }
-        let Some(limit) = config.get("m_360294F0").filter(|config| !config.is_null()) else {
-            return Ok(None);
+        // Storm Arrows leave the count unset: an enabled rebound then happens once.
+        let limit = match config.get("m_360294F0").filter(|v| !v.is_null()) {
+            None => 1,
+            Some(v) => {
+                let Value::Integer(limit) = evaluate(v)? else {
+                    return Err(EvalError::MalformedConfig("projectile rebound count"));
+                };
+                u32::try_from(limit)
+                    .map_err(|_| EvalError::MalformedConfig("projectile rebound count"))?
+            }
         };
-        let Value::Integer(limit) = evaluate(limit)? else {
-            return Err(EvalError::MalformedConfig("projectile rebound count"));
-        };
-        let limit = u32::try_from(limit)
-            .map_err(|_| EvalError::MalformedConfig("projectile rebound count"))?;
         let normal_retention = authored_number(config.get("m_0D20DAFD"), 1.0, evaluate)?;
         let tangent_retention = authored_number(config.get("m_C29D35E8"), 1.0, evaluate)?;
         let sideways_retention = authored_number(config.get("m_2F054D7D"), 1.0, evaluate)?;
