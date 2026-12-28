@@ -114,27 +114,27 @@ fn probe_single_hero_live(
     let mut j2_dn = false;
     let walk_trace = record_closed_loop_trace(sess, &cands, OPEN_SPOT, 1050, |ms, g| {
         if !w_dn {
-            let _ = g.press_key(VK_W, SC_W);
+            let _ = (g.press_key(VK_W, SC_W)).ok();
             w_dn = true;
         }
         if (200..280).contains(&ms) && !j1_dn {
-            let _ = g.press_key(VK_SPACE, SC_SPACE);
+            let _ = (g.press_key(VK_SPACE, SC_SPACE)).ok();
             j1_dn = true;
         } else if ms >= 280 && j1_dn {
-            let _ = g.release_key(VK_SPACE, SC_SPACE);
+            let _ = (g.release_key(VK_SPACE, SC_SPACE)).ok();
             j1_dn = false;
         }
         if has_double_jump {
             if (340..420).contains(&ms) && !j2_dn {
-                let _ = g.press_key(VK_SPACE, SC_SPACE);
+                let _ = (g.press_key(VK_SPACE, SC_SPACE)).ok();
                 j2_dn = true;
             } else if ms >= 420 && j2_dn {
-                let _ = g.release_key(VK_SPACE, SC_SPACE);
+                let _ = (g.release_key(VK_SPACE, SC_SPACE)).ok();
                 j2_dn = false;
             }
         }
         if ms >= 600 && w_dn {
-            let _ = g.release_key(VK_W, SC_W);
+            let _ = (g.release_key(VK_W, SC_W)).ok();
             w_dn = false;
         }
     })?;
@@ -164,18 +164,18 @@ fn probe_single_hero_live(
     let mut r_m = false;
     let rmb_trace = record_closed_loop_trace(sess, &cands, OPEN_SPOT, 1150, |ms, g| {
         if !r_w {
-            let _ = g.press_key(VK_W, SC_W);
+            let _ = (g.press_key(VK_W, SC_W)).ok();
             r_w = true;
         }
         if (80..620).contains(&ms) && !r_m {
-            let _ = g.press_mouse(true);
+            let _ = (g.press_mouse(true)).ok();
             r_m = true;
         } else if ms >= 620 && r_m {
-            let _ = g.release_mouse(true);
+            let _ = (g.release_mouse(true)).ok();
             r_m = false;
         }
         if ms >= 700 && r_w {
-            let _ = g.release_key(VK_W, SC_W);
+            let _ = (g.release_key(VK_W, SC_W)).ok();
             r_w = false;
         }
     })?;
@@ -192,15 +192,16 @@ fn probe_single_hero_live(
     let secondary_toggles_form = hero.slots.iter().any(|s| s == "form_toggle_secondary");
     if secondary_toggles_form {
         let mut exit_dn = false;
-        let _ = record_closed_loop_trace(sess, &cands, OPEN_SPOT, 550, |ms, g| {
+        let _ = (record_closed_loop_trace(sess, &cands, OPEN_SPOT, 550, |ms, g| {
             if (60..180).contains(&ms) && !exit_dn {
-                let _ = g.press_key(VK_SHIFT, SC_LSHIFT);
+                let _ = (g.press_key(VK_SHIFT, SC_LSHIFT)).ok();
                 exit_dn = true;
             } else if ms >= 180 && exit_dn {
-                let _ = g.release_key(VK_SHIFT, SC_LSHIFT);
+                let _ = (g.release_key(VK_SHIFT, SC_LSHIFT)).ok();
                 exit_dn = false;
             }
-        });
+        }))
+        .ok();
     }
 
     // Slot 3: E (Ability 2)
@@ -208,18 +209,18 @@ fn probe_single_hero_live(
     let mut e_k = false;
     let e_trace = record_closed_loop_trace(sess, &cands, OPEN_SPOT, 1300, |ms, g| {
         if !e_w {
-            let _ = g.press_key(VK_W, SC_W);
+            let _ = (g.press_key(VK_W, SC_W)).ok();
             e_w = true;
         }
         if (80..200).contains(&ms) && !e_k {
-            let _ = g.press_key(VK_E, SC_E);
+            let _ = (g.press_key(VK_E, SC_E)).ok();
             e_k = true;
         } else if ms >= 200 && e_k {
-            let _ = g.release_key(VK_E, SC_E);
+            let _ = (g.release_key(VK_E, SC_E)).ok();
             e_k = false;
         }
         if ms >= 850 && e_w {
-            let _ = g.release_key(VK_W, SC_W);
+            let _ = (g.release_key(VK_W, SC_W)).ok();
             e_w = false;
         }
     })?;
@@ -232,18 +233,18 @@ fn probe_single_hero_live(
     let mut s_k = false;
     let shift_trace = record_closed_loop_trace(sess, &cands, OPEN_SPOT, 1300, |ms, g| {
         if !s_w {
-            let _ = g.press_key(VK_W, SC_W);
+            let _ = (g.press_key(VK_W, SC_W)).ok();
             s_w = true;
         }
         if (80..200).contains(&ms) && !s_k {
-            let _ = g.press_key(VK_SHIFT, SC_LSHIFT);
+            let _ = (g.press_key(VK_SHIFT, SC_LSHIFT)).ok();
             s_k = true;
         } else if ms >= 200 && s_k {
-            let _ = g.release_key(VK_SHIFT, SC_LSHIFT);
+            let _ = (g.release_key(VK_SHIFT, SC_LSHIFT)).ok();
             s_k = false;
         }
         if ms >= 850 && s_w {
-            let _ = g.release_key(VK_W, SC_W);
+            let _ = (g.release_key(VK_W, SC_W)).ok();
             s_w = false;
         }
     })?;
@@ -265,24 +266,24 @@ fn probe_single_hero_live(
         let mut c_ctrl = false;
         let pd_trace = record_closed_loop_trace(sess, &cands, OPEN_SPOT, 1200, |ms, g| {
             if !c_w {
-                let _ = g.press_key(VK_W, SC_W);
-                let _ = g.press_key(VK_SPACE, SC_SPACE);
+                let _ = (g.press_key(VK_W, SC_W)).ok();
+                let _ = (g.press_key(VK_SPACE, SC_SPACE)).ok();
                 c_w = true;
                 c_sp = true;
             }
             if ms >= 80 && c_sp {
-                let _ = g.release_key(VK_SPACE, SC_SPACE);
+                let _ = (g.release_key(VK_SPACE, SC_SPACE)).ok();
                 c_sp = false;
             }
             if (120..240).contains(&ms) && !c_ctrl {
-                let _ = g.press_key(VK_CONTROL, SC_LCTRL);
+                let _ = (g.press_key(VK_CONTROL, SC_LCTRL)).ok();
                 c_ctrl = true;
             } else if ms >= 240 && c_ctrl {
-                let _ = g.release_key(VK_CONTROL, SC_LCTRL);
+                let _ = (g.release_key(VK_CONTROL, SC_LCTRL)).ok();
                 c_ctrl = false;
             }
             if ms >= 700 && c_w {
-                let _ = g.release_key(VK_W, SC_W);
+                let _ = (g.release_key(VK_W, SC_W)).ok();
                 c_w = false;
             }
         })?;
@@ -308,24 +309,24 @@ fn probe_single_hero_live(
         1400,
         |ms, g| {
             if ms < 120 && !q_k {
-                let _ = g.press_key(VK_Q, SC_Q);
+                let _ = (g.press_key(VK_Q, SC_Q)).ok();
                 q_k = true;
             } else if ms >= 120 && q_k {
-                let _ = g.release_key(VK_Q, SC_Q);
+                let _ = (g.release_key(VK_Q, SC_Q)).ok();
                 q_k = false;
             }
             if (150..850).contains(&ms) && !q_w {
-                let _ = g.press_key(VK_W, SC_W);
+                let _ = (g.press_key(VK_W, SC_W)).ok();
                 q_w = true;
             } else if ms >= 850 && q_w {
-                let _ = g.release_key(VK_W, SC_W);
+                let _ = (g.release_key(VK_W, SC_W)).ok();
                 q_w = false;
             }
             if (550..630).contains(&ms) && !q_lmb {
-                let _ = g.press_mouse(false);
+                let _ = (g.press_mouse(false)).ok();
                 q_lmb = true;
             } else if ms >= 630 && q_lmb {
-                let _ = g.release_mouse(false);
+                let _ = (g.release_mouse(false)).ok();
                 q_lmb = false;
             }
         },
@@ -360,7 +361,7 @@ fn probe_single_hero_live(
 
 fn save_checkpoint(path: &Path, suite: &P5Full32Suite) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
+        let _ = (fs::create_dir_all(parent)).ok();
     }
     let json = serde_json::to_string_pretty(suite).map_err(|e| format!("serialize p5: {e}"))?;
     fs::write(path, json).map_err(|e| format!("write {}: {e}", path.display()))
@@ -387,7 +388,7 @@ pub fn run_live_p5_full_32_heroes_prediction_scan() -> Result<PathBuf, String> {
     let out_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
-    let _ = fs::create_dir_all(&out_dir);
+    let _ = (fs::create_dir_all(&out_dir)).ok();
     let json_path = out_dir.join("scratch").join("p5_full32_results.json");
     let filter_ids: Option<Vec<String>> = std::env::var("ORPHEUS_P5_HERO_FILTER")
         .ok()

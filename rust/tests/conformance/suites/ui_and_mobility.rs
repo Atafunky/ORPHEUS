@@ -239,7 +239,7 @@ fn wait_for_duel_close(
 ) -> ([f32; 3], [f32; 3], u8, u8, f32) {
     let mut last = ([0.0; 3], [0.0; 3], 0u8, 1u8, f32::INFINITY);
     for _ in 0..90 {
-        let _ = pump_ticks_pair(host, guest, 5, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0));
+        let _ = (pump_ticks_pair(host, guest, 5, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))).ok();
         if let (Some((hp, _, ht)), Some((gp, _, gt))) = (
             query_actor_info(debug_addr, h_body),
             query_actor_info(debug_addr, g_body),
@@ -943,8 +943,8 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
         let mut hit_pos: Option<[f32; 3]> = None;
         let mut g_hp1 = g_hp0;
         for _ in 0..80 {
-            let _ = host.pump_ticks(1, 0, 0, 0, yaw_h, 0);
-            let _ = guest.pump_ticks(1, 0, 0, 127, yaw_g, 0);
+            let _ = (host.pump_ticks(1, 0, 0, 0, yaw_h, 0)).ok();
+            let _ = (guest.pump_ticks(1, 0, 0, 127, yaw_g, 0)).ok();
             if let Some(hp) = query_actor_hp(dbg, g_body) {
                 g_hp1 = hp;
                 if hp <= g_hp0 - 70.0 && hit_pos.is_none() {
@@ -962,13 +962,14 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
                 .and_then(|a| a["rooted"].as_bool())
                 .unwrap_or(false);
             // Step past the 0.2s retail 2492:7 + 2492:6 snap-to-trap pull before measuring rooted hold.
-            let _ = pump_ticks_pair(
+            let _ = (pump_ticks_pair(
                 &mut host,
                 &mut guest,
                 16,
                 (0, 0, 0, yaw_h, 0),
                 (0, 0, 0, yaw_g, 0),
-            );
+            ))
+            .ok();
             let rooted_pos0 = query_actor_pos(dbg, g_body).unwrap_or(hp_at);
             let was_rooted_hold = query_actors(dbg)
                 .into_iter()
@@ -976,13 +977,14 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
                 .and_then(|a| a["rooted"].as_bool())
                 .unwrap_or(false);
             was_rooted = was_rooted || was_rooted_hold;
-            let _ = pump_ticks_pair(
+            let _ = (pump_ticks_pair(
                 &mut host,
                 &mut guest,
                 25,
                 (0, 0, 0, yaw_h, 0),
                 (0, 0, 127, yaw_g, 0),
-            );
+            ))
+            .ok();
             if let Some(after) = query_actor_pos(dbg, g_body) {
                 rooted_disp = dist_xz(rooted_pos0, after);
                 eprintln!(
@@ -1092,7 +1094,7 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
         let pos1 = query_actor_pos(dbg, body0).unwrap_or(pos0);
         let at_2f = pos1[1] >= pos0[1] + 2.0;
         let hp_before = active_body_hp(&client).unwrap_or(0.0);
-        let _ = client.send_open_or_close_hero_select(true);
+        let _ = (client.send_open_or_close_hero_select(true)).ok();
         client.pump_ticks(10, 0, 0, 0, 0, 0)?;
         client.send_pick_hero(crate::roster::hero_guid("soldier"))?;
         client.pump_ticks(40, 0, 0, 0, 0, 0)?;
@@ -1280,7 +1282,7 @@ pub fn run_live_ui_and_mobility_suite() -> Result<PathBuf, String> {
         .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"))
         .join("CONFORMANCE_UI_AND_MOBILITY_REPORT.md");
     if let Some(parent) = report_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        let _ = (std::fs::create_dir_all(parent)).ok();
     }
     let mut md = String::from(
         "# Batch 0 + Batch 1 Conformance Closed-Loop Report (Current Rust Only)\n\n\

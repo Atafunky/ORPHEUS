@@ -9,7 +9,7 @@ fn temp_dir(tag: &str) -> PathBuf {
     let root = std::env::temp_dir().join("orpheus-runtime");
     fs::create_dir_all(&root).unwrap();
     let dir = root.join(format!("state-groups-{tag}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    drop(fs::remove_dir_all(&dir));
     fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -64,7 +64,7 @@ fn exported_transition_plug_restores_the_box_begin_edge() {
         json!({"class": "STUStatescriptSubGraph", "links": [[1, "m_onFinishedPlug"]]}),
         "the export's transition plug must surface as the box begin edge"
     );
-    let _ = fs::remove_dir_all(&dir);
+    drop(fs::remove_dir_all(&dir));
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn enrichment_is_an_eager_round_trip() {
     let once = graphs.clone();
     enrich(&mut graphs, &dir).unwrap();
     assert_eq!(once, graphs, "serializing enriched records is stable");
-    let _ = fs::remove_dir_all(&dir);
+    drop(fs::remove_dir_all(&dir));
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn missing_or_unrelated_exports_leave_records_unchanged() {
         "no export means the packer form stands; no guessing"
     );
     assert_eq!(graphs[1].as_object().unwrap().len(), 1);
-    let _ = fs::remove_dir_all(&dir);
+    drop(fs::remove_dir_all(&dir));
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn class_mismatch_with_the_export_is_loud() {
         error.contains("is not the recorded class"),
         "a container the export does not confirm must fail: {error}"
     );
-    let _ = fs::remove_dir_all(&dir);
+    drop(fs::remove_dir_all(&dir));
 }
 
 /// Scratch regeneration over the locally exported DataTool graph XML for the

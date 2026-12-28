@@ -306,31 +306,31 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
     let probes: [(&str, u64, u16, u16); 5] = [
         (
             "B5-LUCIO-KIT-01",
-            0x02E0_0000_0000_0079,
+            crate::roster::hero_guid("lucio"),
             orpheus_launcher::p5_input::VK_SHIFT,
             orpheus_launcher::p5_input::SC_LSHIFT,
         ),
         (
             "B5-HANZO-KIT-01",
-            0x02E0_0000_0000_0005,
+            crate::roster::hero_guid("hanzo"),
             orpheus_launcher::p5_input::VK_SHIFT,
             orpheus_launcher::p5_input::SC_LSHIFT,
         ),
         (
             "B5-PHARAH-KIT-01",
-            0x02E0_0000_0000_0008,
+            crate::roster::hero_guid("pharah"),
             orpheus_launcher::p5_input::VK_SHIFT,
             orpheus_launcher::p5_input::SC_LSHIFT,
         ),
         (
             "B5-BASTION-KIT-01",
-            0x02E0_0000_0000_0015,
+            crate::roster::hero_guid("bastion"),
             orpheus_launcher::p5_input::VK_SHIFT,
             orpheus_launcher::p5_input::SC_LSHIFT,
         ),
         (
             "B5-ZEN-KIT-01",
-            0x02E0_0000_0000_0020,
+            crate::roster::hero_guid("zenyatta"),
             orpheus_launcher::p5_input::VK_SHIFT,
             orpheus_launcher::p5_input::SC_LSHIFT,
         ),
@@ -351,10 +351,10 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             120.0,
             move |elapsed_ms, input| {
                 if (400..540).contains(&elapsed_ms) && !down {
-                    let _ = input.press_key(vk, sc);
+                    let _ = (input.press_key(vk, sc)).ok();
                     down = true;
                 } else if elapsed_ms >= 540 && down {
-                    let _ = input.release_key(vk, sc);
+                    let _ = (input.release_key(vk, sc)).ok();
                     down = false;
                 }
             },
@@ -365,7 +365,7 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
     let report_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
-    let _ = std::fs::create_dir_all(&report_dir);
+    let _ = (std::fs::create_dir_all(&report_dir)).ok();
     let report_path = report_dir.join("stage2_mobility_edge_ults_and_stress.txt");
     let mut failed = 0usize;
     let mut lines = Vec::new();

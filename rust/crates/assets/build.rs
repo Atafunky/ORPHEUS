@@ -228,7 +228,9 @@ fn main() {
     }
 
     // Touch check: ensure deterministic rerun tracking for all watched files.
-    let _ = watched_files.len();
+    if watched_files.is_empty() {
+        println!("cargo:warning=no watched derivation files found");
+    }
 }
 
 fn is_excluded_source(manifest: &Path, path: &Path) -> bool {

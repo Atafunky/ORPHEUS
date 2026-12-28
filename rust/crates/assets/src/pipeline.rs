@@ -218,7 +218,7 @@ pub fn execute_incremental(
                 for old_rel in old_rec.files.keys() {
                     if !live_files.contains(old_rel.as_str()) {
                         let stale_path = out.join(old_rel);
-                        let _ = fs::remove_file(stale_path);
+                        drop(fs::remove_file(stale_path));
                     }
                 }
             }

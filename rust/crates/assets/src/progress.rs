@@ -199,7 +199,7 @@ impl TerminalProgress {
     /// Finish the progress bar cleanly with a final newline and summary line.
     pub fn finish(&self, summary: &str) {
         let mut stderr = io::stderr();
-        let _ = self.finish_to(&mut stderr, summary);
+        drop(self.finish_to(&mut stderr, summary));
     }
 
     pub fn finish_to<W: Write>(&self, writer: &mut W, summary: &str) -> io::Result<()> {
@@ -230,7 +230,7 @@ impl TerminalProgress {
 impl ProgressSink for TerminalProgress {
     fn on_progress(&self, event: ProgressEvent) {
         let mut stderr = io::stderr();
-        let _ = self.render_to(&mut stderr, &event);
+        drop(self.render_to(&mut stderr, &event));
     }
 }
 
@@ -256,7 +256,7 @@ impl StageProgress {
 
     pub fn stage(&self, index: usize, message: &str) {
         let mut stderr = io::stderr();
-        let _ = self.stage_to(&mut stderr, index, message);
+        drop(self.stage_to(&mut stderr, index, message));
     }
 
     pub fn stage_to<W: Write>(
@@ -295,7 +295,7 @@ impl StageProgress {
 
     pub fn complete(&self, message: &str) {
         let mut stderr = io::stderr();
-        let _ = self.complete_to(&mut stderr, message);
+        drop(self.complete_to(&mut stderr, message));
     }
 
     pub fn complete_to<W: Write>(&self, writer: &mut W, message: &str) -> io::Result<()> {

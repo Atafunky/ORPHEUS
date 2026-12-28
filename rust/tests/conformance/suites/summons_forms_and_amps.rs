@@ -221,7 +221,7 @@ pub fn run_live_summons_forms_and_amps_suite() -> Result<PathBuf, String> {
     let report_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
-    let _ = std::fs::create_dir_all(&report_dir);
+    let _ = (std::fs::create_dir_all(&report_dir)).ok();
     let report_path = report_dir.join("stage1_summons_forms_and_amps.txt");
     let mut lines = Vec::new();
     let mut failed = 0usize;

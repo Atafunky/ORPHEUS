@@ -1045,7 +1045,7 @@ fn live_p1_control_plane_verification() {
     let report_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
-    let _ = std::fs::create_dir_all(&report_dir);
+    let _ = (std::fs::create_dir_all(&report_dir)).ok();
     let report_path = report_dir.join("CONFORMANCE_P1_REPORT.md");
     std::fs::write(&report_path, &report).expect("write P1 report");
     eprintln!("\n{report}");

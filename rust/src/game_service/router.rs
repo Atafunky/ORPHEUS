@@ -171,10 +171,14 @@ impl UdpRouter {
             }
         }
         if let Some(resident) = self.residents.get(&id) {
-            let _ = resident.tx.send(RoomCommand::Receive {
-                received: forward,
-                now,
-            });
+            if resident
+                .tx
+                .send(RoomCommand::Receive {
+                    received: forward,
+                    now,
+                })
+                .is_err()
+            { /* receiver disconnected */ }
         }
         Ok(())
     }
@@ -197,10 +201,14 @@ impl UdpRouter {
                 .copied();
             if let Some(id) = id {
                 if let Some(resident) = self.residents.get(&id) {
-                    let _ = resident.tx.send(RoomCommand::Expire {
-                        connection: item.connection,
-                        reason: item.reason,
-                    });
+                    if resident
+                        .tx
+                        .send(RoomCommand::Expire {
+                            connection: item.connection,
+                            reason: item.reason,
+                        })
+                        .is_err()
+                    { /* receiver disconnected */ }
                 }
             }
         }
@@ -424,7 +432,7 @@ impl UdpRouter {
                     .lock()
                     .map_err(|_| WorkerError::Routing("link table lock poisoned"))?
                     .handoff_pending(connection, now);
-                let _ = reply.send(pending);
+                if reply.send(pending).is_err() { /* receiver disconnected */ }
             }
             Request::Cancel { connection, reply } => {
                 let cancelled = self
@@ -433,7 +441,7 @@ impl UdpRouter {
                     .lock()
                     .map_err(|_| WorkerError::Routing("link table lock poisoned"))?
                     .cancel_handoff(connection);
-                let _ = reply.send(cancelled);
+                if reply.send(cancelled).is_err() { /* receiver disconnected */ }
             }
             Request::Seat {
                 connection,
@@ -475,25 +483,35 @@ impl UdpRouter {
                                     .cancel_handoff(connection);
                                 let (tx, rx) = mpsc::sync_channel(1);
                                 if cancelled {
-                                    let _ = resident.tx.send(RoomCommand::RetireMember {
-                                        connection,
-                                        reply: tx,
-                                    });
+                                    if resident
+                                        .tx
+                                        .send(RoomCommand::RetireMember {
+                                            connection,
+                                            reply: tx,
+                                        })
+                                        .is_err()
+                                    { /* receiver disconnected */
+                                    }
                                 } else {
-                                    let _ = resident.tx.send(RoomCommand::SendHome {
-                                        connection,
-                                        now,
-                                        reason: "lobby released seat",
-                                        reply: tx,
-                                    });
+                                    if resident
+                                        .tx
+                                        .send(RoomCommand::SendHome {
+                                            connection,
+                                            now,
+                                            reason: "lobby released seat",
+                                            reply: tx,
+                                        })
+                                        .is_err()
+                                    { /* receiver disconnected */
+                                    }
                                 }
-                                let _ = rx.recv();
+                                if rx.recv().is_err() { /* receiver disconnected */ }
                             }
                             result = true;
                         }
                     }
                 }
-                let _ = reply.send(result);
+                if reply.send(result).is_err() { /* receiver disconnected */ }
             }
             Request::StartCustomMode {
                 connection,
@@ -523,7 +541,7 @@ impl UdpRouter {
                         }
                     }
                 }
-                let _ = reply.send(started);
+                if reply.send(started).is_err() { /* receiver disconnected */ }
             }
             Request::MoveCustomSeat {
                 connection,
@@ -559,7 +577,7 @@ impl UdpRouter {
                         }
                     }
                 }
-                let _ = reply.send(moved);
+                if reply.send(moved).is_err() { /* receiver disconnected */ }
             }
             Request::Skin {
                 connection,
@@ -588,41 +606,46 @@ impl UdpRouter {
                                 reply: tx,
                             })
                             .is_ok()
+                            && rx.recv().is_err()
                         {
-                            let _ = rx.recv();
+                            // Room thread disconnected before acknowledging skin update.
                         }
                     }
                 }
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-debug")]
             Request::ReloadAiScript { source, reply } => {
                 let result = self.reload_patrol(&source);
-                let _ = reply.send(result);
+                if reply.send(result).is_err() { /* receiver disconnected */ }
             }
             Request::AiPolicyStatus { reply } => {
-                let _ = reply.send(self.ai_policy_status());
+                if reply.send(self.ai_policy_status()).is_err() { /* receiver disconnected */ }
             }
             Request::SetCareerRecorder { recorder, reply } => {
                 if let Ok(mut guard) = self.tables.career_recorder.lock() {
                     *guard = Some(recorder);
                 }
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             Request::SetWorkshopProgram { program, reply } => {
                 self.workshop_program = Some(Arc::clone(&program));
                 for resident in self.residents.values() {
-                    let _ = resident.tx.send(RoomCommand::SetWorkshopProgram {
-                        program: Arc::clone(&program),
-                    });
+                    if resident
+                        .tx
+                        .send(RoomCommand::SetWorkshopProgram {
+                            program: Arc::clone(&program),
+                        })
+                        .is_err()
+                    { /* receiver disconnected */ }
                 }
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             Request::SetSeatLifecycleSink { sink, reply } => {
                 if let Ok(mut guard) = self.tables.seat_lifecycle_sink.lock() {
                     *guard = Some(sink);
                 }
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             Request::HostKickEntity { entity, reply } => {
                 let mut outcomes = Vec::new();
@@ -641,7 +664,10 @@ impl UdpRouter {
                         outcomes.push((1, format!("kicked entity {entity}")));
                     }
                 }
-                let _ = reply.send(super::host_control::collect_room_outcomes(outcomes));
+                if reply
+                    .send(super::host_control::collect_room_outcomes(outcomes))
+                    .is_err()
+                { /* receiver disconnected */ }
             }
             Request::HostClearBots { reply } => {
                 let mut outcomes = Vec::new();
@@ -656,7 +682,10 @@ impl UdpRouter {
                         outcomes.push((cleared, format!("cleared {cleared} bots")));
                     }
                 }
-                let _ = reply.send(super::host_control::collect_room_outcomes(outcomes));
+                if reply
+                    .send(super::host_control::collect_room_outcomes(outcomes))
+                    .is_err()
+                { /* receiver disconnected */ }
             }
             Request::HostMatchControl {
                 time_scale,
@@ -680,17 +709,24 @@ impl UdpRouter {
                         }
                     }
                 }
-                let _ = reply.send(super::host_control::collect_room_outcomes(outcomes));
+                if reply
+                    .send(super::host_control::collect_room_outcomes(outcomes))
+                    .is_err()
+                { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-mods")]
             Request::SetModHost { host, reply } => {
                 self.mod_host = Some(Arc::clone(&host));
                 for resident in self.residents.values() {
-                    let _ = resident.tx.send(RoomCommand::SetModHost {
-                        host: Arc::clone(&host),
-                    });
+                    if resident
+                        .tx
+                        .send(RoomCommand::SetModHost {
+                            host: Arc::clone(&host),
+                        })
+                        .is_err()
+                    { /* receiver disconnected */ }
                 }
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-mods")]
             Request::ModChat {
@@ -720,7 +756,7 @@ impl UdpRouter {
                 } else {
                     Vec::new()
                 };
-                let _ = reply.send(replies);
+                if reply.send(replies).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-mods")]
             Request::DrainModChat { id, reply } => {
@@ -738,12 +774,12 @@ impl UdpRouter {
                 } else {
                     Vec::new()
                 };
-                let _ = reply.send(replies);
+                if reply.send(replies).is_err() { /* receiver disconnected */ }
             }
             #[cfg(any(test, feature = "inspector"))]
             Request::Debug { reply } => {
                 let snapshot = self.debug_snapshot();
-                let _ = reply.try_send(Ok(snapshot));
+                if reply.try_send(Ok(snapshot)).is_err() { /* receiver disconnected */ }
             }
             #[cfg(any(test, feature = "inspector"))]
             Request::DebugControl { id, command, reply } => {
@@ -777,7 +813,7 @@ impl UdpRouter {
                         "active room not found",
                     ))
                 };
-                let _ = reply.try_send(result);
+                if reply.try_send(result).is_err() { /* receiver disconnected */ }
             }
             #[cfg(test)]
             Request::Inject {
@@ -800,7 +836,7 @@ impl UdpRouter {
                 } else {
                     false
                 };
-                let _ = reply.send(found);
+                if reply.send(found).is_err() { /* receiver disconnected */ }
             }
             #[cfg(test)]
             Request::Faults { reply } => {
@@ -810,7 +846,7 @@ impl UdpRouter {
                     .lock()
                     .map(|guard| guard.iter().cloned().collect())
                     .unwrap_or_default();
-                let _ = reply.send(faults);
+                if reply.send(faults).is_err() { /* receiver disconnected */ }
             }
             #[cfg(test)]
             Request::RoomThreadId { id, reply } => {
@@ -822,7 +858,7 @@ impl UdpRouter {
                         .ok()?;
                     rx.recv().ok()
                 });
-                let _ = reply.send(thread_id);
+                if reply.send(thread_id).is_err() { /* receiver disconnected */ }
             }
         }
         Ok(())

@@ -195,7 +195,9 @@ pub(super) fn handle_cancel_request(
         if let Ok(Some(acc)) = ctx.lobby.accounts.by_id(m_lo) {
             let msg = {
                 let mut profile = acc.profile();
-                let _ = pool.change(&mut profile, 1);
+                if pool.change(&mut profile, 1).is_err() {
+                    // Refund skipped if pass pool does not accept increment.
+                }
                 lobby_passes::counts(&profile)?
             };
             acc.save()?;

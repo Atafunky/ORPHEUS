@@ -429,10 +429,14 @@ impl State {
                 }
             }
             Request::Pending { connection, reply } => {
-                let _ = reply.send(self.links.handoff_pending(connection, now));
+                if reply
+                    .send(self.links.handoff_pending(connection, now))
+                    .is_err()
+                { /* receiver disconnected */ }
             }
             Request::Cancel { connection, reply } => {
-                let _ = reply.send(self.links.cancel_handoff(connection));
+                if reply.send(self.links.cancel_handoff(connection)).is_err() { /* receiver disconnected */
+                }
             }
             Request::Seat {
                 connection,
@@ -459,9 +463,9 @@ impl State {
                             self.send_home(connection, now, "lobby released seat")?;
                         }
                     }
-                    let _ = reply.send(resolved.is_some());
+                    if reply.send(resolved.is_some()).is_err() { /* receiver disconnected */ }
                 } else {
-                    let _ = reply.send(false);
+                    if reply.send(false).is_err() { /* receiver disconnected */ }
                 }
             }
             Request::StartCustomMode {
@@ -480,7 +484,7 @@ impl State {
                         Ok(())
                     })?;
                 }
-                let _ = reply.send(started);
+                if reply.send(started).is_err() { /* receiver disconnected */ }
             }
             Request::MoveCustomSeat {
                 connection,
@@ -505,7 +509,7 @@ impl State {
                         Ok(())
                     })?;
                 }
-                let _ = reply.send(moved);
+                if reply.send(moved).is_err() { /* receiver disconnected */ }
             }
             Request::Skin {
                 connection,
@@ -534,19 +538,19 @@ impl State {
                         Ok(())
                     })?;
                 }
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-debug")]
             Request::ReloadAiScript { source, reply } => {
                 let result = self.reload_patrol(&source);
-                let _ = reply.send(result);
+                if reply.send(result).is_err() { /* receiver disconnected */ }
             }
             Request::AiPolicyStatus { reply } => {
-                let _ = reply.send(self.ai_policy_status());
+                if reply.send(self.ai_policy_status()).is_err() { /* receiver disconnected */ }
             }
             Request::SetCareerRecorder { recorder, reply } => {
                 self.career_recorder = Some(recorder);
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             Request::SetWorkshopProgram { program, reply } => {
                 self.workshop_program = Some(Arc::clone(&program));
@@ -563,7 +567,7 @@ impl State {
                             .attach_workshop_program(program.as_ref().clone());
                     }
                 }
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-mods")]
             Request::SetModHost { host, reply } => {
@@ -583,7 +587,7 @@ impl State {
                         );
                     }
                 }
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-mods")]
             Request::ModChat {
@@ -616,7 +620,7 @@ impl State {
                 } else {
                     Vec::new()
                 };
-                let _ = reply.send(replies);
+                if reply.send(replies).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-mods")]
             Request::DrainModChat { id, reply } => {
@@ -626,17 +630,20 @@ impl State {
                     .and_then(|room| room.world.as_mut())
                     .map(|world| world.scene.simulation_mut().drain_mod_chat_replies())
                     .unwrap_or_default();
-                let _ = reply.send(replies);
+                if reply.send(replies).is_err() { /* receiver disconnected */ }
             }
             #[cfg(any(test, feature = "inspector"))]
             Request::Debug { reply } => {
                 let result = self.debug_snapshot();
                 match result {
                     Ok(snapshot) => {
-                        let _ = reply.try_send(Ok(snapshot));
+                        if reply.try_send(Ok(snapshot)).is_err() { /* receiver disconnected */ }
                     }
                     Err(error) => {
-                        let _ = reply.try_send(Err(io::Error::other("game worker routing failed")));
+                        if reply
+                            .try_send(Err(io::Error::other("game worker routing failed")))
+                            .is_err()
+                        { /* receiver disconnected */ }
                         return Err(error);
                     }
                 }
@@ -644,7 +651,7 @@ impl State {
             #[cfg(any(test, feature = "inspector"))]
             Request::DebugControl { id, command, reply } => {
                 let result = self.handle_debug_control(id, command);
-                let _ = reply.try_send(result);
+                if reply.try_send(result).is_err() { /* receiver disconnected */ }
             }
             #[cfg(test)]
             Request::Inject {
@@ -660,26 +667,35 @@ impl State {
                         room.injection = Some((stage, fault));
                     })
                     .is_some();
-                let _ = reply.send(found);
+                if reply.send(found).is_err() { /* receiver disconnected */ }
             }
             #[cfg(test)]
             Request::Faults { reply } => {
-                let _ = reply.send(self.recent_faults.iter().cloned().collect());
+                if reply
+                    .send(self.recent_faults.iter().cloned().collect())
+                    .is_err()
+                { /* receiver disconnected */ }
             }
             #[cfg(test)]
             Request::RoomThreadId { id, reply } => {
-                let _ = reply.send(self.rooms.contains_key(&id).then(|| thread::current().id()));
+                if reply
+                    .send(self.rooms.contains_key(&id).then(|| thread::current().id()))
+                    .is_err()
+                { /* receiver disconnected */ }
             }
             Request::SetSeatLifecycleSink { reply, .. } => {
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             Request::HostKickEntity { reply, .. }
             | Request::HostClearBots { reply }
             | Request::HostMatchControl { reply, .. } => {
-                let _ = reply.send(super::HostControlOutcome {
-                    affected: 0,
-                    detail: "test state stub".into(),
-                });
+                if reply
+                    .send(super::HostControlOutcome {
+                        affected: 0,
+                        detail: "test state stub".into(),
+                    })
+                    .is_err()
+                { /* receiver disconnected */ }
             }
         }
         Ok(())

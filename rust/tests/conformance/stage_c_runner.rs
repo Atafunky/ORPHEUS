@@ -193,7 +193,7 @@ return {
 "#
         .to_owned()
     };
-    let _ = fs::write(&lua_2p, lua_src);
+    let _ = (fs::write(&lua_2p, lua_src)).ok();
 
     let srv = match ManagedServer::spawn_with_options(
         ServerKind::CurrentRust,
@@ -227,17 +227,18 @@ return {
     let setup_pair = |h_hero: u64, g_hero: u64| -> Result<DuelSetup, String> {
         let (lh, lg, mut h_game, mut g_game) =
             start_2p_custom(&srv.endpoints, lobby_schemas, game_schemas)?;
-        let _ = h_game.send_pick_hero(h_hero);
-        let _ = g_game.send_pick_hero(g_hero);
+        let _ = (h_game.send_pick_hero(h_hero)).ok();
+        let _ = (g_game.send_pick_hero(g_hero)).ok();
         let _ = h_game.wait_until_spawned(Duration::from_secs(12))?;
         let _ = g_game.wait_until_spawned(Duration::from_secs(12))?;
-        let _ = pump_ticks_pair(
+        let _ = (pump_ticks_pair(
             &mut h_game,
             &mut g_game,
             25,
             (0, 0, 0, 0, 0),
             (0, 0, 0, 0, 0),
-        );
+        ))
+        .ok();
         let fallback_a = duel_pair.map_or([0.0; 3], |(a, _)| a);
         let fallback_b = duel_pair.map_or([5.0, 0.0, 0.0], |(_, b)| b);
         let h_p = query_actor_pos(srv.endpoints.debug_addr, active_body_id(&h_game))
@@ -285,35 +286,39 @@ return {
     });
 
     let (aim_ball_yaw, aim_ball_pitch) = aim_angles(h_p, [g_p[0], g_p[1] + 0.65, g_p[2]]);
-    let _ = pump_ticks_pair(
+    let _ = (pump_ticks_pair(
         &mut h_game,
         &mut g_game,
         4,
         (0, 0, 0, aim_ball_yaw, aim_ball_pitch),
         (BTN_ABILITY1, 0, 0, 0, 0),
-    );
-    let _ = pump_ticks_pair(
+    ))
+    .ok();
+    let _ = (pump_ticks_pair(
         &mut h_game,
         &mut g_game,
         12,
         (0, 0, 0, aim_ball_yaw, aim_ball_pitch),
         (0, 0, 0, 0, 0),
-    );
+    ))
+    .ok();
     h_game.telemetry.clear_events();
-    let _ = pump_ticks_pair(
+    let _ = (pump_ticks_pair(
         &mut h_game,
         &mut g_game,
         6,
         (BTN_PRIMARY, 0, 0, aim_ball_yaw, aim_ball_pitch),
         (0, 0, 0, 0, 0),
-    );
-    let _ = pump_ticks_pair(
+    ))
+    .ok();
+    let _ = (pump_ticks_pair(
         &mut h_game,
         &mut g_game,
         12,
         (0, 0, 0, aim_ball_yaw, aim_ball_pitch),
         (0, 0, 0, 0, 0),
-    );
+    ))
+    .ok();
     let wb_hits = h_game.telemetry.hits.len();
     let wb_crits = h_game.telemetry.hits.iter().filter(|h| h.critical).count();
     cases.push(StageCCase {
@@ -546,7 +551,7 @@ fn run_weak_network_case(
             };
         }
     };
-    let _ = c.send_pick_hero(crate::roster::hero_guid("cassidy"));
+    let _ = (c.send_pick_hero(crate::roster::hero_guid("cassidy"))).ok();
     if let Err(e) = c.wait_until_spawned(Duration::from_secs(12)) {
         return StageCCase {
             id: "W7-WEAK-NETWORK-LOSS-REORDER-01".to_owned(),
@@ -556,16 +561,17 @@ fn run_weak_network_case(
             evidence: format!("spawn hero: {e}"),
         };
     }
-    let _ = c.set_fault_profile(Some(NetworkFaultProfile {
+    let _ = (c.set_fault_profile(Some(NetworkFaultProfile {
         drop_every_n: Some(5),
         reorder_pairs: true,
-    }));
+    })))
+    .ok();
     let auth_pos = |client: &GameClient| -> Option<[f32; 3]> {
         query_actor_pos(srv.endpoints.debug_addr, active_body_id(client))
             .or_else(|| active_body_pos(client))
     };
     let fault_res = c.pump_ticks(40, BTN_PRIMARY, 0, 127, 49152, 0);
-    let _ = c.set_fault_profile(None);
+    let _ = (c.set_fault_profile(None)).ok();
     let before_rec = auth_pos(&c).unwrap_or([0.0; 3]);
     let rec_res = c.pump_ticks(40, 0, 0, 127, 49152, 0);
     let final_pos = auth_pos(&c);
@@ -723,7 +729,7 @@ fn run_12p_concurrency_case(
             2 => crate::roster::hero_guid("zarya"),
             _ => crate::roster::hero_guid("wrecking_ball"),
         };
-        let _ = game.send_pick_hero(hero);
+        let _ = (game.send_pick_hero(hero)).ok();
         if game.wait_until_spawned(Duration::from_secs(12)).is_ok() {
             clients.push((lobby, game));
         }
@@ -813,7 +819,7 @@ pub fn run_stage_c_breadth_and_stress() -> Result<PathBuf, String> {
     let out_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
-    let _ = fs::create_dir_all(&out_dir);
+    let _ = (fs::create_dir_all(&out_dir)).ok();
     let out_path = out_dir.join("CONFORMANCE_STAGE_C_REPORT.md");
     fs::write(&out_path, &md).map_err(|e| format!("write Stage C report: {e}"))?;
     println!("{md}");

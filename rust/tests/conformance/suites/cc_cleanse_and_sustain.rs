@@ -192,7 +192,7 @@ fn wait_for_duel_close(
 ) -> ([f32; 3], [f32; 3], f32) {
     let mut last = ([0.0; 3], [0.0; 3], f32::INFINITY);
     for _ in 0..90 {
-        let _ = pump_ticks_pair(host, guest, 5, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0));
+        let _ = (pump_ticks_pair(host, guest, 5, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))).ok();
         if let (Some(hv), Some(gv)) = (
             query_actor_val(debug_addr, h_body),
             query_actor_val(debug_addr, g_body),
@@ -202,7 +202,7 @@ fn wait_for_duel_close(
             let d = dist_xz(hp, gp);
             last = (hp, gp, d);
             if d <= max_dist && d >= 0.5 {
-                let _ = pump_ticks_pair(host, guest, 15, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0));
+                let _ = (pump_ticks_pair(host, guest, 15, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))).ok();
                 if let (Some(hv2), Some(gv2)) = (
                     query_actor_val(debug_addr, h_body),
                     query_actor_val(debug_addr, g_body),
@@ -1013,7 +1013,7 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
         .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"))
         .join("CONFORMANCE_CC_CLEANSE_AND_SUSTAIN_REPORT.md");
     if let Some(parent) = report_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        let _ = (std::fs::create_dir_all(parent)).ok();
     }
     let passed = results.iter().filter(|r| r.passed).count();
     let total = results.len();

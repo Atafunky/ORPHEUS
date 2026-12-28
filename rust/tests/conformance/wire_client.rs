@@ -196,7 +196,7 @@ impl LobbyClient {
     }
 
     pub fn start_custom_game(&mut self) -> Result<(), String> {
-        let _ = jam_framing::send_frame(&mut self.stream, &mut self.tx, &jam_framing::PONG);
+        let _ = (jam_framing::send_frame(&mut self.stream, &mut self.tx, &jam_framing::PONG)).ok();
         self.send(
             GAME_REQUEST,
             ROOM_ACTION,
@@ -636,7 +636,7 @@ impl GameClient {
                 return Err("timed out waiting for 20300 load message".to_owned());
             }
             step_fn()?;
-            let _ = client.poll_once();
+            let _ = (client.poll_once()).ok();
         }
         let loaded = game_messages::encode(&client.schemas, 21602, &Fields::new())
             .map_err(|e| format!("encode 21602: {e}"))?;
@@ -649,7 +649,7 @@ impl GameClient {
         let base_deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < base_deadline {
             step_fn()?;
-            let _ = client.poll_once();
+            let _ = (client.poll_once()).ok();
             if client.telemetry.saw_ownership_20302 && !client.telemetry.entities.is_empty() {
                 break;
             }
@@ -873,7 +873,7 @@ impl GameClient {
                 self.window.accept(pkt.seq);
                 if pkt.kind == KIND_FRAME && !pkt.payload.is_empty() {
                     self.decode_world_frame(&pkt.payload)?;
-                    let _ = self.send_packet(ACK, Vec::new());
+                    let _ = (self.send_packet(ACK, Vec::new())).ok();
                     return Ok(true);
                 }
                 Ok(false)
@@ -889,19 +889,19 @@ impl GameClient {
     }
 
     pub fn poll_drain(&mut self) -> Result<usize, String> {
-        let _ = self.socket.set_nonblocking(true);
+        let _ = (self.socket.set_nonblocking(true)).ok();
         let mut count = 0usize;
         loop {
             match self.poll_once() {
                 Ok(true) => count += 1,
                 Ok(false) => break,
                 Err(e) => {
-                    let _ = self.socket.set_nonblocking(false);
+                    let _ = (self.socket.set_nonblocking(false)).ok();
                     return Err(e);
                 }
             }
         }
-        let _ = self.socket.set_nonblocking(false);
+        let _ = (self.socket.set_nonblocking(false)).ok();
         Ok(count)
     }
 
@@ -914,7 +914,7 @@ impl GameClient {
         yaw: u16,
         pitch: i16,
     ) -> Result<(), String> {
-        let _ = self.poll_drain();
+        let _ = (self.poll_drain()).ok();
         let start_tick = self.telemetry.server_tick;
         let deadline = Instant::now() + Duration::from_millis(u64::from(ticks) * 60 + 2500);
         while self.telemetry.server_tick.saturating_sub(start_tick) < ticks
@@ -922,7 +922,7 @@ impl GameClient {
         {
             self.send_frame_with_messages(buttons, move_x, move_y, yaw, pitch)?;
             std::thread::sleep(Duration::from_millis(16));
-            let _ = self.poll_drain();
+            let _ = (self.poll_drain()).ok();
         }
         let elapsed = self.telemetry.server_tick.saturating_sub(start_tick);
         if elapsed < ticks {
@@ -935,11 +935,11 @@ impl GameClient {
     }
 
     pub fn wait_until_spawned(&mut self, timeout: Duration) -> Result<u32, String> {
-        let _ = self.send_reliable_only();
+        let _ = (self.send_reliable_only()).ok();
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
-            let _ = self.send_reliable_only();
-            let _ = self.poll_drain();
+            let _ = (self.send_reliable_only()).ok();
+            let _ = (self.poll_drain()).ok();
             if let Some(ctrl) = self.telemetry.local_controller {
                 if let Some(body) = self
                     .telemetry
@@ -982,9 +982,9 @@ impl GameClient {
     }
 
     pub fn disconnect(mut self) {
-        let _ = self.send_packet(FIN | ACK, Vec::new());
+        let _ = (self.send_packet(FIN | ACK, Vec::new())).ok();
         std::thread::sleep(Duration::from_millis(16));
-        let _ = self.send_packet(FIN | ACK, Vec::new());
+        let _ = (self.send_packet(FIN | ACK, Vec::new())).ok();
     }
 
     fn decode_world_frame(&mut self, payload: &[u8]) -> Result<(), String> {
@@ -1070,13 +1070,13 @@ pub fn apply_world_frame_payload(
                 let mut rem = width as usize;
                 while rem >= 32 {
                     if let Ok(v) = sub.bits(32) {
-                        let _ = bw.bits(v, 32);
+                        let _ = (bw.bits(v, 32)).ok();
                     }
                     rem -= 32;
                 }
                 if rem > 0 {
                     if let Ok(v) = sub.bits(rem) {
-                        let _ = bw.bits(v, rem);
+                        let _ = (bw.bits(v, rem)).ok();
                     }
                 }
                 let raw_chunk = RawScriptChunk {
@@ -1195,9 +1195,9 @@ pub fn apply_world_frame_payload(
                     telemetry.created_count += 1;
                     if let Ok(is_placeable) = reader.bit() {
                         if is_placeable {
-                            let _ = reader.bits(32);
+                            let _ = (reader.bits(32)).ok();
                             if reader.bit().unwrap_or(false) {
-                                let _ = reader.advance(7 * 32);
+                                let _ = (reader.advance(7 * 32)).ok();
                             }
                             let _ = decode_components(&mut reader, entry);
                         } else {
@@ -1208,8 +1208,8 @@ pub fn apply_world_frame_payload(
                                 let flags = flags as u8;
                                 entry.create_flags = Some(flags);
                                 if flags & SKIN_THEME != 0 {
-                                    let _ = reader.bits(32);
-                                    let _ = reader.bit();
+                                    let _ = (reader.bits(32)).ok();
+                                    let _ = (reader.bit()).ok();
                                 }
                                 if flags & WITH_TRANSFORM != 0 {
                                     if let (Ok(x), Ok(y), Ok(z)) =
@@ -1254,10 +1254,10 @@ pub fn apply_world_frame_payload(
                 }
                 let consumed = reader.position().saturating_sub(start);
                 if len > consumed {
-                    let _ = reader.advance(len - consumed);
+                    let _ = (reader.advance(len - consumed)).ok();
                 }
             }
-            let _ = reader.bit();
+            let _ = (reader.bit()).ok();
         }
     }
     let _ = GAME_MODE_ENTITY;
@@ -1805,7 +1805,7 @@ fn skip_projectile_launches(reader: &mut BitReader<'_>) -> usize {
             launched += usize::from(count);
             for _ in 1..count {
                 if !reader.bit().unwrap_or(false) {
-                    let _ = reader.bit();
+                    let _ = (reader.bit()).ok();
                     if escape(reader, 4, 8).is_none() {
                         return launched;
                     }
@@ -2012,8 +2012,8 @@ pub fn pump_ticks_pair(
     a_in: (u16, i8, i8, u16, i16),
     b_in: (u16, i8, i8, u16, i16),
 ) -> Result<(), String> {
-    let _ = a.poll_drain();
-    let _ = b.poll_drain();
+    let _ = (a.poll_drain()).ok();
+    let _ = (b.poll_drain()).ok();
     let a_start = a.telemetry.server_tick;
     let b_start = b.telemetry.server_tick;
     let deadline = Instant::now() + Duration::from_millis(u64::from(ticks) * 60 + 3000);
@@ -2024,8 +2024,8 @@ pub fn pump_ticks_pair(
         a.send_frame_with_messages(a_in.0, a_in.1, a_in.2, a_in.3, a_in.4)?;
         b.send_frame_with_messages(b_in.0, b_in.1, b_in.2, b_in.3, b_in.4)?;
         std::thread::sleep(Duration::from_millis(16));
-        let _ = a.poll_drain();
-        let _ = b.poll_drain();
+        let _ = (a.poll_drain()).ok();
+        let _ = (b.poll_drain()).ok();
     }
     let a_elapsed = a.telemetry.server_tick.saturating_sub(a_start);
     let b_elapsed = b.telemetry.server_tick.saturating_sub(b_start);

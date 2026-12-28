@@ -223,7 +223,7 @@ pub fn run_p5_readiness_probe() -> Result<PathBuf, String> {
     let out_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
-    let _ = fs::create_dir_all(&out_dir);
+    let _ = (fs::create_dir_all(&out_dir)).ok();
     let out_path = out_dir.join("CONFORMANCE_STAGE_D_P5_REPORT.md");
     fs::write(&out_path, &md).map_err(|e| format!("write Stage D report: {e}"))?;
     println!("{md}");
@@ -241,8 +241,8 @@ struct ChildGuard(Option<Child>);
 impl Drop for ChildGuard {
     fn drop(&mut self) {
         if let Some(mut child) = self.0.take() {
-            let _ = child.kill();
-            let _ = child.wait();
+            let _ = (child.kill()).ok();
+            let _ = (child.wait()).ok();
         }
     }
 }
@@ -291,7 +291,7 @@ pub(crate) fn reload_mods(debug_addr: SocketAddrV4) -> Result<String, String> {
     let mut stream =
         TcpStream::connect_timeout(&SocketAddr::V4(debug_addr), Duration::from_secs(3))
             .map_err(|e| format!("connect {debug_addr}: {e}"))?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = (stream.set_read_timeout(Some(Duration::from_secs(3)))).ok();
     let req = format!(
         "POST /api/control/reload-mods HTTP/1.1\r\nHost: {debug_addr}\r\nOrigin: http://{debug_addr}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
     );
@@ -299,7 +299,7 @@ pub(crate) fn reload_mods(debug_addr: SocketAddrV4) -> Result<String, String> {
         .write_all(req.as_bytes())
         .map_err(|e| format!("write reload-mods: {e}"))?;
     let mut resp = String::new();
-    let _ = stream.read_to_string(&mut resp);
+    let _ = (stream.read_to_string(&mut resp)).ok();
     if !resp.starts_with("HTTP/1.1 200") && !resp.starts_with("HTTP/1.0 200") {
         return Err(format!("reload-mods failed: {resp}"));
     }
@@ -332,7 +332,7 @@ pub fn run_p5_live_retail_calibration() -> Result<PathBuf, String> {
     let out_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
-    let _ = fs::create_dir_all(&out_dir);
+    let _ = (fs::create_dir_all(&out_dir)).ok();
     let out_path = out_dir.join("CONFORMANCE_STAGE_D_P5_REPORT.md");
 
     let mut _srv_guard: Option<ManagedServer> = None;
@@ -487,7 +487,7 @@ return {
                 mod_info.module_base,
                 regions.len()
             );
-            let _ = fs::write(&out_path, &md);
+            let _ = (fs::write(&out_path, &md)).ok();
             return Err(format!(
                 "AWAITING_UI_PRACTICE_RANGE_ENTRY: Overwatch.exe attached read-only cleanly (PID={}, regions={}), {state_summary}, logs_tail={logs_tail:?}, wfd_tail={wfd_tail:?}",
                 mod_info.pid,
@@ -621,8 +621,8 @@ return {
   end
 }
 "#;
-        let _ = fs::write(&lua_path, imp_lua);
-        let _ = reload_mods(debug_addr);
+        let _ = (fs::write(&lua_path, imp_lua)).ok();
+        let _ = (reload_mods(debug_addr)).ok();
     }
 
     let mut per_addr_samples: Vec<Vec<(u32, [f32; 3])>> = vec![Vec::new(); probe_addrs.len()];
@@ -750,7 +750,7 @@ return {
             offsets: first_chain.offsets.clone(),
         });
         if let Ok(json) = serde_json::to_string_pretty(&profile) {
-            let _ = fs::write(&profile_path, json);
+            let _ = (fs::write(&profile_path, json)).ok();
         }
     }
 
@@ -1072,13 +1072,13 @@ pub(crate) fn separate_predicted_mover_with_ms(
                     "[P5] retrying G2_PRED separation ({}/3) after: {err}",
                     idx + 2
                 );
-                let _ = hide_process_window(pid);
+                let _ = (hide_process_window(pid)).ok();
                 std::thread::sleep(Duration::from_millis(400));
                 {
                     let mut guard = WindowInputGuard::new(pid);
-                    let _ = guard.press_key(VK_W, SC_W);
+                    let _ = (guard.press_key(VK_W, SC_W)).ok();
                     std::thread::sleep(Duration::from_millis(200));
-                    let _ = guard.release_key(VK_W, SC_W);
+                    let _ = (guard.release_key(VK_W, SC_W)).ok();
                 }
                 std::thread::sleep(Duration::from_millis(350));
                 last_err = err;
@@ -1156,7 +1156,7 @@ fn separate_predicted_mover_once(
             .map_err(|e| format!("press VK_W: {e}"))?;
         for step in 0..steps {
             if step > 0 && step % 4 == 0 {
-                let _ = guard.press_key(VK_W, SC_W);
+                let _ = (guard.press_key(VK_W, SC_W)).ok();
             }
             for (i, &addr) in probe.iter().enumerate() {
                 if !sane_reads[i] {
@@ -1205,7 +1205,7 @@ fn separate_predicted_mover_once(
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        let _ = guard.release_key(VK_W, SC_W);
+        let _ = (guard.release_key(VK_W, SC_W)).ok();
     }
     let after_s = read_first_player_actor_full(debug_addr)
         .map(|(_, p, _, _)| p)
@@ -1823,11 +1823,11 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         let mut verify_dy = 0.0_f32;
         {
             let mut guard = WindowInputGuard::new(pid);
-            let _ = guard.press_key(VK_W, SC_W);
-            let _ = guard.press_key(VK_SPACE, SC_SPACE);
+            let _ = (guard.press_key(VK_W, SC_W)).ok();
+            let _ = (guard.press_key(VK_SPACE, SC_SPACE)).ok();
             for step in 0..20 {
                 if step == 5 {
-                    let _ = guard.release_key(VK_SPACE, SC_SPACE);
+                    let _ = (guard.release_key(VK_SPACE, SC_SPACE)).ok();
                 }
                 if let Some((_, cur, _, _)) = read_first_player_actor_full(sess.debug_addr) {
                     verify_xz = verify_xz.max(dist_xz(p_before, cur));
@@ -1835,7 +1835,7 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
-            let _ = guard.release_key(VK_W, SC_W);
+            let _ = (guard.release_key(VK_W, SC_W)).ok();
         }
         std::thread::sleep(Duration::from_millis(120));
         if let Some((_, cur, _, _)) = read_first_player_actor_full(sess.debug_addr) {
@@ -1857,18 +1857,18 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         let walk_trace =
             record_closed_loop_trace(&sess, &cassidy_cands, open_spot, 1100, |ms, g| {
                 if !w_pressed {
-                    let _ = g.press_key(VK_W, SC_W);
+                    let _ = (g.press_key(VK_W, SC_W)).ok();
                     w_pressed = true;
                 }
                 if (200..280).contains(&ms) && !j_pressed {
-                    let _ = g.press_key(VK_SPACE, SC_SPACE);
+                    let _ = (g.press_key(VK_SPACE, SC_SPACE)).ok();
                     j_pressed = true;
                 } else if ms >= 280 && j_pressed {
-                    let _ = g.release_key(VK_SPACE, SC_SPACE);
+                    let _ = (g.release_key(VK_SPACE, SC_SPACE)).ok();
                     j_pressed = false;
                 }
                 if ms >= 600 && w_pressed {
-                    let _ = g.release_key(VK_W, SC_W);
+                    let _ = (g.release_key(VK_W, SC_W)).ok();
                     w_pressed = false;
                 }
             })?;
@@ -1907,18 +1907,18 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         let (bliz_end_xz, bliz_max_xz, bliz_dy) =
             run_open_loop_window(&sess, walk_summary.best_addr, open_spot, 1000, |ms, g| {
                 if !ow {
-                    let _ = g.press_key(VK_W, SC_W);
+                    let _ = (g.press_key(VK_W, SC_W)).ok();
                     ow = true;
                 }
                 if (200..280).contains(&ms) && !oj {
-                    let _ = g.press_key(VK_SPACE, SC_SPACE);
+                    let _ = (g.press_key(VK_SPACE, SC_SPACE)).ok();
                     oj = true;
                 } else if ms >= 280 && oj {
-                    let _ = g.release_key(VK_SPACE, SC_SPACE);
+                    let _ = (g.release_key(VK_SPACE, SC_SPACE)).ok();
                     oj = false;
                 }
                 if ms >= 600 && ow {
-                    let _ = g.release_key(VK_W, SC_W);
+                    let _ = (g.release_key(VK_W, SC_W)).ok();
                     ow = false;
                 }
             })?;
@@ -1977,23 +1977,23 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         let slam_air_trace =
             record_closed_loop_trace(&sess, &df_cands, open_spot, 1450, |ms, g| {
                 if !b1_w {
-                    let _ = g.press_key(VK_W, SC_W);
-                    let _ = g.press_key(VK_SPACE, SC_SPACE);
+                    let _ = (g.press_key(VK_W, SC_W)).ok();
+                    let _ = (g.press_key(VK_SPACE, SC_SPACE)).ok();
                     b1_w = true;
                     b1_sp = true;
                 }
                 if ms >= 80 && b1_sp {
-                    let _ = g.release_key(VK_SPACE, SC_SPACE);
-                    let _ = g.press_key(VK_E, SC_E);
+                    let _ = (g.release_key(VK_SPACE, SC_SPACE)).ok();
+                    let _ = (g.press_key(VK_E, SC_E)).ok();
                     b1_sp = false;
                     b1_e = true;
                 }
                 if ms >= 200 && b1_e {
-                    let _ = g.release_key(VK_E, SC_E);
+                    let _ = (g.release_key(VK_E, SC_E)).ok();
                     b1_e = false;
                 }
                 if ms >= 950 && b1_w {
-                    let _ = g.release_key(VK_W, SC_W);
+                    let _ = (g.release_key(VK_W, SC_W)).ok();
                     b1_w = false;
                 }
             })?;
@@ -2004,18 +2004,18 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         let slam_gnd_trace =
             record_closed_loop_trace(&sess, &df_cands, open_spot, 1450, |ms, g| {
                 if !b2_w {
-                    let _ = g.press_key(VK_W, SC_W);
+                    let _ = (g.press_key(VK_W, SC_W)).ok();
                     b2_w = true;
                 }
                 if (50..170).contains(&ms) && !b2_e {
-                    let _ = g.press_key(VK_E, SC_E);
+                    let _ = (g.press_key(VK_E, SC_E)).ok();
                     b2_e = true;
                 } else if ms >= 170 && b2_e {
-                    let _ = g.release_key(VK_E, SC_E);
+                    let _ = (g.release_key(VK_E, SC_E)).ok();
                     b2_e = false;
                 }
                 if ms >= 950 && b2_w {
-                    let _ = g.release_key(VK_W, SC_W);
+                    let _ = (g.release_key(VK_W, SC_W)).ok();
                     b2_w = false;
                 }
             })?;
@@ -2031,9 +2031,9 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         )?;
         {
             let mut guard = WindowInputGuard::new(pid);
-            let _ = guard.press_key(VK_Q, SC_Q);
+            let _ = (guard.press_key(VK_Q, SC_Q)).ok();
             std::thread::sleep(Duration::from_millis(120));
-            let _ = guard.release_key(VK_Q, SC_Q);
+            let _ = (guard.release_key(VK_Q, SC_Q)).ok();
         }
         std::thread::sleep(Duration::from_millis(900));
         let q_boxes = [
@@ -2056,9 +2056,9 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         }
         {
             let mut guard = WindowInputGuard::new(pid);
-            let _ = guard.press_key(VK_W, SC_W);
+            let _ = (guard.press_key(VK_W, SC_W)).ok();
             std::thread::sleep(Duration::from_millis(400));
-            let _ = guard.release_key(VK_W, SC_W);
+            let _ = (guard.release_key(VK_W, SC_W)).ok();
         }
         let mut g3_tracked: Vec<u64> = Vec::new();
         let mut g3_y_min = f32::INFINITY;
@@ -2081,9 +2081,9 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         let mut g3_dir_ys = vec![("W", w_y_max)];
         for (dir_name, vk, sc) in [("D", VK_D, SC_D), ("S", VK_S, SC_S), ("A", VK_A, SC_A)] {
             let mut guard = WindowInputGuard::new(pid);
-            let _ = guard.press_key(vk, sc);
+            let _ = (guard.press_key(vk, sc)).ok();
             std::thread::sleep(Duration::from_millis(400));
-            let _ = guard.release_key(vk, sc);
+            let _ = (guard.release_key(vk, sc)).ok();
             let mut dir_max = f32::NEG_INFINITY;
             for &addr in &g3_tracked {
                 if let Ok(after) = sess.sampler.read_vec3(addr) {
@@ -2099,9 +2099,9 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
             g3_dir_ys.push((dir_name, dir_max));
         }
 
-        let _ = post_mouse_to_process_window(pid, false, true);
+        let _ = (post_mouse_to_process_window(pid, false, true)).ok();
         std::thread::sleep(Duration::from_millis(60));
-        let _ = post_mouse_to_process_window(pid, false, false);
+        let _ = (post_mouse_to_process_window(pid, false, false)).ok();
         std::thread::sleep(Duration::from_millis(1600));
         let q_land_server_y =
             read_first_player_actor_full(sess.debug_addr).map_or(0.0, |(_, p, _, _)| p[1]);
@@ -2161,23 +2161,23 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
             1100,
             |ms, g| {
                 if !ob_w {
-                    let _ = g.press_key(VK_W, SC_W);
-                    let _ = g.press_key(VK_SPACE, SC_SPACE);
+                    let _ = (g.press_key(VK_W, SC_W)).ok();
+                    let _ = (g.press_key(VK_SPACE, SC_SPACE)).ok();
                     ob_w = true;
                     ob_sp = true;
                 }
                 if ms >= 80 && ob_sp {
-                    let _ = g.release_key(VK_SPACE, SC_SPACE);
-                    let _ = g.press_key(VK_E, SC_E);
+                    let _ = (g.release_key(VK_SPACE, SC_SPACE)).ok();
+                    let _ = (g.press_key(VK_E, SC_E)).ok();
                     ob_sp = false;
                     ob_e = true;
                 }
                 if ms >= 200 && ob_e {
-                    let _ = g.release_key(VK_E, SC_E);
+                    let _ = (g.release_key(VK_E, SC_E)).ok();
                     ob_e = false;
                 }
                 if ms >= 950 && ob_w {
-                    let _ = g.release_key(VK_W, SC_W);
+                    let _ = (g.release_key(VK_W, SC_W)).ok();
                     ob_w = false;
                 }
             },
@@ -2237,26 +2237,26 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         let wb_roll_trace =
             record_closed_loop_trace(&sess, &wb_cands, open_spot, 1350, |ms, g| {
                 if !d1_sh {
-                    let _ = g.press_key(VK_SHIFT, SC_LSHIFT);
+                    let _ = (g.press_key(VK_SHIFT, SC_LSHIFT)).ok();
                     d1_sh = true;
                 }
                 if ms >= 80 && d1_sh {
-                    let _ = g.release_key(VK_SHIFT, SC_LSHIFT);
-                    let _ = g.press_key(VK_W, SC_W);
+                    let _ = (g.release_key(VK_SHIFT, SC_LSHIFT)).ok();
+                    let _ = (g.press_key(VK_W, SC_W)).ok();
                     d1_sh = false;
                     d1_w = true;
                 }
                 if ms >= 880 && d1_w {
-                    let _ = g.release_key(VK_W, SC_W);
+                    let _ = (g.release_key(VK_W, SC_W)).ok();
                     d1_w = false;
                 }
             })?;
         // Toggle back out of Ball form
         {
             let mut guard = WindowInputGuard::new(pid);
-            let _ = guard.press_key(VK_SHIFT, SC_LSHIFT);
+            let _ = (guard.press_key(VK_SHIFT, SC_LSHIFT)).ok();
             std::thread::sleep(Duration::from_millis(80));
-            let _ = guard.release_key(VK_SHIFT, SC_LSHIFT);
+            let _ = (guard.release_key(VK_SHIFT, SC_LSHIFT)).ok();
         }
         std::thread::sleep(Duration::from_millis(250));
 
@@ -2268,24 +2268,24 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         let wb_grapple_trace =
             record_closed_loop_trace(&sess, &wb_cands, t5_anchor, 1350, |ms, g| {
                 if !d2_sh {
-                    let _ = g.press_key(VK_SHIFT, SC_LSHIFT);
+                    let _ = (g.press_key(VK_SHIFT, SC_LSHIFT)).ok();
                     d2_sh = true;
                 }
                 if ms >= 80 && d2_sh {
-                    let _ = g.release_key(VK_SHIFT, SC_LSHIFT);
-                    let _ = g.press_key(VK_W, SC_W);
-                    let _ = g.press_mouse(true);
+                    let _ = (g.release_key(VK_SHIFT, SC_LSHIFT)).ok();
+                    let _ = (g.press_key(VK_W, SC_W)).ok();
+                    let _ = (g.press_mouse(true)).ok();
                     d2_sh = false;
                     d2_w = true;
                     d2_rmb = true;
                 }
                 if ms >= 880 {
                     if d2_rmb {
-                        let _ = g.release_mouse(true);
+                        let _ = (g.release_mouse(true)).ok();
                         d2_rmb = false;
                     }
                     if d2_w {
-                        let _ = g.release_key(VK_W, SC_W);
+                        let _ = (g.release_key(VK_W, SC_W)).ok();
                         d2_w = false;
                     }
                 }
@@ -2293,9 +2293,9 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         // Toggle back out of Ball form before separation & open-loop
         {
             let mut guard = WindowInputGuard::new(pid);
-            let _ = guard.press_key(VK_SHIFT, SC_LSHIFT);
+            let _ = (guard.press_key(VK_SHIFT, SC_LSHIFT)).ok();
             std::thread::sleep(Duration::from_millis(80));
-            let _ = guard.release_key(VK_SHIFT, SC_LSHIFT);
+            let _ = (guard.release_key(VK_SHIFT, SC_LSHIFT)).ok();
         }
         std::thread::sleep(Duration::from_millis(250));
 
@@ -2327,17 +2327,17 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
         let (bliz_wb_end_xz, bliz_wb_max_xz, bliz_wb_dy) =
             run_open_loop_window(&sess, wb_roll_summary.best_addr, open_spot, 950, |ms, g| {
                 if !owb_sh {
-                    let _ = g.press_key(VK_SHIFT, SC_LSHIFT);
+                    let _ = (g.press_key(VK_SHIFT, SC_LSHIFT)).ok();
                     owb_sh = true;
                 }
                 if ms >= 80 && owb_sh {
-                    let _ = g.release_key(VK_SHIFT, SC_LSHIFT);
-                    let _ = g.press_key(VK_W, SC_W);
+                    let _ = (g.release_key(VK_SHIFT, SC_LSHIFT)).ok();
+                    let _ = (g.press_key(VK_W, SC_W)).ok();
                     owb_sh = false;
                     owb_w = true;
                 }
                 if ms >= 880 && owb_w {
-                    let _ = g.release_key(VK_W, SC_W);
+                    let _ = (g.release_key(VK_W, SC_W)).ok();
                     owb_w = false;
                 }
             })?;
@@ -2358,7 +2358,7 @@ pub fn run_p5_active_prediction_and_kb_arbitration() -> Result<PathBuf, String> 
     let out_dir = std::env::var_os("ORPHEUS_CONFORMANCE_REPORT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("orpheus-conformance"));
-    let _ = fs::create_dir_all(&out_dir);
+    let _ = (fs::create_dir_all(&out_dir)).ok();
     let out_path = out_dir.join("CONFORMANCE_STAGE_D_P5_REPORT.md");
     let g3_dirs_str = g3_dir_ys
         .iter()

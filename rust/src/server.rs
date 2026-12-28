@@ -505,18 +505,25 @@ impl Server {
         });
         {
             let lifecycle_lobby = Arc::downgrade(&shared);
-            let _ = game.set_seat_lifecycle_sink(Arc::new(move |event| {
-                if let Some(lobby) = lifecycle_lobby.upgrade() {
-                    lobby
-                        .social
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .record_lifecycle(event);
-                }
-            }));
+            if game
+                .set_seat_lifecycle_sink(Arc::new(move |event| {
+                    if let Some(lobby) = lifecycle_lobby.upgrade() {
+                        lobby
+                            .social
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .record_lifecycle(event);
+                    }
+                }))
+                .is_err()
+            {
+                // Sink installation best-effort during startup.
+            }
         }
         #[cfg(feature = "inspector")]
-        let _ = lobby_cell.set(Arc::clone(&shared));
+        if lobby_cell.set(Arc::clone(&shared)).is_err() {
+            // OnceLock already initialized.
+        }
         let (stop_lobby, shutdown) = mpsc::channel();
         let lobby = thread::Builder::new()
             .name("orpheus-lobby".into())

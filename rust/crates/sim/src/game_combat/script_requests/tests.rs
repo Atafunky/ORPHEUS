@@ -845,7 +845,7 @@ fn vo_fall_01_boundary_death_emits_scream_to_victim_and_attacker_with_env_credit
             "heroes": { "0x02E0000000000029": "0x07A0000000000054" },
             "sets": {
                 "0x07A0000000000054": {
-                    "0x0EE000000000074E": ["0x0760000000003001"]
+                    format!("0x{:016X}", STIMULUS_FALL_SCREAM): ["0x0760000000003001"]
                 }
             }
         }))

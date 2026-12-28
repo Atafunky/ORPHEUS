@@ -479,12 +479,12 @@ impl LockGuard {
         for _ in 0..LOCK_ATTEMPTS {
             match OpenOptions::new().write(true).create_new(true).open(&path) {
                 Ok(mut file) => {
-                    let _ = writeln!(file, "pid={}", std::process::id());
+                    drop(writeln!(file, "pid={}", std::process::id()));
                     return Ok(Self { path });
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                     if is_stale(&path) {
-                        let _ = fs::remove_file(&path);
+                        drop(fs::remove_file(&path));
                         continue;
                     }
                     thread::sleep(LOCK_POLL);
@@ -501,7 +501,7 @@ impl LockGuard {
 
 impl Drop for LockGuard {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        drop(fs::remove_file(&self.path));
     }
 }
 

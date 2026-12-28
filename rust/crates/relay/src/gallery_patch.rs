@@ -180,11 +180,9 @@ pub fn format_hex_prefix(label: &str, seq: i32, bytes: Option<&[u8]>) -> String 
         return format!("  {label}#{seq} hex: <unavailable>");
     };
     let capped = &slice[..slice.len().min(HEX_LOG_PREFIX_CAP)];
-    let mut out = String::with_capacity(32 + capped.len() * 3);
-    use std::fmt::Write as _;
-    let _ = write!(out, "  {label}#{seq} hex[{}]:", capped.len());
+    let mut out = format!("  {label}#{seq} hex[{}]:", capped.len());
     for byte in capped {
-        let _ = write!(out, " {byte:02X}");
+        out.push_str(&format!(" {byte:02X}"));
     }
     out
 }

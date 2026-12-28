@@ -237,8 +237,9 @@ static RELAYS: Mutex<RelayTable> = Mutex::new(RelayTable::new());
 fn log_line(msg: &str) {
     if let Ok(mut guard) = LOG_FILE.lock() {
         if let Some(file) = guard.as_mut() {
-            let _ = writeln!(file, "[wfd] {msg}");
-            let _ = file.flush();
+            if writeln!(file, "[wfd] {msg}").is_ok() {
+                drop(file.flush());
+            }
         }
     }
     let mut debug = String::with_capacity(msg.len() + 8);
@@ -1262,19 +1263,20 @@ unsafe extern "system" fn worker(_param: *mut c_void) -> u32 {
         let full = String::from_utf16_lossy(&path_buf[..path_len as usize]);
         if let Some(parent) = PathBuf::from(full).parent() {
             let log_dir = parent.join("log");
-            let _ = fs::create_dir_all(&log_dir);
             let file_name = if port == DEFAULT_RELAY_PORT {
                 "wfd.log".to_owned()
             } else {
                 format!("wfd-{port}.log")
             };
-            if let Ok(file) = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(log_dir.join(file_name))
-            {
-                if let Ok(mut guard) = LOG_FILE.lock() {
-                    *guard = Some(file);
+            if fs::create_dir_all(&log_dir).is_ok() {
+                if let Ok(file) = OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(log_dir.join(file_name))
+                {
+                    if let Ok(mut guard) = LOG_FILE.lock() {
+                        *guard = Some(file);
+                    }
                 }
             }
         }

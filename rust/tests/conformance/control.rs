@@ -20,9 +20,9 @@ pub fn http_json_request(
 ) -> Result<(u16, String), String> {
     let mut stream = TcpStream::connect_timeout(&addr.into(), Duration::from_secs(5))
         .map_err(|e| format!("http connect {addr}{path}: {e}"))?;
-    let _ = stream.set_nodelay(true);
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    let _ = (stream.set_nodelay(true)).ok();
+    let _ = (stream.set_read_timeout(Some(Duration::from_secs(10)))).ok();
+    let _ = (stream.set_write_timeout(Some(Duration::from_secs(5)))).ok();
 
     let body_str = body.unwrap_or("");
     let req = if body.is_some() {

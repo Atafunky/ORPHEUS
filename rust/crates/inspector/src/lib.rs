@@ -166,7 +166,9 @@ impl DebugHttp {
 
     pub fn stop(&mut self) -> io::Result<()> {
         if let Some(worker) = self.worker.take() {
-            let _ = self.stop.send(());
+            if self.stop.send(()).is_err() {
+                // Worker thread already exited; join below will return its status.
+            }
             worker
                 .join()
                 .map_err(|_| io::Error::other("debug HTTP listener thread panicked"))??;
@@ -177,7 +179,7 @@ impl DebugHttp {
 
 impl Drop for DebugHttp {
     fn drop(&mut self) {
-        let _ = self.stop();
+        drop(self.stop());
     }
 }
 

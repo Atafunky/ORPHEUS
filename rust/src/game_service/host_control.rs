@@ -87,7 +87,9 @@ pub(super) fn apply_match_control_in_room(
             } else {
                 crate::game_debug::RoomControlCommand::Resume
             };
-            let _ = room.debug_control.apply(cmd);
+            if let Err(err) = room.debug_control.apply(cmd) {
+                notes.push(format!("time_scale_err={err}"));
+            }
         }
         let _ = clamped;
         applied += 1;
@@ -106,17 +108,23 @@ pub(super) fn apply_match_control_in_room(
             }
             "pause" => {
                 #[cfg(any(test, feature = "inspector"))]
-                let _ = room
+                if let Err(err) = room
                     .debug_control
-                    .apply(crate::game_debug::RoomControlCommand::Pause);
+                    .apply(crate::game_debug::RoomControlCommand::Pause)
+                {
+                    notes.push(format!("pause_err={err}"));
+                }
                 applied += 1;
                 notes.push("phase=pause".to_string());
             }
             "resume" => {
                 #[cfg(any(test, feature = "inspector"))]
-                let _ = room
+                if let Err(err) = room
                     .debug_control
-                    .apply(crate::game_debug::RoomControlCommand::Resume);
+                    .apply(crate::game_debug::RoomControlCommand::Resume)
+                {
+                    notes.push(format!("resume_err={err}"));
+                }
                 applied += 1;
                 notes.push("phase=resume".to_string());
             }

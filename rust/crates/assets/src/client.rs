@@ -9,7 +9,6 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
-    fmt::Write as _,
     fs,
     path::Path,
 };
@@ -568,7 +567,7 @@ fn schemas_json(extracted: &ExtractedSchemas) -> String {
             if idx > 0 {
                 out.push_str(", ");
             }
-            let _ = write!(out, "\"{crc:08X}\": {prefix}");
+            out.push_str(&format!("\"{crc:08X}\": {prefix}"));
         }
         out.push('}');
         first = false;
@@ -578,12 +577,12 @@ fn schemas_json(extracted: &ExtractedSchemas) -> String {
             out.push_str(", ");
         }
         first = false;
-        let _ = write!(out, "\"{crc:08X}\": {{");
+        out.push_str(&format!("\"{crc:08X}\": {{"));
         for (number, (id, fields)) in messages.iter().enumerate() {
             if number > 0 {
                 out.push_str(", ");
             }
-            let _ = write!(out, "\"{id}\": ");
+            out.push_str(&format!("\"{id}\": "));
             fields_json(&mut out, fields);
         }
         out.push('}');
@@ -598,11 +597,10 @@ fn fields_json(out: &mut String, fields: &[Field]) {
         if number > 0 {
             out.push_str(", ");
         }
-        let _ = write!(
-            out,
+        out.push_str(&format!(
             "{{\"type\": {}, \"off\": {}, \"size\": {}, \"count\": {}, \"array\": {}",
             field.kind, field.offset, field.size, field.count, field.array
-        );
+        ));
         if let Some(inner) = &field.fields {
             out.push_str(", \"fields\": ");
             fields_json(out, inner);
@@ -614,7 +612,7 @@ fn fields_json(out: &mut String, fields: &[Field]) {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut out, byte| {
-        let _ = write!(out, "{byte:02x}");
+        out.push_str(&format!("{byte:02x}"));
         out
     })
 }

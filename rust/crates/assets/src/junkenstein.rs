@@ -824,8 +824,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 fn hex_lower(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for &byte in bytes {
-        use std::fmt::Write as _;
-        let _ = write!(out, "{byte:02x}");
+        out.push_str(&format!("{byte:02x}"));
     }
     out
 }

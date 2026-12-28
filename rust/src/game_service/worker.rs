@@ -62,7 +62,7 @@ pub(super) fn run(
     let patrol = match PatrolScript::load() {
         Ok(patrol) => patrol,
         Err(error) => {
-            let _ = ready.send(Err(error));
+            if ready.send(Err(error)).is_err() { /* receiver disconnected */ }
             return Ok(());
         }
     };

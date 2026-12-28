@@ -319,7 +319,9 @@ impl ResidentRoom {
             }
         }
         orpheus_core::log_debug!("room", "exiting resident thread match={:016x}", self.id[0]);
-        let _ = self.tables.exited_tx.send(self.id);
+        if self.tables.exited_tx.send(self.id).is_err() {
+            // Service shut down while room thread was exiting.
+        }
     }
 
     fn world_started(&self) -> bool {
@@ -1021,7 +1023,7 @@ impl ResidentRoom {
             }
             RoomCommand::RetireMember { connection, reply } => {
                 self.retire_member(connection);
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             RoomCommand::SendHome {
                 connection,
@@ -1030,13 +1032,14 @@ impl ResidentRoom {
                 reply,
             } => {
                 self.send_home(connection, now, reason);
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             RoomCommand::CheckLoaded { connection, reply } => {
-                let _ = reply.send(self.room.member_loaded(connection));
+                if reply.send(self.room.member_loaded(connection)).is_err() { /* receiver disconnected */
+                }
             }
             RoomCommand::HasWorld { reply } => {
-                let _ = reply.send(self.room.world.is_some());
+                if reply.send(self.room.world.is_some()).is_err() { /* receiver disconnected */ }
             }
             RoomCommand::StartCustomMode { connection, reply } => {
                 let mut started = false;
@@ -1047,7 +1050,7 @@ impl ResidentRoom {
                     }
                     Ok(())
                 });
-                let _ = reply.send(started);
+                if reply.send(started).is_err() { /* receiver disconnected */ }
             }
             RoomCommand::MoveCustomSeat {
                 connection,
@@ -1068,7 +1071,7 @@ impl ResidentRoom {
                     )?;
                     Ok(())
                 });
-                let _ = reply.send(moved);
+                if reply.send(moved).is_err() { /* receiver disconnected */ }
             }
             RoomCommand::Skin {
                 connection,
@@ -1094,7 +1097,7 @@ impl ResidentRoom {
                     }
                     Ok(())
                 });
-                let _ = reply.send(());
+                if reply.send(()).is_err() { /* receiver disconnected */ }
             }
             RoomCommand::SetWorkshopProgram { program } => {
                 if let Some(world) = &mut self.room.world {
@@ -1119,11 +1122,11 @@ impl ResidentRoom {
                 } else {
                     false
                 };
-                let _ = reply.send(kicked);
+                if reply.send(kicked).is_err() { /* receiver disconnected */ }
             }
             RoomCommand::ClearBots { reply } => {
                 let cleared = super::host_control::clear_bots_in_room(&mut self.room);
-                let _ = reply.send(cleared);
+                if reply.send(cleared).is_err() { /* receiver disconnected */ }
             }
             RoomCommand::MatchControl {
                 time_scale,
@@ -1135,7 +1138,7 @@ impl ResidentRoom {
                     time_scale,
                     phase.as_deref(),
                 );
-                let _ = reply.send(outcome);
+                if reply.send(outcome).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-mods")]
             RoomCommand::SetModHost { host } => {
@@ -1181,7 +1184,7 @@ impl ResidentRoom {
                 } else {
                     Vec::new()
                 };
-                let _ = reply.send(replies);
+                if reply.send(replies).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-mods")]
             RoomCommand::DrainModChat { reply } => {
@@ -1191,7 +1194,7 @@ impl ResidentRoom {
                     .as_mut()
                     .map(|world| world.scene.simulation_mut().drain_mod_chat_replies())
                     .unwrap_or_default();
-                let _ = reply.send(replies);
+                if reply.send(replies).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "lua-debug")]
             RoomCommand::SwapPatrol {
@@ -1206,7 +1209,7 @@ impl ResidentRoom {
                 } else {
                     false
                 };
-                let _ = reply.send(swapped);
+                if reply.send(swapped).is_err() { /* receiver disconnected */ }
             }
             #[cfg(any(test, feature = "inspector"))]
             RoomCommand::DebugSnapshot {
@@ -1258,7 +1261,7 @@ impl ResidentRoom {
                         )))
                     })
                     .flatten();
-                let _ = reply.send(snapshot);
+                if reply.send(snapshot).is_err() { /* receiver disconnected */ }
             }
             #[cfg(any(test, feature = "inspector"))]
             RoomCommand::DebugControl { command, reply } => {
@@ -1275,7 +1278,7 @@ impl ResidentRoom {
                 } else {
                     self.room.debug_control.apply(command)
                 };
-                let _ = reply.send(result);
+                if reply.send(result).is_err() { /* receiver disconnected */ }
             }
             #[cfg(test)]
             RoomCommand::Inject {
@@ -1284,11 +1287,11 @@ impl ResidentRoom {
                 reply,
             } => {
                 self.room.injection = Some((stage, fault));
-                let _ = reply.send(true);
+                if reply.send(true).is_err() { /* receiver disconnected */ }
             }
             #[cfg(test)]
             RoomCommand::QueryThreadId { reply } => {
-                let _ = reply.send(thread::current().id());
+                if reply.send(thread::current().id()).is_err() { /* receiver disconnected */ }
             }
             RoomCommand::Shutdown => {
                 self.retire_all_links();

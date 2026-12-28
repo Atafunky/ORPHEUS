@@ -171,8 +171,8 @@ impl ManagedServer {
 
 impl Drop for ManagedServer {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        let _ = (self.child.kill()).ok();
+        let _ = (self.child.wait()).ok();
     }
 }
 

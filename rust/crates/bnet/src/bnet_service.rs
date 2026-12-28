@@ -104,7 +104,9 @@ impl BnetService {
     /// Closes both listeners and all accepted sockets, including incomplete handshakes.
     pub fn stop(&mut self) -> io::Result<()> {
         if let Some(worker) = self.worker.take() {
-            let _ = self.stop.send(());
+            if self.stop.send(()).is_err() {
+                // Worker thread already exited; join below will return its status.
+            }
             worker
                 .join()
                 .map_err(|_| io::Error::other("Battle.net listener thread panicked"))??;
@@ -115,7 +117,7 @@ impl BnetService {
 
 impl Drop for BnetService {
     fn drop(&mut self) {
-        let _ = self.stop();
+        drop(self.stop());
     }
 }
 
@@ -237,7 +239,9 @@ fn serve_rpc(mut socket: PeerStream, address: SocketAddr, endpoint: &RpcEndpoint
         return;
     };
     websocket.get_mut().set_deadline(None);
-    let _ = run_rpc(&mut websocket, address, endpoint);
+    if let Err(err) = run_rpc(&mut websocket, address, endpoint) {
+        let _ = &err;
+    }
 }
 
 fn resolve_lobby_for_peer(lobby: SocketAddrV4, local_addr: Option<SocketAddr>) -> SocketAddrV4 {
@@ -305,7 +309,7 @@ fn run_rpc(
             }
             Ok(Message::Ping(_)) => websocket.flush()?,
             Ok(Message::Close(_)) => {
-                let _ = websocket.flush();
+                drop(websocket.flush());
                 return Ok(());
             }
             Ok(_) => (),

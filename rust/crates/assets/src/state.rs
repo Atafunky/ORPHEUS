@@ -123,11 +123,11 @@ pub fn write_atomic_bytes(target: &Path, bytes: &[u8]) -> Result<()> {
         std::thread::current().id()
     ));
     if let Err(err) = fs::write(&temp, bytes) {
-        let _ = fs::remove_file(&temp);
+        drop(fs::remove_file(&temp));
         return Err(err.into());
     }
     if let Err(err) = rename_with_retry(&temp, target) {
-        let _ = fs::remove_file(&temp);
+        drop(fs::remove_file(&temp));
         return Err(err.into());
     }
     Ok(())

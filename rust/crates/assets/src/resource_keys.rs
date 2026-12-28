@@ -3,7 +3,6 @@
 
 use std::{
     collections::{BTreeMap, HashSet},
-    fmt::Write as _,
     path::Path,
 };
 
@@ -130,7 +129,7 @@ fn reverse_key_id(text: &str) -> Option<String> {
 
 fn hex_upper(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut out, byte| {
-        let _ = write!(out, "{byte:02X}");
+        out.push_str(&format!("{byte:02X}"));
         out
     })
 }

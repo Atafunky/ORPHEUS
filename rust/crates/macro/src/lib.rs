@@ -193,30 +193,34 @@ fn parse_repr_type(attrs: &[Attribute]) -> Option<proc_macro2::TokenStream> {
     for attr in attrs {
         if attr.path().is_ident("repr") {
             let mut found: Option<Type> = None;
-            let _ = attr.parse_nested_meta(|meta| {
-                if let Some(ident) = meta.path.get_ident() {
-                    let s = ident.to_string();
-                    if matches!(
-                        s.as_str(),
-                        "u8" | "u16"
-                            | "u32"
-                            | "u64"
-                            | "u128"
-                            | "usize"
-                            | "i8"
-                            | "i16"
-                            | "i32"
-                            | "i64"
-                            | "i128"
-                            | "isize"
-                    ) {
-                        found = Some(syn::parse_str::<Type>(&s).expect("valid integer repr"));
+            if attr
+                .parse_nested_meta(|meta| {
+                    if let Some(ident) = meta.path.get_ident() {
+                        let s = ident.to_string();
+                        if matches!(
+                            s.as_str(),
+                            "u8" | "u16"
+                                | "u32"
+                                | "u64"
+                                | "u128"
+                                | "usize"
+                                | "i8"
+                                | "i16"
+                                | "i32"
+                                | "i64"
+                                | "i128"
+                                | "isize"
+                        ) {
+                            found = Some(syn::parse_str::<Type>(&s).expect("valid integer repr"));
+                        }
                     }
+                    Ok(())
+                })
+                .is_ok()
+            {
+                if let Some(ty) = found {
+                    return Some(quote!(#ty));
                 }
-                Ok(())
-            });
-            if let Some(ty) = found {
-                return Some(quote!(#ty));
             }
         }
     }
@@ -225,20 +229,23 @@ fn parse_repr_type(attrs: &[Attribute]) -> Option<proc_macro2::TokenStream> {
     for attr in attrs {
         if attr.path().is_ident("Opcode") {
             let mut found: Option<proc_macro2::TokenStream> = None;
-            let _ = attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("repr") {
-                    let value = meta.value()?;
-                    if let Ok(lit_str) = value.parse::<LitStr>() {
-                        if let Ok(ty) = lit_str.parse::<Type>() {
+            if attr
+                .parse_nested_meta(|meta| {
+                    if meta.path.is_ident("repr") {
+                        let value = meta.value()?;
+                        if let Ok(lit_str) = value.parse::<LitStr>() {
+                            if let Ok(ty) = lit_str.parse::<Type>() {
+                                found = Some(quote!(#ty));
+                            }
+                        } else if let Ok(ty) = value.parse::<Type>() {
                             found = Some(quote!(#ty));
                         }
-                    } else if let Ok(ty) = value.parse::<Type>() {
-                        found = Some(quote!(#ty));
                     }
-                }
-                Ok(())
-            });
-            if found.is_some() {
+                    Ok(())
+                })
+                .is_ok()
+                && found.is_some()
+            {
                 return found;
             }
         }
