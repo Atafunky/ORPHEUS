@@ -46,7 +46,10 @@ fn persistent_receive_projects_sender_for_owner_and_observer() {
             .kind = StateKind::PersistentReceive { sender };
         for view in [View::Owner, View::Observer] {
             let mut projected = encoder.project(&snapshot, view).unwrap();
+            std::sync::Arc::make_mut(projected.instances.get_mut(&1).unwrap()).source_entity =
+                Some(0xa000_0101);
             projected.map_entity_references(|id| (id == 0xa000_0101).then_some(0x8000_0202));
+            assert_eq!(projected.instances[&1].source_entity, Some(0x8000_0202));
             let state = &projected.instances[&1].states[&3];
             let mode = match view {
                 View::Owner => PayloadMode::Owner {
