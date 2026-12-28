@@ -1191,6 +1191,15 @@ impl SceneAssets {
         self.actor_voice.as_ref().map(Arc::clone)
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn compile_owner_factory_for_test(
+        &self,
+        scene: &PreparedScene,
+        hero: &Hero,
+    ) -> Result<PlayerBodyFactory, SceneOwnerPreparationError> {
+        self.compile_owner_factory(scene, hero)
+    }
+
     pub(crate) fn compile_owner_factory(
         &self,
         scene: &PreparedScene,

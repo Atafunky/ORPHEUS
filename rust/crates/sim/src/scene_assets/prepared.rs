@@ -126,7 +126,7 @@ impl PreparedScene {
         Arc::clone(&self.movers)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn test_combat_rays(&self) -> Arc<CollisionScene> {
         Arc::clone(&self.combat_rays)
     }

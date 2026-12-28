@@ -315,7 +315,7 @@ pub fn verify_global_five_pools_and_anti_heal() {
     room.record_repro_input(ReproInputSample {
         tick: 12,
         entity: 0xA000_0101,
-        hero_guid: crate::roster::hero_guid("lucio"),
+        hero_guid: crate::roster::hero_guid("tracer"),
         position: [1.0, 0.0, 2.0],
         yaw: 0,
         pitch: 0,

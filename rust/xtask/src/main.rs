@@ -12,6 +12,7 @@
 //! - `cargo xtask gen-anchors`
 //! - `cargo xtask gen-v2-catalog`
 //! - `cargo xtask gen-o5-table`
+//! - `cargo xtask fuzz-spatial [--maps ...] [--heroes ...] [--out DIR]`
 
 #![forbid(unsafe_code)]
 
@@ -53,6 +54,7 @@ fn run(args: &[String]) -> Result<(), String> {
         "gen-anchors" => run_generator("anchors"),
         "gen-v2-catalog" => run_generator("v2-catalog"),
         "gen-o5-table" => run_generator("o5-table"),
+        "fuzz-spatial" => run_fuzz_spatial(&args[1..]),
         other => Err(format!("unknown xtask command '{other}'; run with --help")),
     }
 }
@@ -72,7 +74,8 @@ fn print_help() {
          \tcargo xtask test pre-merge\n\
          \tcargo xtask gen-anchors\n\
          \tcargo xtask gen-v2-catalog\n\
-         \tcargo xtask gen-o5-table"
+         \tcargo xtask gen-o5-table\n\
+         \tcargo xtask fuzz-spatial [--maps ...] [--heroes ...] [--out DIR] [--max-per-cat N] [--full]"
     );
 }
 
@@ -313,4 +316,19 @@ fn run_generator(kind: &str) -> Result<(), String> {
         }
         _ => Err(format!("unknown generator '{kind}'")),
     }
+}
+
+fn run_fuzz_spatial(extra_args: &[String]) -> Result<(), String> {
+    let root = repo_root();
+    let runtime = resolve_runtime_dir()?;
+    println!("Running headless T3a spatial fuzzer (runtime={runtime})...");
+    let mut cmd_args = vec!["run", "--release", "--example", "fuzz_spatial", "--"];
+    for a in extra_args {
+        cmd_args.push(a.as_str());
+    }
+    cargo_cmd(
+        &root,
+        &cmd_args,
+        &[("ORPHEUS_RUNTIME_DIR", runtime.as_str())],
+    )
 }
