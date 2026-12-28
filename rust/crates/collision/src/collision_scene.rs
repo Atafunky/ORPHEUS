@@ -4,7 +4,7 @@
 //! triangulation and placement math from `ow174/game/props.py`. Movement
 //! contacts have their own f32 representation and solver.
 
-use std::collections::{BTreeSet, HashMap, HashSet, hash_map::Entry};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry};
 use std::error::Error;
 use std::fmt;
 use std::sync::{
@@ -109,11 +109,24 @@ impl RoundProp {
 pub struct BreakableState {
     any_broken: AtomicBool,
     broken: RwLock<HashSet<usize>>,
+    /// Placements whose breakage the client can be told about. `None` allows all.
+    replicated: Option<HashSet<usize>>,
 }
 
 impl BreakableState {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Keep every placement without an authored fracture zone whole. The client
+    /// learns about breakage only through the fracture mask, so breaking such a
+    /// placement would remove it on the server alone.
+    pub fn with_zones(zones: &BTreeMap<u32, (u16, u8)>) -> Self {
+        let zoned = zones.iter().filter(|(_, (_, count))| *count != 0);
+        Self {
+            replicated: Some(zoned.map(|(&placement, _)| placement as usize).collect()),
+            ..Self::default()
+        }
     }
 
     pub fn is_broken(&self, placement: usize) -> bool {
@@ -127,6 +140,9 @@ impl BreakableState {
     }
 
     pub fn mark_broken(&self, placement: usize) -> bool {
+        if (self.replicated.as_ref()).is_some_and(|zones| !zones.contains(&placement)) {
+            return false;
+        }
         let mut guard = self.broken.write().expect("breakable state lock");
         let inserted = guard.insert(placement);
         if inserted {

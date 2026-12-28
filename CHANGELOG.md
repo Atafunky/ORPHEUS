@@ -33,6 +33,10 @@ This log records tested changes and their acceptance status. Entries are grouped
   (destroyed, triggered); the lifecycle was accepted on the original
   104319 client.
 
+### Bug Fixes
+
+- Keep breakable map props whole when they have no authored fracture zone. The client is never told that such a prop broke, so the Practice Range railings vanished on the server alone and bounced a player who stood on one.
+
 ## v0.2.4 (2026-12-26)
 
 ### Bug Fixes / 问题修复
