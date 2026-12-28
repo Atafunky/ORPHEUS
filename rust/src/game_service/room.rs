@@ -451,13 +451,26 @@ impl From<WorkerError> for io::Error {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(not(any(test, feature = "inspector")), allow(dead_code))]
 pub(super) struct FaultRecord {
     pub(super) id: MatchId,
     pub(super) stage: RoomStage,
     pub(super) connection: Option<u32>,
     pub(super) tick: u32,
     pub(super) reason: &'static str,
+}
+
+impl FaultRecord {
+    pub(super) fn summary(&self) -> String {
+        format!(
+            "room {:016X}{:016X} stage={} tick={} connection={:?} reason={}",
+            self.id[0],
+            self.id[1],
+            self.stage.name(),
+            self.tick,
+            self.connection,
+            self.reason
+        )
+    }
 }
 
 impl RoomError {

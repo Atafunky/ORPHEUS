@@ -357,13 +357,12 @@ pub(crate) fn damage_mine_ecs(
     if !hostile_admission(world, wire, source, source_team, free_for_all, death.frame) {
         log_debug!(
             "mine",
-            "splash passed the mine: hostile admission denied  (owner source, same team, or not yet armed) actor={} source={source} frame={} ready={} owner={} team={} source_team={} free_for_all={free_for_all}",
+            "splash passed the mine: hostile admission denied  (owner source, same team, or not yet armed) actor={} source={source} frame={} ready={} owner={} team={} source_team={source_team:?} free_for_all={free_for_all}",
             wire,
             death.frame,
             mine.ready,
             mine.owner,
-            mine.team,
-            source_team.unwrap_or(255)
+            mine.team
         );
         return 0.0;
     }

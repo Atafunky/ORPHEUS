@@ -12,30 +12,36 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(OpcodeEnum)]
 #[repr(u32)]
-#[allow(dead_code)]
 pub enum Crcode {
     ChatOut = 0x28a2_a1cd,
     SocialOut = 0x75d3_2ae2,
-    Profiles = 0xd555_0262,
     RankedOut = 0x17cc_bfb2,
-    Ranked = 0x2372_a2e8,
     GalleryOut = 0xb688_70b8,
     ProgressionOut = 0x7f4f_46cb,
     NameQuery = 0x46dc_9706,
     Owl = 0xeb45_ad29,
     CustomGameBrowser = 0x783e_e77a,
-    CustomGames = 0x2128_6b49,
     Game = 0xa6e5_3896,
     MatchLobbyOut = 0x8887_16d3,
-    MatchLobby = 0x1cfb_43cd,
     MatchMake = 0x1c6e_c712,
-    Queue = 0xb4f8_bc62,
     OutConnect = 0x3c7e_3468,
     FriendsOut = 0xa287_df29,
     PartyOut = 0xb2ff_5a5e,
     GroupFinder = 0x9529_f0ed,
     LeaderboardOut = 0x1f8a_43dd,
     StoreQuery = 0x5217_e4cd,
+}
+
+#[cfg(debug_assertions)]
+const fn extra_crcode_name(crc: u32) -> Option<&'static str> {
+    match crc {
+        0xd555_0262 => Some("Profiles"),
+        0x2372_a2e8 => Some("Ranked"),
+        0x2128_6b49 => Some("CustomGames"),
+        0x1cfb_43cd => Some("MatchLobby"),
+        0xb4f8_bc62 => Some("Queue"),
+        _ => None,
+    }
 }
 #[repr(u64)]
 #[derive(OpcodeEnum, Eq, Hash, PartialEq, Copy, Clone)]
@@ -278,7 +284,7 @@ pub fn dump_lobby_message_with((crc, id, fields): &LobbyMessage, options: DumpOp
             let name = Opcode::get_name(opc.value()).unwrap_or("Unknown");
             println!("=== [#{seq}] | {name:^25} | Fields={} ===", fields.len());
         } else {
-            match Crcode::get_name(*crc) {
+            match Crcode::get_name(*crc).or_else(|| extra_crcode_name(*crc)) {
                 Some(name) => println!(
                     "=== [#{seq}] | CRC={name} | ID={id} | Fields={} ===",
                     fields.len()

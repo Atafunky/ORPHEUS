@@ -1748,6 +1748,59 @@ fn conformance_tests_have_no_smoke_only_downgrades_or_dev_paths() {
                 }
             }
         }
+        if rel.starts_with("rust/tests/conformance/") {
+            for needle in [
+                ".probe_ability_trace(",
+                ".probe_ability_trace_zero_pause(",
+                ".probe_ability_trace_zero_pause_export(",
+            ] {
+                let mut offset = 0usize;
+                while let Some(pos) = content[offset..].find(needle) {
+                    let call_start = offset + pos + needle.len();
+                    let mut depth = 1usize;
+                    let mut arg_start = call_start;
+                    let mut args = Vec::new();
+                    let bytes = content.as_bytes();
+                    let mut i = call_start;
+                    while i < bytes.len() && depth > 0 {
+                        match bytes[i] {
+                            b'(' | b'[' | b'{' => depth += 1,
+                            b')' | b']' | b'}' => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    args.push(content[arg_start..i].trim());
+                                    break;
+                                }
+                            }
+                            b',' if depth == 1 => {
+                                args.push(content[arg_start..i].trim());
+                                arg_start = i + 1;
+                            }
+                            _ => {}
+                        }
+                        i += 1;
+                    }
+                    if args.len() >= 7 {
+                        let line_no = content[..offset + pos].matches('\n').count() + 1;
+                        if let Ok(mean) = args[5].replace('_', "").parse::<f64>() {
+                            if mean > 20.0 {
+                                violations.push(format!(
+                                    "{rel}:{line_no}: relaxed O4 max_mean_cm={mean} (>20.0)"
+                                ));
+                            }
+                        }
+                        if let Ok(max_cm) = args[6].replace('_', "").parse::<f64>() {
+                            if max_cm > 50.0 {
+                                violations.push(format!(
+                                    "{rel}:{line_no}: relaxed O4 max_max_cm={max_cm} (>50.0)"
+                                ));
+                            }
+                        }
+                    }
+                    offset = call_start;
+                }
+            }
+        }
     }
     violations.sort();
     assert!(
@@ -1791,5 +1844,83 @@ fn let_underscore_must_use_enabled_across_all_21_crates() {
         manifests.len() >= 21,
         "Expected at least 21 Cargo.toml manifests (root + 20 crates), got {}",
         manifests.len()
+    );
+}
+
+#[test]
+fn zero_production_allow_dead_code_across_workspace() {
+    let root = repo_root();
+    let mut violations = Vec::new();
+    for src_dir in all_workspace_src_dirs(root) {
+        let mut files = Vec::new();
+        collect_files_with_ext(&src_dir, "rs", &mut files);
+        for path in files {
+            let Ok(content) = fs::read_to_string(&path) else {
+                continue;
+            };
+            if is_test_source(&path, &content) {
+                continue;
+            }
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            for (line_no, _, code) in production_code_lines(&content) {
+                if (code.contains("allow(") && code.contains("dead_code"))
+                    && !code.contains("cfg_attr(test")
+                    && !code.contains("cfg(test)")
+                {
+                    violations.push(format!(
+                        "{rel}:{line_no}: forbidden production allow(dead_code)"
+                    ));
+                }
+            }
+        }
+    }
+    violations.sort();
+    assert!(
+        violations.is_empty(),
+        "Production allow(dead_code) is forbidden across all 21 crates:\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn zero_production_eprintln_in_sim_and_game_service() {
+    let root = repo_root();
+    let mut violations = Vec::new();
+    for dir in [
+        root.join("rust/crates/sim/src"),
+        root.join("rust/src/game_service"),
+    ] {
+        let mut files = Vec::new();
+        collect_files_with_ext(&dir, "rs", &mut files);
+        for path in files {
+            let Ok(content) = fs::read_to_string(&path) else {
+                continue;
+            };
+            if is_test_source(&path, &content) {
+                continue;
+            }
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            for (line_no, _, code) in production_code_lines(&content) {
+                if code.contains("eprintln!(") {
+                    violations.push(format!(
+                        "{rel}:{line_no}: forbidden production eprintln! (use orpheus_core::log_*)"
+                    ));
+                }
+            }
+        }
+    }
+    violations.sort();
+    assert!(
+        violations.is_empty(),
+        "Production eprintln! is forbidden in sim and game_service:\n{}",
+        violations.join("\n")
     );
 }

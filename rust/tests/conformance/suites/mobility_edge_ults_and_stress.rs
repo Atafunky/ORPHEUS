@@ -347,8 +347,8 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             None,
             2_500,
             0.0,
-            35.0,
-            120.0,
+            20.0,
+            50.0,
             move |elapsed_ms, input| {
                 if (400..540).contains(&elapsed_ms) && !down {
                     let _ = (input.press_key(vk, sc)).ok();

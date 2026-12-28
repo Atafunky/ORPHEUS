@@ -480,6 +480,10 @@ impl L3SoloSession {
         export: Option<GoldenExportSpec>,
         mut on_ms: impl FnMut(u64, &mut WindowInputGuard),
     ) -> L3Result {
+        assert!(
+            max_mean_cm <= 20.0 && max_max_cm <= 50.0,
+            "L3 O4 threshold must stay within <=20.0cm mean / <=50.0cm max, got mean={max_mean_cm} max={max_max_cm}"
+        );
         let prep = if zero_pause {
             self.ensure_hero_feet(hero_guid, true)
         } else {
@@ -2077,8 +2081,8 @@ pub fn run_batch1_l3_map(
                             None,
                             1300,
                             2.0,
-                            30.0,
-                            100.0,
+                            20.0,
+                            50.0,
                             |ms, g| {
                                 tap_key_once(g, ms, 0, 700, VK_W, SC_W, &mut w_dn);
                                 tap_key_once(g, ms, 120, 240, VK_E, SC_E, &mut e_dn);
@@ -2096,8 +2100,8 @@ pub fn run_batch1_l3_map(
                             None,
                             1400,
                             2.5,
-                            35.0,
-                            120.0,
+                            20.0,
+                            50.0,
                             |ms, g| {
                                 hold_mouse_once(g, ms, 80, 620, true, &mut r_dn);
                             },
@@ -2116,8 +2120,8 @@ pub fn run_batch1_l3_map(
                             None,
                             1600,
                             4.0,
-                            35.0,
-                            120.0,
+                            20.0,
+                            50.0,
                             |ms, g| {
                                 tap_key_once(g, ms, 60, 180, VK_SHIFT, SC_LSHIFT, &mut s_dn);
                                 tap_key_once(g, ms, 300, 750, VK_A, SC_A, &mut a_dn);
@@ -2137,8 +2141,8 @@ pub fn run_batch1_l3_map(
                             None,
                             1150,
                             1.5,
-                            25.0,
-                            80.0,
+                            20.0,
+                            50.0,
                             |ms, g| {
                                 hold_mouse_once(g, ms, 80, 260, false, &mut l_dn);
                                 tap_key_once(g, ms, 350, 980, VK_W, SC_W, &mut w_dn);
@@ -2158,8 +2162,8 @@ pub fn run_batch1_l3_map(
                             None,
                             1400,
                             1.5,
-                            35.0,
-                            120.0,
+                            20.0,
+                            50.0,
                             |ms, g| {
                                 tap_key_once(g, ms, 0, 600, VK_W, SC_W, &mut w_dn);
                                 tap_key_once(g, ms, 80, 200, VK_SHIFT, SC_LSHIFT, &mut s_dn);
@@ -2179,8 +2183,8 @@ pub fn run_batch1_l3_map(
                             None,
                             1150,
                             1.5,
-                            25.0,
-                            80.0,
+                            20.0,
+                            50.0,
                             |ms, g| {
                                 tap_key_once(g, ms, 100, 240, VK_E, SC_E, &mut e_dn);
                                 tap_key_once(g, ms, 450, 950, VK_W, SC_W, &mut w_dn);
@@ -2388,8 +2392,8 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
                         None,
                         1200,
                         1.0,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 100, 240, VK_E, SC_E, &mut e_dn);
                             tap_key_once(g, ms, 600, 1050, VK_W, SC_W, &mut w_dn);
@@ -2548,8 +2552,8 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
                         None,
                         1200,
                         1.0,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             hold_mouse_once(g, ms, 80, 520, true, &mut r_dn);
                             tap_key_once(g, ms, 600, 1050, VK_W, SC_W, &mut w_dn);
@@ -2568,8 +2572,8 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
                         None,
                         1200,
                         1.0,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 80, 220, VK_E, SC_E, &mut e_dn);
                             tap_key_once(g, ms, 600, 1050, VK_W, SC_W, &mut w_dn);
@@ -2657,8 +2661,8 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         None,
                         1250,
                         1.0,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 80, 200, VK_SHIFT, SC_LSHIFT, &mut s_dn);
                             tap_key_once(g, ms, 420, 560, VK_E, SC_E, &mut e_dn);
@@ -2679,8 +2683,8 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         None,
                         1400,
                         1.0,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             hold_mouse_once(g, ms, 80, 480, false, &mut l_dn);
                             tap_key_once(g, ms, 600, 950, VK_W, SC_W, &mut w_dn);
@@ -2701,8 +2705,8 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         None,
                         1300,
                         1.0,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 80, 200, VK_SHIFT, SC_LSHIFT, &mut s_dn);
                             tap_key_once(g, ms, 420, 560, VK_E, SC_E, &mut e_dn);
@@ -2723,8 +2727,8 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         None,
                         1300,
                         1.0,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 80, 200, VK_SHIFT, SC_LSHIFT, &mut s_dn);
                             tap_key_once(g, ms, 460, 580, VK_E, SC_E, &mut e_dn);
@@ -2744,8 +2748,8 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         None,
                         1250,
                         1.0,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 100, 240, VK_E, SC_E, &mut e_dn);
                             tap_key_once(g, ms, 600, 1050, VK_W, SC_W, &mut w_dn);
@@ -2764,8 +2768,8 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         None,
                         1300,
                         2.5,
-                        35.0,
-                        120.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 0, 750, VK_W, SC_W, &mut w_dn);
                             tap_key_once(g, ms, 100, 240, VK_SHIFT, SC_LSHIFT, &mut s_dn);
@@ -2784,8 +2788,8 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         None,
                         1300,
                         2.0,
-                        35.0,
-                        120.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 0, 750, VK_W, SC_W, &mut w_dn);
                             tap_key_once(g, ms, 100, 240, VK_SHIFT, SC_LSHIFT, &mut s_dn);
@@ -2802,8 +2806,8 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                     Some(100.0),
                     700,
                     5.0,
-                    35.0,
-                    120.0,
+                    20.0,
+                    50.0,
                     |ms, g| {
                         tap_key_once(g, ms, 0, 500, VK_W, SC_W, &mut w_dn);
                         tap_key_once(g, ms, 120, 220, VK_SHIFT, SC_LSHIFT, &mut s_dn);
@@ -2817,8 +2821,8 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                     Some(100.0),
                     1400,
                     0.0,
-                    35.0,
-                    120.0,
+                    20.0,
+                    50.0,
                     |ms, g| {
                         tap_key_once(g, ms, 0, 450, VK_W, SC_W, &mut w_dn2);
                         tap_key_once(g, ms, 550, 670, VK_E, SC_E, &mut e_dn);
@@ -2918,8 +2922,8 @@ pub fn run_summons_forms_and_amps_l3_map(
                         Some(100.0),
                         1200,
                         1.5,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         GoldenExportSpec {
                             case_id: "B4-TORB-KIT-01",
                             hero: "torbjorn",
@@ -2943,8 +2947,8 @@ pub fn run_summons_forms_and_amps_l3_map(
                         Some(100.0),
                         1100,
                         4.0,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 0, 800, VK_W, SC_W, &mut w_dn);
                             tap_key_once(g, ms, 100, 220, VK_SHIFT, SC_LSHIFT, &mut s_dn);
@@ -2961,8 +2965,8 @@ pub fn run_summons_forms_and_amps_l3_map(
                         Some(100.0),
                         1100,
                         1.5,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 0, 700, VK_W, SC_W, &mut w_dn);
                             tap_key_once(g, ms, 150, 260, VK_E, SC_E, &mut e_dn);
@@ -2979,8 +2983,8 @@ pub fn run_summons_forms_and_amps_l3_map(
                         Some(100.0),
                         1200,
                         1.5,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         GoldenExportSpec {
                             case_id: "B4-MERCY-KIT-01",
                             hero: "mercy",
@@ -3004,8 +3008,8 @@ pub fn run_summons_forms_and_amps_l3_map(
                         Some(100.0),
                         1200,
                         1.5,
-                        30.0,
-                        100.0,
+                        20.0,
+                        50.0,
                         |ms, g| {
                             tap_key_once(g, ms, 0, 700, VK_W, SC_W, &mut w_dn);
                             tap_key_once(g, ms, 120, 220, VK_E, SC_E, &mut e_dn);

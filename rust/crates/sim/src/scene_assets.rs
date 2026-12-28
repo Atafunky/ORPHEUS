@@ -1090,7 +1090,8 @@ impl SceneAssets {
         let expanded = match load_combat_geometry(&path, map, identifiers) {
             Ok(expanded) => expanded,
             Err(error) => {
-                eprintln!(
+                orpheus_core::log_warn!(
+                    "scene_assets",
                     "{} expanded combat geometry unavailable: {error}; using movement geometry",
                     map.name
                 );

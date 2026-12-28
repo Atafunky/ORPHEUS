@@ -380,20 +380,14 @@ impl ResidentRoom {
         // Atomically revoke all links & routes BEFORE publishing the fault record,
         // guaranteeing retired_seats_absent & retired_link_rejects with zero race.
         self.retire_all_links();
+        let summary = record.summary();
         if let Ok(mut faults) = self.tables.recent_faults.lock() {
             if faults.len() == MAX_RECENT_FAULTS {
                 faults.pop_front();
             }
             faults.push_back(record);
         }
-        orpheus_core::log_warn!(
-            "game_service",
-            "game room {:016X}{:016X} retired after {} fault at tick {}: {error}",
-            self.id[0],
-            self.id[1],
-            stage.name(),
-            self.clock.frame()
-        );
+        orpheus_core::log_warn!("game_service", "game {summary} retired: {error}");
         self.alive = false;
     }
 

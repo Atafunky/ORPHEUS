@@ -99,7 +99,10 @@ impl State {
             }
         }
         if received.closed {
-            eprintln!("game peer {connection:08X} closed by client");
+            orpheus_core::log_info!(
+                "game_service",
+                "game peer {connection:08X} closed by client"
+            );
             return self.retire(connection);
         }
         if received.payload.is_some() && !had_control {
@@ -219,7 +222,10 @@ impl State {
             return Ok(());
         };
         if self.links.begin_leaving(connection, now) {
-            eprintln!("game peer {connection:08X} sent home: {reason}");
+            orpheus_core::log_info!(
+                "game_service",
+                "game peer {connection:08X} sent home: {reason}"
+            );
             let schemas = Arc::clone(&self.schemas);
             self.room_work(id, RoomStage::Loading, Some(connection), |room| {
                 room.with_peer(connection, |_, peer, _| {
@@ -229,15 +235,6 @@ impl State {
             })?;
         }
         Ok(())
-    }
-
-    #[allow(dead_code)]
-    pub(in super::super::super) fn world_started(&self) -> bool {
-        self.rooms
-            .values()
-            .flat_map(|room| room.members.values())
-            .filter_map(|member| member.peer.as_ref())
-            .any(|peer| peer.world.world_started())
     }
 
     pub(in super::super::super) fn tick(
@@ -302,7 +299,10 @@ impl State {
                 continue; // An earlier fault in this sweep retired the whole room.
             }
             if !force {
-                eprintln!("game peer {connection:08X} expired: {reason:?}");
+                orpheus_core::log_info!(
+                    "game_service",
+                    "game peer {connection:08X} expired: {reason:?}"
+                );
             }
             self.retire(connection)?;
         }
@@ -529,7 +529,8 @@ impl State {
                             // preparation errors keep the existing peer leave policy.
                             match error {
                                 RoomError::Operation(error) => {
-                                    eprintln!(
+                                    orpheus_core::log_warn!(
+                                        "game_service",
                                         "Game loading for connection {connection} stopped: {error}"
                                     );
                                     if let Some(world) = &mut room.world {
