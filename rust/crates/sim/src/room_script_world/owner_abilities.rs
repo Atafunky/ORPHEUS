@@ -142,6 +142,7 @@ impl RoomScriptWorld<'_> {
         } else {
             8.0
         };
+        frame.break_in_sphere(origin, radius);
         let my_team = u8::try_from((sub.body_filter >> 23) & 31)
             .ok()
             .filter(|&bits| bits > 0)

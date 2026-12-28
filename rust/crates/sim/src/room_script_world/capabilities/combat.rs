@@ -238,6 +238,10 @@ impl WorldCombat for RoomScriptWorld<'_> {
         self.ecs_combat_targets(site, config)
     }
 
+    fn modify_health(&mut self, _site: Site, _elapsed_ms: u64) -> bool {
+        false
+    }
+
     fn ground_wave_targets(&self, site: Site, wave: &GroundWave, reach: f64) -> Option<Vec<u32>> {
         self.ecs_ground_wave_targets(site, wave, reach)
     }

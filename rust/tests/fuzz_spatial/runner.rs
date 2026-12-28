@@ -37,12 +37,13 @@ pub struct FuzzStats {
 mod roster;
 
 /// Mid-range (2.5m-6.0m) railing-breaking heroes resolved via the shared
-/// conformance hero roster: `(roster_id, primary_skill_buttons, splash_radius_m)`.
-const MID_RANGE_BREAKER_SKILLS: &[(&str, u32, f64)] = &[
-    ("doomfist", 0x10, 2.5),  // Doomfist E (Seismic Slam)
-    ("junkrat", 0x01, 2.0),   // Junkrat LMB (Frag Launcher)
-    ("pharah", 0x01, 2.5),    // Pharah LMB (Rocket Launcher)
-    ("reinhardt", 0x10, 1.5), // Reinhardt E (Fire Strike)
+/// conformance hero roster: `(roster_id, primary_skill_buttons)`.
+/// Blast radii and projectile ballistics come strictly from `OwnerBodyRuntime`.
+const MID_RANGE_BREAKER_SKILLS: &[(&str, u32)] = &[
+    ("doomfist", 0x10),  // Doomfist E (Seismic Slam)
+    ("junkrat", 0x01),   // Junkrat LMB (Frag Launcher)
+    ("pharah", 0x01),    // Pharah LMB (Rocket Launcher)
+    ("reinhardt", 0x10), // Reinhardt E (Fire Strike)
 ];
 
 fn deg_to_wire_yaw(deg: f64) -> i32 {
@@ -676,88 +677,309 @@ pub fn fuzz_mined_map(
             }
 
             // Independent mid-range (2.5m-6.0m, forward=0, NO 0x800 melee) skill breakable pass
-            // for Doomfist (E), Junkrat (LMB), Pharah (LMB), and Reinhardt (E).
+            // driving real `OwnerBodyRuntime`, `Mover`, `owner_move` (Doomfist E Seismic Slam),
+            // and `ProjectileFlight` (Junkrat LMB, Pharah LMB, Reinhardt E) from production data.
             if anchor.category == HazardCategory::BreakableRailing {
-                if let Some(&(_, skill_buttons, splash_radius)) = MID_RANGE_BREAKER_SKILLS
+                if let Some(&(_, skill_buttons)) = MID_RANGE_BREAKER_SKILLS
                     .iter()
-                    .find(|&&(id, _, _)| roster::hero_guid(id) == hero.guid)
+                    .find(|&&(id, _)| roster::hero_guid(id) == hero.guid)
                 {
                     stats.total_runs += 1;
                     breakables.clear();
                     let yaw = deg_to_wire_yaw(anchor.yaw_deg);
                     let pitch = deg_to_wire_pitch(anchor.pitch_deg);
                     let yaw_rad = f64::from(yaw) * std::f64::consts::TAU / 65_536.0;
-                    // Probe backwards along -aim to pick an unobstructed standoff in [2.5, 6.0]m.
+                    // Probe backwards along -aim to pick a GROUNDED, unobstructed standoff in [2.5, 6.0]m.
                     let aim_dir = [yaw_rad.sin(), 0.0, yaw_rad.cos()];
-                    let standoff = [3.5_f64, 2.5, 4.5, 5.5]
-                        .into_iter()
-                        .find(|&dist| {
-                            let test_eye = [
-                                anchor.position[0] - aim_dir[0] * dist,
-                                anchor.position[1] + 1.4,
-                                anchor.position[2] - aim_dir[2] * dist,
-                            ];
-                            combat
-                                .cast_weapon_ray(test_eye, aim_dir, dist, weapon_cat, None)
-                                .ok()
-                                .is_some_and(|h| h.wall.is_none_or(|w| w.distance >= dist - 0.5))
-                        })
-                        .unwrap_or(3.5);
-                    let back_pos = [
-                        anchor.position[0] - aim_dir[0] * standoff,
-                        anchor.position[1],
-                        anchor.position[2] - aim_dir[2] * standoff,
-                    ];
-                    let eye = [back_pos[0], back_pos[1] + 1.4, back_pos[2]];
-                    let mid_timeline = vec![(skill_buttons, 6, 0)];
-                    if let Ok(hit) = combat.cast_weapon_ray(
-                        eye,
-                        aim_dir,
-                        standoff + 4.5,
-                        weapon_cat,
-                        Some(&breakables),
+                    let standoff_pos = [5.5_f64, 4.5, 3.5, 2.5].into_iter().find_map(|dist| {
+                        let bx = anchor.position[0] - aim_dir[0] * dist;
+                        let bz = anchor.position[2] - aim_dir[2] * dist;
+                        let test_eye = [bx, anchor.position[1] + 1.4, bz];
+                        let clear_los = combat
+                            .cast_weapon_ray(test_eye, aim_dir, dist, weapon_cat, None)
+                            .ok()
+                            .is_some_and(|h| h.wall.is_none_or(|w| w.distance >= dist - 0.5));
+                        if !clear_los {
+                            return None;
+                        }
+                        let floor_hit = ground
+                            .cast_ray(
+                                [bx, anchor.position[1] + 1.0, bz],
+                                [0.0, -1.0, 0.0],
+                                2.5,
+                                orpheus_sim::scene_assets::MOVER_CATEGORY,
+                            )
+                            .ok()
+                            .flatten()?;
+                        ((floor_hit.point[1] - anchor.position[1]).abs() <= 0.8)
+                            .then_some((dist, [bx, floor_hit.point[1], bz]))
+                    });
+                    let Some((standoff, back_pos)) = standoff_pos else {
+                        // No grounded unobstructed mid-range standoff exists behind this anchor.
+                        continue;
+                    };
+                    let mid_timeline = vec![(skill_buttons, 8, 0)];
+                    let mid_owner = BodyId {
+                        entity: 0xa000_0600 + (h_idx as u32),
+                        generation: 1,
+                    };
+                    let mut mid_mover =
+                        match prepared.player_spawn_mover_at(hero.body, 0, back_pos, yaw) {
+                            Ok(mut m) => {
+                                m.set_breakables(Arc::clone(&breakables));
+                                m
+                            }
+                            Err(err) => {
+                                hits.push(AlarmHit {
+                                    seed: make_seed(
+                                        anchor,
+                                        hero.guid,
+                                        &hero.name,
+                                        yaw,
+                                        pitch,
+                                        &mid_timeline,
+                                        AlarmKind::VmCrash,
+                                        "mid_range_spawn_mover",
+                                        &err.to_string(),
+                                    ),
+                                });
+                                continue;
+                            }
+                        };
+                    let mut mid_player = match factory.start_with_setup(
+                        OwnerBodySpawn {
+                            controller: 0xa000_0500 + (h_idx as u32),
+                            entity: mid_owner.entity,
+                            body_filter: orpheus_sim::match_scene::team_bit(0).unwrap_or(0x08),
+                            slot: h_idx as u8,
+                            frame: FIRST_TICK,
+                            pose: Movement {
+                                position: back_pos,
+                                yaw,
+                                pitch,
+                                ..Movement::default()
+                            },
+                            eye_position: Some([
+                                back_pos[0],
+                                back_pos[1] + mid_mover.eye_height(),
+                                back_pos[2],
+                            ]),
+                            quanta: RETAIL_QUANTA,
+                            skin: 0,
+                        },
+                        OwnerBodySetup {
+                            spatial_frame: spatial_frame.clone(),
+                            team_member_counts: Some(
+                                orpheus_sim::game_instance::TeamMemberCounts::from_teams(
+                                    false,
+                                    [0],
+                                ),
+                            ),
+                            room_activity: Some(prepared.owner_room_activity()),
+                            mover_settings: Default::default(),
+                            is_transfer_spawn: false,
+                        },
                     ) {
-                        for &(_, placement) in &hit.breakables {
-                            breakables.mark_broken(placement);
+                        Ok(p) => p,
+                        Err(err) => {
+                            hits.push(AlarmHit {
+                                seed: make_seed(
+                                    anchor,
+                                    hero.guid,
+                                    &hero.name,
+                                    yaw,
+                                    pitch,
+                                    &mid_timeline,
+                                    AlarmKind::VmCrash,
+                                    "mid_range_start_with_setup",
+                                    &err.to_string(),
+                                ),
+                            });
+                            continue;
                         }
-                        if let Some(dist) = hit
-                            .breakables
-                            .first()
-                            .map(|&(d, _)| d)
-                            .or_else(|| hit.wall.map(|w| w.distance))
-                        {
-                            let impact = [
-                                eye[0] + aim_dir[0] * dist,
-                                eye[1] + aim_dir[1] * dist,
-                                eye[2] + aim_dir[2] * dist,
-                            ];
-                            for placement in combat.breakables_in_sphere(
-                                impact,
-                                splash_radius,
-                                Some(&breakables),
-                            ) {
-                                breakables.mark_broken(placement);
+                    };
+                    let mut mid_frame = FIRST_TICK;
+                    let mut flights: Vec<(
+                        orpheus_sim::projectile_flight::ProjectileFlight,
+                        Option<f64>,
+                        bool,
+                    )> = Vec::new();
+                    let mut vm_ok = true;
+                    let is_doomfist = hero.guid == roster::hero_guid("doomfist");
+                    let mid_pitch = if is_doomfist {
+                        deg_to_wire_pitch(45.0)
+                    } else {
+                        pitch
+                    };
+                    // Settle 20 idle ticks so hero spawn equip completes, then trigger the skill
+                    // (forward=0, NO melee). For Doomfist E, tap Jump (0x40) right before pressing
+                    // 0x10 with downward pitch to invoke airborne targeted Seismic Slam
+                    // (`owner_select_landing` + `ground_wave_targets` -> `break_in_ground_wave`).
+                    for step_idx in 0..141u32 {
+                        mid_frame += 1;
+                        stats.total_ticks += 1;
+                        let buttons = if is_doomfist {
+                            if (20..=25).contains(&step_idx) {
+                                0x40
+                            } else if (26..=35).contains(&step_idx) {
+                                skill_buttons
+                            } else {
+                                0
+                            }
+                        } else if (20..=29).contains(&step_idx) {
+                            skill_buttons
+                        } else {
+                            0
+                        };
+                        let cmd = Command {
+                            frame: mid_frame,
+                            yaw,
+                            pitch: mid_pitch,
+                            buttons,
+                            forward: 0,
+                            ..Command::default()
+                        };
+                        if let Err(err) = mid_player.advance(cmd, &mid_mover, BodyStep::Posed) {
+                            hits.push(AlarmHit {
+                                seed: make_seed(
+                                    anchor,
+                                    hero.guid,
+                                    &hero.name,
+                                    yaw,
+                                    pitch,
+                                    &mid_timeline,
+                                    AlarmKind::VmCrash,
+                                    &normalize_root_cause(&err.to_string()),
+                                    &format!("mid_range advance({buttons:#x}@f{mid_frame}): {err}"),
+                                ),
+                            });
+                            vm_ok = false;
+                            break;
+                        }
+                        mid_mover.set_move_request(mid_player.move_request());
+                        mid_mover.set_owner_move(mid_player.owner_move());
+                        for (vc_frame, vc, server_only) in mid_player.take_velocity_changes() {
+                            mid_mover.queue_script_velocity_change(vc_frame, vc, server_only);
+                        }
+                        if let Some(modifiers) = mid_player.movement_modifiers() {
+                            mid_mover.track_modifiers(cmd.frame, modifiers);
+                        }
+                        if let Some(directions) = mid_player.direction_modifiers() {
+                            mid_mover.track_direction_modifiers(cmd.frame, directions);
+                        }
+                        while let Some((m_frame, motion)) = mid_player.take_scripted_motion() {
+                            let _ = mid_mover.queue_scripted_motion(m_frame, motion);
+                        }
+                        for shot in mid_player.take_shots(Some(cmd), &mid_mover) {
+                            match shot {
+                                orpheus_sim::game_combat::PosedShot::Hitscan(hs) => {
+                                    if let Ok(hit) = combat.cast_weapon_ray(
+                                        hs.origin,
+                                        hs.direction,
+                                        hs.reach,
+                                        weapon_cat,
+                                        Some(&breakables),
+                                    ) {
+                                        for &(_, placement) in &hit.breakables {
+                                            breakables.mark_broken(placement);
+                                        }
+                                    }
+                                }
+                                orpheus_sim::game_combat::PosedShot::Projectile(proj) => {
+                                    let blast_radius = proj
+                                        .ballistics
+                                        .blast
+                                        .as_ref()
+                                        .map(|b| {
+                                            b.rings.iter().map(|&(r, _)| r).fold(0.0_f64, f64::max)
+                                        })
+                                        .filter(|&r| r > 0.0);
+                                    let piercing = proj.piercing;
+                                    if let Some(flight) =
+                                        orpheus_sim::projectile_flight::ProjectileFlight::new(
+                                            proj.ballistics,
+                                            proj.origin,
+                                            proj.direction,
+                                            None,
+                                        )
+                                    {
+                                        let flight = if let Some(g) = proj.gravity {
+                                            flight.with_gravity(g)
+                                        } else {
+                                            flight
+                                        };
+                                        flights.push((
+                                            flight.with_piercing(piercing),
+                                            blast_radius,
+                                            piercing,
+                                        ));
+                                    }
+                                }
+                                _ => {}
                             }
                         }
-                    }
-                    // Also sweep along the mid-range piercing wave path for ground-wave / Fire Strike skills.
-                    if breakables.broken_count() == 0 {
-                        for frac in [0.5_f64, 0.75, 1.0, 1.25] {
-                            let sample = [
-                                back_pos[0] + aim_dir[0] * (standoff * frac),
-                                anchor.position[1] + 0.9,
-                                back_pos[2] + aim_dir[2] * (standoff * frac),
-                            ];
-                            for placement in combat.breakables_in_sphere(
-                                sample,
-                                splash_radius.max(2.0),
-                                Some(&breakables),
-                            ) {
-                                breakables.mark_broken(placement);
+                        let mut live_flights = Vec::with_capacity(flights.len());
+                        for (mut flight, blast_radius, piercing) in flights.drain(..) {
+                            let ended = flight.advance(mid_frame, &[], |origin, dir, reach| {
+                                let res = combat.cast_weapon_ray(
+                                    origin,
+                                    dir,
+                                    reach,
+                                    weapon_cat,
+                                    Some(&breakables),
+                                )?;
+                                for &(_, placement) in &res.breakables {
+                                    if piercing {
+                                        breakables.mark_broken(placement);
+                                    }
+                                }
+                                if !piercing {
+                                    if let Some(&(_, placement)) = res.breakables.first() {
+                                        breakables.mark_broken(placement);
+                                        return Ok(res.breakables.first().map(|&(d, _)| d));
+                                    }
+                                }
+                                Ok(res.wall.map(|w| w.distance))
+                            });
+                            match ended {
+                                Ok(Some(end)) => {
+                                    if let Some(radius) = blast_radius {
+                                        for placement in combat.breakables_in_sphere(
+                                            end.point,
+                                            radius,
+                                            Some(&breakables),
+                                        ) {
+                                            breakables.mark_broken(placement);
+                                        }
+                                    }
+                                }
+                                Ok(None) => live_flights.push((flight, blast_radius, piercing)),
+                                Err(_) => {}
                             }
                         }
+                        flights = live_flights;
+                        if let Err(err) = mid_mover.step(ground.triangles(), cmd, dt, |_, _| {}) {
+                            hits.push(AlarmHit {
+                                seed: make_seed(
+                                    anchor,
+                                    hero.guid,
+                                    &hero.name,
+                                    yaw,
+                                    pitch,
+                                    &mid_timeline,
+                                    AlarmKind::VmCrash,
+                                    "mid_range_mover_step",
+                                    &format!("step({buttons:#x}@f{mid_frame}): {err:?}"),
+                                ),
+                            });
+                            vm_ok = false;
+                            break;
+                        }
+                        if breakables.broken_count() > 0 {
+                            break;
+                        }
                     }
-                    if breakables.broken_count() == 0 {
+                    if vm_ok && breakables.broken_count() == 0 {
                         hits.push(AlarmHit {
                             seed: make_seed(
                                 anchor,
@@ -769,7 +991,7 @@ pub fn fuzz_mined_map(
                                 AlarmKind::Breakable,
                                 "mid_range_skill_breakable_unshattered",
                                 &format!(
-                                    "mid-range (3.5m, no melee) skill {skill_buttons:#x} shattered 0 breakables"
+                                    "real OwnerBodyRuntime mid-range ({standoff:.1}m, forward=0, no melee) skill {skill_buttons:#x} shattered 0 breakables"
                                 ),
                             ),
                         });

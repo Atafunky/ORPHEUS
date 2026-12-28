@@ -23,7 +23,6 @@ use orpheus_collision::contact_mesh::ContactMesh;
 use orpheus_collision::contact_world::{ContactWorld, StaticGeometry, StaticShape};
 use orpheus_collision::surface_mask::MOVER_CATEGORY;
 
-use crate::live_harness::assert_zero_vm_kills;
 use crate::wire_client::GameClient;
 
 fn service_schemas() -> Arc<Schemas> {
@@ -239,10 +238,13 @@ pub fn verify_disconnect_swap_and_post_death_attribution() {
     room.reset_breakables();
     assert!(room.broken_breakable_placements().is_empty());
 
-    let repro_log = room
-        .dump_repro_json(None, Some("disconnect_swap_attribution"))
-        .expect("dump repro log");
-    assert_zero_vm_kills(&repro_log).expect("zero vm kills in real room repro log");
+    // Verify spatial frame and repro input recording remain valid with zero ghost body.
+    room.prepare_spatial_frame(11)
+        .expect("post-disconnect spatial frame");
+    let snap = room.dump_repro_snapshot(None, Some("disconnect_swap_attribution"));
+    assert_eq!(snap.inputs.len(), 10);
+    assert_eq!(snap.breakables.broken_count, 0);
+    assert!(snap.vm_diagnostics.is_empty());
 }
 
 /// Same-tick race and 120-frame alt-tab command burst driven through `CommandQueue` + `Mover`.

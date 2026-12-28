@@ -210,8 +210,8 @@ impl UltimateStationVisual {
     }
 }
 
-/// Synthetic server-side convenience station that refills ultimate charge on entry.
-/// Configured in `map_environment_defaults.json` rather than authored CASC map data.
+/// Server-side convenience station that refills ultimate charge on entry,
+/// derived from CASC map environment assets.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UltimateStation {

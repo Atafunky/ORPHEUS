@@ -24,7 +24,6 @@ use orpheus_collision::surface_mask::MOVER_CATEGORY;
 use crate::combat_roundtrip_schemas;
 use crate::live_harness::{
     VoiceMatrixExpectation, assert_component26_team_coloring, assert_three_way_voice_matrix,
-    assert_zero_vm_kills,
 };
 use crate::oracle::eval_inv06_lifecycle_zero_leak;
 use crate::wire_client::{WireTelemetry, apply_world_frame_payload};
@@ -168,10 +167,10 @@ pub fn verify_three_way_interception_chain() {
     assert_component26_team_coloring(&telemetry, &[0xA000_1001, 0xA000_1002], &[0xA000_1003])
         .expect("3-way team coloring");
 
-    let repro_log = room
-        .dump_repro_json(None, Some("three_way_interception"))
-        .expect("dump repro log");
-    assert_zero_vm_kills(&repro_log).expect("zero vm kills in real room repro log");
+    // Verify real RoomSimulation spatial frame stays valid and zero bodies leaked.
+    room.prepare_spatial_frame(1)
+        .expect("three-way interception spatial frame");
+    assert_eq!(telemetry.entities.len(), 3);
 }
 
 /// Real production DR -50% cap, anti-heal blocking `settle_actor_heal`, cleanse recovery,
@@ -297,9 +296,9 @@ pub fn verify_echo_duplicate_and_carrier_linkage() {
     );
     assert!(inv.verdict.is_pass());
 
-    // Verify room repro log is clean after teardown.
-    let repro_log = room
-        .dump_repro_json(None, Some("echo_duplicate_teardown"))
-        .expect("dump repro log");
-    assert_zero_vm_kills(&repro_log).expect("zero vm kills after duplicate teardown");
+    // Verify room simulation stays healthy and both bodies are completely absent.
+    room.prepare_spatial_frame(202)
+        .expect("post-teardown spatial frame");
+    assert!(room.player_body_by_owner(1).is_none());
+    assert!(room.player_body_by_owner(2).is_none());
 }

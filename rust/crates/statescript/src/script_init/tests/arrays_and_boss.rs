@@ -313,6 +313,39 @@ fn velocity_watchers_poll_live_mover_changes() {
         fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
             false
         }
+        fn set_rail_speed(&mut self, _site: Site, _now_ms: u64, _speed: Option<f64>) -> bool {
+            false
+        }
+        fn edit_velocity(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _value: crate::script_wire::Value,
+            _cap: bool,
+        ) -> bool {
+            false
+        }
+        fn cap_horizontal_velocity(&mut self, _site: Site, _frame: u32, _cap: f64) -> bool {
+            false
+        }
+        fn apply_velocity_impulse(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _vertical: f64,
+            _delta: [f64; 3],
+        ) -> bool {
+            false
+        }
+        fn set_cinematic_aim_lock(&mut self, _site: Site, _active: bool) -> bool {
+            false
+        }
+        fn set_captured_aim_lock(&mut self, _site: Site, _degrees: Option<[f64; 2]>) -> bool {
+            false
+        }
+        fn set_pitch_lock(&mut self, _site: Site, _degrees: Option<f64>) -> bool {
+            false
+        }
     }
     let fixture = graph(
         42,
@@ -481,6 +514,24 @@ fn total_health_watchers_poll_damage_death_and_unbinding() {
             _damage: f64,
             _changes: &[(u32, Option<[f64; 3]>)],
         ) -> bool {
+            false
+        }
+        fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn recharge_shields(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn explosion_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn set_same_team_contact_suppressed(&mut self, _site: Site, _suppressed: bool) -> bool {
+            false
+        }
+        fn set_outgoing_damage_filter(&mut self, _site: Site, _adjustment: Option<f64>) -> bool {
+            false
+        }
+        fn modify_health(&mut self, _site: Site, _elapsed_ms: u64) -> bool {
             false
         }
     }
@@ -1897,6 +1948,21 @@ fn authored_boss_team_contact_releases_on_end_and_instance_retirement() {
         ) -> bool {
             false
         }
+        fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn recharge_shields(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn explosion_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn set_outgoing_damage_filter(&mut self, _site: Site, _adjustment: Option<f64>) -> bool {
+            false
+        }
+        fn modify_health(&mut self, _site: Site, _elapsed_ms: u64) -> bool {
+            false
+        }
     }
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
@@ -2038,6 +2104,39 @@ fn authored_boss_facing_polls_and_retires_with_its_state() {
             None
         }
         fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
+        }
+        fn set_rail_speed(&mut self, _site: Site, _now_ms: u64, _speed: Option<f64>) -> bool {
+            false
+        }
+        fn edit_velocity(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _value: crate::script_wire::Value,
+            _cap: bool,
+        ) -> bool {
+            false
+        }
+        fn cap_horizontal_velocity(&mut self, _site: Site, _frame: u32, _cap: f64) -> bool {
+            false
+        }
+        fn apply_velocity_impulse(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _vertical: f64,
+            _delta: [f64; 3],
+        ) -> bool {
+            false
+        }
+        fn set_cinematic_aim_lock(&mut self, _site: Site, _active: bool) -> bool {
+            false
+        }
+        fn set_captured_aim_lock(&mut self, _site: Site, _degrees: Option<[f64; 2]>) -> bool {
+            false
+        }
+        fn set_pitch_lock(&mut self, _site: Site, _degrees: Option<f64>) -> bool {
             false
         }
     }

@@ -2174,7 +2174,30 @@ fn no_fake_green_or_json_only_conformance_tests() {
             }
         }
 
-        // Ban string literals passed to assert_zero_vm_kills(...).
+        // Collect variables bound from `dump_repro_json(` so indirect repro JSON
+        // arguments passed into `assert_zero_vm_kills(...)` are also rejected.
+        let mut repro_vars: Vec<String> = Vec::new();
+        let file_lines: Vec<&str> = content.lines().collect();
+        for (idx, line) in file_lines.iter().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("//") {
+                continue;
+            }
+            if let Some(rest) = trimmed.strip_prefix("let ") {
+                let lhs = rest
+                    .trim_start_matches("mut ")
+                    .split([':', '='])
+                    .next()
+                    .map(str::trim)
+                    .unwrap_or("");
+                let window = file_lines[idx..file_lines.len().min(idx + 5)].join(" ");
+                if !lhs.is_empty() && window.contains(".dump_repro_json(") {
+                    repro_vars.push(lhs.to_owned());
+                }
+            }
+        }
+
+        // Ban string literals or repro snapshots passed to assert_zero_vm_kills(...).
         let mut offset = 0usize;
         while let Some(pos) = content[offset..].find("assert_zero_vm_kills(") {
             let abs = offset + pos;
@@ -2202,12 +2225,20 @@ fn no_fake_green_or_json_only_conformance_tests() {
                 k += 1;
             }
             let arg = content[call_start..k].trim();
+            let arg_ident = arg.trim_start_matches('&').trim();
             let is_str_lit =
                 arg.starts_with('"') || arg.starts_with("r\"") || arg.starts_with("r#\"");
+            let is_repro_snapshot = arg.to_ascii_lowercase().contains("repro")
+                || arg.contains("dump_repro_json")
+                || repro_vars.iter().any(|v| v == arg_ident);
+            let line_no = content[..abs].matches('\n').count() + 1;
             if is_str_lit {
-                let line_no = content[..abs].matches('\n').count() + 1;
                 violations.push(format!(
                     "{rel}:{line_no}: forbidden string literal in assert_zero_vm_kills({arg})"
+                ));
+            } else if is_repro_snapshot {
+                violations.push(format!(
+                    "{rel}:{line_no}: forbidden repro snapshot in assert_zero_vm_kills({arg}); repro JSON contains no VM error log"
                 ));
             }
             offset = call_start;

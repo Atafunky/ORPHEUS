@@ -81,6 +81,39 @@ impl WorldMovement for PoseWorld {
     fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
         false
     }
+    fn set_rail_speed(&mut self, _site: Site, _now_ms: u64, _speed: Option<f64>) -> bool {
+        false
+    }
+    fn edit_velocity(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _value: crate::script_wire::Value,
+        _cap: bool,
+    ) -> bool {
+        false
+    }
+    fn cap_horizontal_velocity(&mut self, _site: Site, _frame: u32, _cap: f64) -> bool {
+        false
+    }
+    fn apply_velocity_impulse(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _vertical: f64,
+        _delta: [f64; 3],
+    ) -> bool {
+        false
+    }
+    fn set_cinematic_aim_lock(&mut self, _site: Site, _active: bool) -> bool {
+        false
+    }
+    fn set_captured_aim_lock(&mut self, _site: Site, _degrees: Option<[f64; 2]>) -> bool {
+        false
+    }
+    fn set_pitch_lock(&mut self, _site: Site, _degrees: Option<f64>) -> bool {
+        false
+    }
 }
 
 fn pose_component(placement: &Json, case: &Json, world: &mut PoseWorld) -> Component {

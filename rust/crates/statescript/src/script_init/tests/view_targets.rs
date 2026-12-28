@@ -93,6 +93,39 @@ impl WorldMovement for AimedWorld {
     fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
         false
     }
+    fn set_rail_speed(&mut self, _site: Site, _now_ms: u64, _speed: Option<f64>) -> bool {
+        false
+    }
+    fn edit_velocity(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _value: crate::script_wire::Value,
+        _cap: bool,
+    ) -> bool {
+        false
+    }
+    fn cap_horizontal_velocity(&mut self, _site: Site, _frame: u32, _cap: f64) -> bool {
+        false
+    }
+    fn apply_velocity_impulse(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _vertical: f64,
+        _delta: [f64; 3],
+    ) -> bool {
+        false
+    }
+    fn set_cinematic_aim_lock(&mut self, _site: Site, _active: bool) -> bool {
+        false
+    }
+    fn set_captured_aim_lock(&mut self, _site: Site, _degrees: Option<[f64; 2]>) -> bool {
+        false
+    }
+    fn set_pitch_lock(&mut self, _site: Site, _degrees: Option<f64>) -> bool {
+        false
+    }
 }
 impl WorldSpatial for AimedWorld {
     fn body_eye_position(&self, _: u32) -> Option<[f64; 3]> {
@@ -467,6 +500,39 @@ impl WorldMovement for DynamicSightWorld {
     fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
         false
     }
+    fn set_rail_speed(&mut self, _site: Site, _now_ms: u64, _speed: Option<f64>) -> bool {
+        false
+    }
+    fn edit_velocity(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _value: crate::script_wire::Value,
+        _cap: bool,
+    ) -> bool {
+        false
+    }
+    fn cap_horizontal_velocity(&mut self, _site: Site, _frame: u32, _cap: f64) -> bool {
+        false
+    }
+    fn apply_velocity_impulse(
+        &mut self,
+        _site: Site,
+        _frame: u32,
+        _vertical: f64,
+        _delta: [f64; 3],
+    ) -> bool {
+        false
+    }
+    fn set_cinematic_aim_lock(&mut self, _site: Site, _active: bool) -> bool {
+        false
+    }
+    fn set_captured_aim_lock(&mut self, _site: Site, _degrees: Option<[f64; 2]>) -> bool {
+        false
+    }
+    fn set_pitch_lock(&mut self, _site: Site, _degrees: Option<f64>) -> bool {
+        false
+    }
 }
 impl WorldSpatial for DynamicSightWorld {
     fn body_eye_position(&self, _: u32) -> Option<[f64; 3]> {
@@ -811,6 +877,39 @@ fn generic_trackers_preserve_native_relationship_or_after_spatial_candidates() {
             None
         }
         fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
+        }
+        fn set_rail_speed(&mut self, _site: Site, _now_ms: u64, _speed: Option<f64>) -> bool {
+            false
+        }
+        fn edit_velocity(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _value: crate::script_wire::Value,
+            _cap: bool,
+        ) -> bool {
+            false
+        }
+        fn cap_horizontal_velocity(&mut self, _site: Site, _frame: u32, _cap: f64) -> bool {
+            false
+        }
+        fn apply_velocity_impulse(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _vertical: f64,
+            _delta: [f64; 3],
+        ) -> bool {
+            false
+        }
+        fn set_cinematic_aim_lock(&mut self, _site: Site, _active: bool) -> bool {
+            false
+        }
+        fn set_captured_aim_lock(&mut self, _site: Site, _degrees: Option<[f64; 2]>) -> bool {
+            false
+        }
+        fn set_pitch_lock(&mut self, _site: Site, _degrees: Option<f64>) -> bool {
             false
         }
     }

@@ -183,6 +183,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 // The absent AI relation finishes through the current clock's event queue.
                 self.post(id, Event::Finish(key.raw))?;
             }
+            // Legacy `Plain`-tagged states that still execute real server activation hooks.
             StateKind::Plain if node.class == "STUStatescriptStateModifyHealth" => {
                 if self.contact_damage_tracker(key, node).is_some() {
                     self.begin_contact_damage(key, node)?;
@@ -557,12 +558,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if node.class == "STU_54FEB21C"
             && timed_graph_duration.is_none()
             && node.links("m_subgraphPlug").next().is_none()
-            && (node
-                .links("m_onFinishedPlug")
-                .any(|(_, plug)| plug == "m_inPlug")
-                || node
-                    .links("m_onEndPlug")
-                    .any(|(_, plug)| plug == "m_inPlug"))
+            && ["m_onFinishedPlug", "m_onEndPlug"].into_iter().any(|out| {
+                node.links(out).any(|(target, plug)| {
+                    plug == "m_inPlug"
+                        || (plug == "m_beginPlug"
+                            && target
+                                .and_then(|pos| self.graph(id).node(pos))
+                                .is_some_and(|t| t.class == "STUStatescriptStateWait"))
+                })
+            })
         {
             self.post(id, Event::Finish(key.raw))?;
         } else if node.class == "STU_CA861E44" {

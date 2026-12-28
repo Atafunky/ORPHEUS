@@ -99,6 +99,24 @@ fn target_subscripts_follow_recipient_arrays_and_end_with_parent() {
         ) -> bool {
             false
         }
+        fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn recharge_shields(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn explosion_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn set_same_team_contact_suppressed(&mut self, _site: Site, _suppressed: bool) -> bool {
+            false
+        }
+        fn set_outgoing_damage_filter(&mut self, _site: Site, _adjustment: Option<f64>) -> bool {
+            false
+        }
+        fn modify_health(&mut self, _site: Site, _elapsed_ms: u64) -> bool {
+            false
+        }
     }
     let fixture: Json = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),

@@ -16,20 +16,14 @@ pub trait WorldMovement {
     /// Set a signed speed in metres per second, or release this site's command.
     /// The host owns rail integration and the track limits.
     #[must_use]
-    fn set_rail_speed(&mut self, _site: Site, _now_ms: u64, _speed: Option<f64>) -> bool {
-        false
-    }
+    fn set_rail_speed(&mut self, _site: Site, _now_ms: u64, _speed: Option<f64>) -> bool;
 
     #[must_use]
-    fn edit_velocity(&mut self, _site: Site, _frame: u32, _value: Value, _cap: bool) -> bool {
-        false
-    }
+    fn edit_velocity(&mut self, _site: Site, _frame: u32, _value: Value, _cap: bool) -> bool;
 
     /// Queue a horizontal velocity cap for the frame after the action ran.
     #[must_use]
-    fn cap_horizontal_velocity(&mut self, _site: Site, _frame: u32, _cap: f64) -> bool {
-        false
-    }
+    fn cap_horizontal_velocity(&mut self, _site: Site, _frame: u32, _cap: f64) -> bool;
 
     /// Queue a vertical reset and a world-space impulse as one movement edit.
     #[must_use]
@@ -39,9 +33,7 @@ pub trait WorldMovement {
         _frame: u32,
         _vertical: f64,
         _delta: [f64; 3],
-    ) -> bool {
-        false
-    }
+    ) -> bool;
 
     /// Queue an ordered list of authored `STU_FF3471E9` velocity operations.
     #[must_use]
@@ -113,19 +105,13 @@ pub trait WorldMovement {
     }
 
     #[must_use]
-    fn set_cinematic_aim_lock(&mut self, _site: Site, _active: bool) -> bool {
-        false
-    }
+    fn set_cinematic_aim_lock(&mut self, _site: Site, _active: bool) -> bool;
 
     #[must_use]
-    fn set_captured_aim_lock(&mut self, _site: Site, _degrees: Option<[f64; 2]>) -> bool {
-        false
-    }
+    fn set_captured_aim_lock(&mut self, _site: Site, _degrees: Option<[f64; 2]>) -> bool;
 
     #[must_use]
-    fn set_pitch_lock(&mut self, _site: Site, _degrees: Option<f64>) -> bool {
-        false
-    }
+    fn set_pitch_lock(&mut self, _site: Site, _degrees: Option<f64>) -> bool;
 
     #[must_use]
     fn set_surface_target_mode(&mut self, _site: Site, _mode: Option<SurfaceTargetMode>) -> bool;

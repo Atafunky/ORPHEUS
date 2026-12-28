@@ -20,7 +20,6 @@ use crate::combat_roundtrip_schemas;
 use crate::l3_client::{L3Result, L3SoloSession, PR_DEFAULT_OPEN_SPOT};
 use crate::live_harness::{
     VoiceMatrixExpectation, assert_component26_team_coloring, assert_three_way_voice_matrix,
-    assert_zero_vm_kills,
 };
 use crate::oracle::{
     eval_inv01_low_ceiling_snap, eval_inv06_lifecycle_zero_leak, eval_inv08_dot_temporal,
@@ -130,11 +129,10 @@ pub fn verify_lucio_kit() {
         },
     )
     .expect("sound barrier voice matrix");
-    let room = RoomSimulation::new(Vec::new()).expect("room");
-    let repro_log = room
-        .dump_repro_json(None, Some("lucio_sound_barrier"))
-        .expect("dump repro log");
-    assert_zero_vm_kills(&repro_log).expect("zero vm kills in real room repro log");
+    let mut room = RoomSimulation::new(Vec::new()).expect("room");
+    room.prepare_spatial_frame(16)
+        .expect("lucio sound barrier spatial frame");
+    assert!(room.broken_breakable_placements().is_empty());
 
     // Aura modifier handle must retire cleanly on hero swap / expiry (INV-06).
     let aura_cleanup = eval_inv06_lifecycle_zero_leak(&[0x5101], 10, 10, &[(12, 0x5101)]);

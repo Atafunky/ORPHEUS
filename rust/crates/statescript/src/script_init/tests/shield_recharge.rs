@@ -140,6 +140,21 @@ impl WorldCombat for ShieldWorld<'_> {
     ) -> bool {
         false
     }
+    fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+        false
+    }
+    fn explosion_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+        false
+    }
+    fn set_same_team_contact_suppressed(&mut self, _site: Site, _suppressed: bool) -> bool {
+        false
+    }
+    fn set_outgoing_damage_filter(&mut self, _site: Site, _adjustment: Option<f64>) -> bool {
+        false
+    }
+    fn modify_health(&mut self, _site: Site, _elapsed_ms: u64) -> bool {
+        false
+    }
 }
 
 fn start(scenario: &Scenario, world: &mut ShieldWorld<'_>) -> Component {

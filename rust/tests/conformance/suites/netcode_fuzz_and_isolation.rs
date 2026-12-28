@@ -183,4 +183,90 @@ pub fn verify_nan_anticheat_and_concurrent_room_isolation() {
         drop(client); // abrupt half-open disconnect without clean FIN
         svc.stop().expect("stop cycle");
     }
+
+    verify_lua_mod_fault_isolation();
 }
+
+/// Real per-room Lua Mod fault isolation: syntax errors, runtime `error(...)`, and
+/// infinite loops in Room #1 fail cleanly without affecting Room #2's healthy mod runtime.
+#[cfg(feature = "lua-mods")]
+fn verify_lua_mod_fault_isolation() {
+    use orpheus_lua_mod::{ModAction, ModHost, ModRoomContext};
+
+    let ctx = ModRoomContext {
+        tick: 1,
+        elapsed_secs: 0.016,
+        map_guid: 0x0800_0000_0000_0688,
+        mode_guid: 0x0230_0000_0000_0016,
+        ..ModRoomContext::default()
+    };
+
+    // Room #1a: syntax error fails load cleanly.
+    assert!(ModHost::from_source("room1_syntax", "function on_room_start( broken").is_err());
+
+    // Room #1b: runtime `error(...)` fails hook cleanly without panicking.
+    let err_host = ModHost::from_source(
+        "room1_runtime_err",
+        r#"
+        return {
+            abi = 1,
+            name = "Faulty",
+            on_room_start = function(ctx)
+                error("room1_fault")
+            end
+        }
+        "#,
+    )
+    .expect("load faulty runtime mod");
+    let (_gen, err_script) = err_host.instantiate_for_room().expect("instantiate faulty");
+    assert!(err_script.on_room_start(&ctx).is_err());
+
+    // Room #1c: infinite loop hits instruction budget and aborts cleanly.
+    let loop_host = ModHost::from_source(
+        "room1_infinite_loop",
+        r#"
+        return {
+            abi = 1,
+            name = "Looper",
+            on_room_start = function(ctx)
+                while true do end
+            end
+        }
+        "#,
+    )
+    .expect("load looping mod");
+    let (_gen, loop_script) = loop_host
+        .instantiate_for_room()
+        .expect("instantiate looper");
+    assert!(loop_script.on_room_start(&ctx).is_err());
+
+    // Room #2: concurrent healthy mod executes normally in its isolated VM.
+    let healthy_host = ModHost::from_source(
+        "room2_healthy",
+        r#"
+        return {
+            abi = 1,
+            name = "Healthy",
+            on_room_start = function(ctx)
+                return { { kind = "broadcast_chat", text = "room2_ok" } }
+            end
+        }
+        "#,
+    )
+    .expect("load healthy mod");
+    let (_gen, healthy_script) = healthy_host
+        .instantiate_for_room()
+        .expect("instantiate healthy");
+    let actions = healthy_script
+        .on_room_start(&ctx)
+        .expect("healthy room2 mod must succeed");
+    assert!(
+        actions
+            .iter()
+            .any(|a| matches!(a, ModAction::BroadcastChat { text } if text == "room2_ok")),
+        "expected room2_ok broadcast_chat action, got {actions:?}"
+    );
+}
+
+#[cfg(not(feature = "lua-mods"))]
+fn verify_lua_mod_fault_isolation() {}

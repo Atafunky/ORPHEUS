@@ -461,6 +461,24 @@ fn authored_boss_wave_health_scales_with_difficulty_and_retires() {
         ) -> bool {
             false
         }
+        fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn recharge_shields(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn explosion_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn set_same_team_contact_suppressed(&mut self, _site: Site, _suppressed: bool) -> bool {
+            false
+        }
+        fn set_outgoing_damage_filter(&mut self, _site: Site, _adjustment: Option<f64>) -> bool {
+            false
+        }
+        fn modify_health(&mut self, _site: Site, _elapsed_ms: u64) -> bool {
+            false
+        }
     }
     let _runtime = crate::test_support::runtime::shared_runtime_104319()
         .root_dir()
@@ -955,6 +973,36 @@ fn authored_boss_pause_keeps_the_receiver_until_the_last_sender_retires() {
             None
         }
         fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
+        }
+        fn set_rail_speed(&mut self, _site: Site, _now_ms: u64, _speed: Option<f64>) -> bool {
+            false
+        }
+        fn edit_velocity(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _value: orpheus_statescript::script_wire::Value,
+            _cap: bool,
+        ) -> bool {
+            false
+        }
+        fn cap_horizontal_velocity(&mut self, _site: Site, _frame: u32, _cap: f64) -> bool {
+            false
+        }
+        fn apply_velocity_impulse(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _vertical: f64,
+            _delta: [f64; 3],
+        ) -> bool {
+            false
+        }
+        fn set_captured_aim_lock(&mut self, _site: Site, _degrees: Option<[f64; 2]>) -> bool {
+            false
+        }
+        fn set_pitch_lock(&mut self, _site: Site, _degrees: Option<f64>) -> bool {
             false
         }
     }

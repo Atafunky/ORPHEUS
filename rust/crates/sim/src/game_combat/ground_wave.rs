@@ -14,11 +14,14 @@ impl RoomSpatialFrame {
         wave: &GroundWave,
         reach: f64,
     ) -> Option<Vec<u32>> {
+        // Shatter breakable props/railings inside the wave cone even when no
+        // other actors are present in the room, and BEFORE testing target LOS.
+        self.break_in_ground_wave(wave, reach);
+        if self.candidates.is_empty() {
+            return Some(Vec::new());
+        }
         let owner = self.actor_sample(source)?.0;
         let capsules = self.actor_capsules.as_ref()?;
-        // Shatter breakable props/railings inside the wave cone BEFORE testing
-        // target line-of-sight so breakables break and do not block shockwave hits.
-        self.break_in_ground_wave(wave, reach);
         let (x_forward, z_forward) = wave.yaw.to_radians().sin_cos();
         let min_cos = (wave.aperture.to_radians() * 0.5).cos();
         let mut found = Vec::new();

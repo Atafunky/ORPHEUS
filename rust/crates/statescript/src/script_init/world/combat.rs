@@ -73,9 +73,7 @@ pub trait WorldCombat {
     fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool;
 
     #[must_use]
-    fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
-        false
-    }
+    fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool;
 
     #[must_use]
     fn emit_contact_effect(
@@ -108,14 +106,10 @@ pub trait WorldCombat {
 
     /// Restore the owner's shield pools. A zero amount checks support without changing health.
     #[must_use]
-    fn recharge_shields(&mut self, _site: Site, _amount: f64) -> bool {
-        false
-    }
+    fn recharge_shields(&mut self, _site: Site, _amount: f64) -> bool;
 
     #[must_use]
-    fn explosion_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
-        false
-    }
+    fn explosion_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool;
 
     fn entity_knockback_scale(&self, _site: Site, _entity: u32) -> f64 {
         1.0
@@ -167,14 +161,10 @@ pub trait WorldCombat {
     ) -> bool;
 
     #[must_use]
-    fn set_same_team_contact_suppressed(&mut self, _site: Site, _suppressed: bool) -> bool {
-        false
-    }
+    fn set_same_team_contact_suppressed(&mut self, _site: Site, _suppressed: bool) -> bool;
 
     #[must_use]
-    fn set_outgoing_damage_filter(&mut self, _site: Site, _adjustment: Option<f64>) -> bool {
-        false
-    }
+    fn set_outgoing_damage_filter(&mut self, _site: Site, _adjustment: Option<f64>) -> bool;
 
     /// Whether the local combat accumulator is available to this state's owner.
     /// `None` means the host cannot establish availability for this binding.
@@ -278,9 +268,8 @@ pub trait WorldCombat {
         None
     }
 
-    fn modify_health(&mut self, _site: Site, _elapsed_ms: u64) -> bool {
-        false
-    }
+    #[must_use]
+    fn modify_health(&mut self, _site: Site, _elapsed_ms: u64) -> bool;
 
     /// Active additive cooldown-rate modifier for `site`, if tracked by the host.
     #[must_use]

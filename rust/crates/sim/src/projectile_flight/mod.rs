@@ -506,7 +506,7 @@ impl ProjectileFlight {
         self
     }
 
-    pub(crate) fn with_piercing(mut self, piercing: bool) -> Self {
+    pub fn with_piercing(mut self, piercing: bool) -> Self {
         self.piercing = piercing;
         self
     }
@@ -749,7 +749,7 @@ impl ProjectileFlight {
         })
     }
 
-    pub(crate) fn with_gravity(mut self, gravity: f32) -> Self {
+    pub fn with_gravity(mut self, gravity: f32) -> Self {
         self.gravity = gravity;
         self.velocity = launch_velocity(self.direction, self.ballistics.speed);
         self

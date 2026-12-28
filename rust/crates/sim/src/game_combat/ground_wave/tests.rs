@@ -289,6 +289,24 @@ fn prepared_earthshatter_wave_settles_authored_damage_as_it_reaches_each_bot() {
         ) -> bool {
             false
         }
+        fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn recharge_shields(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn explosion_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn set_same_team_contact_suppressed(&mut self, _site: Site, _suppressed: bool) -> bool {
+            false
+        }
+        fn set_outgoing_damage_filter(&mut self, _site: Site, _adjustment: Option<f64>) -> bool {
+            false
+        }
+        fn modify_health(&mut self, _site: Site, _elapsed_ms: u64) -> bool {
+            false
+        }
     }
     impl WorldMovement for Host {
         fn authored_position(&mut self, _: u32) -> Option<Vec3> {
@@ -353,6 +371,39 @@ fn prepared_earthshatter_wave_settles_authored_damage_as_it_reaches_each_bot() {
             None
         }
         fn reset_movement_state(&mut self, _site: Site, _frame: u32, _mode: u8) -> bool {
+            false
+        }
+        fn set_rail_speed(&mut self, _site: Site, _now_ms: u64, _speed: Option<f64>) -> bool {
+            false
+        }
+        fn edit_velocity(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _value: orpheus_statescript::script_wire::Value,
+            _cap: bool,
+        ) -> bool {
+            false
+        }
+        fn cap_horizontal_velocity(&mut self, _site: Site, _frame: u32, _cap: f64) -> bool {
+            false
+        }
+        fn apply_velocity_impulse(
+            &mut self,
+            _site: Site,
+            _frame: u32,
+            _vertical: f64,
+            _delta: [f64; 3],
+        ) -> bool {
+            false
+        }
+        fn set_cinematic_aim_lock(&mut self, _site: Site, _active: bool) -> bool {
+            false
+        }
+        fn set_captured_aim_lock(&mut self, _site: Site, _degrees: Option<[f64; 2]>) -> bool {
+            false
+        }
+        fn set_pitch_lock(&mut self, _site: Site, _degrees: Option<f64>) -> bool {
             false
         }
     }
@@ -740,6 +791,24 @@ fn shockwave_wire_projection_emits_traveled_distance_and_networked_action_effect
             _damage: f64,
             _changes: &[(u32, Option<[f64; 3]>)],
         ) -> bool {
+            false
+        }
+        fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn recharge_shields(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn explosion_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+            false
+        }
+        fn set_same_team_contact_suppressed(&mut self, _site: Site, _suppressed: bool) -> bool {
+            false
+        }
+        fn set_outgoing_damage_filter(&mut self, _site: Site, _adjustment: Option<f64>) -> bool {
+            false
+        }
+        fn modify_health(&mut self, _site: Site, _elapsed_ms: u64) -> bool {
             false
         }
     }

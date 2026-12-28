@@ -138,6 +138,21 @@ impl WorldCombat for DamageWorld<'_> {
     ) -> bool {
         false
     }
+    fn summoner_beam_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+        false
+    }
+    fn recharge_shields(&mut self, _site: Site, _amount: f64) -> bool {
+        false
+    }
+    fn explosion_damage(&mut self, _site: Site, _target: u32, _amount: f64) -> bool {
+        false
+    }
+    fn set_same_team_contact_suppressed(&mut self, _site: Site, _suppressed: bool) -> bool {
+        false
+    }
+    fn set_outgoing_damage_filter(&mut self, _site: Site, _adjustment: Option<f64>) -> bool {
+        false
+    }
 }
 
 #[test]

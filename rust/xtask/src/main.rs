@@ -243,31 +243,25 @@ fn run_test(args: &[String]) -> Result<(), String> {
         "t4" => {
             let Some(suite) = args.get(1) else {
                 return Err(
-                    "usage: cargo xtask test t4 <suite> [--only ID] [--export-trace]".into(),
+                    "usage: cargo xtask test t4 <suite> [--only ID] [--export-trace [DIR]]".into(),
                 );
             };
             let runtime = resolve_runtime_dir()?;
             let game = resolve_game_dir()?;
-            let playtest_bin = root.join("target/playtest/orpheus.exe");
-            if !playtest_bin.is_file() {
-                println!(
-                    "Building missing {} before T4 live run...",
-                    playtest_bin.display()
-                );
-                cargo_cmd(
-                    &root,
-                    &[
-                        "build",
-                        "--profile",
-                        "playtest",
-                        "--features",
-                        "inspector,lua-mods",
-                        "--bin",
-                        "orpheus",
-                    ],
-                    &[],
-                )?;
-            }
+            println!("Ensuring up-to-date playtest orpheus.exe before T4 live run...");
+            cargo_cmd(
+                &root,
+                &[
+                    "build",
+                    "--profile",
+                    "playtest",
+                    "--features",
+                    "inspector,lua-mods",
+                    "--bin",
+                    "orpheus",
+                ],
+                &[],
+            )?;
             let mut envs = vec![
                 ("ORPHEUS_RUNTIME_DIR", runtime.clone()),
                 ("ORPHEUS_GAME_DIR", game),
@@ -277,8 +271,16 @@ fn run_test(args: &[String]) -> Result<(), String> {
                     envs.push(("ORPHEUS_CONFORMANCE_ONLY", id.clone()));
                 }
             }
-            if args.iter().any(|a| a == "--export-trace") {
-                envs.push(("ORPHEUS_EXPORT_GOLDEN_TRACE", "1".to_owned()));
+            if let Some(pos) = args.iter().position(|a| a == "--export-trace") {
+                let trace_dir = args
+                    .get(pos + 1)
+                    .filter(|next| !next.starts_with("--"))
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| root.join("fixtures/conformance/golden_traces"));
+                envs.push((
+                    "ORPHEUS_EXPORT_GOLDEN_TRACE_DIR",
+                    trace_dir.display().to_string(),
+                ));
             }
             let env_refs: Vec<(&str, &str)> = envs.iter().map(|(k, v)| (*k, v.as_str())).collect();
             cargo_cmd(

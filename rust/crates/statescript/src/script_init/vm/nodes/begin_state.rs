@@ -309,6 +309,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         && !field(&node.fields, "m_F8072B62").is_null(),
                 ) =>
             {
+                // Client-only animated camera presentation; server keeps the base lifecycle.
                 StateKind::Plain
             }
             "STU_96333BBE" | "STU_E8D976BE" | "STU_06AB2ECE"
@@ -381,6 +382,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     && (!field(&node.fields, "m_A53161C8").is_null()
                         || !field(&node.fields, "m_AB37A892").is_null()) =>
             {
+                // Presentation-only state with no server-side simulation effect.
                 StateKind::Plain
             }
             // The authored zero-valued form inherits the base state reader.
@@ -431,6 +433,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 StateKind::Plain
             }
+            // Base-lifecycle state carrying no additional server-side state payload.
             "STU_7B9E8909" => StateKind::Plain,
             _ => return None,
         };
@@ -836,6 +839,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 if registration.shape(node.contact_effect_resource().is_some()) {
                     StateKind::ExplosionContact
                 } else if node.is_state() {
+                    // No contact effect resource authored; retain base state lifecycle.
                     StateKind::Plain
                 } else {
                     return None;
@@ -887,6 +891,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             "STU_431F3FCC" => {
                 if node.server_only {
+                    // Server-only aura marker without client visual payload.
                     StateKind::Plain
                 } else if node.is_state()
                     && node
@@ -1007,6 +1012,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         }),
                 ) =>
             {
+                // Remote phase-script variable mirror; server drives base lifecycle only.
                 StateKind::Plain
             }
             "STU_CB4905E9" if !field(&node.fields, "m_69F4B52C").is_null() => {
