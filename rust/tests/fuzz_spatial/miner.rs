@@ -145,16 +145,6 @@ pub fn mine_map_hazards(
     let agent = orpheus_sim::mover_settings::MoverSettings::default().nav_agent(MOVER_CATEGORY);
     let _opts = PathOptions::default();
 
-    let raw_spawn = map
-        .spawns
-        .first()
-        .map(|s| s.position)
-        .unwrap_or([0.0, 1.0, 0.0]);
-    let spawn = match walkable_ground(ground, &agent, raw_spawn[0], raw_spawn[2], 12.0, -8.0) {
-        GroundQuery::Walkable(hit) => [raw_spawn[0], hit.y, raw_spawn[2]],
-        _ => raw_spawn,
-    };
-
     let bfs_key = |p: [f64; 3]| -> (i32, i32, i32) {
         (
             (p[0] / 2.5).round() as i32,
@@ -165,8 +155,20 @@ pub fn mine_map_hazards(
     let mut visited: BTreeSet<(i32, i32, i32)> = BTreeSet::new();
     let mut queue: VecDeque<[f64; 3]> = VecDeque::new();
     let mut samples: Vec<[f64; 3]> = Vec::new();
-    visited.insert(bfs_key(spawn));
-    queue.push_back(spawn);
+    let seed_spawns: Vec<[f64; 3]> = if map.spawns.is_empty() {
+        vec![[0.0, 1.0, 0.0]]
+    } else {
+        map.spawns.iter().map(|s| s.position).collect()
+    };
+    for raw_spawn in seed_spawns {
+        let seed = match walkable_ground(ground, &agent, raw_spawn[0], raw_spawn[2], 12.0, -8.0) {
+            GroundQuery::Walkable(hit) => [raw_spawn[0], hit.y, raw_spawn[2]],
+            _ => raw_spawn,
+        };
+        if visited.insert(bfs_key(seed)) {
+            queue.push_back(seed);
+        }
+    }
 
     while let Some(cur) = queue.pop_front() {
         samples.push(cur);
@@ -179,6 +181,25 @@ pub fn mine_map_hazards(
             if let GroundQuery::Walkable(hit) =
                 walkable_ground(ground, &agent, nx, nz, cur[1] + 2.5, cur[1] - 3.5)
             {
+                let dist = dx.hypot(dz);
+                let ray_dir = [dx / dist, 0.0, dz / dist];
+                let check_y = cur[1].max(hit.y) + 1.2;
+                let blocked_by_wall = ground
+                    .cast_ray(
+                        [cur[0], check_y, cur[2]],
+                        ray_dir,
+                        dist,
+                        orpheus_collision::surface_mask::TEAM_0_MOVER_CATEGORY,
+                    )
+                    .ok()
+                    .flatten()
+                    .is_some_and(|wh| {
+                        let dot_rn = ray_dir[0] * wh.normal[0] + ray_dir[2] * wh.normal[2];
+                        wh.distance < dist - 0.1 && dot_rn < 0.0
+                    });
+                if blocked_by_wall {
+                    continue;
+                }
                 let next = [nx, hit.y, nz];
                 if visited.insert(bfs_key(next)) {
                     queue.push_back(next);

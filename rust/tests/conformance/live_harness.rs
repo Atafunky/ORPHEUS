@@ -397,31 +397,291 @@ fn compare_o4_trajectory_raw(
     }
 }
 
-/// Hybrid live test rig (§2.2): 1 hidden retail `Overwatch.exe` (`solo`) plus
-/// `N` pure-Rust `wire_client::GameClient` peers sharing the same room.
+/// Semantic role assigned to each pure-Rust Wire peer in a `HybridLiveRig` (1+N) room.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WirePeerRole {
+    AllyWounded,
+    AllyFullHp,
+    EnemyShielded,
+    EnemyTarget,
+    Spectator,
+}
+
+impl WirePeerRole {
+    pub fn default_team(self) -> u8 {
+        match self {
+            Self::AllyWounded | Self::AllyFullHp => 0,
+            Self::EnemyShielded | Self::EnemyTarget => 1,
+            Self::Spectator => 2,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AllyWounded => "ally_wounded",
+            Self::AllyFullHp => "ally_full",
+            Self::EnemyShielded => "enemy_shielded",
+            Self::EnemyTarget => "enemy_target",
+            Self::Spectator => "spectator",
+        }
+    }
+}
+
+/// Connected pure-Rust Wire peer sharing the same custom room as the hidden `Overwatch.exe`.
+pub struct WirePeerSlot {
+    pub role: WirePeerRole,
+    pub name: String,
+    pub team: u8,
+    pub lobby: crate::wire_client::LobbyClient,
+    pub game: crate::wire_client::GameClient,
+    pub entity_wire: Option<u32>,
+}
+
+struct RigClientGuard(Option<std::process::Child>);
+
+impl Drop for RigClientGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _kill = child.kill();
+            let _wait = child.wait();
+        }
+    }
+}
+
+/// Real hybrid live test rig (§2.2): 1 hidden retail `Overwatch.exe` protagonist plus
+/// `N` pure-Rust `LobbyClient` + `GameClient` peers sharing the same custom room.
 /// Never launched during offline CI; gated strictly behind `tier:t4-live-l3`.
 pub struct HybridLiveRig {
-    pub solo: LiveSoloSession,
-    pub wire_peers: Vec<crate::wire_client::GameClient>,
+    server: crate::adapters::ManagedServer,
+    client_pid: u32,
+    _client_guard: RigClientGuard,
+    pub wire_peers: Vec<WirePeerSlot>,
     pub server_log_cursor: usize,
 }
 
 impl HybridLiveRig {
-    pub fn start(seed: u64, wire_peer_count: usize) -> Result<Self, String> {
-        let solo = LiveSoloSession::start(seed)?;
-        let _ = wire_peer_count;
+    /// Spawn a `playtest` `orpheus.exe` custom room, launch 1 hidden `Overwatch.exe`,
+    /// and connect `roles.len()` controllable pure-Rust Wire peers into the same room.
+    pub fn start(seed: u64, roles: &[WirePeerRole]) -> Result<Self, String> {
+        use std::net::SocketAddr;
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        use orpheus_launcher::p5_input::hide_process_window;
+        use orpheus_launcher::p5_sampler::find_process_module;
+        use orpheus_launcher::{LaunchOptions, launch_and_inject_client_with_extra_args};
+        use orpheus_wire::jam_codec::Schemas;
+
+        use crate::adapters::{ManagedServer, ServerKind, SpawnOptions, default_runtime_dir};
+        use crate::l3_client::resolve_retail_overwatch_exe;
+        use crate::wire_client::{GameClient, LobbyClient};
+
+        if roles.is_empty() {
+            return Err("HybridLiveRig::start requires at least one WirePeerRole".to_owned());
+        }
+        let runtime_dir = default_runtime_dir();
+        let lobby_schemas = Arc::new(
+            Schemas::load(runtime_dir.join("data/schemas_174.json"))
+                .map_err(|e| format!("load lobby schemas: {e}"))?,
+        );
+        let game_schemas = Arc::new(
+            Schemas::load(runtime_dir.join("data/game_schemas_174.json"))
+                .map_err(|e| format!("load game schemas: {e}"))?,
+        );
+        let (exe_path, _fp) = resolve_retail_overwatch_exe()?;
+        let game_install = exe_path
+            .parent()
+            .and_then(Path::parent)
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf();
+
+        let server = ManagedServer::spawn_with_env(
+            ServerKind::CurrentRust,
+            &runtime_dir,
+            &SpawnOptions {
+                mod_script: None,
+                enable_lockstep: true,
+            },
+            &[("ORPHEUS_AUTO_JOIN_CUSTOM", "1")],
+        )?;
+
+        // Peer 0 creates the custom room; peers 1..N join it over LobbyClient.
+        let mut lobbies: Vec<(WirePeerRole, String, LobbyClient)> = Vec::with_capacity(roles.len());
+        let host_name = format!("rig_{seed:x}_0_{}", roles[0].label());
+        let mut host_lobby = LobbyClient::login(
+            server.endpoints.lobby_addr,
+            Arc::clone(&lobby_schemas),
+            &host_name,
+        )?;
+        let room_key = host_lobby.create_custom_game(&format!("HybridRig {seed:x}"))?;
+        lobbies.push((roles[0], host_name, host_lobby));
+
+        for (idx, &role) in roles.iter().enumerate().skip(1) {
+            let name = format!("rig_{seed:x}_{idx}_{}", role.label());
+            let mut guest = LobbyClient::login(
+                server.endpoints.lobby_addr,
+                Arc::clone(&lobby_schemas),
+                &name,
+            )?;
+            guest.join_custom_game(&room_key)?;
+            lobbies.push((role, name, guest));
+        }
+
+        // Launch 1 hidden Overwatch.exe pointing at the ManagedServer.
+        let launch_opts = LaunchOptions {
+            game_install,
+            relay_dll: None,
+            server_host: Some("127.0.0.1".to_owned()),
+            stall_port: server.endpoints.stall_port,
+            rpc_port: server.endpoints.rpc_port,
+            lobby_port: Some(server.endpoints.lobby_addr.port()),
+            locale: None,
+            region: None,
+            windowed: true,
+            max_fps: Some(62),
+            tournament: false,
+            repo_root: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
+        };
+        let extra_args = [
+            "--QuickLogin".to_owned(),
+            "--tank_windowResX=320".to_owned(),
+            "--tank_windowResY=240".to_owned(),
+            "--tank_windowPosX=-32000".to_owned(),
+            "--tank_windowPosY=-32000".to_owned(),
+        ];
+        let child = launch_and_inject_client_with_extra_args(&launch_opts, &extra_args)
+            .map_err(|e| format!("launch hidden Overwatch.exe: {e}"))?;
+        let client_guard = RigClientGuard(Some(child));
+
+        let mod_deadline = Instant::now() + Duration::from_secs(15);
+        let client_pid = loop {
+            match find_process_module("Overwatch.exe") {
+                Ok(Some(info)) => break info.pid,
+                Ok(None) | Err(_) if Instant::now() < mod_deadline => {
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+                Err(e) => return Err(format!("find Overwatch.exe module: {e}")),
+                Ok(None) => return Err("timed out waiting for Overwatch.exe module".to_owned()),
+            }
+        };
+
+        let auto_join_deadline = Instant::now() + Duration::from_secs(45);
+        while Instant::now() < auto_join_deadline {
+            let _hide = hide_process_window(client_pid);
+            if server
+                .recent_logs()
+                .iter()
+                .any(|l| l.contains("ORPHEUS_AUTO_JOIN_CUSTOM joined open custom room"))
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+
+        // Start match and connect all N pure-Rust GameClients into the same room.
+        lobbies[0].2.start_custom_game()?;
+        let mut wire_peers = Vec::with_capacity(lobbies.len());
+        for (role, name, mut lobby) in lobbies {
+            let _hide = hide_process_window(client_pid);
+            let (handoff, port) = lobby.receive_handoff(Duration::from_secs(25))?;
+            let game_addr: SocketAddr = format!("127.0.0.1:{port}")
+                .parse()
+                .map_err(|e| format!("parse game addr: {e}"))?;
+            let game = GameClient::connect(game_addr, &handoff, Arc::clone(&game_schemas))?;
+            let entity_wire = game
+                .telemetry
+                .local_controller
+                .and_then(|c| game.telemetry.entities.get(&c))
+                .and_then(|e| e.possessed_body);
+            wire_peers.push(WirePeerSlot {
+                role,
+                name,
+                team: role.default_team(),
+                lobby,
+                game,
+                entity_wire,
+            });
+        }
+
+        let server_log_cursor = server.recent_logs().len();
         Ok(Self {
-            solo,
-            wire_peers: Vec::new(),
-            server_log_cursor: 0,
+            server,
+            client_pid,
+            _client_guard: client_guard,
+            wire_peers,
+            server_log_cursor,
         })
     }
 
-    pub fn assert_zero_vm_kills(&self, server_log: &str) -> Result<(), String> {
-        let tail = server_log
-            .get(self.server_log_cursor..)
-            .unwrap_or(server_log);
-        assert_zero_vm_kills(tail)
+    pub fn client_pid(&self) -> u32 {
+        self.client_pid
+    }
+
+    /// Return the live server log lines appended since `HybridLiveRig::start` finished.
+    pub fn server_log_tail(&self) -> String {
+        let logs = self.server.recent_logs();
+        let slice = logs.get(self.server_log_cursor..).unwrap_or(&logs);
+        slice.join("\n")
+    }
+
+    /// Fail if the live server log stream emitted any VM kill / incomplete snapshot marker.
+    pub fn assert_zero_vm_kills(&self) -> Result<(), String> {
+        let tail = self.server_log_tail();
+        assert_zero_vm_kills(&tail)
+    }
+
+    /// Pump `rounds` UDP poll iterations across every connected Wire peer.
+    pub fn poll_all_peers(&mut self, rounds: usize) -> Result<(), String> {
+        for _ in 0..rounds {
+            for peer in &mut self.wire_peers {
+                let _polled = peer.game.poll_once()?;
+                if peer.entity_wire.is_none() {
+                    peer.entity_wire = peer
+                        .game
+                        .telemetry
+                        .local_controller
+                        .and_then(|c| peer.game.telemetry.entities.get(&c))
+                        .and_then(|e| e.possessed_body);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Return decoded `CombatNotice::Voice` line GUIDs observed by Wire peer `idx`.
+    pub fn voice_cues_for_peer(&self, idx: usize) -> Vec<u64> {
+        self.wire_peers
+            .get(idx)
+            .map(|p| p.game.telemetry.voices.iter().map(|v| v.line).collect())
+            .unwrap_or_default()
+    }
+
+    /// Assert three-perspective voice delivery matrix from real `WireTelemetry` queues.
+    pub fn assert_three_way_voice_matrix(
+        &self,
+        caster_idx: usize,
+        ally_idx: usize,
+        enemy_idx: usize,
+        expected: VoiceMatrixExpectation,
+    ) -> Result<(), String> {
+        let caster = self.voice_cues_for_peer(caster_idx);
+        let ally = self.voice_cues_for_peer(ally_idx);
+        let enemy = self.voice_cues_for_peer(enemy_idx);
+        assert_three_way_voice_matrix(&caster, &ally, &enemy, expected)
+    }
+
+    /// Assert Component 26 team coloring observed by Wire peer `viewer_idx`.
+    pub fn assert_team_coloring(
+        &self,
+        viewer_idx: usize,
+        expected_team0: &[u32],
+        expected_team1: &[u32],
+    ) -> Result<(), String> {
+        let viewer = self
+            .wire_peers
+            .get(viewer_idx)
+            .ok_or_else(|| format!("viewer peer index {viewer_idx} out of range"))?;
+        assert_component26_team_coloring(&viewer.game.telemetry, expected_team0, expected_team1)
     }
 }
 

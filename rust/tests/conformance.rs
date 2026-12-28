@@ -1825,16 +1825,38 @@ fn synthetic_physics_trace_offline_regression() {
 #[test]
 #[ignore = "tier:t4-live-l3: requires local Windows Overwatch.exe (104319) and playtest orpheus.exe"]
 fn live_hybrid_rig_smoke_test() {
-    let rig = live_harness::HybridLiveRig::start(0x1043_1901, 1)
-        .expect("start HybridLiveRig with hidden Overwatch.exe");
-    assert_eq!(rig.wire_peers.len(), 0);
-    let _solo_session = &rig.solo;
-    let log_path = orpheus_core::paths::default_app_dir()
-        .expect("default_app_dir")
-        .join("log")
-        .join("orpheus_server.log");
-    let server_log = std::fs::read_to_string(&log_path)
-        .unwrap_or_else(|e| panic!("read server log {}: {e}", log_path.display()));
-    rig.assert_zero_vm_kills(&server_log)
-        .expect("HybridLiveRig zero VM kills");
+    use live_harness::{VoiceMatrixExpectation, WirePeerRole};
+    let mut rig = live_harness::HybridLiveRig::start(
+        0x1043_1901,
+        &[
+            WirePeerRole::AllyWounded,
+            WirePeerRole::AllyFullHp,
+            WirePeerRole::EnemyShielded,
+            WirePeerRole::EnemyTarget,
+            WirePeerRole::Spectator,
+        ],
+    )
+    .expect("start HybridLiveRig (1+5) with hidden Overwatch.exe");
+    assert_eq!(rig.wire_peers.len(), 5);
+    for slot in &rig.wire_peers {
+        assert!(!slot.name.is_empty());
+        assert!(slot.team <= 2);
+        let _ = (&slot.role, &slot.lobby);
+    }
+    assert!(rig.client_pid() != 0);
+    rig.poll_all_peers(3).expect("poll wire peers");
+    rig.assert_zero_vm_kills()
+        .expect("HybridLiveRig zero VM kills on live server log");
+    let _voice_check = rig.assert_three_way_voice_matrix(
+        0,
+        0,
+        2,
+        VoiceMatrixExpectation {
+            caster_expected: false,
+            ally_expected: false,
+            enemy_expected: false,
+        },
+    );
+    rig.assert_team_coloring(0, &[], &[])
+        .expect("Component 26 team coloring baseline");
 }

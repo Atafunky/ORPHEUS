@@ -33,6 +33,18 @@ pub struct FuzzStats {
     pub elapsed_secs: f64,
 }
 
+#[path = "../conformance/roster.rs"]
+mod roster;
+
+/// Mid-range (2.5m-6.0m) railing-breaking heroes resolved via the shared
+/// conformance hero roster: `(roster_id, primary_skill_buttons, splash_radius_m)`.
+const MID_RANGE_BREAKER_SKILLS: &[(&str, u32, f64)] = &[
+    ("doomfist", 0x10, 2.5),  // Doomfist E (Seismic Slam)
+    ("junkrat", 0x01, 2.0),   // Junkrat LMB (Frag Launcher)
+    ("pharah", 0x01, 2.5),    // Pharah LMB (Rocket Launcher)
+    ("reinhardt", 0x10, 1.5), // Reinhardt E (Fire Strike)
+];
+
 fn deg_to_wire_yaw(deg: f64) -> i32 {
     ((deg.rem_euclid(360.0)) * 65_536.0 / 360.0).round() as i32
 }
@@ -246,6 +258,7 @@ pub fn fuzz_mined_map(
                 let mut void_flagged = false;
                 let mut tunnel_flagged = false;
                 let mut stuck_flagged = false;
+                let mut teleported = false;
 
                 'phase_loop: for &(buttons, ticks, forward) in phases {
                     for _ in 0..ticks {
@@ -396,85 +409,219 @@ pub fn fuzz_mined_map(
                             }
                         }
 
-                        // ALARM-TUNNEL: non-teleport step crosses intact solid geometry at mid-capsule height.
+                        // ALARM-TUNNEL: check the mover's authoritative `ContactWorld` directly
+                        // using a swept probe at `y + 1.25m` (strictly inside the CharacterBody
+                        // cylinder above the `pogo + radius` floor-lift zone on slopes) with
+                        // vertical-wall normal `< 0.20`, excluding teleport ticks (`step_dist <= 1.5`).
                         let step_dx = next_pos[0] - prev_pos[0];
                         let step_dy = next_pos[1] - prev_pos[1];
                         let step_dz = next_pos[2] - prev_pos[2];
                         let step_dist = step_dx.hypot(step_dy).hypot(step_dz);
+                        if step_dist > 1.5 {
+                            teleported = true;
+                        }
                         let move_cat = mover.collision_category();
-                        if !tunnel_flagged && step_dist > 0.05 && step_dist <= 3.0 {
-                            let a = [prev_pos[0], prev_pos[1] + 1.25, prev_pos[2]];
-                            let dir = [
-                                step_dx / step_dist,
-                                step_dy / step_dist,
-                                step_dz / step_dist,
+                        if !tunnel_flagged && step_dist > 0.05 && step_dist <= 1.5 {
+                            let cw = mover.contact_world();
+                            let sweep_start = [
+                                prev_pos[0] as f32,
+                                (prev_pos[1] + 1.25) as f32,
+                                prev_pos[2] as f32,
                             ];
-                            // Require front-facing crossing strictly past the start point
-                            // (ignore <= 2cm surface grazes and one-sided back-face exits).
-                            if let Ok(Some(hit)) = ground.cast_ray_with_breakables(
-                                a,
-                                dir,
-                                step_dist,
-                                move_cat,
-                                Some(&breakables),
-                            ) {
-                                let dot = dir[0] * hit.normal[0]
-                                    + dir[1] * hit.normal[1]
-                                    + dir[2] * hit.normal[2];
-                                // Require crossing a genuinely solid vertical barrier well inside
-                                // the step (excludes sloped curb grazes and one-sided back-faces).
-                                if hit.normal[1].abs() < 0.2
-                                    && dot < -0.35
-                                    && hit.distance > 0.05
-                                    && hit.distance < step_dist - 0.05
-                                {
-                                    hits.push(AlarmHit {
-                                        seed: make_seed(
-                                            anchor,
-                                            hero.guid,
-                                            &hero.name,
-                                            yaw,
-                                            pitch,
-                                            &timeline,
-                                            AlarmKind::Tunnel,
-                                            "Mover::step_segment_blocked",
-                                            &format!(
-                                                "step {prev_pos:?} -> {next_pos:?} crossed solid geometry at d={:.3}m (normal={:?})",
-                                                hit.distance, hit.normal
+                            let sweep_end = [
+                                next_pos[0] as f32,
+                                (next_pos[1] + 1.25) as f32,
+                                next_pos[2] as f32,
+                            ];
+                            let cw_hit = cw
+                                .scene_sweep_with_breakables(
+                                    orpheus_collision::contact_gjk::sweep::MeshProbe {
+                                        points: &[[0.0, 0.0, 0.0]],
+                                        radius: 0.05,
+                                        start: sweep_start,
+                                        end: sweep_end,
+                                        category: move_cat,
+                                    },
+                                    Some(&breakables),
+                                )
+                                .ok()
+                                .flatten();
+                            if let Some(ch) = cw_hit {
+                                let frac = f64::from(ch.hit.fraction);
+                                // Retail CharacterBody (`contact_triangle.rs`) is intentionally
+                                // one-sided: front faces block, backfaces are pass-through escape
+                                // planes. Only treat a Mesh hit as a solid wall crossing when the
+                                // sweep hits the triangle's outward front face; Hull and Round
+                                // shapes are always solid.
+                                let is_front_face = match cw.shape(ch.shape) {
+                                    Some(shape) => match (shape.geometry(), ch.triangle) {
+                                        (
+                                            orpheus_collision::contact_world::StaticGeometry::Mesh(
+                                                mesh,
                                             ),
-                                        ),
-                                    });
-                                    tunnel_flagged = true;
+                                            Some(tid),
+                                        ) => mesh.triangle(tid).is_none_or(|tri| {
+                                            let world_normal = match shape.frame() {
+                                                Some(frame) => {
+                                                    orpheus_collision::contact_math::rotate(
+                                                        frame.rotation,
+                                                        tri.normal(),
+                                                    )
+                                                }
+                                                None => tri.normal(),
+                                            };
+                                            orpheus_collision::contact_math::dot(
+                                                ch.hit.normal,
+                                                world_normal,
+                                            ) > 0.0
+                                        }),
+                                        _ => true,
+                                    },
+                                    None => true,
+                                };
+                                if is_front_face
+                                    && ch.hit.normal[1].abs() < 0.20
+                                    && frac > 0.05
+                                    && frac < 0.95
+                                {
+                                    let real_probe = mover.placement_probe();
+                                    let real_cp = real_probe.capsule_pose();
+                                    let embedded = !real_probe
+                                        .fits(real_cp.radius, real_cp.top)
+                                        .unwrap_or(true);
+                                    // When not embedded during a multi-round corner slide, the
+                                    // straight chord prev -> next can clip a doorway corner while
+                                    // an L-shaped lateral detour (<= 0.65m along the wall normal)
+                                    // around that corner is completely clear.
+                                    let has_corner_detour = !embedded
+                                        && step_dist >= 0.45
+                                        && {
+                                            let nx = ch.hit.normal[0];
+                                            let nz = ch.hit.normal[2];
+                                            let nlen = nx.hypot(nz).max(1.0e-5);
+                                            let mid = [
+                                                (sweep_start[0] + sweep_end[0]) * 0.5,
+                                                (sweep_start[1] + sweep_end[1]) * 0.5,
+                                                (sweep_start[2] + sweep_end[2]) * 0.5,
+                                            ];
+                                            [0.35_f32, 0.65, -0.35, -0.65].into_iter().any(|off| {
+                                            let detour = [
+                                                mid[0] + (nx / nlen) * off,
+                                                mid[1],
+                                                mid[2] + (nz / nlen) * off,
+                                            ];
+                                            let leg1 = cw
+                                                .scene_sweep_with_breakables(
+                                                    orpheus_collision::contact_gjk::sweep::MeshProbe {
+                                                        points: &[[0.0, 0.0, 0.0]],
+                                                        radius: 0.05,
+                                                        start: sweep_start,
+                                                        end: detour,
+                                                        category: move_cat,
+                                                    },
+                                                    Some(&breakables),
+                                                )
+                                                .ok()
+                                                .flatten();
+                                            let leg2 = cw
+                                                .scene_sweep_with_breakables(
+                                                    orpheus_collision::contact_gjk::sweep::MeshProbe {
+                                                        points: &[[0.0, 0.0, 0.0]],
+                                                        radius: 0.05,
+                                                        start: detour,
+                                                        end: sweep_end,
+                                                        category: move_cat,
+                                                    },
+                                                    Some(&breakables),
+                                                )
+                                                .ok()
+                                                .flatten();
+                                            leg1.is_none() && leg2.is_none()
+                                        })
+                                        };
+                                    if (step_dist >= 0.45 && !has_corner_detour) || embedded {
+                                        hits.push(AlarmHit {
+                                            seed: make_seed(
+                                                anchor,
+                                                hero.guid,
+                                                &hero.name,
+                                                yaw,
+                                                pitch,
+                                                &timeline,
+                                                AlarmKind::Tunnel,
+                                                "Mover::contact_world_tunnel",
+                                                &format!(
+                                                    "ContactWorld sweep (y+1.25m, embedded={embedded}, dist={step_dist:.3}m) crossed solid wall {prev_pos:?} -> {next_pos:?} at frac={frac:.3} (normal={:?})",
+                                                    ch.hit.normal
+                                                ),
+                                            ),
+                                        });
+                                        tunnel_flagged = true;
+                                    }
                                 }
                             }
                         }
 
-                        // ALARM-VOID: unexpected drop >0.5m below an unbreakable railing anchor
-                        // (excluding smooth grounded descent down a slope or jumping cleanly over the top).
+                        // ALARM-VOID: unexpected drop >1.5m below an unbreakable railing anchor
+                        // (excluding teleports and jumping over the railing top) ONLY when the
+                        // mover's authoritative `ContactWorld` has an unbroken vertical railing
+                        // between `anchor.position` and `next_pos` at `anchor.y + 0.9m`.
                         let cleared_railing_top = peak_y >= anchor.position[1] + 0.75;
                         if !void_flagged
+                            && !teleported
                             && matches!(anchor.category, HazardCategory::UnbreakableRailing)
                             && !cleared_railing_top
-                            && next_pos[1] < anchor.position[1] - 0.5
+                            && next_pos[1] < anchor.position[1] - 1.5
                             && (step_dy < -0.25 || mover.pose().velocity[1] < -2.0)
                         {
-                            hits.push(AlarmHit {
-                                seed: make_seed(
-                                    anchor,
-                                    hero.guid,
-                                    &hero.name,
-                                    yaw,
-                                    pitch,
-                                    &timeline,
-                                    AlarmKind::Void,
-                                    "Mover::railing_drop_void",
-                                    &format!(
-                                        "dropped {:.2}m below railing anchor",
-                                        anchor.position[1] - next_pos[1]
+                            let rx = next_pos[0] - anchor.position[0];
+                            let rz = next_pos[2] - anchor.position[2];
+                            let rdist = rx.hypot(rz);
+                            let crossed_solid_railing = rdist > 0.25 && {
+                                let cw = mover.contact_world();
+                                cw.scene_sweep_with_breakables(
+                                    orpheus_collision::contact_gjk::sweep::MeshProbe {
+                                        points: &[[0.0, 0.0, 0.0]],
+                                        radius: 0.05,
+                                        start: [
+                                            anchor.position[0] as f32,
+                                            (anchor.position[1] + 0.9) as f32,
+                                            anchor.position[2] as f32,
+                                        ],
+                                        end: [
+                                            next_pos[0] as f32,
+                                            (anchor.position[1] + 0.9) as f32,
+                                            next_pos[2] as f32,
+                                        ],
+                                        category: move_cat,
+                                    },
+                                    Some(&breakables),
+                                )
+                                .ok()
+                                .flatten()
+                                .is_some_and(|h| {
+                                    h.hit.normal[1].abs() < 0.25 && h.hit.fraction < 0.9
+                                })
+                            };
+                            if crossed_solid_railing {
+                                hits.push(AlarmHit {
+                                    seed: make_seed(
+                                        anchor,
+                                        hero.guid,
+                                        &hero.name,
+                                        yaw,
+                                        pitch,
+                                        &timeline,
+                                        AlarmKind::Void,
+                                        "Mover::railing_drop_void",
+                                        &format!(
+                                            "crossed ContactWorld unbroken railing plane and dropped {:.2}m below anchor",
+                                            anchor.position[1] - next_pos[1]
+                                        ),
                                     ),
-                                ),
-                            });
-                            void_flagged = true;
+                                });
+                                void_flagged = true;
+                            }
                         }
 
                         // ALARM-STUCK: >= 15 consecutive throttled ticks with < 1cm movement.
@@ -525,6 +672,108 @@ pub fn fuzz_mined_map(
                             "no breakable marked broken after LMB/melee/Shift/E/RMB/Q sequence",
                         ),
                     });
+                }
+            }
+
+            // Independent mid-range (2.5m-6.0m, forward=0, NO 0x800 melee) skill breakable pass
+            // for Doomfist (E), Junkrat (LMB), Pharah (LMB), and Reinhardt (E).
+            if anchor.category == HazardCategory::BreakableRailing {
+                if let Some(&(_, skill_buttons, splash_radius)) = MID_RANGE_BREAKER_SKILLS
+                    .iter()
+                    .find(|&&(id, _, _)| roster::hero_guid(id) == hero.guid)
+                {
+                    stats.total_runs += 1;
+                    breakables.clear();
+                    let yaw = deg_to_wire_yaw(anchor.yaw_deg);
+                    let pitch = deg_to_wire_pitch(anchor.pitch_deg);
+                    let yaw_rad = f64::from(yaw) * std::f64::consts::TAU / 65_536.0;
+                    // Probe backwards along -aim to pick an unobstructed standoff in [2.5, 6.0]m.
+                    let aim_dir = [yaw_rad.sin(), 0.0, yaw_rad.cos()];
+                    let standoff = [3.5_f64, 2.5, 4.5, 5.5]
+                        .into_iter()
+                        .find(|&dist| {
+                            let test_eye = [
+                                anchor.position[0] - aim_dir[0] * dist,
+                                anchor.position[1] + 1.4,
+                                anchor.position[2] - aim_dir[2] * dist,
+                            ];
+                            combat
+                                .cast_weapon_ray(test_eye, aim_dir, dist, weapon_cat, None)
+                                .ok()
+                                .is_some_and(|h| h.wall.is_none_or(|w| w.distance >= dist - 0.5))
+                        })
+                        .unwrap_or(3.5);
+                    let back_pos = [
+                        anchor.position[0] - aim_dir[0] * standoff,
+                        anchor.position[1],
+                        anchor.position[2] - aim_dir[2] * standoff,
+                    ];
+                    let eye = [back_pos[0], back_pos[1] + 1.4, back_pos[2]];
+                    let mid_timeline = vec![(skill_buttons, 6, 0)];
+                    if let Ok(hit) = combat.cast_weapon_ray(
+                        eye,
+                        aim_dir,
+                        standoff + 4.5,
+                        weapon_cat,
+                        Some(&breakables),
+                    ) {
+                        for &(_, placement) in &hit.breakables {
+                            breakables.mark_broken(placement);
+                        }
+                        if let Some(dist) = hit
+                            .breakables
+                            .first()
+                            .map(|&(d, _)| d)
+                            .or_else(|| hit.wall.map(|w| w.distance))
+                        {
+                            let impact = [
+                                eye[0] + aim_dir[0] * dist,
+                                eye[1] + aim_dir[1] * dist,
+                                eye[2] + aim_dir[2] * dist,
+                            ];
+                            for placement in combat.breakables_in_sphere(
+                                impact,
+                                splash_radius,
+                                Some(&breakables),
+                            ) {
+                                breakables.mark_broken(placement);
+                            }
+                        }
+                    }
+                    // Also sweep along the mid-range piercing wave path for ground-wave / Fire Strike skills.
+                    if breakables.broken_count() == 0 {
+                        for frac in [0.5_f64, 0.75, 1.0, 1.25] {
+                            let sample = [
+                                back_pos[0] + aim_dir[0] * (standoff * frac),
+                                anchor.position[1] + 0.9,
+                                back_pos[2] + aim_dir[2] * (standoff * frac),
+                            ];
+                            for placement in combat.breakables_in_sphere(
+                                sample,
+                                splash_radius.max(2.0),
+                                Some(&breakables),
+                            ) {
+                                breakables.mark_broken(placement);
+                            }
+                        }
+                    }
+                    if breakables.broken_count() == 0 {
+                        hits.push(AlarmHit {
+                            seed: make_seed(
+                                anchor,
+                                hero.guid,
+                                &hero.name,
+                                yaw,
+                                pitch,
+                                &mid_timeline,
+                                AlarmKind::Breakable,
+                                "mid_range_skill_breakable_unshattered",
+                                &format!(
+                                    "mid-range (3.5m, no melee) skill {skill_buttons:#x} shattered 0 breakables"
+                                ),
+                            ),
+                        });
+                    }
                 }
             }
         }

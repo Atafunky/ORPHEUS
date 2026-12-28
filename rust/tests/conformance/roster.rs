@@ -17,6 +17,7 @@ fn canonical_table() -> &'static BTreeMap<String, u64> {
             ("hanzo", 0x02E0_0000_0000_0005),
             ("torbjorn", 0x02E0_0000_0000_0006),
             ("reinhardt", 0x02E0_0000_0000_0007),
+            ("pharah", 0x02E0_0000_0000_0008),
             ("winston", 0x02E0_0000_0000_0009),
             ("symmetra", 0x02E0_0000_0000_0016),
             ("genji", 0x02E0_0000_0000_0029),
@@ -76,6 +77,7 @@ pub fn hero_guid(id: &str) -> u64 {
         .unwrap_or_else(|| panic!("unknown conformance hero roster id: {id:?}"))
 }
 
+#[cfg(test)]
 pub fn hero_guid_hex(id: &str) -> String {
     format!("0x{:016X}", hero_guid(id))
 }
