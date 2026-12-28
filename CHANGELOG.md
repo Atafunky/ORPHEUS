@@ -33,6 +33,10 @@ This log records tested changes and their acceptance status. Entries are grouped
   (destroyed, triggered); the lifecycle was accepted on the original
   104319 client.
 
+### Bug Fixes
+
+- Standing on a narrow top beside a higher ledge no longer makes the body fall and land again in a loop.
+
 ## v0.2.4 (2026-12-26)
 
 ### Bug Fixes / 问题修复

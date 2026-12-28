@@ -52,6 +52,8 @@ pub struct Mover {
     room_carry_remainder: [f64; 3],
     posture: Posture,
     landing_recovery: Option<GroundHit>,
+    /// The surface under a standing mover, without any recovery adjustment.
+    standing_on: Option<GroundHit>,
     modifiers: ModifierTimeline,
     cinematic_aim: Option<[i32; 2]>,
     yaw_steer: Option<orpheus_statescript::script_init::YawSteerConfig>,
@@ -116,6 +118,7 @@ impl Mover {
             room_carry_remainder: [0.0; 3],
             posture: Posture::new(&base),
             landing_recovery: None,
+            standing_on: None,
             modifiers: ModifierTimeline::default(),
             cinematic_aim: None,
             yaw_steer: None,
@@ -924,6 +927,7 @@ impl Mover {
             dt,
             self.category,
             self.landing_recovery,
+            self.standing_on,
         )?;
         // Allow standing solidly on top of rising/solid wall structures (not hostile actors).
         let (self_radius, self_height) = if self.posture.crouched() {
@@ -1122,6 +1126,8 @@ impl Mover {
             } else {
                 None
             };
+        let hit = probe.landing_recovery.or(probe.ground);
+        self.standing_on = hit.filter(|_| self.posture.ground() == Ground::Standing);
 
         if input.throttles != [0; 2] {
             self.last_input = Some(command.frame);

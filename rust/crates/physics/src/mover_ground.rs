@@ -118,7 +118,9 @@ impl GroundProbe {
         category: u16,
         breakables: Option<&BreakableState>,
     ) -> Result<ProbeResult, PointSetSize> {
-        self.probe_inner(rays, world, settings, pose, dt, category, breakables, None)
+        self.probe_inner(
+            rays, world, settings, pose, dt, category, breakables, None, None,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -131,20 +133,51 @@ impl GroundProbe {
         dt: f64,
         category: u16,
         previous_support: Option<GroundHit>,
+        standing_on: Option<GroundHit>,
     ) -> Result<ProbeResult, PointSetSize> {
-        self.probe_inner(
-            rays,
-            body.world(),
-            settings,
-            pose,
-            dt,
-            category,
-            body.breakables(),
-            Some(LandingContact {
-                body,
-                previous_support,
-            }),
-        )
+        let probe = |ceiling| {
+            self.probe_inner(
+                rays,
+                body.world(),
+                settings,
+                pose,
+                dt,
+                category,
+                body.breakables(),
+                Some(LandingContact {
+                    body,
+                    previous_support,
+                }),
+                ceiling,
+            )
+        };
+        let result = probe(None)?;
+        let Some(support) = standing_on
+            .filter(|_| result.ground.is_none() && !pose.airborne && settings.gravity_scale > 0.0)
+        else {
+            return Ok(result);
+        };
+        // On a narrow top the sweep from the capsule can stop on the edge of a
+        // higher ledge beside the support. Dropping the support there would
+        // fall and land again forever, so look for it once more from just
+        // above its own surface.
+        let [nx, ny, nz] = support.normal;
+        let slope = nx.hypot(nz) / ny.max(self.slope_cos);
+        let clearance = f64::from(self.disc_reach()) * slope + f64::from(DISC_RADIUS + SKIN);
+        let [x, _, z] = pose.feet;
+        let retry = probe(Some(support.height_at(x, z) + clearance))?;
+        Ok(if retry.ground.is_some() {
+            retry
+        } else {
+            result
+        })
+    }
+
+    fn disc_reach(&self) -> f32 {
+        self.disc
+            .iter()
+            .map(|point| point[0].hypot(point[2]))
+            .fold(0.0, f32::max)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -158,11 +191,15 @@ impl GroundProbe {
         category: u16,
         breakables: Option<&BreakableState>,
         landing: Option<LandingContact<'_>>,
+        ceiling: Option<f64>,
     ) -> Result<ProbeResult, PointSetSize> {
         let [x, feet_y, z] = pose.feet;
         let (radius, _) = capsule(settings, pose.crouched);
         let pogo = pogo(settings, pose.crouched);
-        let top = feet_y + pogo + f64::from(pose.spring) + f64::from(radius);
+        let mut top = feet_y + pogo + f64::from(pose.spring) + f64::from(radius);
+        if let Some(ceiling) = ceiling {
+            top = top.min(ceiling);
+        }
         let mut reach = 0.0;
         if !pose.airborne {
             let [vx, vy, vz] = pose.velocity;
@@ -279,7 +316,9 @@ impl GroundProbe {
         let lift = pogo as f32 + pose.spring;
         let body_y = (feet_y + f64::from(lift)) as f32;
         let low_centre = radius + (f64::from(body_y) - feet_y) as f32;
-        let start = [x as f32, (feet_y + f64::from(low_centre)) as f32, z as f32];
+        let start_y = feet_y + f64::from(low_centre);
+        let start_y = ceiling.map_or(start_y, |ceiling| start_y.min(ceiling));
+        let start = [x as f32, start_y as f32, z as f32];
         let end = [
             x as f32,
             (feet_y - f64::from(reach as f32)) as f32,

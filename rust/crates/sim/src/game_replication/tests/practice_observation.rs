@@ -17,6 +17,7 @@ mod dva;
 mod fault_shapes;
 mod grapple;
 mod lifecycle_voice;
+mod narrow_support;
 mod piledriver;
 mod wrecking_ball_combat;
 
