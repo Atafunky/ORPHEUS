@@ -140,6 +140,10 @@ path = "rust/tests/conformance_gen.rs"
 name = "fuzz_spatial"
 path = "rust/tests/fuzz_spatial.rs"
 
+[[example]]
+name = "nightly_stress"
+path = "rust/tests/nightly_stress.rs"
+
 [[bench]]
 name = "script_actions"
 path = "rust/benches/script_actions.rs"
