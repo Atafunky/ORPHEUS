@@ -867,7 +867,8 @@ fn find_idle_animation_guid(install: &Install, blend_tree_set_guid: u64) -> u64 
             .find(|(value, _)| matches!(value, Value::UInt(u) | Value::Guid(u) if *u == alias))
             .and_then(|(_, item)| asset.resolve(item))
     };
-    let root = item_for(set.u64_or_guid("m_rootAnimAliasGUID")).or_else(|| asset.resolve(&items[0]));
+    let root =
+        item_for(set.u64_or_guid("m_rootAnimAliasGUID")).or_else(|| asset.resolve(&items[0]));
     let found = root.map_or(0, |item| first_item_animation(&asset, item));
     if found != 0 {
         return found;

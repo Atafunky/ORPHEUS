@@ -804,8 +804,11 @@ impl PreparedScene {
             &self.movers,
             &self.ground,
             self.contacts.as_ref(),
-        );
+        )
+        .with_hurt_volumes(&self.hurt_volumes);
         let mut health_map = self.simulation.body_healths()?;
+        let aim_poses = self.simulation.auto_aim_poses(&queries)?;
+        let aim = |wire: u32, pose| aim_poses.get(&wire).copied().unwrap_or(pose);
         let mut targets: Vec<crate::script_player::DeadeyeTarget> = self
             .simulation
             .living_enemies(team)?
@@ -813,7 +816,7 @@ impl PreparedScene {
                 velocity: Some(bot.velocity),
                 script_state: self.simulation.body_script_state(bot.entity),
                 entity: bot.entity,
-                pose: queries.target(bot),
+                pose: aim(bot.entity, queries.target(bot)),
                 health,
             })
             .collect();
@@ -844,7 +847,7 @@ impl PreparedScene {
                 velocity: Some(player.mover.pose().velocity),
                 script_state: self.simulation.body_script_state(wire),
                 entity: wire,
-                pose: player.target_pose(),
+                pose: aim(wire, player.target_pose()),
                 health: hp,
             });
         }

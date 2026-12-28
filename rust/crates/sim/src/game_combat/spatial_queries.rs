@@ -1090,6 +1090,18 @@ impl RoomSimulation {
         Ok(targets)
     }
 
+    /// Auto-aim poses by wire, taken from the volumes a shot is tested against.
+    pub(crate) fn auto_aim_poses(
+        &self,
+        queries: &BotQueries<'_>,
+    ) -> Result<std::collections::BTreeMap<u32, TargetPose>, CombatError> {
+        Ok(self
+            .weapon_targets(queries, u32::MAX)?
+            .into_iter()
+            .map(|target| (target.wire, target.pose.auto_aim_pose()))
+            .collect())
+    }
+
     pub(in crate::game_combat) fn npc_weapon_targets(
         &self,
         queries: &BotQueries<'_>,
