@@ -270,6 +270,19 @@ fn derive_season_specs(
             }
         }
     }
+    // Assign deterministic 1-based sequential season numbers for main competitive
+    // cards (parent == 0 && running && season == 0) ordered by CASC card_id when
+    // the build's 0x0C7 STU carries no explicit `m_rankedSeason` integer field.
+    let mut main_indices: Vec<usize> = specs
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.parent == 0 && s.running && s.season == 0 && s.title != 0)
+        .map(|(i, _)| i)
+        .collect();
+    main_indices.sort_by_key(|&i| specs[i].card_id);
+    for (offset, idx) in main_indices.into_iter().enumerate() {
+        specs[idx].season = (offset + 1) as u64;
+    }
     // Keep active competitive cards: numbered seasons, parent-linked child queues
     // (Open Queue), running event cards with maps, or rewarded competitive cards
     // backed by derived mode maps (e.g. Competitive CTF 0x01C3).
