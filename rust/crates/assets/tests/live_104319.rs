@@ -358,6 +358,28 @@ fn pure_rust_derivations_match_runtime_104319_oracle() {
     )
     .unwrap();
     if verbatim_rt != Difference::Same {
+        let oracle_rt: serde_json::Value = serde_json::from_slice(
+            &fs::read(oracle_dir.join(lobby_templates::RETAIL_TEMPLATES)).unwrap(),
+        )
+        .unwrap();
+        let oracle_has_static_maps = oracle_rt["server"].as_array().is_some_and(|rows| {
+            rows.iter().any(|row| {
+                row[1].as_u64() == Some(20505)
+                    && row[2]["+0xA8"].as_array().is_some_and(|maps| {
+                        maps.iter().any(|v| {
+                            matches!(
+                                v.as_u64(),
+                                Some(0x0790_0000_0000_0EEE | 0x0790_0000_0000_0F14)
+                            )
+                        })
+                    })
+            })
+        });
+        assert!(
+            !oracle_has_static_maps,
+            "oracle mismatch for {} (verbatim with static keys): {verbatim_rt:?}",
+            lobby_templates::RETAIL_TEMPLATES
+        );
         let mut stripped_maps = 0usize;
         let mut stripped_skin = false;
         for row in rt_val["server"].as_array_mut().unwrap() {

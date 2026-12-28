@@ -364,6 +364,13 @@ fn derive_npc_profile(
             };
             let mut merged_vars = graph_schema_defaults(&graph);
             merged_vars.extend(overrides.iter().map(|(&k, &v)| (k, v)));
+            // Scope exit-recovery wait extraction to the teleport graph (STU_8FAF1FE3)
+            // instead of taking the minimum wait across unrelated weapon/ability graphs.
+            let graph_has_teleport = graph
+                .instances
+                .iter()
+                .flatten()
+                .any(|inst| inst.class == 0x8FAF_1FE3);
             for inst in graph.instances.iter().flatten() {
                 match inst.class {
                     STU_AI_PRIMARY_FIRE | STU_AI_SECONDARY_FIRE => {
@@ -467,7 +474,7 @@ fn derive_npc_profile(
                             }
                         }
                     }
-                    STU_STATE_WAIT => {
+                    STU_STATE_WAIT if graph_has_teleport => {
                         if let Some(t_obj) = inst.get("m_timeout").and_then(|v| graph.resolve(v)) {
                             if let Some(secs) = t_obj.f32("m_value") {
                                 let secs = f64::from(secs);
