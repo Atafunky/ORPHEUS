@@ -32,7 +32,9 @@ This log records tested changes and their acceptance status. Entries are grouped
   carrier, the display window, the helper lifecycle and both outcomes
   (destroyed, triggered); the lifecycle was accepted on the original
   104319 client.
+
 ### Bug Fixes
+
 - **Sonic Arrow:** The landed arrow receives the landing message its script waits for, which starts the six-second scan effect. The shooter's arrow also keeps its identity while the scan lives, so enemies behind walls are outlined for the whole scan.
 
 ## v0.2.4 (2026-12-26)
