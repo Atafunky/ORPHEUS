@@ -191,7 +191,6 @@ impl PlayerBodyState {
         self
     }
 
-    #[cfg(test)]
     pub fn set_fixture_vitals(&mut self, vitals: Vitals) {
         self.halted_vitals = Some(vitals);
     }

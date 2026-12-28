@@ -29,14 +29,15 @@ pub use orpheus_sim::mod_script;
 #[cfg(feature = "inspector")]
 pub use orpheus_sim::owner_trace;
 pub use orpheus_sim::{
-    combat_voice, ecs as sim_ecs, entity_script_host, facing, game_body, game_bots, game_clock,
-    game_combat, game_combat_messages, game_content, game_controller, game_debug, game_egress,
-    game_hitscan, game_ingress, game_instance, game_messages, game_parameters, game_params,
-    game_pools, game_progression, game_projectiles, game_replay, game_replication, game_stats,
-    game_timing, linked_aim, map_environment, match_scene, npc_catalog, patrol_script,
-    pipeline as sim_pipeline, projectile_flight, projectile_wire, pve_encounter, pvp_mode,
-    room_primitives, scene_assets, script_enemy, script_player, script_snapshot_wire,
-    script_stream, status_catalog, vitals, weapon_spread, world,
+    aggregate_combat_modifiers, combat_voice, ecs as sim_ecs, entity_script_host, facing,
+    game_body, game_bots, game_clock, game_combat, game_combat_messages, game_content,
+    game_controller, game_debug, game_egress, game_hitscan, game_ingress, game_instance,
+    game_messages, game_parameters, game_params, game_pools, game_progression, game_projectiles,
+    game_replay, game_replication, game_stats, game_timing, linked_aim, map_environment,
+    match_scene, npc_catalog, patrol_script, pipeline as sim_pipeline, projectile_flight,
+    projectile_wire, pve_encounter, pvp_mode, room_primitives, scene_assets, script_enemy,
+    script_player, script_snapshot_wire, script_stream, status_catalog, vitals, weapon_spread,
+    world,
 };
 pub use orpheus_statescript::{
     script_codecs, script_destination, script_entity_state, script_expr, script_graph, script_init,

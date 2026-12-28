@@ -519,7 +519,7 @@ impl Vitals {
         self.damage_with_options(amount, source, tags, DamageOptions::default())
     }
 
-    pub(crate) fn damage_with_options(
+    pub fn damage_with_options(
         &mut self,
         amount: f64,
         source: Death,

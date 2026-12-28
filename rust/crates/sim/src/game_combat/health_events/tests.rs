@@ -884,19 +884,35 @@ fn prepared_multikill_filter_excludes_tagged_bodies_before_counting() {
     voice.bind_multikill_exclusions(&graphs);
     assert!(voice.has_multikill_exclusions());
     let (stimulus, line) = voice.multikill_cue(2, 2).unwrap();
-    let bots = BotCatalog::from_json(
-        r#"{
-        "heroes": {
-            "0x01": {"name": "Eligible", "body": "0x0400000000001403", "health": 100},
-            "0x02": {"name": "Excluded", "body": "0x04000000000014A9", "health": 100}
-        },
-        "maps": {"0x03": {"hints": {}, "spawners": [
-            {"hero":"0x01","team":1,"position":[0,0,2],"rotation":[0,0,0,1],"graphs":[]},
-            {"hero":"0x02","team":1,"position":[0,0,4],"rotation":[0,0,0,1],"graphs":[]},
-            {"hero":"0x01","team":1,"position":[0,0,6],"rotation":[0,0,0,1],"graphs":[]}
-        ]}}
-    }"#,
-    )
+    let eligible_body = graphs
+        .entity_bodies()
+        .find_map(|(guid, body)| {
+            let tags = body.target_tags.as_ref()?;
+            let snapshot = crate::script_init::TargetTagEffects::default().snapshot(Some(tags));
+            voice.multikill_target_allowed(&snapshot).then_some(guid)
+        })
+        .expect("graph store must contain an eligible multikill body");
+    let excluded_body = graphs
+        .entity_bodies()
+        .find_map(|(guid, body)| {
+            let tags = body.target_tags.as_ref()?;
+            let snapshot = crate::script_init::TargetTagEffects::default().snapshot(Some(tags));
+            (!voice.multikill_target_allowed(&snapshot)).then_some(guid)
+        })
+        .expect("graph store must contain an excluded multikill body");
+    let bots = BotCatalog::from_json(&format!(
+        r#"{{
+        "heroes": {{
+            "0x01": {{"name": "Eligible", "body": "0x{eligible_body:016X}", "health": 100}},
+            "0x02": {{"name": "Excluded", "body": "0x{excluded_body:016X}", "health": 100}}
+        }},
+        "maps": {{"0x03": {{"hints": {{}}, "spawners": [
+            {{"hero":"0x01","team":1,"position":[0,0,2],"rotation":[0,0,0,1],"graphs":[]}},
+            {{"hero":"0x02","team":1,"position":[0,0,4],"rotation":[0,0,0,1],"graphs":[]}},
+            {{"hero":"0x01","team":1,"position":[0,0,6],"rotation":[0,0,0,1],"graphs":[]}}
+        ]}}}}
+    }}"#
+    ))
     .unwrap()
     .make(3, |_| Default::default());
     let targets: Vec<_> = bots.iter().map(|bot| bot.entity).collect();

@@ -62,6 +62,13 @@ pub fn golden_traces_dir() -> PathBuf {
         .join("golden_traces")
 }
 
+pub fn synthetic_physics_traces_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("conformance")
+        .join("synthetic_physics_traces")
+}
+
 /// Optional export hook: when `ORPHEUS_EXPORT_GOLDEN_TRACE_DIR` is set, writes
 /// a compact pure-data JSON trace file suitable for committing into CI.
 pub fn export_golden_trace(trace: &GoldenClientTrace) -> Result<Option<PathBuf>, String> {
@@ -84,9 +91,8 @@ pub fn load_golden_trace(path: &Path) -> Result<GoldenClientTrace, String> {
     serde_json::from_str(&raw).map_err(|e| format!("parse {}: {e}", path.display()))
 }
 
-pub fn load_all_golden_traces() -> Result<Vec<(PathBuf, GoldenClientTrace)>, String> {
-    let dir = golden_traces_dir();
-    let entries = fs::read_dir(&dir).map_err(|e| format!("read {}: {e}", dir.display()))?;
+fn load_traces_from_dir(dir: &Path) -> Result<Vec<(PathBuf, GoldenClientTrace)>, String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("read {}: {e}", dir.display()))?;
     let mut paths: Vec<PathBuf> = entries
         .filter_map(Result::ok)
         .map(|e| e.path())
@@ -94,7 +100,7 @@ pub fn load_all_golden_traces() -> Result<Vec<(PathBuf, GoldenClientTrace)>, Str
         .collect();
     paths.sort();
     if paths.is_empty() {
-        return Err(format!("no golden traces found in {}", dir.display()));
+        return Err(format!("no traces found in {}", dir.display()));
     }
     let mut out = Vec::with_capacity(paths.len());
     for path in paths {
@@ -102,6 +108,14 @@ pub fn load_all_golden_traces() -> Result<Vec<(PathBuf, GoldenClientTrace)>, Str
         out.push((path, trace));
     }
     Ok(out)
+}
+
+pub fn load_all_golden_traces() -> Result<Vec<(PathBuf, GoldenClientTrace)>, String> {
+    load_traces_from_dir(&golden_traces_dir())
+}
+
+pub fn load_all_synthetic_physics_traces() -> Result<Vec<(PathBuf, GoldenClientTrace)>, String> {
+    load_traces_from_dir(&synthetic_physics_traces_dir())
 }
 
 /// Replays a pure-data Golden Trace through the production `orpheus::mover::Mover`
@@ -386,14 +400,12 @@ fn compare_o4_trajectory_raw(
 /// Hybrid live test rig (§2.2): 1 hidden retail `Overwatch.exe` (`solo`) plus
 /// `N` pure-Rust `wire_client::GameClient` peers sharing the same room.
 /// Never launched during offline CI; gated strictly behind `tier:t4-live-l3`.
-#[allow(dead_code)]
 pub struct HybridLiveRig {
     pub solo: LiveSoloSession,
     pub wire_peers: Vec<crate::wire_client::GameClient>,
     pub server_log_cursor: usize,
 }
 
-#[allow(dead_code)]
 impl HybridLiveRig {
     pub fn start(seed: u64, wire_peer_count: usize) -> Result<Self, String> {
         let solo = LiveSoloSession::start(seed)?;

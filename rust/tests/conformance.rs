@@ -1423,8 +1423,8 @@ fn h32_slot_button_mapping_covers_all_v2_slots() {
 fn golden_trace_offline_client_prediction_regression() {
     let traces = live_harness::load_all_golden_traces().expect("load golden traces");
     assert!(
-        traces.len() >= 20,
-        "expected >= 20 golden traces, got {}",
+        traces.len() >= 8,
+        "expected >= 8 real client golden traces, got {}",
         traces.len()
     );
     for (path, trace) in &traces {
@@ -1804,4 +1804,37 @@ fn deep_netcode_fuzz_and_isolation_suite() {
 fn deep_soak_and_perf_sla_suite() {
     suite_soak_and_perf_sla::verify_virtual_clock_soak_and_6v6_sla();
     suite_soak_and_perf_sla::verify_multithread_and_locale_deterministic_equivalence();
+}
+
+#[test]
+fn synthetic_physics_trace_offline_regression() {
+    let traces =
+        live_harness::load_all_synthetic_physics_traces().expect("load synthetic physics traces");
+    assert!(
+        traces.len() >= 12,
+        "expected >= 12 synthetic physics traces, got {}",
+        traces.len()
+    );
+    for (path, trace) in &traces {
+        let res = live_harness::replay_golden_trace(trace)
+            .unwrap_or_else(|e| panic!("synthetic trace {} failed: {e}", path.display()));
+        assert!(res.matched_samples >= 15);
+    }
+}
+
+#[test]
+#[ignore = "tier:t4-live-l3: requires local Windows Overwatch.exe (104319) and playtest orpheus.exe"]
+fn live_hybrid_rig_smoke_test() {
+    let rig = live_harness::HybridLiveRig::start(0x1043_1901, 1)
+        .expect("start HybridLiveRig with hidden Overwatch.exe");
+    assert_eq!(rig.wire_peers.len(), 0);
+    let _solo_session = &rig.solo;
+    let log_path = orpheus_core::paths::default_app_dir()
+        .expect("default_app_dir")
+        .join("log")
+        .join("orpheus_server.log");
+    let server_log = std::fs::read_to_string(&log_path)
+        .unwrap_or_else(|e| panic!("read server log {}: {e}", log_path.display()));
+    rig.assert_zero_vm_kills(&server_log)
+        .expect("HybridLiveRig zero VM kills");
 }

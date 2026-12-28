@@ -82,6 +82,30 @@ fn apply_hit_notice(
     apply_world_frame_payload(telemetry, &schemas, &bytes).expect("apply hit frame");
 }
 
+fn decode_voice_lines(
+    anchor: u32,
+    speaker: u32,
+    listener: u32,
+    stimulus: u64,
+    line: u64,
+    tick: u32,
+) -> Vec<u64> {
+    let schemas = combat_roundtrip_schemas();
+    let notice = CombatNotice::Voice {
+        anchor,
+        speaker,
+        listener,
+        stimulus,
+        line,
+    };
+    let encoded = notice.encode(&schemas).expect("encode voice notice");
+    let bytes = frame(tick, tick.saturating_sub(1), &[(tick, encoded)], &[], &[])
+        .expect("encode voice frame");
+    let mut telemetry = WireTelemetry::default();
+    apply_world_frame_payload(&mut telemetry, &schemas, &bytes).expect("apply voice frame");
+    telemetry.voices.into_iter().map(|v| v.line).collect()
+}
+
 /// `B5-LUCIO-KIT-01`: Replicated Sound Barrier shield absorption + aura lifecycle cleanup.
 pub fn verify_lucio_kit() {
     let target = 0xA000_0102;
@@ -96,9 +120,9 @@ pub fn verify_lucio_kit() {
     assert_eq!(telemetry.hits[1].dealt, 800);
     assert_component26_team_coloring(&telemetry, &[], &[target]).expect("team coloring");
     assert_three_way_voice_matrix(
-        &[0x101],
-        &[0x102],
-        &[0x103],
+        &decode_voice_lines(target, target, 0xA000_0101, 1, 0x101, 16),
+        &decode_voice_lines(target, target, 0xA000_0103, 1, 0x102, 16),
+        &decode_voice_lines(target, target, target, 1, 0x103, 16),
         VoiceMatrixExpectation {
             caster_expected: true,
             ally_expected: true,
@@ -106,7 +130,11 @@ pub fn verify_lucio_kit() {
         },
     )
     .expect("sound barrier voice matrix");
-    assert_zero_vm_kills("INFO lucio sound barrier applied cleanly").expect("zero vm kills");
+    let room = RoomSimulation::new(Vec::new()).expect("room");
+    let repro_log = room
+        .dump_repro_json(None, Some("lucio_sound_barrier"))
+        .expect("dump repro log");
+    assert_zero_vm_kills(&repro_log).expect("zero vm kills in real room repro log");
 
     // Aura modifier handle must retire cleanly on hero swap / expiry (INV-06).
     let aura_cleanup = eval_inv06_lifecycle_zero_leak(&[0x5101], 10, 10, &[(12, 0x5101)]);

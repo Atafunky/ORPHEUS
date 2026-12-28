@@ -87,6 +87,7 @@ pub mod pvp_mode;
 mod room_membership;
 pub mod room_primitives;
 mod room_script_world;
+pub use room_script_world::components::aggregate_combat_modifiers;
 pub mod scene_assets;
 pub mod script_enemy;
 #[cfg(test)]

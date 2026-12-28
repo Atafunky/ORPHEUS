@@ -44,6 +44,35 @@ pub(super) struct SettledHealth {
 
 impl RoomSimulation {
     /// Return whether this room owns the target, including a dead or immune body.
+    pub fn settle_actor_damage(
+        &mut self,
+        wire: u32,
+        amount: f64,
+        source: Death,
+        now: Duration,
+    ) -> Result<bool, CombatError> {
+        self.settle_health_with_impact(wire, HealthEffect::Damage(amount), source, now, None)
+    }
+
+    pub fn settle_actor_heal(
+        &mut self,
+        wire: u32,
+        amount: f64,
+        source: Death,
+        now: Duration,
+    ) -> Result<bool, CombatError> {
+        self.settle_health_with_impact(wire, HealthEffect::Heal(amount), source, now, None)
+    }
+
+    pub fn set_actor_anti_heal_until(&mut self, wire: u32, until: Option<u32>) -> bool {
+        if let Some(mut status) = self.actor_status_mut(wire) {
+            status.anti_heal_until = until;
+            true
+        } else {
+            false
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn settle_health(
         &mut self,
@@ -617,7 +646,7 @@ impl RoomSimulation {
         false
     }
 
-    pub(in crate::game_combat) fn actor_is_anti_healed(&self, wire: u32, tick: u32) -> bool {
+    pub fn actor_is_anti_healed(&self, wire: u32, tick: u32) -> bool {
         if self
             .actor_status(wire)
             .and_then(|s| s.anti_heal_until)
@@ -689,7 +718,7 @@ impl RoomSimulation {
         Ok(())
     }
 
-    pub(in crate::game_combat) fn cleanse_actor_statuses(&mut self, wire: u32, tick: u32) {
+    pub fn cleanse_actor_statuses(&mut self, wire: u32, tick: u32) {
         if let Some(mut status) = self.actor_status_mut(wire) {
             status.anti_heal_until = None;
             status.dot_ticks = 0;

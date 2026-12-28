@@ -13,18 +13,22 @@ use std::time::Instant;
 
 use orpheus::bits::BitReader;
 use orpheus::commands::{Command, read_commands};
-use orpheus::game_combat::RoomSimulation;
 use orpheus::game_combat::repro_dump::{MAX_REPRO_SNAPSHOT_BYTES, ReproInputSample};
+use orpheus::game_combat::{PlayerBodyState, RoomSimulation};
 use orpheus::game_link::{LinkCipher, MAX_DATAGRAM, Packet};
 use orpheus::game_messages::read_channel;
+use orpheus::game_replication::BodyId;
 use orpheus::jam_codec::Schemas;
 use orpheus::match_scene::{HERO_BIT, team_filter_component};
 use orpheus::mover::Mover;
 use orpheus::mover_settings::MoverSettings;
+use orpheus::script_graph::RoomSpatialNeeds;
+use orpheus::vitals::{Death, Vitals};
 use orpheus::world::{Create, EntityUpdate, Movement, Operation, frame};
 use orpheus_collision::{
-    collision_cache::{Mesh, Triangle},
+    collision_cache::{CollisionCache, Mesh, Triangle},
     collision_index::{SceneTriangle, TriangleIndex},
+    collision_scene::{BreakableState, CollisionScene},
     contact_mesh::ContactMesh,
     contact_world::{ContactWorld, StaticGeometry, StaticShape},
     surface_mask::MOVER_CATEGORY,
@@ -94,15 +98,80 @@ fn run_soak(ticks: u32) -> Result<(), String> {
     let (rays, world) = flat_ground();
     let mut mover = Mover::new(
         MoverSettings::default(),
-        world,
+        Arc::clone(&world),
         [0.0, 0.0, 0.0],
         0,
         MOVER_CATEGORY,
     )
     .map_err(|e| format!("mover: {e}"))?;
     let mut room = RoomSimulation::new(Vec::new()).map_err(|e| format!("room: {e}"))?;
+    let cache = CollisionCache {
+        header: serde_json::from_value(serde_json::json!({
+            "meshes": [[4, 2]],
+            "hulls": 0,
+            "models": 0,
+            "placements": 0,
+            "identifiers": []
+        }))
+        .map_err(|e| format!("cache header: {e}"))?,
+        meshes: vec![Mesh {
+            vertices: vec![
+                [-64.0, 0.0, -64.0],
+                [-64.0, 0.0, 64.0],
+                [64.0, 0.0, -64.0],
+                [64.0, 0.0, 64.0],
+            ],
+            triangles: vec![
+                Triangle {
+                    corners: [0, 1, 2],
+                    wings: [-1, 3, -1],
+                    mask: 0x18,
+                    surface: 0,
+                },
+                Triangle {
+                    corners: [3, 2, 1],
+                    wings: [-1, 0, -1],
+                    mask: 0x18,
+                    surface: 0,
+                },
+            ],
+        }],
+        hulls: vec![],
+        models: vec![],
+        placements: vec![],
+    };
+    let scene = Arc::new(
+        CollisionScene::movement_probe(&cache, &Default::default())
+            .map_err(|e| format!("scene: {e}"))?,
+    );
+    let breakables = Arc::new(BreakableState::new());
+    room.enable_spatial_queries(false, scene, RoomSpatialNeeds::Queries);
+    room.set_breakables(Arc::clone(&breakables));
+    let mut actors: Vec<BodyId> = (0..12u32)
+        .map(|i| {
+            let id = BodyId {
+                entity: 0xA000_0100 + i,
+                generation: 1,
+            };
+            let m = Mover::new(
+                MoverSettings::default(),
+                Arc::clone(&world),
+                [f64::from(i % 6) * 2.0, 0.0, f64::from(i / 6) * 10.0],
+                0,
+                MOVER_CATEGORY,
+            )
+            .expect("actor mover");
+            let mut p =
+                PlayerBodyState::new(id, i + 1, i as u8, u8::from(i >= 6), 0, m, None, 1, None);
+            p.set_fixture_vitals(Vitals::new(200.0, 0.0, 0.0));
+            room.spawn_player_body(p).expect("spawn soak actor");
+            id
+        })
+        .collect();
+    let baseline_actors = room.query_ecs_combat_actors().len();
 
     for tick in 1..=ticks {
+        let now = std::time::Duration::from_millis(u64::from(tick) * 16);
         let cmd = Command {
             frame: tick,
             forward: if (tick / 60) % 2 == 0 { 127 } else { -127 },
@@ -119,10 +188,54 @@ fn run_soak(ticks: u32) -> Result<(), String> {
         if !pos.into_iter().all(f64::is_finite) {
             return Err(format!("non-finite position at soak tick {tick}: {pos:?}"));
         }
+        if tick % 30 == 0 {
+            let target = actors[(tick as usize) % actors.len()];
+            let src = Death {
+                time: tick as f64 * 0.016,
+                frame: tick,
+                killer: actors[0].entity,
+            };
+            room.settle_actor_damage(target.entity, 25.0, src, now)
+                .map_err(|e| format!("soak damage: {e}"))?;
+            room.settle_actor_heal(target.entity, 25.0, src, now)
+                .map_err(|e| format!("soak heal: {e}"))?;
+            let _ = breakables.mark_broken(((tick / 30) % 16) as usize);
+        }
+        if tick % 250 == 0 {
+            let idx = ((tick / 250) as usize) % actors.len();
+            let old = actors[idx];
+            let new_id = BodyId {
+                entity: old.entity,
+                generation: old.generation + 1,
+            };
+            let m = Mover::new(
+                MoverSettings::default(),
+                Arc::clone(&world),
+                [(idx % 6) as f64 * 2.0, 0.0, (idx / 6) as f64 * 10.0],
+                0,
+                MOVER_CATEGORY,
+            )
+            .expect("swap mover");
+            let mut p = PlayerBodyState::new(
+                new_id,
+                (idx + 1) as u32,
+                idx as u8,
+                u8::from(idx >= 6),
+                0,
+                m,
+                None,
+                tick,
+                None,
+            );
+            p.set_fixture_vitals(Vitals::new(200.0, 0.0, 0.0));
+            room.swap_player_body(p).map_err(|e| format!("swap: {e}"))?;
+            actors[idx] = new_id;
+            room.reset_breakables();
+        }
         if tick % 4 == 0 {
             room.record_repro_input(ReproInputSample {
                 tick,
-                entity: 0xA000_0001,
+                entity: actors[0].entity,
                 hero_guid: 0,
                 position: pos.map(|v| v as f32),
                 yaw: cmd.yaw,
@@ -131,6 +244,16 @@ fn run_soak(ticks: u32) -> Result<(), String> {
             });
         }
     }
+    room.reset_breakables();
+    if !room.broken_breakable_placements().is_empty() {
+        return Err("breakable placements did not return to baseline".into());
+    }
+    if room.query_ecs_combat_actors().len() != baseline_actors {
+        return Err("ECS combat actor count leaked during soak".into());
+    }
+    if !room.live_mines().is_empty() || room.active_room_deployables() != 0 {
+        return Err("deployables leaked during soak".into());
+    }
     let dump = room
         .dump_repro_json(None, Some("nightly_soak"))
         .map_err(|e| format!("dump_repro: {e}"))?;
@@ -138,7 +261,7 @@ fn run_soak(ticks: u32) -> Result<(), String> {
         return Err(format!("repro dump exceeded 5KB: {}", dump.len()));
     }
     println!(
-        "soak: {ticks} ticks ok in {:.2}s (dump={}B)",
+        "soak: {ticks} ticks ok in {:.2}s (actors={baseline_actors}, dump={}B)",
         started.elapsed().as_secs_f64(),
         dump.len()
     );

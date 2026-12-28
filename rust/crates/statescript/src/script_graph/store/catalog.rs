@@ -791,6 +791,10 @@ impl GraphStore {
         self.entities.get(&guid)
     }
 
+    pub fn entity_bodies(&self) -> impl Iterator<Item = (u64, &Body)> {
+        self.entities.iter().map(|(&guid, body)| (guid, body))
+    }
+
     pub fn raycast_receiver(&self, guid: u64) -> Option<&RaycastReceiver> {
         self.bodies
             .get(&guid)

@@ -424,7 +424,7 @@ pub(crate) const MAX_SCRIPTED_MOTION_QUEUE: usize = 8;
 /// Shared combat modifier aggregation enforcing OW1's `-50%` cap on stacked
 /// non-invulnerable incoming damage reduction while keeping invulnerability and
 /// incoming damage amplification (e.g. Discord) intact.
-pub(crate) fn aggregate_combat_modifiers<'a>(
+pub fn aggregate_combat_modifiers<'a>(
     entries: impl IntoIterator<Item = &'a CombatModEntry>,
 ) -> (f64, f64, f64, f64, bool) {
     const OUT_DMG: u64 = 0x0d80_0000_0000_0317;

@@ -1479,119 +1479,125 @@ fn no_legacy_batch_or_three_way_conformance_remains() {
 
 #[test]
 fn golden_traces_are_pure_data_and_valid() {
-    let dir = repo_root().join("fixtures/conformance/golden_traces");
-    assert!(
-        dir.is_dir(),
-        "Expected golden traces directory at fixtures/conformance/golden_traces"
-    );
-    let mut count = 0usize;
     let mut errors = Vec::new();
-    let entries = fs::read_dir(&dir).expect("read golden_traces dir");
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        count += 1;
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("<unknown>");
-        let bytes = match fs::read(&path) {
-            Ok(b) => b,
-            Err(err) => {
-                errors.push(format!("{name}: unreadable ({err})"));
+    for (dir_rel, min_count) in [
+        ("fixtures/conformance/golden_traces", 8usize),
+        ("fixtures/conformance/synthetic_physics_traces", 12usize),
+    ] {
+        let dir = repo_root().join(dir_rel);
+        assert!(dir.is_dir(), "Expected trace directory at {dir_rel}");
+        let mut count = 0usize;
+        let entries = fs::read_dir(&dir).expect("read trace dir");
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
                 continue;
             }
-        };
-        if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
-            errors.push(format!("{name}: must be UTF-8 without BOM"));
-            continue;
-        }
-        let text = match std::str::from_utf8(&bytes) {
-            Ok(s) => s,
-            Err(err) => {
-                errors.push(format!("{name}: invalid UTF-8 ({err})"));
+            count += 1;
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("<unknown>");
+            let bytes = match fs::read(&path) {
+                Ok(b) => b,
+                Err(err) => {
+                    errors.push(format!("{dir_rel}/{name}: unreadable ({err})"));
+                    continue;
+                }
+            };
+            if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+                errors.push(format!("{dir_rel}/{name}: must be UTF-8 without BOM"));
                 continue;
             }
-        };
-        let parsed = match serde_json::from_str::<serde_json::Value>(text) {
-            Ok(v) if v.is_object() => v,
-            Ok(_) => {
-                errors.push(format!("{name}: root JSON value must be an object"));
-                continue;
-            }
-            Err(err) => {
-                errors.push(format!("{name}: invalid JSON ({err})"));
-                continue;
-            }
-        };
-        if !parsed["schema_version"].is_u64() {
-            errors.push(format!("{name}: schema_version must be an integer"));
-        }
-        if !parsed["build"].is_u64() {
-            errors.push(format!("{name}: build must be an integer"));
-        }
-        for key in ["max_mean_err_cm", "max_peak_err_cm"] {
-            if !parsed[key].is_number() {
-                errors.push(format!("{name}: {key} must be a number"));
-            }
-        }
-        if !(parsed["lag_ticks"].is_i64() || parsed["lag_ticks"].is_u64()) {
-            errors.push(format!("{name}: lag_ticks must be an integer"));
-        }
-        for key in ["case_id", "hero", "mechanic"] {
-            if !parsed[key].is_string() {
-                errors.push(format!("{name}: {key} must be a string"));
-            }
-        }
-        for key in ["inputs", "command_tape", "server_samples", "samples"] {
-            if !parsed[key].as_array().is_some_and(|a| !a.is_empty()) {
-                errors.push(format!("{name}: {key} must be a non-empty array"));
-            }
-        }
-        if let Some(tape) = parsed["command_tape"].as_array() {
-            for (i, frame) in tape.iter().enumerate() {
-                let valid = frame["tick"].is_u64()
-                    && frame["forward"].is_i64()
-                    && frame["right"].is_i64()
-                    && frame["yaw"].is_i64()
-                    && frame["pitch"].is_i64()
-                    && frame["buttons"].is_u64();
-                if !valid {
+            let text = match std::str::from_utf8(&bytes) {
+                Ok(s) => s,
+                Err(err) => {
+                    errors.push(format!("{dir_rel}/{name}: invalid UTF-8 ({err})"));
+                    continue;
+                }
+            };
+            let parsed = match serde_json::from_str::<serde_json::Value>(text) {
+                Ok(v) if v.is_object() => v,
+                Ok(_) => {
                     errors.push(format!(
-                        "{name}: command_tape[{i}] must contain integer tick/forward/right/yaw/pitch/buttons"
+                        "{dir_rel}/{name}: root JSON value must be an object"
                     ));
-                    break;
+                    continue;
+                }
+                Err(err) => {
+                    errors.push(format!("{dir_rel}/{name}: invalid JSON ({err})"));
+                    continue;
+                }
+            };
+            if !parsed["schema_version"].is_u64() {
+                errors.push(format!(
+                    "{dir_rel}/{name}: schema_version must be an integer"
+                ));
+            }
+            if !parsed["build"].is_u64() {
+                errors.push(format!("{dir_rel}/{name}: build must be an integer"));
+            }
+            for key in ["max_mean_err_cm", "max_peak_err_cm"] {
+                if !parsed[key].is_number() {
+                    errors.push(format!("{dir_rel}/{name}: {key} must be a number"));
                 }
             }
-        }
-        for sample_key in ["server_samples", "samples"] {
-            if let Some(items) = parsed[sample_key].as_array() {
-                for (i, item) in items.iter().enumerate() {
-                    let valid_pos = item["position"]
-                        .as_array()
-                        .is_some_and(|p| p.len() == 3 && p.iter().all(|v| v.is_number()));
-                    if !item["tick"].is_u64() || !valid_pos {
+            if !(parsed["lag_ticks"].is_i64() || parsed["lag_ticks"].is_u64()) {
+                errors.push(format!("{dir_rel}/{name}: lag_ticks must be an integer"));
+            }
+            for key in ["case_id", "hero", "mechanic"] {
+                if !parsed[key].is_string() {
+                    errors.push(format!("{dir_rel}/{name}: {key} must be a string"));
+                }
+            }
+            for key in ["inputs", "command_tape", "server_samples", "samples"] {
+                if !parsed[key].as_array().is_some_and(|a| !a.is_empty()) {
+                    errors.push(format!("{dir_rel}/{name}: {key} must be a non-empty array"));
+                }
+            }
+            if let Some(tape) = parsed["command_tape"].as_array() {
+                for (i, frame) in tape.iter().enumerate() {
+                    let valid = frame["tick"].is_u64()
+                        && frame["forward"].is_i64()
+                        && frame["right"].is_i64()
+                        && frame["yaw"].is_i64()
+                        && frame["pitch"].is_i64()
+                        && frame["buttons"].is_u64();
+                    if !valid {
                         errors.push(format!(
-                            "{name}: {sample_key}[{i}] must have integer tick and 3-element position"
+                            "{dir_rel}/{name}: command_tape[{i}] must contain integer tick/forward/right/yaw/pitch/buttons"
                         ));
                         break;
                     }
                 }
             }
+            for sample_key in ["server_samples", "samples"] {
+                if let Some(items) = parsed[sample_key].as_array() {
+                    for (i, item) in items.iter().enumerate() {
+                        let valid_pos = item["position"]
+                            .as_array()
+                            .is_some_and(|p| p.len() == 3 && p.iter().all(|v| v.is_number()));
+                        if !item["tick"].is_u64() || !valid_pos {
+                            errors.push(format!(
+                                "{dir_rel}/{name}: {sample_key}[{i}] must have integer tick and 3-element position"
+                            ));
+                            break;
+                        }
+                    }
+                }
+            }
+            if bytes.len() > 256 * 1024 {
+                errors.push(format!(
+                    "{dir_rel}/{name}: exceeds 256 KiB pure-data size budget ({} bytes)",
+                    bytes.len()
+                ));
+            }
         }
-        if bytes.len() > 256 * 1024 {
-            errors.push(format!(
-                "{name}: exceeds 256 KiB pure-data size budget ({} bytes)",
-                bytes.len()
-            ));
-        }
+        assert!(
+            count >= min_count,
+            "Expected at least {min_count} trace JSONs under {dir_rel}, got {count}"
+        );
     }
-    assert!(
-        count >= 1,
-        "Expected at least one golden trace JSON under fixtures/conformance/golden_traces"
-    );
     assert!(
         errors.is_empty(),
         "Golden trace validation failed:\n{}",
@@ -2153,6 +2159,110 @@ fn no_fake_green_or_json_only_conformance_tests() {
                 }
                 offset = call_start;
             }
+        }
+
+        // Ban #[allow(dead_code)] shell harnesses inside rust/tests/conformance/.
+        for (idx, line) in content.lines().enumerate() {
+            if line.trim_start().starts_with("//") {
+                continue;
+            }
+            if line.contains("#[allow(dead_code)]") || line.contains("#![allow(dead_code)]") {
+                violations.push(format!(
+                    "{rel}:{}: forbidden `allow(dead_code)` shell harness inside rust/tests/conformance/",
+                    idx + 1
+                ));
+            }
+        }
+
+        // Ban string literals passed to assert_zero_vm_kills(...).
+        let mut offset = 0usize;
+        while let Some(pos) = content[offset..].find("assert_zero_vm_kills(") {
+            let abs = offset + pos;
+            let line_start = content[..abs].rfind('\n').map_or(0, |i| i + 1);
+            let prefix = content[line_start..abs].trim();
+            if prefix.ends_with("fn") || prefix.starts_with("//") {
+                offset = abs + "assert_zero_vm_kills(".len();
+                continue;
+            }
+            let call_start = abs + "assert_zero_vm_kills(".len();
+            let mut depth = 1usize;
+            let bytes = content.as_bytes();
+            let mut k = call_start;
+            while k < bytes.len() && depth > 0 {
+                match bytes[k] {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                k += 1;
+            }
+            let arg = content[call_start..k].trim();
+            let is_str_lit =
+                arg.starts_with('"') || arg.starts_with("r\"") || arg.starts_with("r#\"");
+            if is_str_lit {
+                let line_no = content[..abs].matches('\n').count() + 1;
+                violations.push(format!(
+                    "{rel}:{line_no}: forbidden string literal in assert_zero_vm_kills({arg})"
+                ));
+            }
+            offset = call_start;
+        }
+
+        // Ban hardcoded numeric literal slices in assert_three_way_voice_matrix(...).
+        let mut offset = 0usize;
+        while let Some(pos) = content[offset..].find("assert_three_way_voice_matrix(") {
+            let abs = offset + pos;
+            let line_start = content[..abs].rfind('\n').map_or(0, |i| i + 1);
+            let prefix = content[line_start..abs].trim();
+            if prefix.ends_with("fn") || prefix.starts_with("//") {
+                offset = abs + "assert_three_way_voice_matrix(".len();
+                continue;
+            }
+            let call_start = abs + "assert_three_way_voice_matrix(".len();
+            let mut depth = 1usize;
+            let mut arg_start = call_start;
+            let mut args = Vec::new();
+            let bytes = content.as_bytes();
+            let mut k = call_start;
+            while k < bytes.len() && depth > 0 {
+                match bytes[k] {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            args.push(content[arg_start..k].trim());
+                            break;
+                        }
+                    }
+                    b',' if depth == 1 => {
+                        args.push(content[arg_start..k].trim());
+                        arg_start = k + 1;
+                    }
+                    _ => {}
+                }
+                k += 1;
+            }
+            for (slot, raw) in args.iter().take(3).enumerate() {
+                if let Some(inner) = raw.strip_prefix("&[").and_then(|s| s.strip_suffix(']')) {
+                    let inner_trimmed = inner.trim();
+                    let has_literal_num = inner_trimmed.split(',').any(|tok| {
+                        let t = tok.trim();
+                        !t.is_empty() && t.chars().next().is_some_and(|c| c.is_ascii_digit())
+                    });
+                    if has_literal_num {
+                        let line_no = content[..abs].matches('\n').count() + 1;
+                        violations.push(format!(
+                            "{rel}:{line_no}: forbidden hardcoded voice slice in assert_three_way_voice_matrix arg {slot}: {raw}"
+                        ));
+                    }
+                }
+            }
+            offset = call_start;
         }
     }
 

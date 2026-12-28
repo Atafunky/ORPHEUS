@@ -8,7 +8,7 @@ const GROUND_CATEGORY: u16 = 0x1f9f;
 const SIGHT_CATEGORY: u16 = 0x1fdf;
 
 impl RoomSpatialFrame {
-    pub(crate) fn ground_wave_targets(
+    pub fn ground_wave_targets(
         &self,
         source: u32,
         wave: &GroundWave,
