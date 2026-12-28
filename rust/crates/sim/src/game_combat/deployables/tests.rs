@@ -2298,6 +2298,21 @@ fn echo_duplicate_5_5x_ult_charge_and_revert_protection() {
         .unwrap();
     assert!((dup.pre_duplicate_hp - 200.0).abs() < 1e-6);
 
+    // A hit that does not kill leaves the duplicate running.
+    room.apply_health(
+        owner,
+        crate::game_combat::health::HealthEffect::Damage(19.0),
+        crate::vitals::Death {
+            time: 0.0,
+            frame: 110,
+            killer: 0,
+        },
+        std::time::Duration::ZERO,
+        None,
+    )
+    .unwrap();
+    assert!(room.remove_pending_duplicate_revert(owner).is_none());
+
     assert!(room.try_revert_dying_player_body(owner, handle.id, 120));
     assert_eq!(
         room.actor_status(handle.id.entity)

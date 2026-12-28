@@ -529,7 +529,10 @@ impl RoomSimulation {
                             source.frame,
                         );
                     }
-                    let reverted = if boundary {
+                    // Only a lethal hit ends a possession or a duplicate.
+                    let reverted = if !outcome.killed {
+                        false
+                    } else if boundary {
                         let _ = self.remove_active_duplicate(owner);
                         let _ = self.remove_pending_duplicate_revert(owner);
                         false
