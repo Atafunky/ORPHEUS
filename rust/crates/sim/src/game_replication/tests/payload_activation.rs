@@ -22,7 +22,7 @@ fn prepared_cart_activation_sends_the_authored_callout_once() {
     let action_position = number("position") as u16;
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = PlayerCard::default();
 
     for mode_name in ["escort", "hybrid"] {

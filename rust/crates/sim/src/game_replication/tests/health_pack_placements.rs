@@ -46,8 +46,8 @@ fn prepared_rooms_pick_up_the_authored_placement() {
     .unwrap();
     let number = |name| contract["expected"][name].as_u64().unwrap();
     let step_ms = contract["input"]["step_ms"].as_u64().unwrap();
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     for (map, mode, wanted, count, entry, hacked) in [
         (

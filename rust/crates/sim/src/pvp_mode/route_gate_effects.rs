@@ -375,7 +375,7 @@ mod tests {
         game_replication::BodyId,
         mover_settings::SOLDIER_BODY,
         pvp_mode::{PvpObjectiveRuntime, START_IMMEDIATELY},
-        scene_assets::{PreparedScene, SceneAssets},
+        scene_assets::PreparedScene,
         script_init::Site,
         script_wire::Value,
         world::GAME_MODE_ENTITY,
@@ -401,7 +401,7 @@ mod tests {
         let count = expected["count_variable"].as_u64().unwrap() as u32;
         let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-        let assets = SceneAssets::load(&dir).unwrap();
+        let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let map = catalog
             .game_map(guid("map"), guid("mode"), "Escort", false, &[6, 6])
             .unwrap();
@@ -535,7 +535,7 @@ mod tests {
             |value: &serde_json::Value| orpheus_core::parse_guid(value.as_str().unwrap()).unwrap();
         let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-        let assets = SceneAssets::load(&dir).unwrap();
+        let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let input = &fixture["input"];
         let map = catalog
             .game_map(

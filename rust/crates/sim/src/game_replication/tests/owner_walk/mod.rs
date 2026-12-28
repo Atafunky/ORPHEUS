@@ -511,15 +511,32 @@ fn prepared_bundle(widow_body: bool) -> (Vec<u8>, u64) {
     (serde_json::to_vec(&bundle).unwrap(), item)
 }
 
+fn prepared_store(widow_body: bool) -> (Arc<GraphStore>, u64) {
+    static ISOLATED: std::sync::OnceLock<(Arc<GraphStore>, u64)> = std::sync::OnceLock::new();
+    static FULL_KIT: std::sync::OnceLock<(Arc<GraphStore>, u64)> = std::sync::OnceLock::new();
+    let cache = if widow_body { &ISOLATED } else { &FULL_KIT };
+    let (store, item) = cache.get_or_init(|| {
+        let (bytes, item) = prepared_bundle(widow_body);
+        assert_tag_only_state_group(&bytes, item);
+        let store = Arc::new(GraphStore::from_json(&bytes).unwrap());
+        (store, item)
+    });
+    (Arc::clone(store), *item)
+}
+
 fn prepared_widowmaker_hero() -> Hero {
-    let root = std::path::PathBuf::from(
-        std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("ORPHEUS_RUNTIME_DIR"),
-    );
-    crate::game_heroes::HeroCatalog::load(root.join("data/game_heroes_174.json"))
-        .unwrap()
-        .get(0x02E0_0000_0000_000A)
-        .expect("stock Widowmaker catalog entry")
-        .clone()
+    static HERO: std::sync::OnceLock<Hero> = std::sync::OnceLock::new();
+    HERO.get_or_init(|| {
+        let root = std::path::PathBuf::from(
+            std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("ORPHEUS_RUNTIME_DIR"),
+        );
+        crate::game_heroes::HeroCatalog::load(root.join("data/game_heroes_174.json"))
+            .unwrap()
+            .get(0x02E0_0000_0000_000A)
+            .expect("stock Widowmaker catalog entry")
+            .clone()
+    })
+    .clone()
 }
 
 /// The authored trace points at its launch through a state-group box
@@ -584,15 +601,12 @@ fn drive_full_kit(
     commands: u32,
     wall_z: Option<f64>,
 ) -> (PreparedScene, WorldDelivery, BodyId) {
-    let (bytes, _trace_group) = prepared_bundle(false);
-    let store = GraphStore::from_json(&bytes).unwrap();
-    let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let codecs = CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap();
+    let (store, _trace_group) = prepared_store(false);
+    let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let hero = prepared_widowmaker_hero();
-    let factory =
-        PlayerBodyFactory::from_body(Arc::new(store), Arc::new(codecs), 0, &hero, None, false)
-            .unwrap()
-            .with_strict(strict);
+    let factory = PlayerBodyFactory::from_body(store, codecs, 0, &hero, None, false)
+        .unwrap()
+        .with_strict(strict);
     let id = avatar(1, 1);
     let frame = 100;
     let mover = Mover::new(

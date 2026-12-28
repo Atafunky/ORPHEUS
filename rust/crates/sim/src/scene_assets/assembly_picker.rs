@@ -224,7 +224,7 @@ mod tests {
     #[test]
     #[ignore = "tier:t3a-runtime: requires prepared 104319 objective scenes"]
     fn prepared_picker_follows_publication_and_nested_exclusions() {
-        use crate::{pvp_mode::START_IMMEDIATELY, scene_assets::SceneAssets, world::player_entity};
+        use crate::{pvp_mode::START_IMMEDIATELY, world::player_entity};
         use std::time::Duration;
         let contract: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../../fixtures/behavior/custom-picker-subscription-v1.json"
@@ -232,8 +232,8 @@ mod tests {
         .unwrap();
         let expected = &contract["expected"];
         let guid = |s: &serde_json::Value| orpheus_core::parse_guid(s.as_str().unwrap()).unwrap();
-        let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let assets = SceneAssets::load(&runtime).unwrap();
+        let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let maps = crate::test_support::runtime::shared_runtime_104319().maps();
         for row in contract["input"]["maps"].as_array().unwrap() {
             let map = maps

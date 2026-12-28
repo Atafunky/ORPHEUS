@@ -34,7 +34,7 @@ fn prepared_control_rotates_authored_stages_until_the_deciding_round() {
     let wins: [[u32; 2]; 5] = serde_json::from_value(expected["wins"].clone()).unwrap();
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let guid = orpheus_core::parse_guid(input["map"].as_str().unwrap()).unwrap();
     let mut map = catalog
         .game_map(guid, MODE_CONTROL, "Control", false, &[6, 6])
@@ -289,7 +289,7 @@ fn prepared_control_clock_crosses_summary_and_setup_in_one_sample() {
     let clock = &expected["intermission_clock"];
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
         .game_map(
             0x0800_0000_0000_04b7,

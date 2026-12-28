@@ -8,7 +8,7 @@ use orpheus_sim::commands::Command;
 use orpheus_sim::game_clock::{FIRST_TICK, TICK_PERIOD};
 use orpheus_sim::game_combat::RoomSimulation;
 use orpheus_sim::game_replication::{BodyId, BodyStep, OwnerBodyRuntime};
-use orpheus_sim::scene_assets::{MOVER_CATEGORY, SceneAssets};
+use orpheus_sim::scene_assets::SceneAssets;
 use orpheus_sim::script_graph::RoomSpatialNeeds;
 use orpheus_sim::script_player::{OwnerBodySetup, OwnerBodySpawn};
 use orpheus_sim::script_snapshot_wire::View;
@@ -51,6 +51,8 @@ pub fn fuzz_mined_map(
         .prepare(mined.map.clone())
         .map_err(|e| format!("prepare {}: {e}", mined.spec.tag))?;
     let ground = prepared.ground_scene();
+    let combat = prepared.combat_rays_scene();
+    let weapon_cat = orpheus_sim::scene_assets::weapon_terrain_category(combat);
     let breakables = Arc::new(BreakableState::new());
 
     let mut room = RoomSimulation::new(Vec::new())
@@ -89,13 +91,13 @@ pub fn fuzz_mined_map(
 
     // Exercise movement + primary/secondary/ability1/ability2/ult/melee/jump.
     let phases: &[(u32, u32, i8)] = &[
-        (0x1, 4, 0),    // LMB
-        (0x800, 3, 0),  // quick melee
-        (0x8, 5, 127),  // Shift ability
-        (0x10, 5, 127), // E ability
-        (0x2, 4, 0),    // RMB
-        (0x4, 3, 127),  // Jump
-        (0x20, 4, 127), // Q ult
+        (0x1, 4, 0),     // LMB
+        (0x800, 4, 127), // quick melee while closing distance
+        (0x8, 5, 127),   // Shift ability
+        (0x10, 5, 127),  // E ability
+        (0x2, 4, 0),     // RMB
+        (0x4, 3, 127),   // Jump
+        (0x20, 4, 127),  // Q ult
     ];
     let timeline: Vec<(u32, u32, i8)> = phases.to_vec();
 
@@ -134,7 +136,14 @@ pub fn fuzz_mined_map(
         };
 
         for anchor in &mined.anchors {
-            for &(dyaw, dpitch) in angle_offsets {
+            let anchor_angles: &[(f64, f64)] =
+                if anchor.category == HazardCategory::BreakableRailing && !cfg.full_angles {
+                    // Aim toward the breakable prop rather than -20 deg into the floor.
+                    &[(0.0, 0.0), (5.0, 0.0)]
+                } else {
+                    angle_offsets
+                };
+            for &(dyaw, dpitch) in anchor_angles {
                 stats.total_runs += 1;
                 breakables.clear();
                 let yaw = deg_to_wire_yaw(anchor.yaw_deg + dyaw);
@@ -145,7 +154,10 @@ pub fn fuzz_mined_map(
                 };
                 let mut mover =
                     match prepared.player_spawn_mover_at(hero.body, 0, anchor.position, yaw) {
-                        Ok(m) => m,
+                        Ok(mut m) => {
+                            m.set_breakables(Arc::clone(&breakables));
+                            m
+                        }
                         Err(err) => {
                             hits.push(AlarmHit {
                                 seed: make_seed(
@@ -214,7 +226,21 @@ pub fn fuzz_mined_map(
                 };
 
                 let mut frame = FIRST_TICK;
-                let mut prev_pos = anchor.position;
+                // Settle one idle tick so spawn-edge depenetration is excluded from movement checks.
+                let settle_cmd = Command {
+                    frame,
+                    yaw,
+                    pitch,
+                    ..Command::default()
+                };
+                if mover
+                    .step(ground.triangles(), settle_cmd, dt, |_, _| {})
+                    .is_err()
+                {
+                    continue;
+                }
+                let mut prev_pos = mover.pose().position;
+                let mut peak_y = prev_pos[1];
                 let mut stuck_ticks = 0u32;
                 let mut vm_failed = false;
                 let mut void_flagged = false;
@@ -253,7 +279,55 @@ pub fn fuzz_mined_map(
                         for (vc_frame, vc, _) in player.take_velocity_changes() {
                             mover.queue_velocity_change(vc_frame, vc);
                         }
-                        let _ = player.take_shots(Some(cmd), &mover);
+                        let pose = mover.pose();
+                        let eye = [
+                            pose.position[0],
+                            pose.position[1] + mover.eye_height(),
+                            pose.position[2],
+                        ];
+                        let yaw_rad = f64::from(yaw) * std::f64::consts::TAU / 65_536.0;
+                        let pitch_rad = f64::from(pitch) * std::f64::consts::TAU / 65_536.0;
+                        let aim_dir = [
+                            yaw_rad.sin() * pitch_rad.cos(),
+                            pitch_rad.sin(),
+                            yaw_rad.cos() * pitch_rad.cos(),
+                        ];
+                        for _shot in player.take_shots(Some(cmd), &mover) {
+                            if let Ok(hit) = combat.cast_weapon_ray(
+                                eye,
+                                aim_dir,
+                                50.0,
+                                weapon_cat,
+                                Some(&breakables),
+                            ) {
+                                for &(_, placement) in &hit.breakables {
+                                    breakables.mark_broken(placement);
+                                }
+                            }
+                        }
+                        if buttons & 0x800 != 0 {
+                            if let Ok(hit) = combat.cast_weapon_ray(
+                                eye,
+                                aim_dir,
+                                2.8,
+                                weapon_cat,
+                                Some(&breakables),
+                            ) {
+                                for &(_, placement) in &hit.breakables {
+                                    breakables.mark_broken(placement);
+                                }
+                            }
+                            let melee_tip = [
+                                eye[0] + aim_dir[0] * 1.6,
+                                eye[1] + aim_dir[1] * 1.6,
+                                eye[2] + aim_dir[2] * 1.6,
+                            ];
+                            for placement in
+                                combat.breakables_in_sphere(melee_tip, 0.9, Some(&breakables))
+                            {
+                                breakables.mark_broken(placement);
+                            }
+                        }
                         if let Some((m_frame, motion)) = player.take_scripted_motion() {
                             let _ = mover.queue_scripted_motion(m_frame, motion);
                         }
@@ -275,6 +349,9 @@ pub fn fuzz_mined_map(
                             break 'phase_loop;
                         }
                         let next_pos = mover.pose().position;
+                        if next_pos[1] > peak_y {
+                            peak_y = next_pos[1];
+                        }
 
                         // Check VM completeness & projection invariants.
                         if let Some(snap) = player.snapshot() {
@@ -319,42 +396,67 @@ pub fn fuzz_mined_map(
                             }
                         }
 
-                        // ALARM-TUNNEL: non-teleport step crosses intact solid geometry at torso height.
+                        // ALARM-TUNNEL: non-teleport step crosses intact solid geometry at mid-capsule height.
                         let step_dx = next_pos[0] - prev_pos[0];
                         let step_dy = next_pos[1] - prev_pos[1];
                         let step_dz = next_pos[2] - prev_pos[2];
                         let step_dist = step_dx.hypot(step_dy).hypot(step_dz);
+                        let move_cat = mover.collision_category();
                         if !tunnel_flagged && step_dist > 0.05 && step_dist <= 3.0 {
-                            let a = [prev_pos[0], prev_pos[1] + 0.9, prev_pos[2]];
-                            let b = [next_pos[0], next_pos[1] + 0.9, next_pos[2]];
-                            if ground.segment_clear_with_breakables(
+                            let a = [prev_pos[0], prev_pos[1] + 1.25, prev_pos[2]];
+                            let dir = [
+                                step_dx / step_dist,
+                                step_dy / step_dist,
+                                step_dz / step_dist,
+                            ];
+                            // Require front-facing crossing strictly past the start point
+                            // (ignore <= 2cm surface grazes and one-sided back-face exits).
+                            if let Ok(Some(hit)) = ground.cast_ray_with_breakables(
                                 a,
-                                b,
-                                MOVER_CATEGORY,
+                                dir,
+                                step_dist,
+                                move_cat,
                                 Some(&breakables),
-                            ) == Some(false)
-                            {
-                                hits.push(AlarmHit {
-                                    seed: make_seed(
-                                        anchor,
-                                        hero.guid,
-                                        &hero.name,
-                                        yaw,
-                                        pitch,
-                                        &timeline,
-                                        AlarmKind::Tunnel,
-                                        "Mover::step_segment_blocked",
-                                        &format!("step {prev_pos:?} -> {next_pos:?} crossed solid geometry"),
-                                    ),
-                                });
-                                tunnel_flagged = true;
+                            ) {
+                                let dot = dir[0] * hit.normal[0]
+                                    + dir[1] * hit.normal[1]
+                                    + dir[2] * hit.normal[2];
+                                // Require crossing a genuinely solid vertical barrier well inside
+                                // the step (excludes sloped curb grazes and one-sided back-faces).
+                                if hit.normal[1].abs() < 0.2
+                                    && dot < -0.35
+                                    && hit.distance > 0.05
+                                    && hit.distance < step_dist - 0.05
+                                {
+                                    hits.push(AlarmHit {
+                                        seed: make_seed(
+                                            anchor,
+                                            hero.guid,
+                                            &hero.name,
+                                            yaw,
+                                            pitch,
+                                            &timeline,
+                                            AlarmKind::Tunnel,
+                                            "Mover::step_segment_blocked",
+                                            &format!(
+                                                "step {prev_pos:?} -> {next_pos:?} crossed solid geometry at d={:.3}m (normal={:?})",
+                                                hit.distance, hit.normal
+                                            ),
+                                        ),
+                                    });
+                                    tunnel_flagged = true;
+                                }
                             }
                         }
 
-                        // ALARM-VOID: unexpected drop >0.5m below anchor on non-cliff/railing terrain.
+                        // ALARM-VOID: unexpected drop >0.5m below an unbreakable railing anchor
+                        // (excluding smooth grounded descent down a slope or jumping cleanly over the top).
+                        let cleared_railing_top = peak_y >= anchor.position[1] + 0.75;
                         if !void_flagged
                             && matches!(anchor.category, HazardCategory::UnbreakableRailing)
+                            && !cleared_railing_top
                             && next_pos[1] < anchor.position[1] - 0.5
+                            && (step_dy < -0.25 || mover.pose().velocity[1] < -2.0)
                         {
                             hits.push(AlarmHit {
                                 seed: make_seed(

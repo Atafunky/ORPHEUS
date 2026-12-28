@@ -18,8 +18,8 @@ fn authored_scene_pose_follows_creation_and_retries_for_each_viewer() {
         room_primitives::MAP_ENTITY_BIT,
     };
 
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = PlayerCard::default();
     let cases = [

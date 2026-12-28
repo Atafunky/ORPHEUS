@@ -557,7 +557,6 @@ fn prepared_friendly_bot_nameplate_uses_settled_damage_and_healing() {
     use crate::{
         game_combat::{HealingPulse, health::HealthEffect},
         game_content::GameMap,
-        scene_assets::SceneAssets,
     };
     use std::time::Duration;
 
@@ -569,8 +568,8 @@ fn prepared_friendly_bot_nameplate_uses_settled_damage_and_healing() {
     let damage = values["bot_damage"].as_f64().unwrap();
     let scripted = values["script_heal"].as_f64().unwrap();
     let field = values["field_heal"].as_f64().unwrap();
-    let path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(path).unwrap();
+    let _path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let (room, queries) = scene.bot_simulation();
     let (wire, team, position, maximum, attacker) = {
@@ -1151,11 +1150,10 @@ fn prepared_stock_firing_bot_returns_after_room_knockback() {
         game_clock::{FIRST_TICK, SEND_EVERY, TICK_PERIOD},
         game_content::GameMap,
         patrol_script::PatrolScript,
-        scene_assets::SceneAssets,
     };
     use std::time::Duration;
-    let path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&path).unwrap();
+    let _path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let patrol = PatrolScript::load().unwrap();
     let target = scene
@@ -1468,11 +1466,10 @@ fn prepared_stock_bot_hello_drives_wave_animation_and_voice() {
         game_replication::BodyId,
         mover::Mover,
         mover_settings::MoverSettings,
-        scene_assets::SceneAssets,
     };
 
-    let dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&dir).unwrap();
+    let _dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut prepared = assets.prepare(GameMap::practice_range()).unwrap();
     let (bot_wire, bot_pos) = {
         let room = prepared.simulation_mut();
@@ -1570,13 +1567,12 @@ fn prepared_stock_bot_nano_boost_heal_and_mercy_resurrect() {
     use crate::{
         game_clock::{FIRST_TICK, TICK_PERIOD},
         game_content::GameMap,
-        scene_assets::SceneAssets,
         script_init::Site,
         vitals::Death,
     };
 
-    let dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&dir).unwrap();
+    let _dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut prepared = assets.prepare(GameMap::practice_range()).unwrap();
     let (bot_wire, bot_pos) = {
         let room = prepared.simulation_mut();

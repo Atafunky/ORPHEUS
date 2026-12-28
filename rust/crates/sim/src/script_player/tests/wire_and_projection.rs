@@ -838,13 +838,13 @@ fn prepared_soldier_emote_and_need_healing_close_cleanly() {
     use crate::{
         commands::Command, game_clock::FIRST_TICK, game_combat::RoomSimulation,
         game_combat_messages::CombatNotice, game_content::GameMap,
-        game_parameters::ClientWheelAction, game_replication::BodyId, scene_assets::SceneAssets,
+        game_parameters::ClientWheelAction, game_replication::BodyId,
         script_graph::RoomSpatialNeeds,
     };
     use std::path::PathBuf;
 
-    let runtime_dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime_dir).unwrap();
+    let _runtime_dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = GameMap::practice_range();
     let scene = assets.prepare(map).unwrap();
     let hero = assets.heroes().find_hero("Soldier: 76").unwrap().clone();

@@ -21,8 +21,8 @@ fn prepared_battle_opening_reaches_present_bodies_and_plays_after_the_authored_w
     let expected = &contract["expected"];
     let guid =
         |value: &serde_json::Value| orpheus_core::parse_guid(value.as_str().unwrap()).unwrap();
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     assert_eq!(
         assets
             .graphs()

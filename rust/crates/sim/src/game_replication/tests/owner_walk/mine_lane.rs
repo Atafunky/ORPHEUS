@@ -112,12 +112,8 @@ impl MineLane {
     }
 
     pub(super) fn spawn_with_catalog(wall: Option<f64>, bots: Vec<crate::game_bots::Bot>) -> Self {
-        let (bytes, _trace_group) = prepared_bundle(false);
-        let store = std::sync::Arc::new(GraphStore::from_json(&bytes).unwrap());
-        let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let codecs = std::sync::Arc::new(
-            CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap(),
-        );
+        let (store, _trace_group) = prepared_store(false);
+        let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
         let hero = prepared_widowmaker_hero();
         let factory = PlayerBodyFactory::from_body(
             Arc::clone(&store),

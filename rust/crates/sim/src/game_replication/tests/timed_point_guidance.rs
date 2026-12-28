@@ -113,9 +113,9 @@ fn prepared_timed_capture_rooms_run_authored_point_guidance() {
             assert_eq!(payload.get("count"), Some(&ScriptValue::Integer(1)));
         }
     };
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let wait = expected["wait_ms"].as_u64().unwrap();
     let before = Duration::from_millis((wait / FRAME_MS) * FRAME_MS);
     let due = Duration::from_millis(wait.div_ceil(FRAME_MS) * FRAME_MS);
@@ -242,9 +242,9 @@ fn prepared_timed_rooms_run_authored_battle_opening() {
         .iter()
         .map(parse)
         .collect();
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let tick_room = |scene: &mut PreparedScene, now| {
         scene.advance_custom_mode(now, [1, 1]).unwrap();
         let (room, queries) = scene.bot_simulation();

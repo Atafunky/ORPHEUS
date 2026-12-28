@@ -33,9 +33,9 @@ fn prepared_hybrid_route_replicates_authored_placement_effects() {
         .collect();
     let state = id(&persistent["state"]) as u16;
     let expected_effect = ScriptValue::Asset(guid(&persistent["effect"]));
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
         .game_map(
             guid(&input["map"]),

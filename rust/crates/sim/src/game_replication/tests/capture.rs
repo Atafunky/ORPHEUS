@@ -47,8 +47,8 @@ fn deliver(world: &mut WorldDelivery, scene: &PreparedScene, team: u8, at: u64) 
 #[test]
 #[ignore = "tier:t3a-runtime: requires 104319 timed capture and tagged placement bindings"]
 fn prepared_capture_outline_lock_follows_the_setup_provider_and_retries() {
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/statescript-tagged-placement-radius-v1.json"
@@ -182,8 +182,8 @@ fn prepared_capture_outline_lock_follows_the_setup_provider_and_retries() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires 104319 timed capture and tagged placement bindings"]
 fn prepared_setup_resamples_only_the_current_points_outline_until_withdrawal() {
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/statescript-tagged-placement-radius-v1.json"
@@ -229,7 +229,7 @@ fn prepared_timed_capture_rooms_keep_authored_point_bindings() {
 
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let fixture = timed_objective_contract();
     let contract = &fixture["prepared_capture_placement"];
     let reset = orpheus_core::parse_guid(contract["reset_message"].as_str().unwrap()).unwrap();
@@ -370,7 +370,7 @@ fn prepared_hybrid_retires_capture_before_switching_to_the_payload() {
 
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = PlayerCard::default();
     let mut count = 0;
     let mut scripted_starts = 0;
@@ -1029,7 +1029,7 @@ fn room_shapes_at(scene: &mut PreparedScene, at: u64) -> usize {
 fn prepared_capture_course_acknowledges_point_switch_and_late_join() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/assault-round-v1.json"
     ))

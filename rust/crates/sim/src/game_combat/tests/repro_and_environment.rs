@@ -1058,7 +1058,7 @@ fn prepared_selectable_target_catalog_health_delivery() {
     use crate::game_content::{MapCatalog, PRACTICE_RANGE_MAP, PRACTICE_RANGE_MODE};
     use crate::script_snapshot_wire::View;
     let path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&path).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = MapCatalog::load(path.join("data/game_maps_174.json"))
         .unwrap()
         .game_map(

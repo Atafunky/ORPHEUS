@@ -284,11 +284,10 @@ fn authored_player_death_preserves_attribution_without_advancing_input() {
 fn prepared_npc_kill_projects_the_player_death_state() {
     use crate::{
         game_clock::FIRST_TICK, game_content::GameMap, game_instance::RETAIL_QUANTA,
-        match_scene::team_bit, scene_assets::SceneAssets, script_player::OwnerBodySpawn,
-        script_snapshot_wire::View,
+        match_scene::team_bit, script_player::OwnerBodySpawn, script_snapshot_wire::View,
     };
-    let path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(path).unwrap();
+    let _path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = assets.heroes().get(SOLDIER).unwrap();
     let mover = scene.player_spawn_mover(hero.body, 0).unwrap();

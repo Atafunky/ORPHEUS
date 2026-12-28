@@ -27,8 +27,8 @@ fn authored_mode_variables_preserve_values_and_select_the_requested_mode() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_practice_mode_frame_exposes_authored_nameplate_variables() {
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(runtime).unwrap();
+    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
     let frame = scene.mode_ui();
     let mut reader = BitReader::with_range(frame.as_bytes(), 0, frame.bit_len()).unwrap();

@@ -156,7 +156,6 @@ fn prepared_control_room_appearance_follows_mode_provider() {
         pvp_mode::{MODE_CONTROL, START_IMMEDIATELY},
         room_primitives::BarrierKind,
         room_script_world::components::RoomPublicationModeInputs,
-        scene_assets::SceneAssets,
     };
 
     let contract: Json = serde_json::from_str(include_str!(concat!(
@@ -168,7 +167,7 @@ fn prepared_control_room_appearance_follows_mode_provider() {
     let expected = &contract["expected"];
     let state = |name: &str| expected[name].as_u64().unwrap() as u16;
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = MapCatalog::load(dir.join("data/game_maps_174.json"))
         .unwrap()
         .game_map(

@@ -398,18 +398,17 @@ mod tests {
         game_heroes::SOLDIER,
         game_replication::BodyId,
         pvp_mode::{MODE_ASSAULT, START_IMMEDIATELY},
-        scene_assets::SceneAssets,
     };
 
     #[test]
     #[ignore = "tier:t3a-runtime: requires a derived 104319 Paris placement and voice catalog"]
     fn prepared_paris_assembly_withdrawal_starts_the_placed_voice_graph() {
-        let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../../fixtures/behavior/placed-voice-playback-v1.json"
         ))
         .unwrap();
-        let assets = SceneAssets::load(&runtime).unwrap();
+        let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let maps = crate::test_support::runtime::shared_runtime_104319().maps();
         let map = maps
             .game_map(

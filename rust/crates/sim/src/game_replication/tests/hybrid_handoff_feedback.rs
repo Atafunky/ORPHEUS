@@ -71,9 +71,9 @@ fn prepared_hybrid_handoff_delivers_authored_feedback_after_the_wait() {
     let expected = &fixture["expected"];
     let guid =
         |value: &serde_json::Value| orpheus_core::parse_guid(value.as_str().unwrap()).unwrap();
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
         .game_map(
             guid(&input["map"]),

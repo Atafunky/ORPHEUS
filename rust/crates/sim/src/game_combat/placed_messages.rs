@@ -233,7 +233,7 @@ mod tests {
     use crate::{
         game_clock::FIRST_TICK, game_combat::PlayerBodyState, game_content::MapCatalog,
         game_heroes::SOLDIER, game_replication::BodyId, pvp_mode::START_IMMEDIATELY,
-        scene_assets::SceneAssets, script_wire::Value, world::GAME_MODE_ENTITY,
+        script_wire::Value, world::GAME_MODE_ENTITY,
     };
     use serde_json::Value as Json;
 
@@ -260,7 +260,7 @@ mod tests {
     #[ignore = "tier:t3a-runtime: requires 104319 arena placements and original graphs"]
     fn prepared_mode_broadcast_reaches_each_placed_receiver_once() {
         let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let assets = SceneAssets::load(&dir).unwrap();
+        let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let maps = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
         let fixture = contract();
         let teams: Vec<Vec<u32>> = serde_json::from_value(fixture["by_team"].clone()).unwrap();

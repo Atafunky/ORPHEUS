@@ -33,7 +33,7 @@ fn prepared_cart_unlock_runs_placement_effects_on_the_authored_timer() {
     .unwrap();
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let expected = &contract["expected"];
     let expected_counter = expected["activation_counter"].as_i64().unwrap();
     let state = expected["state"].as_u64().unwrap() as u16;

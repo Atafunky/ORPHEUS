@@ -353,7 +353,7 @@ fn assert_viewer_wins(world: &WorldDelivery, expected: &serde_json::Value) {
 fn prepared_control_registers_authored_points_before_publication() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut map = catalog
         .game_map(
             0x0800_0000_0000_04b7,
@@ -446,7 +446,7 @@ fn prepared_control_registers_authored_points_before_publication() {
 fn prepared_control_current_point_rotates_with_reliable_mode_frames() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
         .game_map(
             0x0800_0000_0000_04b7,
@@ -794,7 +794,7 @@ fn prepared_control_current_point_rotates_with_reliable_mode_frames() {
 fn prepared_control_publishes_authored_hud_progress_and_goal() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
         .game_map(
             0x0800_0000_0000_04b7,
@@ -950,7 +950,7 @@ fn prepared_control_publishes_authored_hud_progress_and_goal() {
 fn prepared_control_transitions_and_retires_each_native_presenter() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = PlayerCard::default();
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/control-round-v1.json"
@@ -1235,7 +1235,7 @@ fn prepared_control_body_phase_follows_authored_publication() {
     let ended_topic = orpheus_core::parse_guid(ended["topic"].as_str().unwrap()).unwrap();
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mode_scripts = assets.graphs().mode_scripts(guid("mode")).unwrap();
     let mode = assets.graphs().graph(mode_scripts.graph.unwrap()).unwrap();
     let body_graph = guid("body_graph") as u32;

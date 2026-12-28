@@ -14,7 +14,7 @@ fn authored_zomnic_attack_updates_gate_damage_and_retires_the_pair() {
         script_wire::{Value, Variables},
     };
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&root).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = maps

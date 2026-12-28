@@ -26,7 +26,7 @@ fn prepared_control_recapture_uses_live_room_roster() {
     let score_scale = input["score_scale"].as_f64().unwrap();
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map_guid = orpheus_core::parse_guid(input["map"].as_str().unwrap()).unwrap();
     let mut map = catalog
         .game_map(map_guid, MODE_CONTROL, "Control", false, &[6, 6])

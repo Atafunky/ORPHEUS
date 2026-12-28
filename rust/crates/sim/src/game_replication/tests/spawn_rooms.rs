@@ -45,8 +45,8 @@ prepared_room!(
 );
 
 fn assert_treatment_and_picker_qualification(map: u64, mode: u64, team: u8) {
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/spawn-room-membership-v1.json"

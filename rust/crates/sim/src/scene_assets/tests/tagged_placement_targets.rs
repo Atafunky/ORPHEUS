@@ -107,8 +107,8 @@ fn tagged_placement_tracker_uses_authored_radius_and_room_index() {
 fn prepared_capture_points_publish_only_their_authored_outline_recipients() {
     let fixture = fixture();
     let contract = &fixture["prepared_room"];
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let graph_id = contract["graph"].as_u64().unwrap() as u32;
     let tracker = contract["tracker_state"].as_u64().unwrap() as u16;

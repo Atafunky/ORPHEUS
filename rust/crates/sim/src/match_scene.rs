@@ -1124,12 +1124,9 @@ mod tests {
     #[test]
     #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein runtime"]
     fn junkenstein_entrance_mounts_mission_notification_receivers() {
-        use crate::{
-            game_content::{JUNKENSTEIN_MAP, JunkensteinCard},
-            scene_assets::SceneAssets,
-        };
-        let runtime = runtime().parent().unwrap().to_path_buf();
-        let assets = SceneAssets::load(&runtime).unwrap();
+        use crate::game_content::{JUNKENSTEIN_MAP, JunkensteinCard};
+        let _runtime = runtime().parent().unwrap().to_path_buf();
+        let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let maps = crate::test_support::runtime::shared_runtime_104319().maps();
         for index in [
             0x3c, 0x3d, 0x3e, 0x4a, 0x43, 0x44, 0x45, 0x49, 0x16b, 0x16c, 0x16d, 0x16e, 0x16f,

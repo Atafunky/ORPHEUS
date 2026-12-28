@@ -76,7 +76,7 @@ fn prepared_control_room_consumes_authored_stage_rules() {
         .unwrap() as u16;
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-    let assets = SceneAssets::load(&dir).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
         .game_map(
             orpheus_core::parse_guid(input["map"].as_str().unwrap()).unwrap(),

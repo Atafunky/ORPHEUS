@@ -31,9 +31,9 @@ fn prepared_payload_checkpoint_dispatches_authored_feedback_in_order() {
         .collect();
     let attack_variable = expected["attacking_team_variable"].as_u64().unwrap() as u32;
     let team_value = ScriptValue::Integer(expected["attacking_team"].as_i64().unwrap());
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
         .game_map(
             guid(&input["map"]),

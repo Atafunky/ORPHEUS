@@ -239,7 +239,7 @@ fn exercise_target(trial: Trial, selected: Option<&str>) -> Impact {
         hold_frames: held,
     } = trial;
     let path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&path).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = if selected.is_some() {
         use crate::game_content::{MapCatalog, PRACTICE_RANGE_MAP, PRACTICE_RANGE_MODE};
         MapCatalog::load(path.join("data/game_maps_174.json"))

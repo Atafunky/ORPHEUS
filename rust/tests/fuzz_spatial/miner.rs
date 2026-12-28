@@ -286,9 +286,11 @@ pub fn mine_map_hazards(
         let mut wall_hits = 0usize;
         for &(deg, sx, cz) in &dirs_8 {
             let dir = [sx, 0.0, cz];
-            // Unbreakable waist-high railing: blocked at 0.9m within 2.0m, open at 2.2m.
+            // Unbreakable waist-high railing: blocked by a genuinely vertical barrier
+            // (|normal.y| < 0.3, NOT a walkable staircase/ramp) at 0.9m within 1.5m,
+            // open above at 2.2m, with a steep drop (>= 2.5m or void) beyond.
             let mid_hit = ground
-                .cast_ray(feet_up, dir, 2.2, MOVER_CATEGORY)
+                .cast_ray(feet_up, dir, 1.5, MOVER_CATEGORY)
                 .ok()
                 .flatten();
             let high_hit = ground
@@ -298,10 +300,23 @@ pub fn mine_map_hazards(
             if mid_hit.is_some() {
                 wall_hits += 1;
             }
-            if mid_hit.is_some() && high_hit.is_none() {
+            let is_vertical_barrier = mid_hit.is_some_and(|h| h.normal[1].abs() < 0.3);
+            if is_vertical_barrier && high_hit.is_none() {
                 let wp = combat.cast_weapon_ray(feet_up, dir, 2.4, weapon_cat, Some(&breakables));
                 let is_breakable = wp.ok().is_some_and(|h| !h.breakables.is_empty());
-                if !is_breakable {
+                let beyond_x = pos[0] + sx * 2.8;
+                let beyond_z = pos[2] + cz * 2.8;
+                let drop_beyond = ground
+                    .cast_ray(
+                        [beyond_x, pos[1] + 0.8, beyond_z],
+                        [0.0, -1.0, 0.0],
+                        8.0,
+                        MOVER_CATEGORY,
+                    )
+                    .ok()
+                    .flatten();
+                let has_drop = drop_beyond.is_none_or(|h| pos[1] - h.point[1] >= 2.5);
+                if !is_breakable && has_drop {
                     push_anchor(
                         &mut by_cat,
                         HazardCategory::UnbreakableRailing,
@@ -312,10 +327,10 @@ pub fn mine_map_hazards(
                 }
             }
 
-            // Breakable railing/prop within 1.5..=4.0m.
-            if let Ok(wh) = combat.cast_weapon_ray(eye, dir, 4.2, weapon_cat, Some(&breakables)) {
+            // Breakable railing/prop within 0.8..=2.6m (reachable by both shots and melee).
+            if let Ok(wh) = combat.cast_weapon_ray(eye, dir, 2.8, weapon_cat, Some(&breakables)) {
                 if let Some((dist, _)) = wh.breakables.first() {
-                    if (0.8..=4.2).contains(dist) {
+                    if (0.8..=2.6).contains(dist) {
                         push_anchor(&mut by_cat, HazardCategory::BreakableRailing, pos, deg, 0.0);
                     }
                 }

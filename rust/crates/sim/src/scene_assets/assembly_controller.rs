@@ -280,7 +280,7 @@ fn check(vm: &Component) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{pvp_mode::START_IMMEDIATELY, scene_assets::SceneAssets};
+    use crate::pvp_mode::START_IMMEDIATELY;
     use std::{path::PathBuf, time::Duration};
 
     #[test]
@@ -307,8 +307,8 @@ mod tests {
             u32::try_from(expected["reset_parameter"].as_u64().unwrap()).unwrap(),
             Value::Bool(expected["reset_value"].as_bool().unwrap()),
         )]);
-        let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let assets = SceneAssets::load(&runtime).unwrap();
+        let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
         for case in input["cases"].as_array().unwrap() {
             let map = catalog

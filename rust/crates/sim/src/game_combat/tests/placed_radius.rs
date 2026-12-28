@@ -192,8 +192,8 @@ fn prepared_route_notification_tracker_applies_authored_actor_masks() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a derived 104319 Paris collision scene"]
 fn prepared_paris_placement_tracks_the_attacker_at_spawn() {
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps
         .game_map(

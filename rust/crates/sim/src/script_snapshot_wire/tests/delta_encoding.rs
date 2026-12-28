@@ -348,12 +348,9 @@ fn runtime_class_metadata_preserves_owner_and_observer_wire_format() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein runtime"]
 fn mission_notifications_include_authored_entity_inputs() {
-    use crate::{
-        game_content::{JUNKENSTEIN_MAP, JunkensteinCard},
-        scene_assets::SceneAssets,
-    };
+    use crate::game_content::{JUNKENSTEIN_MAP, JunkensteinCard};
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&root).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = maps

@@ -45,15 +45,10 @@ impl HookLane {
         // transition-plug edges for them at all (pinned by the runtime
         // state-group tests; the composer's serializer restores edges only
         // where the export has them).
-        let (bytes, trace_group) = prepared_bundle(isolate);
-        let store = GraphStore::from_json(&bytes).unwrap();
-        assert_tag_only_state_group(&bytes, trace_group);
-        let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let codecs = CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap();
+        let (store, _trace_group) = prepared_store(isolate);
+        let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
         let hero = prepared_widowmaker_hero();
-        let factory =
-            PlayerBodyFactory::from_body(Arc::new(store), Arc::new(codecs), 0, &hero, None, false)
-                .unwrap();
+        let factory = PlayerBodyFactory::from_body(store, codecs, 0, &hero, None, false).unwrap();
         let id = avatar(1, 1);
         let frame = 100;
         let mover = Mover::new(

@@ -95,13 +95,12 @@ fn prepared_stock_quick_melee_reapplies_damage_and_knockback_each_swing() {
         game_instance::RETAIL_QUANTA,
         game_replication::{BodyId, BodyStep},
         match_scene::team_bit,
-        scene_assets::SceneAssets,
         script_player::OwnerBodySpawn,
         script_snapshot_wire::View,
     };
 
-    let path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(path).unwrap();
+    let _path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     scene.clear_scripted_bots_for_test();
     let hero = assets.heroes().get(SOLDIER).unwrap();

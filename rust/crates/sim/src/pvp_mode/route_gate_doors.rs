@@ -257,7 +257,6 @@ mod tests {
     use crate::{
         game_content::MapCatalog,
         pvp_mode::START_IMMEDIATELY,
-        scene_assets::SceneAssets,
         script_init::{RoomMessage, Site},
         world::GAME_MODE_ENTITY,
     };
@@ -274,7 +273,7 @@ mod tests {
         let number = |key: &str| case[key].as_u64().unwrap() as u32;
         let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
-        let assets = SceneAssets::load(dir).unwrap();
+        let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let map = catalog
             .game_map(guid("map"), guid("mode"), "Escort", false, &[6, 6])
             .unwrap();

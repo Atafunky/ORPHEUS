@@ -5,8 +5,8 @@ use super::*;
 fn stock_soldier_casts_biotic_field() {
     use crate::{commands::Command, game_replication::BodyStep};
 
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(runtime).unwrap();
+    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene.heroes().get(SOLDIER).unwrap();
     let mover = scene.player_spawn_mover(hero.body, 0).unwrap();
@@ -58,8 +58,8 @@ fn stock_soldier_quick_melee_runs_and_projects_on_owner_and_observer_streams() {
     };
     use std::collections::BTreeSet;
 
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(runtime).unwrap();
+    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene.heroes().get(SOLDIER).unwrap();
     let mut mover = scene.player_spawn_mover(hero.body, 0).unwrap();
@@ -325,7 +325,7 @@ fn prepared_practice_range_and_kings_row_navigation_queries_route_around_walls_a
     };
 
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let practice = assets.prepare(GameMap::practice_range()).unwrap();
     let soldier_mover = assets
         .movers
@@ -638,8 +638,8 @@ fn practice_range_stock_bots_drive_overhead_nameplates_through_death_and_respawn
 
     use crate::script_snapshot_wire::View;
 
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(runtime).unwrap();
+    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     assert!(scene.movement_ready());
 
@@ -778,7 +778,7 @@ fn prepared_practice_railings_block_player_mover() {
     let runtime = PathBuf::from(
         std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("ORPHEUS_RUNTIME_DIR is required"),
     );
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
 
     let cache = read_movement_cache(BufReader::new(

@@ -6,7 +6,6 @@ use super::{
 };
 use crate::{
     pvp_mode::START_IMMEDIATELY,
-    scene_assets::SceneAssets,
     script_expr::{Scope, Variable},
     script_wire::Value,
     world::GAME_MODE_ENTITY,
@@ -148,9 +147,9 @@ fn prepared_player_drive_resolves_physical_arrival_through_the_placed_waypoint()
         game_replication::BodyId, mover_settings::SOLDIER_BODY, pvp_mode::PvpObjectiveRuntime,
     };
 
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
-    let assets = SceneAssets::load(runtime).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../../fixtures/behavior/payload-waypoint-placement-v1.json"
     ))
@@ -286,9 +285,9 @@ fn prepared_route_auto_drive_delivers_arrival_to_its_end_placement() {
         game_replication::BodyId, mover_settings::SOLDIER_BODY, pvp_mode::PvpObjectiveRuntime,
     };
 
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
-    let assets = SceneAssets::load(runtime).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../../fixtures/behavior/payload-waypoint-placement-v1.json"
     ))
@@ -432,9 +431,9 @@ fn prepared_payload_waypoints_bind_and_update_the_native_cart_range() {
         scope: Scope::Instance,
         id: 955,
     };
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
-    let assets = SceneAssets::load(runtime).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../../fixtures/behavior/payload-waypoint-placement-v1.json"
     ))

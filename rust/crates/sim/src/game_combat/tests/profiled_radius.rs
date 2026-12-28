@@ -20,8 +20,8 @@ use serde_json::{Value as Json, json};
 #[test]
 #[ignore = "tier:t3a-runtime: requires a derived 104319 Dorado room and cart sight profile"]
 fn prepared_escort_cart_tracker_queries_the_room_frame() {
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let assets = SceneAssets::load(&runtime).unwrap();
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps
         .game_map(0x0800_0000_0000_02c3, MODE_ESCORT, "Escort", false, &[6, 6])
