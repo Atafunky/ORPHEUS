@@ -33,6 +33,10 @@ This log records tested changes and their acceptance status. Entries are grouped
   (destroyed, triggered); the lifecycle was accepted on the original
   104319 client.
 
+### Bug Fixes
+
+- **Torbjörn's Deploy Turret:** A landed projectile whose spawn names no extra script still deploys its entity. The empty reference was read as malformed, so the turret vanished where it landed.
+
 ## v0.2.4 (2026-12-26)
 
 ### Bug Fixes / 问题修复
