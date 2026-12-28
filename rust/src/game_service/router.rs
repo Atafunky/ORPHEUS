@@ -781,6 +781,35 @@ impl UdpRouter {
                 let snapshot = self.debug_snapshot();
                 if reply.try_send(Ok(snapshot)).is_err() { /* receiver disconnected */ }
             }
+            #[cfg(feature = "inspector")]
+            Request::DumpRepro { reply } => {
+                let result = self
+                    .residents
+                    .values()
+                    .next()
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no active room"))
+                    .and_then(|resident| {
+                        let (tx, rx) = mpsc::sync_channel(1);
+                        if resident
+                            .tx
+                            .send(RoomCommand::DumpRepro { reply: tx })
+                            .is_ok()
+                        {
+                            rx.recv().unwrap_or_else(|_| {
+                                Err(io::Error::new(
+                                    io::ErrorKind::NotFound,
+                                    "active room not found",
+                                ))
+                            })
+                        } else {
+                            Err(io::Error::new(
+                                io::ErrorKind::BrokenPipe,
+                                "room worker unavailable",
+                            ))
+                        }
+                    });
+                if reply.try_send(result).is_err() { /* receiver disconnected */ }
+            }
             #[cfg(any(test, feature = "inspector"))]
             Request::DebugControl { id, command, reply } => {
                 let result = if !self.debug_control_enabled {

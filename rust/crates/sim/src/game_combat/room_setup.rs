@@ -986,41 +986,55 @@ impl RoomSimulation {
                 .collect();
             #[cfg_attr(not(feature = "lua-mods"), allow(unused_variables))]
             for (wire, entity) in players {
+                let mut repro_sample = None;
                 if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(entity) {
                     let pressed = std::mem::take(&mut state.pending_pressed_buttons);
                     let released = std::mem::take(&mut state.pending_released_buttons);
-                    if (pressed == 0 && released == 0) || !state.alive() {
-                        continue;
+                    let pose = state.mover.pose();
+                    if pressed != 0 || released != 0 || tick % 4 == 0 {
+                        repro_sample = Some(super::repro_dump::ReproInputSample {
+                            tick,
+                            entity: wire,
+                            hero_guid: state.hero,
+                            position: pose.position.map(|v| v as f32),
+                            yaw: pose.yaw,
+                            pitch: pose.pitch,
+                            buttons: pressed,
+                        });
                     }
-                    #[cfg(feature = "lua-mods")]
-                    button_edges.push((wire, pressed, released));
-                    #[cfg(not(feature = "lua-mods"))]
-                    if (has_props || has_practice_target) && pressed != 0 {
-                        let pose = state.mover.pose();
-                        if pressed & crate::room_primitives::INTERACT_BUTTON_BIT != 0 {
-                            interact_positions.push(pose.position);
-                        }
-                        if pressed & crate::room_primitives::MELEE_BUTTON_BIT != 0 {
-                            let [fx, fy, fz] =
-                                crate::game_hitscan::aim_direction(&crate::commands::Command {
-                                    yaw: pose.yaw,
-                                    pitch: pose.pitch,
-                                    ..Default::default()
-                                });
-                            let eye = [
-                                pose.position[0],
-                                pose.position[1]
-                                    + state.mover.eye_height()
-                                    + f64::from(state.mover.spring_offset()),
-                                pose.position[2],
-                            ];
-                            melee_centers.push([
-                                eye[0] + fx * 1.5,
-                                eye[1] + fy * 1.5,
-                                eye[2] + fz * 1.5,
-                            ]);
+                    if (pressed != 0 || released != 0) && state.alive() {
+                        #[cfg(feature = "lua-mods")]
+                        button_edges.push((wire, pressed, released));
+                        #[cfg(not(feature = "lua-mods"))]
+                        if (has_props || has_practice_target) && pressed != 0 {
+                            if pressed & crate::room_primitives::INTERACT_BUTTON_BIT != 0 {
+                                interact_positions.push(pose.position);
+                            }
+                            if pressed & crate::room_primitives::MELEE_BUTTON_BIT != 0 {
+                                let [fx, fy, fz] =
+                                    crate::game_hitscan::aim_direction(&crate::commands::Command {
+                                        yaw: pose.yaw,
+                                        pitch: pose.pitch,
+                                        ..Default::default()
+                                    });
+                                let eye = [
+                                    pose.position[0],
+                                    pose.position[1]
+                                        + state.mover.eye_height()
+                                        + f64::from(state.mover.spring_offset()),
+                                    pose.position[2],
+                                ];
+                                melee_centers.push([
+                                    eye[0] + fx * 1.5,
+                                    eye[1] + fy * 1.5,
+                                    eye[2] + fz * 1.5,
+                                ]);
+                            }
                         }
                     }
+                }
+                if let Some(sample) = repro_sample {
+                    self.record_repro_input(sample);
                 }
             }
             if has_props {
@@ -1057,6 +1071,7 @@ impl RoomSimulation {
             }
         }
         if let Some(mut pvp) = self.services_mut().pvp_objective.take() {
+            let previous_stage = pvp.membership_objective();
             let previous_cart = pvp
                 .escort_round()
                 .filter(|_| self.services().payload_contacts.is_some())
@@ -1229,7 +1244,11 @@ impl RoomSimulation {
                 }
                 Ok(())
             })();
+            let stage_changed = pvp.membership_objective() != previous_stage;
             self.services_mut().pvp_objective = Some(pvp);
+            if stage_changed {
+                self.reset_breakables();
+            }
             step_result?;
             self.sync_timed_objective(tick, now)
                 .map_err(CombatError::TimedObjectiveScript)?;

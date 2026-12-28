@@ -288,6 +288,12 @@ pub(crate) fn apply_explosion(
     {
         return false;
     }
+    if let Some(queries) = world
+        .get_resource::<super::ecs_resources::RoomSpatialStateResource>()
+        .and_then(|s| s.spatial_queries.as_ref())
+    {
+        queries.break_in_sphere(request.center, request.radius);
+    }
     let Some(index) = world.get_resource::<DynamicDefinitions>() else {
         return false;
     };

@@ -243,6 +243,10 @@ enum Request {
         command: game_debug::RoomControlCommand,
         reply: mpsc::SyncSender<io::Result<game_debug::RoomControlStatus>>,
     },
+    #[cfg(feature = "inspector")]
+    DumpRepro {
+        reply: mpsc::SyncSender<io::Result<Vec<u8>>>,
+    },
     #[cfg(test)]
     Inject {
         id: MatchId,
@@ -677,6 +681,21 @@ impl GameService {
                 mpsc::RecvTimeoutError::Timeout => io::Error::new(
                     io::ErrorKind::TimedOut,
                     "game worker did not process room control command",
+                ),
+                mpsc::RecvTimeoutError::Disconnected => stopped(),
+            })?
+    }
+
+    #[cfg(feature = "inspector")]
+    pub(crate) fn debug_dump_repro(&self) -> io::Result<Vec<u8>> {
+        let (reply, receive) = mpsc::sync_channel(1);
+        self.enqueue(Request::DumpRepro { reply })?;
+        receive
+            .recv_timeout(DEBUG_WAIT)
+            .map_err(|error| match error {
+                mpsc::RecvTimeoutError::Timeout => io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "game worker did not return a repro snapshot",
                 ),
                 mpsc::RecvTimeoutError::Disconnected => stopped(),
             })?

@@ -15,8 +15,8 @@ use crate::{
     pve_encounter::messages::{DefenderSighting, SIGHTING, SIGHTING_TAGS, SightingSource},
     script_expr::{EntityRelation, native_shape, valid_entity},
     script_init::{
-        HookPullGeometry, LandingSelection, MAX_INIT_WORK, PetSpawn, PlayScript, RoomMessage, Site,
-        ViewSightProfile, ViewTargetQuery,
+        CapsulePlacement, HookPullGeometry, LandingSelection, MAX_INIT_WORK, PetSpawn, PlayScript,
+        RoomMessage, Site, ViewSightProfile, ViewTargetQuery,
     },
     script_wire::{Value, Variables},
     world::GAME_MODE_ENTITY,
@@ -200,30 +200,147 @@ impl RoomScriptWorld<'_> {
             .to_radians()
             .clamp(0.0, 1.5707845)
             .cos();
-        let probe = match frame.ray_cast(site, vm_frame, origin, dir, reach).flatten() {
-            Some(hit) => {
-                if hit.normal[1] >= max_slope_cos {
-                    return LandingSelection::Point(hit.point);
+        let step_up = pose.mover_settings.step_up.max(0.1);
+        let radius = target_pose.radius.max(0.1);
+        let height = target_pose.height.max(radius * 2.0);
+
+        // Capsule-aware multi-ray forward probe (lateral fan × vertical band) so thin
+        // railing slats/gaps cannot be slipped through by a single eye ray.
+        let horiz_len = dir[0].hypot(dir[2]);
+        let right = if horiz_len > 1e-5 {
+            [dir[2] / horiz_len, 0.0, -dir[0] / horiz_len]
+        } else {
+            [1.0, 0.0, 0.0]
+        };
+        let lateral_offsets = [-radius * 0.75, 0.0, radius * 0.75];
+        let vertical_offsets = [step_up, height * 0.5, origin[1] - pose.position[1]];
+        let mut nearest_hit: Option<crate::script_expr::SpatialRayHit> = None;
+        for &vy in &vertical_offsets {
+            for &lx in &lateral_offsets {
+                let ray_origin = [
+                    pose.position[0] + right[0] * lx,
+                    pose.position[1] + vy,
+                    pose.position[2] + right[2] * lx,
+                ];
+                if let Some(hit) = frame
+                    .ray_cast(site, vm_frame, ray_origin, dir, reach)
+                    .flatten()
+                {
+                    let is_closer = nearest_hit.is_none_or(|prev| hit.distance < prev.distance);
+                    if is_closer {
+                        nearest_hit = Some(hit);
+                    }
                 }
-                let backoff = target_pose.radius;
-                [
+            }
+        }
+
+        let candidate_raw = match nearest_hit {
+            Some(hit) if hit.normal[1] >= max_slope_cos => {
+                // Keep the hit along the primary eye-ray projection so a side wall hit on
+                // an offset ray doesn't snap the landing laterally.
+                let dist = (hit.distance - radius * 0.15).max(0.0);
+                let projected = crate::static_ray::along(origin, dir, dist);
+                [projected[0], hit.point[1], projected[2]]
+            }
+            Some(hit) => {
+                // Back off along the blocking surface normal by slightly more than the capsule radius.
+                let backoff = radius * 1.05;
+                let probe = [
                     hit.point[0] + hit.normal[0] * backoff,
                     hit.point[1] + hit.normal[1] * backoff,
                     hit.point[2] + hit.normal[2] * backoff,
-                ]
+                ];
+                // Do not blindly jump upward by target_pose.eye (which teleports over railings
+                // when aiming upward from beneath a ledge/railing). Only lift up to step_up,
+                // further clamped by any ceiling/railing overhang above `probe`.
+                let safe_lift = frame
+                    .ray_cast(site, vm_frame, probe, [0.0, 1.0, 0.0], step_up)
+                    .flatten()
+                    .map_or(step_up, |up| (up.distance - 0.05).max(0.0));
+                let down_origin = [probe[0], probe[1] + safe_lift, probe[2]];
+                let Some(floor) = frame
+                    .ray_cast(site, vm_frame, down_origin, [0.0, -1.0, 0.0], reach * 2.0)
+                    .flatten()
+                else {
+                    return LandingSelection::Invalid;
+                };
+                if floor.normal[1] < max_slope_cos {
+                    return LandingSelection::Invalid;
+                }
+                floor.point
             }
-            None => crate::static_ray::along(origin, dir, reach),
+            None => {
+                let probe = crate::static_ray::along(origin, dir, reach);
+                let safe_lift = frame
+                    .ray_cast(site, vm_frame, probe, [0.0, 1.0, 0.0], step_up)
+                    .flatten()
+                    .map_or(step_up, |up| (up.distance - 0.05).max(0.0));
+                let down_origin = [probe[0], probe[1] + safe_lift, probe[2]];
+                let Some(floor) = frame
+                    .ray_cast(site, vm_frame, down_origin, [0.0, -1.0, 0.0], reach * 2.0)
+                    .flatten()
+                else {
+                    return LandingSelection::Invalid;
+                };
+                if floor.normal[1] < max_slope_cos {
+                    return LandingSelection::Invalid;
+                }
+                floor.point
+            }
         };
-        let down_origin = [probe[0], probe[1] + target_pose.eye, probe[2]];
-        if let Some(floor) = frame
-            .ray_cast(site, vm_frame, down_origin, [0.0, -1.0, 0.0], reach * 2.0)
-            .flatten()
-        {
-            if floor.normal[1] >= max_slope_cos {
-                return LandingSelection::Point(floor.point);
+
+        // Validate full capsule clearance at the candidate landing point.
+        let validated = match frame.capsule_placement(
+            site.entity,
+            CapsulePlacement {
+                point: candidate_raw,
+                height,
+                radius,
+                vertical_offset: 0.0,
+                allow_adjustment: true,
+            },
+        ) {
+            Some(Some(pos)) => pos,
+            Some(None) => return LandingSelection::Invalid,
+            None => candidate_raw,
+        };
+
+        // Path continuity / anti-tunneling check: reject landings across an intact
+        // solid partition (e.g., railing or thin wall) at body or step-up height.
+        let check_heights = [step_up, height * 0.5];
+        for h in check_heights {
+            let start = [pose.position[0], pose.position[1] + h, pose.position[2]];
+            let end = [validated[0], validated[1] + h, validated[2]];
+            if frame.line_clear(start, end) == Some(false) {
+                return LandingSelection::Invalid;
             }
         }
-        LandingSelection::Invalid
+
+        // Cliff-edge / railing-edge support inset check: verify walkable ground exists
+        // both directly under the landing point and inset by radius * 0.5 along approach.
+        let app_dx = validated[0] - pose.position[0];
+        let app_dz = validated[2] - pose.position[2];
+        let app_dist = app_dx.hypot(app_dz);
+        if app_dist > radius * 0.5 {
+            let inset_dist = radius * 0.5;
+            let inset_pt = [
+                validated[0] - (app_dx / app_dist) * inset_dist,
+                validated[1] + step_up,
+                validated[2] - (app_dz / app_dist) * inset_dist,
+            ];
+            let inset_ok = frame
+                .ray_cast(site, vm_frame, inset_pt, [0.0, -1.0, 0.0], step_up + 0.6)
+                .flatten()
+                .is_some_and(|hit| {
+                    hit.normal[1] >= max_slope_cos
+                        && (hit.point[1] - validated[1]).abs() <= step_up + 0.5
+                });
+            if !inset_ok {
+                return LandingSelection::Invalid;
+            }
+        }
+
+        LandingSelection::Point(validated)
     }
 
     pub(super) fn owner_view_targets(
@@ -1029,6 +1146,248 @@ impl RoomScriptWorld<'_> {
                 Some(Value::Null)
             }
             _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod landing_tests {
+    use std::sync::Arc;
+
+    use crate::{
+        collision_cache::{CollisionCache, Mesh, Triangle},
+        collision_scene::CollisionScene,
+        game_combat::RoomSimulation,
+        room_script_world::{
+            RoomScriptWorld,
+            components::{
+                ScriptEnvResource, ScriptOwnerInputComponent, ScriptPoseComponent,
+                ScriptSubjectComponent,
+            },
+        },
+        script_graph::{GraphStore, RoomSpatialNeeds},
+        script_init::{LandingSelection, Site},
+    };
+    use serde_json::json;
+
+    const OWNER_ENTITY: u32 = 0xa000_0099;
+
+    fn landing_graph() -> Arc<GraphStore> {
+        Arc::new(
+            GraphStore::from_json(
+                br#"{
+                    "version":1,
+                    "missing":[],
+                    "bodies":{},
+                    "graphs":[{
+                        "index":1,
+                        "header":{
+                            "m_nodesBitCount":4,
+                            "m_statesBitCount":4,
+                            "m_remoteSyncNodesBitCount":4,
+                            "m_syncVarsBitCount":4
+                        },
+                        "fields":{},
+                        "items":2,
+                        "containers":{},
+                        "unknown_nodes":[],
+                        "states":[1],
+                        "entries":[],
+                        "remote":[],
+                        "sync_vars":[],
+                        "nodes":[{
+                            "pos":1,
+                            "class":"STUStatescriptStateSelectLanding",
+                            "uid":1,
+                            "rid":0,
+                            "remote":0,
+                            "state":0,
+                            "client_only":false,
+                            "server_only":false,
+                            "fields":{"m_range":{"m_value":15.0}}
+                        }]
+                    }]
+                }"#,
+            )
+            .unwrap(),
+        )
+    }
+
+    fn make_scene(vertices: Vec<[f32; 3]>, faces: Vec<[i32; 3]>) -> Arc<CollisionScene> {
+        let mask = 0x18u16 | 0x1fdfu16;
+        let cache = CollisionCache {
+            header: serde_json::from_value(json!({
+                "meshes": [[vertices.len(), faces.len()]],
+                "hulls": 0,
+                "models": 0,
+                "placements": 0,
+                "identifiers": []
+            }))
+            .unwrap(),
+            meshes: vec![Mesh {
+                vertices,
+                triangles: faces
+                    .into_iter()
+                    .map(|corners| Triangle {
+                        corners,
+                        wings: [-1; 3],
+                        mask,
+                        surface: 0,
+                    })
+                    .collect(),
+            }],
+            hulls: vec![],
+            models: vec![],
+            placements: vec![],
+        };
+        Arc::new(CollisionScene::movement_probe(&cache, &Default::default()).unwrap())
+    }
+
+    fn run_landing(
+        scene: Arc<CollisionScene>,
+        feet: [f64; 3],
+        eye_y: f64,
+        yaw: i32,
+        pitch: i32,
+    ) -> LandingSelection {
+        let mut room = RoomSimulation::new(Vec::new()).unwrap();
+        room.enable_spatial_queries(false, scene, RoomSpatialNeeds::Queries);
+        let frame = room.capture_spatial_frame(1).unwrap().unwrap();
+        let graphs = landing_graph();
+        let mut env = ScriptEnvResource::new(graphs, 0);
+        env.spatial_frame = Some(frame);
+        let mut world = bevy_ecs::world::World::new();
+        world.insert_resource(env);
+        let mut pose = ScriptPoseComponent {
+            position: feet,
+            eye_position: Some([feet[0], feet[1] + eye_y, feet[2]]),
+            ..Default::default()
+        };
+        pose.movement.yaw = yaw;
+        pose.movement.pitch = pitch;
+        pose.movement.frame = Some(1);
+        let subject = world
+            .spawn((
+                ScriptSubjectComponent {
+                    entity: OWNER_ENTITY,
+                    ..Default::default()
+                },
+                pose,
+                ScriptOwnerInputComponent::default(),
+            ))
+            .id();
+        let host = RoomScriptWorld::new(&mut world, subject);
+        host.owner_select_landing(Site {
+            entity: OWNER_ENTITY,
+            instance: 1,
+            graph: 1,
+            node: Some(1),
+        })
+    }
+
+    #[test]
+    fn railing_landing_rejects_cliff_pass_through() {
+        // Platform spans z in [-5, 4] at y=0, unbreakable railing at z=4 (y in [0, 1.3]),
+        // open void beyond z=4.
+        let scene = make_scene(
+            vec![
+                [-10.0, 0.0, -5.0],
+                [-10.0, 0.0, 4.0],
+                [10.0, 0.0, 4.0],
+                [10.0, 0.0, -5.0],
+                [-10.0, 0.0, 4.0],
+                [-10.0, 1.3, 4.0],
+                [10.0, 1.3, 4.0],
+                [10.0, 0.0, 4.0],
+            ],
+            vec![[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]],
+        );
+        // Standing at z=2 aiming straight forward (+Z) slightly downward at the railing/void.
+        let res = run_landing(scene, [0.0, 0.0, 2.0], 1.5, 0, -2500);
+        match res {
+            LandingSelection::Invalid => {}
+            LandingSelection::Point(p) => {
+                assert!(
+                    p[2] < 4.0,
+                    "landing must never pass through the railing at z=4 into void: {p:?}"
+                );
+                assert!(
+                    p[1] >= -0.25,
+                    "landing must stay on platform floor, not below cliff: {p:?}"
+                );
+            }
+            other => panic!("unexpected landing result: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn railing_landing_from_below_rejects_upward_teleport_over_railing() {
+        // Lower ledge at z in [-5, 0], y=-2.5; upper arena at z in [0, 15], y=0.0;
+        // unbreakable railing at z=0 (y in [0, 1.4]).
+        let scene = make_scene(
+            vec![
+                [-10.0, -2.5, -5.0],
+                [-10.0, -2.5, 0.0],
+                [10.0, -2.5, 0.0],
+                [10.0, -2.5, -5.0],
+                [-10.0, 0.0, 0.0],
+                [-10.0, 0.0, 15.0],
+                [10.0, 0.0, 15.0],
+                [10.0, 0.0, 0.0],
+                [-10.0, 0.0, 0.0],
+                [-10.0, 1.4, 0.0],
+                [10.0, 1.4, 0.0],
+                [10.0, 0.0, 0.0],
+            ],
+            vec![
+                [0, 1, 2],
+                [0, 2, 3],
+                [4, 5, 6],
+                [4, 6, 7],
+                [8, 9, 10],
+                [8, 10, 11],
+            ],
+        );
+        // Standing below the railing at z=-1.5, y=-2.5 aiming upward into the arena (+Z).
+        let res = run_landing(scene, [0.0, -2.5, -1.5], 1.5, 0, 5000);
+        match res {
+            LandingSelection::Invalid => {}
+            LandingSelection::Point(p) => {
+                assert!(
+                    p[2] < 0.0,
+                    "upward cast from below railing must not teleport landing past z=0 into arena: {p:?}"
+                );
+            }
+            other => panic!("unexpected landing result: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn open_floor_landing_selects_valid_point() {
+        // Large flat open floor z in [-5, 25] at y=0, no railings.
+        let scene = make_scene(
+            vec![
+                [-10.0, 0.0, -5.0],
+                [-10.0, 0.0, 25.0],
+                [10.0, 0.0, 25.0],
+                [10.0, 0.0, -5.0],
+            ],
+            vec![[0, 1, 2], [0, 2, 3]],
+        );
+        // Aim forward (+Z) downward toward the floor ahead.
+        let res = run_landing(scene, [0.0, 0.0, 0.0], 1.5, 0, -4000);
+        match res {
+            LandingSelection::Point(p) => {
+                assert!(
+                    p[2] > 1.0 && p[2] < 16.0,
+                    "expected valid forward landing: {p:?}"
+                );
+                assert!(
+                    p[1].abs() < 0.25,
+                    "expected floor elevation near y=0: {p:?}"
+                );
+            }
+            other => panic!("expected valid open-floor landing, got {other:?}"),
         }
     }
 }

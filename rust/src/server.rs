@@ -434,7 +434,11 @@ impl Server {
             );
             let geometry = InspectorSceneGeometry(scene.debug_geometry());
             let worker = Arc::clone(&game);
-            let mut options = InspectorOptions::default();
+            let repro_worker = Arc::clone(&game);
+            let mut options = InspectorOptions {
+                dump_repro: Some(Box::new(move || repro_worker.debug_dump_repro())),
+                ..InspectorOptions::default()
+            };
             if config.gm_events {
                 let publication = Arc::clone(&published_events);
                 options.event_publication = Some(Box::new(move |event| match event {

@@ -724,3 +724,108 @@ fn shockwave_wire_projection_emits_traveled_distance_and_networked_action_effect
     assert_eq!(payload.get("has_list"), Some(&Value::Bool(true)));
     assert_eq!(payload.get("f"), Some(&Value::Float(12.5)));
 }
+
+#[test]
+fn ground_wave_shatters_breakable_railing_and_hits_enemy_behind_it() {
+    use crate::collision_cache::{Placement, Shape};
+    let map_guid = 0x03u64;
+    let mut cache = CollisionCache {
+        header: serde_json::from_value(json!({
+            "meshes": [[4, 2]],
+            "hulls": 0,
+            "models": 1,
+            "placements": 1,
+            "identifiers": [],
+            "breakable_model_shapes": { "0": [0] },
+            "geometry": crate::collision_cache::RAY_GEOMETRY,
+            "category_mask": 0xffff,
+            "prop_scope": crate::collision_cache::RAY_PROP_SCOPE,
+            "map": format!("0x{map_guid:016X}"),
+            "chunk": format!("0x{:016X}", crate::collision_cache::chunk_guid(map_guid)),
+            "ckey": "synthetic"
+        }))
+        .unwrap(),
+        meshes: vec![Mesh {
+            vertices: vec![
+                [-30.0, 0.0, -5.0],
+                [-30.0, 0.0, 25.0],
+                [30.0, 0.0, 25.0],
+                [30.0, 0.0, -5.0],
+            ],
+            triangles: vec![
+                Triangle {
+                    corners: [0, 1, 2],
+                    wings: [-1; 3],
+                    mask: 0x18 | SIGHT_CATEGORY,
+                    surface: 0,
+                },
+                Triangle {
+                    corners: [0, 2, 3],
+                    wings: [-1; 3],
+                    mask: 0x18 | SIGHT_CATEGORY,
+                    surface: 0,
+                },
+            ],
+        }],
+        hulls: vec![],
+        models: vec![vec![Shape::Mesh {
+            mesh: Mesh {
+                vertices: vec![
+                    [-30.0, 0.0, 0.0],
+                    [-30.0, 2.0, 0.0],
+                    [30.0, 2.0, 0.0],
+                    [30.0, 0.0, 0.0],
+                ],
+                triangles: vec![
+                    Triangle {
+                        corners: [0, 1, 2],
+                        wings: [-1; 3],
+                        mask: 0x18 | SIGHT_CATEGORY,
+                        surface: 0,
+                    },
+                    Triangle {
+                        corners: [0, 2, 3],
+                        wings: [-1; 3],
+                        mask: 0x18 | SIGHT_CATEGORY,
+                        surface: 0,
+                    },
+                ],
+            },
+            mask: 0x18 | SIGHT_CATEGORY,
+        }]],
+        placements: vec![Placement {
+            model: 0,
+            group: 0,
+            translation: [0.0, 0.0, 3.0],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: [1.0; 3],
+        }],
+    };
+    cache.header.breakable_model_shapes.insert(0, vec![0]);
+    let identity = crate::collision_cache::RayCacheIdentity {
+        map_guid: 0x03,
+        collision_ckey: "synthetic",
+        placement_ckey: None,
+        prop_records_sha256: None,
+    };
+    let scene = CollisionScene::expanded_rays(&cache, &Default::default(), identity).unwrap();
+    let breakables = Arc::new(crate::collision_scene::BreakableState::new());
+    let (mut sim, ids) = room(scene);
+    sim.set_breakables(Arc::clone(&breakables));
+    let frame = sim.capture_spatial_frame(2).unwrap().unwrap();
+    let w = wave();
+    // Before wave: railing is intact and blocks sight across z=3.
+    assert!(!breakables.is_broken(0));
+    let hits = frame.ground_wave_targets(ids[0], &w, w.distance).unwrap();
+    assert!(
+        breakables.is_broken(0),
+        "ground_wave_targets must mark breakable railing inside cone as broken"
+    );
+    assert!(
+        !hits.is_empty(),
+        "enemy behind shattered breakable railing must be hit on the same tick"
+    );
+    // Reset restores intact state.
+    sim.reset_breakables();
+    assert!(sim.broken_breakable_placements().is_empty());
+}

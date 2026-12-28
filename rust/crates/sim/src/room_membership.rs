@@ -344,7 +344,7 @@ impl BodyMembership {
 }
 
 /// The compatibility round supplies its active authored objective or submap.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
 pub(crate) enum ModeFacts {
     #[default]
     Global,

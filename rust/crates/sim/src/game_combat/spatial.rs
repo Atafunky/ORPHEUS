@@ -29,6 +29,20 @@ impl RoomSpatialQueries {
         }
         Some(Arc::new(snapshot))
     }
+
+    pub(crate) fn break_in_sphere(&self, centre: Vec3, radius: f64) {
+        if !centre.into_iter().all(f64::is_finite) || !radius.is_finite() || radius <= 0.0 {
+            return;
+        }
+        if let Some(breakables) = self.breakables.as_deref() {
+            for placement in self
+                .ground
+                .breakables_in_sphere(centre, radius, Some(breakables))
+            {
+                breakables.mark_broken(placement);
+            }
+        }
+    }
 }
 
 impl RoomSpatialFrame {
@@ -629,6 +643,32 @@ impl RoomSpatialFrame {
                 .ground
                 .breakables_in_sphere(centre, radius, Some(breakables))
             {
+                breakables.mark_broken(placement);
+            }
+        }
+    }
+
+    pub(crate) fn break_in_ground_wave(&self, wave: &crate::script_init::GroundWave, reach: f64) {
+        if !wave.centre.into_iter().all(f64::is_finite)
+            || !wave.yaw.is_finite()
+            || !wave.aperture.is_finite()
+            || !reach.is_finite()
+            || reach <= 0.0
+        {
+            return;
+        }
+        let min_y = wave.centre[1] - wave.max_drop.max(0.0) - wave.ground_range.max(0.0);
+        let max_y = wave.centre[1] + wave.max_rise.max(0.0) + 1.5;
+        if let Some(breakables) = self.breakables.as_deref() {
+            for placement in self.ground.breakables_in_ground_wave(
+                wave.centre,
+                wave.yaw,
+                wave.aperture,
+                reach,
+                min_y,
+                max_y,
+                Some(breakables),
+            ) {
                 breakables.mark_broken(placement);
             }
         }

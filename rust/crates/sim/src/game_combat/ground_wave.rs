@@ -16,6 +16,9 @@ impl RoomSpatialFrame {
     ) -> Option<Vec<u32>> {
         let owner = self.actor_sample(source)?.0;
         let capsules = self.actor_capsules.as_ref()?;
+        // Shatter breakable props/railings inside the wave cone BEFORE testing
+        // target line-of-sight so breakables break and do not block shockwave hits.
+        self.break_in_ground_wave(wave, reach);
         let (x_forward, z_forward) = wave.yaw.to_radians().sin_cos();
         let min_cos = (wave.aperture.to_radians() * 0.5).cos();
         let mut found = Vec::new();

@@ -903,6 +903,9 @@ impl RoomSimulation {
             }
         }
         let radius = 5.0_f64;
+        if let Some(queries) = self.spatial().spatial_queries.as_ref() {
+            queries.break_in_sphere(center, radius);
+        }
         #[cfg(any(test, feature = "inspector", feature = "test-support"))]
         self.record_debug_explosion(tick, shooter, center, radius);
         let targets: Vec<(u32, f64)> = self

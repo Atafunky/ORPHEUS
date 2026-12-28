@@ -160,6 +160,7 @@ pub(super) struct RoomSpatialStateResource {
     pub(super) spatial_queries: Option<RoomSpatialQueries>,
     pub(super) spatial_frame: Option<(u32, Arc<RoomSpatialFrame>)>,
     pub(super) movement_contacts: Option<MovementContacts>,
+    pub(super) repro_inputs: std::collections::VecDeque<super::repro_dump::ReproInputSample>,
     #[cfg(any(test, feature = "inspector", feature = "test-support"))]
     pub(super) debug_rays: Arc<crate::game_debug::DebugRayHistory>,
     #[cfg(any(test, feature = "inspector", feature = "test-support"))]

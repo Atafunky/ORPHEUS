@@ -145,6 +145,7 @@ impl RoomSimulation {
                     }
                 }
                 if triggered {
+                    frame.break_in_sphere(center, profile.damage_radius);
                     triggered_mines.push((
                         dep_wire,
                         dep.owner,
@@ -307,6 +308,7 @@ impl RoomSimulation {
                     if hit_wall {
                         pet.charge_ticks = 0;
                     } else {
+                        frame.break_in_sphere(pet.position, 1.5);
                         pet.position[0] += dir[0] * step;
                         pet.position[2] += dir[2] * step;
                         pet.published_movement = true;

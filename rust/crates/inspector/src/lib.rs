@@ -45,6 +45,7 @@ pub trait InspectorGeometry: Send + Sync + 'static {
 }
 
 type StateHandler = Box<dyn Fn() -> io::Result<Vec<u8>> + Send + Sync>;
+pub type DumpReproHandler = Box<dyn Fn() -> io::Result<Vec<u8>> + Send + Sync>;
 pub type ControlHandler =
     Box<dyn Fn([u64; 2], RoomControlCommand) -> io::Result<RoomControlStatus> + Send + Sync>;
 
@@ -53,6 +54,7 @@ pub struct InspectorOptions {
     pub room_control: Option<ControlHandler>,
     pub host_console: Option<HostConsoleHandler>,
     pub event_publication: Option<EventPublicationHandler>,
+    pub dump_repro: Option<DumpReproHandler>,
 }
 
 pub struct DebugHttp {
@@ -148,6 +150,7 @@ impl DebugHttp {
             control: options.room_control,
             host_console: options.host_console,
             event_publication: options.event_publication,
+            dump_repro: options.dump_repro,
         });
         let (stop, shutdown) = mpsc::channel();
         let worker = thread::Builder::new()
@@ -192,6 +195,7 @@ struct Endpoint {
     control: Option<ControlHandler>,
     host_console: Option<HostConsoleHandler>,
     event_publication: Option<EventPublicationHandler>,
+    dump_repro: Option<DumpReproHandler>,
 }
 
 struct ParsedHeaders {
@@ -375,6 +379,15 @@ fn serve_peer(mut socket: PeerStream, endpoint: &Endpoint) -> io::Result<()> {
                 }
                 ("/api/debug/v1/state", None) => {
                     let Ok(body) = (endpoint.state)() else {
+                        return error_response(&mut socket, "503 Service Unavailable");
+                    };
+                    respond(&mut socket, "200 OK", "application/json", &body)
+                }
+                ("/api/debug/v1/dump-repro", None) => {
+                    let Some(dump_repro) = &endpoint.dump_repro else {
+                        return error_response(&mut socket, "404 Not Found");
+                    };
+                    let Ok(body) = dump_repro() else {
                         return error_response(&mut socket, "503 Service Unavailable");
                     };
                     respond(&mut socket, "200 OK", "application/json", &body)

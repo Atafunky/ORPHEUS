@@ -447,6 +447,7 @@ mod message_state;
 mod player_projectiles;
 pub mod projectile_controllers;
 mod projectile_fields;
+pub mod repro_dump;
 mod room_setup;
 mod spatial;
 pub(crate) use spatial::unhardpointed_root_position;

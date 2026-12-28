@@ -165,6 +165,10 @@ pub(super) enum RoomCommand {
         command: game_debug::RoomControlCommand,
         reply: mpsc::SyncSender<io::Result<game_debug::RoomControlStatus>>,
     },
+    #[cfg(feature = "inspector")]
+    DumpRepro {
+        reply: mpsc::SyncSender<io::Result<Vec<u8>>>,
+    },
     #[cfg(test)]
     Inject {
         stage: RoomStage,
@@ -1272,6 +1276,23 @@ impl ResidentRoom {
                 } else {
                     self.room.debug_control.apply(command)
                 };
+                if reply.send(result).is_err() { /* receiver disconnected */ }
+            }
+            #[cfg(feature = "inspector")]
+            RoomCommand::DumpRepro { reply } => {
+                let result = self
+                    .room
+                    .world
+                    .as_ref()
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "active room not found"))
+                    .and_then(|world| {
+                        world
+                            .scene
+                            .simulation()
+                            .dump_repro_json(None, None)
+                            .map(String::into_bytes)
+                            .map_err(io::Error::other)
+                    });
                 if reply.send(result).is_err() { /* receiver disconnected */ }
             }
             #[cfg(test)]
