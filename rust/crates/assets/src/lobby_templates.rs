@@ -882,7 +882,8 @@ fn build_ranked_state_from_specs(schemas: &JsonValue, specs: &[SeasonSpec]) -> R
     let all_ids: Vec<u64> = specs.iter().map(|s| s.card_id).collect();
     let primary = specs
         .iter()
-        .find(|s| s.running)
+        .filter(|s| s.running)
+        .max_by_key(|s| (s.season, s.card_id))
         .map(|s| s.card_id)
         .ok_or_else(|| asset_error("no running competitive season card derived from 0x0C7"))?;
     Ok(json!({
