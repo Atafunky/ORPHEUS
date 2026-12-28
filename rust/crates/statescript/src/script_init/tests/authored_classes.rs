@@ -1174,6 +1174,34 @@ fn authored_health_change_admits_live_operands_before_continuing() {
         fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
             None
         }
+
+        fn can_break_breakables(&self, _site: Site) -> bool {
+            false
+        }
+        fn emit_contact_effect(
+            &mut self,
+            _site: Site,
+            _source: u32,
+            _resource: u64,
+            _targets: &[u32],
+        ) -> bool {
+            false
+        }
+        fn self_damage(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn queue_health_changes(&mut self, _site: Site, _changes: &[(u32, f64)]) -> bool {
+            false
+        }
+        fn queue_contact_damage(
+            &mut self,
+            _site: Site,
+            _source_frame: u32,
+            _damage: f64,
+            _changes: &[(u32, Option<[f64; 3]>)],
+        ) -> bool {
+            false
+        }
     }
 
     let contract: HealthChangeContract = serde_json::from_str(include_str!(concat!(
@@ -1438,6 +1466,31 @@ fn authored_radial_health_queues_one_validated_batch_before_continuing() {
         }
         fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
             None
+        }
+
+        fn can_break_breakables(&self, _site: Site) -> bool {
+            false
+        }
+        fn emit_contact_effect(
+            &mut self,
+            _site: Site,
+            _source: u32,
+            _resource: u64,
+            _targets: &[u32],
+        ) -> bool {
+            false
+        }
+        fn self_damage(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn queue_contact_damage(
+            &mut self,
+            _site: Site,
+            _source_frame: u32,
+            _damage: f64,
+            _changes: &[(u32, Option<[f64; 3]>)],
+        ) -> bool {
+            false
         }
     }
     impl WorldSpatial for RadialHealthWorld {
@@ -1719,6 +1772,34 @@ fn authored_interval_composes_with_live_health_requests_until_aborted() {
         }
         fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
             None
+        }
+
+        fn can_break_breakables(&self, _site: Site) -> bool {
+            false
+        }
+        fn emit_contact_effect(
+            &mut self,
+            _site: Site,
+            _source: u32,
+            _resource: u64,
+            _targets: &[u32],
+        ) -> bool {
+            false
+        }
+        fn self_damage(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn queue_health_changes(&mut self, _site: Site, _changes: &[(u32, f64)]) -> bool {
+            false
+        }
+        fn queue_contact_damage(
+            &mut self,
+            _site: Site,
+            _source_frame: u32,
+            _damage: f64,
+            _changes: &[(u32, Option<[f64; 3]>)],
+        ) -> bool {
+            false
         }
     }
 

@@ -70,7 +70,9 @@ fn placed_spawn_tags_follow_mode_and_leave_area_queries_scoped() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a derived 104319 runtime with objective room assets"]
 fn prepared_objective_rooms_supply_tags_to_authored_respawn_selector() {
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     for (map, mode, starts) in [
@@ -139,7 +141,9 @@ fn prepared_objective_rooms_supply_tags_to_authored_respawn_selector() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a derived 104319 runtime with spawn-room AREA bindings"]
 fn prepared_rooms_load_authored_spawn_room_placements() {
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     for (map, mode) in [

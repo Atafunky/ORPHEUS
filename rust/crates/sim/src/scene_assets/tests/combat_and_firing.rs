@@ -5,7 +5,9 @@ use super::*;
 fn stock_soldier_casts_biotic_field() {
     use crate::{commands::Command, game_replication::BodyStep};
 
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene.heroes().get(SOLDIER).unwrap();
@@ -58,7 +60,9 @@ fn stock_soldier_quick_melee_runs_and_projects_on_owner_and_observer_streams() {
     };
     use std::collections::BTreeSet;
 
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene.heroes().get(SOLDIER).unwrap();
@@ -241,7 +245,9 @@ fn stock_soldier_quick_melee_runs_and_projects_on_owner_and_observer_streams() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn elevated_practice_patrols_reach_their_hints_without_crossing_walls() {
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let mut assets = SceneAssets::load(runtime).unwrap();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     assets.enable_contact_trace();
@@ -324,7 +330,9 @@ fn prepared_practice_range_and_kings_row_navigation_queries_route_around_walls_a
         walk_edge, walkable_ground,
     };
 
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let practice = assets.prepare(GameMap::practice_range()).unwrap();
     let soldier_mover = assets
@@ -638,7 +646,9 @@ fn practice_range_stock_bots_drive_overhead_nameplates_through_death_and_respawn
 
     use crate::script_snapshot_wire::View;
 
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     assert!(scene.movement_ready());
@@ -775,9 +785,9 @@ fn prepared_practice_railings_block_player_mover() {
         game_heroes::SOLDIER,
     };
 
-    let runtime = PathBuf::from(
-        std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("ORPHEUS_RUNTIME_DIR is required"),
-    );
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
 

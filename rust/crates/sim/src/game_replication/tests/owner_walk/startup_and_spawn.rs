@@ -465,9 +465,11 @@ fn owner_hook_runs_the_prepared_widowmaker_graph() {
     // reference resolves it from the owner's mover proxy category, which the
     // movement pipeline carries into the VM.
     use crate::script_snapshot_wire::View;
-    use std::{env, fs, path::PathBuf};
+    use std::fs;
 
-    let root = PathBuf::from(env::var_os("ORPHEUS_RUNTIME_DIR").expect("ORPHEUS_RUNTIME_DIR"));
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let packed = fs::read(root.join("data/game_graphs_174.json.gz")).unwrap();
     let bundle: serde_json::Value =
         serde_json::from_reader(flate2::read::GzDecoder::new(packed.as_slice())).unwrap();

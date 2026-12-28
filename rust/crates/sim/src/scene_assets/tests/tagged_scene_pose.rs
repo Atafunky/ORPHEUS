@@ -73,7 +73,9 @@ fn for_each_arena(
         "../../../../../../fixtures/behavior/tagged-placement-pose-v1.json"
     ))
     .unwrap();
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     for case in contract["prepared_cases"].as_array().unwrap() {
@@ -145,7 +147,9 @@ fn prepared_area_entry_retires_preplaced_body_and_collects_anchors() {
     let input = &contract["input"];
     let expected = &contract["expected"];
     let mode = asset_guid(&input["mode"]).unwrap();
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let graph = assets

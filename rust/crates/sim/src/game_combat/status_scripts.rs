@@ -905,12 +905,14 @@ impl RoomSimulation {
 mod tests {
     use super::*;
     use crate::{game_content::GameMap, vitals::Death};
-    use std::{path::PathBuf, time::Duration};
+    use std::time::Duration;
 
     #[test]
     #[ignore = "tier:t3a-runtime: requires 104319 Practice Range and the extracted status script catalog"]
     fn prepared_room_attaches_admitted_sleep_and_stun_once_and_retires_each_effect() {
-        let _dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let _dir = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let scene = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let mut scene = scene.prepare(GameMap::practice_range()).unwrap();
         let room = scene.simulation_mut();

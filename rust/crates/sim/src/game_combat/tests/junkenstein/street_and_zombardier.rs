@@ -15,7 +15,9 @@ fn normal_street_wave_keeps_the_zomnic_body_running_after_setup() {
     };
 
     const DEFENDERS: [u32; 2] = [0xa000_0101, 0xa000_0102];
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
         .unwrap()
@@ -271,7 +273,9 @@ fn authored_shock_tire_damages_the_gate_and_retires() {
         script_wire::Value,
         world::GAME_MODE_ENTITY,
     };
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
         .unwrap()
@@ -391,7 +395,9 @@ fn normal_zombardier_wave_fires_at_a_live_defender() {
         script_snapshot_wire::{SnapshotEncoder, View},
     };
 
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
         .unwrap()
@@ -527,7 +533,9 @@ fn authored_junkrat_fires_a_grenade_at_the_defender() {
         script_snapshot_wire::{SnapshotEncoder, View},
         script_wire::{Value, Variables},
     };
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(runtime.join("data/game_heroes_174.json")).unwrap();

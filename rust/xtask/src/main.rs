@@ -124,7 +124,19 @@ fn resolve_game_dir() -> Result<String, String> {
             return Ok(val);
         }
     }
-    Err("ORPHEUS_GAME_DIR is not set".into())
+    if let Ok(local) = env::var("LOCALAPPDATA") {
+        let hint = PathBuf::from(local).join("ORPHEUS").join("game_path.txt");
+        if let Ok(raw) = std::fs::read_to_string(&hint) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() && Path::new(trimmed).exists() {
+                return Ok(trimmed.to_owned());
+            }
+        }
+    }
+    Err(
+        "ORPHEUS_GAME_DIR is not set and %LOCALAPPDATA%\\ORPHEUS\\game_path.txt was not found"
+            .into(),
+    )
 }
 
 fn run_test(args: &[String]) -> Result<(), String> {
@@ -184,30 +196,22 @@ fn run_test(args: &[String]) -> Result<(), String> {
             let envs = [("ORPHEUS_RUNTIME_DIR", runtime.as_str())];
             let filter = args.get(1).map(String::as_str);
             let started = Instant::now();
-            let mut ss_args = vec![
-                "test",
-                "--release",
-                "-p",
+            let crates = [
                 "orpheus-statescript",
-                "--lib",
-                "--",
-                "--ignored",
-            ];
-            let mut sim_args = vec![
-                "test",
-                "--release",
-                "-p",
                 "orpheus-sim",
-                "--lib",
-                "--",
-                "--ignored",
+                "orpheus-lobby",
+                "orpheus-physics",
+                "orpheus-content",
+                "orpheus-bnet",
+                "orpheus-wire",
             ];
-            if let Some(f) = filter {
-                ss_args.push(f);
-                sim_args.push(f);
+            for pkg in crates {
+                let mut cmd_args = vec!["test", "--release", "-p", pkg, "--lib", "--", "--ignored"];
+                if let Some(f) = filter {
+                    cmd_args.push(f);
+                }
+                cargo_cmd(&root, &cmd_args, &envs)?;
             }
-            cargo_cmd(&root, &ss_args, &envs)?;
-            cargo_cmd(&root, &sim_args, &envs)?;
             println!(
                 "T3a total elapsed: {:.2}s (runtime={runtime})",
                 started.elapsed().as_secs_f64()
@@ -238,10 +242,32 @@ fn run_test(args: &[String]) -> Result<(), String> {
         }
         "t4" => {
             let Some(suite) = args.get(1) else {
-                return Err("usage: cargo xtask test t4 <suite> [--only ID]".into());
+                return Err(
+                    "usage: cargo xtask test t4 <suite> [--only ID] [--export-trace]".into(),
+                );
             };
             let runtime = resolve_runtime_dir()?;
             let game = resolve_game_dir()?;
+            let playtest_bin = root.join("target/playtest/orpheus.exe");
+            if !playtest_bin.is_file() {
+                println!(
+                    "Building missing {} before T4 live run...",
+                    playtest_bin.display()
+                );
+                cargo_cmd(
+                    &root,
+                    &[
+                        "build",
+                        "--profile",
+                        "playtest",
+                        "--features",
+                        "inspector,lua-mods",
+                        "--bin",
+                        "orpheus",
+                    ],
+                    &[],
+                )?;
+            }
             let mut envs = vec![
                 ("ORPHEUS_RUNTIME_DIR", runtime.clone()),
                 ("ORPHEUS_GAME_DIR", game),
@@ -250,6 +276,9 @@ fn run_test(args: &[String]) -> Result<(), String> {
                 if let Some(id) = args.get(pos + 1) {
                     envs.push(("ORPHEUS_CONFORMANCE_ONLY", id.clone()));
                 }
+            }
+            if args.iter().any(|a| a == "--export-trace") {
+                envs.push(("ORPHEUS_EXPORT_GOLDEN_TRACE", "1".to_owned()));
             }
             let env_refs: Vec<(&str, &str)> = envs.iter().map(|(k, v)| (*k, v.as_str())).collect();
             cargo_cmd(

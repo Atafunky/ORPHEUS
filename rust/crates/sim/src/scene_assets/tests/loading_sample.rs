@@ -10,7 +10,9 @@ use std::time::Duration;
 #[test]
 #[ignore = "tier:t3a-runtime: requires a prepared 104319 arena"]
 fn prepared_mode_reads_current_loaded_seats_without_counting_bodies() {
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let map = maps

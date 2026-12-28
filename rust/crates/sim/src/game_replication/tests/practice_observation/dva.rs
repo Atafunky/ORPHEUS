@@ -27,7 +27,9 @@ fn has_pilot_camera_lock(body: &PlayerBodyState) -> bool {
 #[test]
 #[ignore = "tier:t3a-runtime: requires local 104319 runtime"]
 fn prepared_dva_spawns_into_meka_without_black_screen_in_practice_and_junkenstein() {
-    let runtime_dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime_dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
 
     // 1. Practice Range spawn: Pilot D.Va immediately swaps pre-wire to MEKA (600 HP).

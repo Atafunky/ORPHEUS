@@ -259,7 +259,9 @@ mod tests {
     #[test]
     #[ignore = "tier:t3a-runtime: requires 104319 arena placements and original graphs"]
     fn prepared_mode_broadcast_reaches_each_placed_receiver_once() {
-        let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let dir = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let maps = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
         let fixture = contract();

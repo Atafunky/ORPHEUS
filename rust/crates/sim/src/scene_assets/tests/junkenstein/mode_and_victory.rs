@@ -81,7 +81,9 @@ fn junkenstein_prepares_all_card_difficulties_and_challenges() {
         0x3c, 0x3d, 0x4a, 0x3e, 0x43, 0x44, 0x49, 0x45, 0x16b, 0x16c, 0x16d, 0x16e, 0x16f, 0x170,
     ];
 
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     for &index in JUNKENSTEIN_CARDS {
@@ -210,7 +212,9 @@ fn normal_cassidy_receives_victory_view_and_result() {
         script_enemy::EnemySpawn,
         script_init::{CreationKind, EntityCreation},
     };
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
@@ -345,7 +349,9 @@ fn configured_normal_validation_changes_gate_capacity_and_scopes_immunity() {
     use crate::game_content::JUNKENSTEIN_MAP;
     use crate::pve_encounter::validation::JunkensteinValidation;
 
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let mut assets = SceneAssets::load(&runtime).unwrap();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let prepare = |assets: &SceneAssets, index| {

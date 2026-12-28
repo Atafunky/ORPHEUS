@@ -132,7 +132,7 @@ const BLOB_KEY_RVA: usize = 0x278_CF30;
 const BLOB_KEY_SHA256: &str = "ab024361c5acd29e3a45548cc675002b762895753fe6dc7613335b1f0ff033b8";
 const BNET_PREFIX: &str = "bgs/low/pb/client/";
 
-pub(crate) fn derive(install: &Install, _out: &Path) -> Result<Vec<Output>> {
+pub fn derive(install: &Install, _out: &Path) -> Result<Vec<Output>> {
     derive_from_program(&install.client_program())
 }
 

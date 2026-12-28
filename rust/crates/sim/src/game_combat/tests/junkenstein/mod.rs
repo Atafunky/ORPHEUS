@@ -9,7 +9,9 @@ pub(super) fn normal_common_enemy_death_updates_authored_team_score() {
         script_enemy::EnemyTarget,
         world::GAME_MODE_ENTITY,
     };
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
@@ -170,7 +172,9 @@ pub(super) fn normal_encounter_first_reaper_finishes_intro_and_pursues_live_defe
         script_enemy::EnemyTarget,
         script_player::OwnerBodySpawn,
     };
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))

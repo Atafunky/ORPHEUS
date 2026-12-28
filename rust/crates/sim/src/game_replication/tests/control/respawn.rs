@@ -12,7 +12,9 @@ fn prepared_deaths_use_the_rotated_team_selector() {
     let input = &contract["input"]["ordinary_death"];
     let guid = |key| orpheus_core::parse_guid(input[key].as_str().unwrap()).unwrap();
     let expected = &contract["expected"]["ordinary_death"];
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog

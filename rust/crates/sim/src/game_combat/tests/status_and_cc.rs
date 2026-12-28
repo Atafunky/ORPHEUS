@@ -175,7 +175,9 @@ fn biotic_field_ticks_are_bounded_and_capsule_scoped() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene"]
 fn biotic_field_replicates_healing_only_for_live_allies_in_range() {
-    let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let mut scene = SceneAssets::load(runtime)
         .unwrap()
         .prepare(GameMap::practice_range())
@@ -263,7 +265,9 @@ fn respawn_encoding_failure_preserves_its_source_and_the_entire_batch() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene"]
 fn repeated_rifle_hits_retire_and_respawn_only_the_hit_bot() {
-    let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let mut scene = SceneAssets::load(runtime)
         .unwrap()
         .prepare(GameMap::practice_range())

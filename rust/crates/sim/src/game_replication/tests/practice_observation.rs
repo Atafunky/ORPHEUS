@@ -140,7 +140,9 @@ fn prepared_owner_selects_the_authored_alternate_body_mover() {
     )))
     .unwrap();
     let guid = |field: &str| u64::from_str_radix(fixture[field].as_str().unwrap(), 16).unwrap();
-    let _runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let card = PlayerCard::default();
@@ -277,7 +279,9 @@ fn prepared_pvp_nonlethal_hits_keep_both_owner_streams_running() {
         "../../../../../../fixtures/behavior/pvp-hit-owner-stream-v1.json"
     ))
     .unwrap();
-    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     for case in cases {
@@ -457,7 +461,9 @@ fn exercise_final_blow_effect(projectile: bool) {
         script_stream::OWNER_SETTLE_FRAMES,
     };
 
-    let _runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let [x, y, z] = scene.map().spawn_point(0, 0).unwrap().0;
@@ -731,7 +737,9 @@ fn exercise_final_blow_effect(projectile: bool) {
 #[test]
 #[ignore = "tier:t3a-runtime: requires the target-tagged 104319 Practice Range runtime"]
 fn stock_practice_owner_observes_processed_commands_and_rifle_state() {
-    let _runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     assert!(scene.movement_ready());
@@ -791,7 +799,9 @@ fn stock_practice_owner_observes_processed_commands_and_rifle_state() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires the target-tagged 104319 Practice Range runtime"]
 fn stock_practice_owner_rifle_batched_tap_delivers_terminal_ammo() {
-    let _runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let mut world = WorldDelivery::new(OWNER);
@@ -947,7 +957,9 @@ fn stock_practice_owner_rifle_batched_tap_delivers_terminal_ammo() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires the target-tagged 104319 Practice Range runtime"]
 fn stock_practice_owner_gap_does_not_charge_for_an_unposed_rifle_round() {
-    let _runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let mut world = WorldDelivery::new(OWNER);
@@ -1187,7 +1199,9 @@ fn observe_prepared_actor_input(
 #[test]
 #[ignore = "tier:t3a-runtime: requires a prepared, tagged 104319 Practice Range runtime"]
 fn prepared_practice_catalog_observes_input_survival_and_owner_egress() {
-    let _runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut admitted = 0;
     let mut completed = 0;
@@ -1232,7 +1246,9 @@ fn prepared_practice_catalog_observes_input_survival_and_owner_egress() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires the local 104319 stock Practice Range runtime"]
 fn prepared_stock_secondary_projectile_launches_from_a_fresh_body() {
-    let _runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let hero = assets.heroes().find_hero("Zarya").unwrap();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
@@ -1286,7 +1302,9 @@ fn prepared_practice_actor_input_matrix() {
         return;
     };
     assert!(!path.try_exists().unwrap(), "input report must be new");
-    let _runtime = env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let shapes = env::var("ORPHEUS_ACTOR_INPUT_NODE_SHAPES")
         .is_ok_and(|setting| setting == "1")

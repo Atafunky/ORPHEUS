@@ -1,5 +1,5 @@
 use crate::script_init::*;
-use std::{path::PathBuf, sync::Arc};
+use std::sync::Arc;
 
 use super::*;
 use crate::{
@@ -61,7 +61,9 @@ fn indexed_rotation_follows_authored_watch_and_publisher() {
         "../../../../../../../fixtures/behavior/control-indexed-rotation-v1.json"
     ))
     .unwrap();
-    let _dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let mode = 0x0230_0000_0000_0017;
     let graph = graphs

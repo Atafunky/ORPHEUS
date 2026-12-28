@@ -749,7 +749,9 @@ mod tests {
         .unwrap();
         let case = &fixture["tutorial_hurt_volume"];
         let body = parse_guid(case["body"].as_str().unwrap()).unwrap();
-        let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let runtime = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let movers = MoverCatalog::load(runtime.join("data/game_movers_174.json")).unwrap();
         let mover = movers
             .authored_for_body(body)
@@ -936,7 +938,7 @@ mod tests {
     #[test]
     #[ignore = "tier:t3a-runtime: requires a calibrated 104319 Practice Range pack and private ray replay"]
     fn prepared_live_rays_hit_the_calibrated_bot_regions() {
-        use std::{path::PathBuf, time::Duration};
+        use std::time::Duration;
 
         use crate::{
             commands::Command,
@@ -961,7 +963,9 @@ mod tests {
             critical: Option<bool>,
         }
 
-        let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let mut scene = SceneAssets::load(&root)
             .unwrap()
             .prepare(GameMap::practice_range())

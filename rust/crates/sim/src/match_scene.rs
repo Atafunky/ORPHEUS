@@ -1028,7 +1028,10 @@ mod tests {
     };
 
     fn runtime() -> std::path::PathBuf {
-        std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).join("data")
+        crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf()
+            .join("data")
     }
 
     #[test]

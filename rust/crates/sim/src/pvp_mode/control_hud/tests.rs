@@ -166,7 +166,9 @@ fn prepared_control_room_appearance_follows_mode_provider() {
     let input = &contract["input"];
     let expected = &contract["expected"];
     let state = |name: &str| expected[name].as_u64().unwrap() as u16;
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = MapCatalog::load(dir.join("data/game_maps_174.json"))
         .unwrap()

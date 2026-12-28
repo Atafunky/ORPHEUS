@@ -74,7 +74,9 @@ fn prepared_control_room_consumes_authored_stage_rules() {
     let current_point_stack = publication["current_point"]["stack_state"]
         .as_u64()
         .unwrap() as u16;
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog

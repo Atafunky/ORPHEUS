@@ -4,9 +4,10 @@ use super::*;
 #[ignore = "tier:t3a-runtime: requires a tagged separately prepared 104319 statescript catalog"]
 fn prepared_soldier_starts_the_tagged_body_and_weapon_tree() {
     use crate::{game_clock::FIRST_TICK, script_codecs::PayloadMode, script_init::StateKind};
-    use std::path::PathBuf;
 
-    let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let pools = crate::game_pools::PoolCatalog::from_graphs(&graphs)
         .unwrap()
@@ -470,9 +471,10 @@ fn prepared_soldier_starts_the_tagged_body_and_weapon_tree() {
 #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 hero and graph catalogs"]
 fn authored_armour_and_shield_roots_reproduce_the_reference_body_pools() {
     use crate::game_clock::FIRST_TICK;
-    use std::path::PathBuf;
 
-    let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let heroes =
         crate::game_heroes::HeroCatalog::load(root.join("data/game_heroes_174.json")).unwrap();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
@@ -841,9 +843,10 @@ fn prepared_soldier_emote_and_need_healing_close_cleanly() {
         game_parameters::ClientWheelAction, game_replication::BodyId,
         script_graph::RoomSpatialNeeds,
     };
-    use std::path::PathBuf;
 
-    let _runtime_dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime_dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = GameMap::practice_range();
     let scene = assets.prepare(map).unwrap();

@@ -594,13 +594,11 @@ mod tests {
     #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 stat catalog"]
     fn actual_scoreboard_components_match_the_python_wire_corpus() {
         use crate::game_content::PRACTICE_RANGE_MODE;
-        use std::{collections::BTreeSet, path::PathBuf};
+        use std::collections::BTreeSet;
 
-        let root = std::env::var_os("ORPHEUS_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../..")).to_owned()
-            });
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let catalog = StatsCatalog::load(root.join("data/game_stats_174.json")).unwrap();
         let modes: BTreeSet<_> = std::iter::once(&catalog.player)
             .chain(catalog.heroes.values())

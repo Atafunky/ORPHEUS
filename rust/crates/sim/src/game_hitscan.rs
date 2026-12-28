@@ -789,9 +789,10 @@ mod tests {
             scene_assets::SceneAssets,
             vitals::{Death, Vitals},
         };
-        use std::path::PathBuf;
 
-        let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let mut scene = SceneAssets::load(&root)
             .unwrap()
             .prepare(GameMap::practice_range())

@@ -99,7 +99,9 @@ fn prepared_stock_quick_melee_reapplies_damage_and_knockback_each_swing() {
         script_snapshot_wire::View,
     };
 
-    let _path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _path = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     scene.clear_scripted_bots_for_test();

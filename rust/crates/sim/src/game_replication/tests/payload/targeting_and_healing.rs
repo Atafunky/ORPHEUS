@@ -3,7 +3,9 @@ use super::*;
 #[test]
 #[ignore = "tier:t3a-runtime: requires a freshly derived 104319 runtime with tracker sight masks"]
 fn prepared_escort_and_hybrid_rooms_load_cart_sight_masks() {
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     for (map, mode, name) in [
@@ -36,7 +38,9 @@ fn prepared_escort_and_hybrid_rooms_load_cart_sight_masks() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a freshly derived 104319 runtime with ray receiver definitions"]
 fn prepared_escort_room_resolves_authored_ray_receivers() {
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
@@ -76,7 +80,9 @@ fn prepared_payload_samples_authored_wide_and_eligible_targets() {
     .unwrap();
     let input = &fixture["input"];
     let expected = &fixture["expected"];
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut map = catalog
@@ -301,7 +307,9 @@ fn prepared_payload_heals_both_authored_attacker_lists() {
     let input = &contract["input"];
     let expected = &contract["expected"];
     let guid = |key| orpheus_core::parse_guid(input[key].as_str().unwrap()).unwrap();
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog

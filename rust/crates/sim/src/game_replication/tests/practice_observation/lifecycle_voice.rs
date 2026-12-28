@@ -36,7 +36,9 @@ fn prepared_respawn_reaches_the_voice_graph_once_per_natural_respawn() {
         .map(|value| guid(value) & 0xffff)
         .collect::<Vec<_>>();
     let respawn_stimulus = guid(&expected["respawn"][0]);
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let catalog =

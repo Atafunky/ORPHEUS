@@ -10,7 +10,9 @@ fn prepared_payload_settlement_replicates_the_authored_animation() {
     let latch = case["latch"].as_u64().unwrap() as u32;
     let remote = case["remote"].as_u64().unwrap() as usize;
     let completed = &case["arrival"];
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
@@ -143,7 +145,9 @@ fn prepared_payload_completion_delivers_credit_to_tracked_bodies() {
         Some(credit["points"].as_f64().unwrap()),
         Some(ScriptValue::Asset(guid(&credit["description"]))),
     );
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
@@ -289,7 +293,9 @@ fn prepared_payload_advance_notifies_only_eligible_attacker_bodies() {
     let receiver = &contract["receiver"];
     let wait = receiver["wait_state"].as_u64().unwrap() as u16;
     let eligible = sender["eligible_attackers_variable"].as_u64().unwrap() as u32;
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
         .unwrap()

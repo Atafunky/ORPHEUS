@@ -782,7 +782,7 @@ impl UdpRouter {
                 if reply.try_send(Ok(snapshot)).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "inspector")]
-            Request::DumpRepro { reply } => {
+            Request::DumpRepro { note, reply } => {
                 let result = self
                     .residents
                     .values()
@@ -792,7 +792,7 @@ impl UdpRouter {
                         let (tx, rx) = mpsc::sync_channel(1);
                         if resident
                             .tx
-                            .send(RoomCommand::DumpRepro { reply: tx })
+                            .send(RoomCommand::DumpRepro { note, reply: tx })
                             .is_ok()
                         {
                             rx.recv().unwrap_or_else(|_| {

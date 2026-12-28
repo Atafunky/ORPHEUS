@@ -20,7 +20,9 @@ fn prepared_cart_activation_sends_the_authored_callout_once() {
         |value: &serde_json::Value| orpheus_core::parse_guid(value.as_str().unwrap()).unwrap();
     let number = |name| expected[name].as_u64().unwrap() as usize;
     let action_position = number("position") as u16;
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = PlayerCard::default();

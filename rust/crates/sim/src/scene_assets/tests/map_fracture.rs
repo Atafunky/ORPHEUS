@@ -24,7 +24,9 @@ fn fracture_mask_uses_authored_ranges_and_preserves_intact_zones() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a derived 104319 runtime with expanded static roots"]
 fn prepared_kanezaka_loads_the_ray_only_breakable_root() {
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps
@@ -73,7 +75,9 @@ fn prepared_kanezaka_loads_the_ray_only_breakable_root() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a derived 104319 runtime with fracture ranges"]
 fn prepared_paris_fracture_clears_the_fence_support_and_sets_the_world_mask() {
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps

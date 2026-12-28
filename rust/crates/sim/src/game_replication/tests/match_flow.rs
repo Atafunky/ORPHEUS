@@ -1007,7 +1007,9 @@ fn owner_correction_respects_create_budget_and_failed_transport() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack without bot VM graphs"]
 fn prepared_worker_resumes_unposed_vm_frames_before_advancing_physics() {
-    let _runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let (factory, _) = crate::script_player::fixture_body_factory();

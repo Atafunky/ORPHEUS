@@ -460,7 +460,9 @@ mod tests {
     fn combat_notice_messages_match_python() {
         const KILLER: u32 = 0xa000_0101;
         const TARGET: u32 = 0xa004_0010;
-        let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let schemas = Schemas::load(root.join("data/game_schemas_174.json")).unwrap();
         let cases: [(CombatNotice, Option<u32>, &[u8], usize); 4] = [
             (
@@ -523,7 +525,9 @@ mod tests {
             world::{EntityUpdate, Operation, frame},
         };
 
-        let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let schemas = Schemas::load(root.join("data/game_schemas_174.json")).unwrap();
         let elim = CombatNotice::Elimination {
             killer: 0xa000_0101,
@@ -559,7 +563,9 @@ mod tests {
     #[test]
     #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 game schemas"]
     fn boss_intro_voice_notices_match_python() {
-        let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let schemas = Schemas::load(root.join("data/game_schemas_174.json")).unwrap();
         let anchor = 0xc000_1000;
         for (speaker, stimulus, line, expected) in [

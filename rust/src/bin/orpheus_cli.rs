@@ -785,3 +785,78 @@ pub(crate) fn affected_crates_for_paths(paths: &[String]) -> BTreeSet<&'static s
     }
     visited
 }
+
+pub(crate) fn cmd_dump_repro(args: impl IntoIterator<Item = std::ffi::OsString>) -> io::Result<()> {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let mut port: u16 = 3726;
+    let mut note: Option<String> = None;
+    let mut out_path: Option<String> = None;
+    let mut iter = args.into_iter();
+    while let Some(arg) = iter.next() {
+        match arg.to_str() {
+            Some("--port") => {
+                let val = iter.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "missing --port value")
+                })?;
+                port = val.to_string_lossy().parse::<u16>().map_err(|e| {
+                    io::Error::new(io::ErrorKind::InvalidInput, format!("invalid --port: {e}"))
+                })?;
+            }
+            Some("--note") => {
+                let val = iter.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "missing --note value")
+                })?;
+                note = Some(val.to_string_lossy().into_owned());
+            }
+            Some("--out") => {
+                let val = iter.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "missing --out value")
+                })?;
+                out_path = Some(val.to_string_lossy().into_owned());
+            }
+            Some("-h" | "--help") => {
+                println!(
+                    "Usage: orpheus dump-repro [--port <3726>] [--note <text>] [--out <file>]"
+                );
+                return Ok(());
+            }
+            other => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("unknown dump-repro argument {other:?}"),
+                ));
+            }
+        }
+    }
+    let body = match note {
+        Some(n) => {
+            serde_json::to_string(&serde_json::json!({ "note": n })).map_err(io::Error::other)?
+        }
+        None => "{}".to_owned(),
+    };
+    let addr = format!("127.0.0.1:{port}");
+    let mut stream = TcpStream::connect(&addr)?;
+    write!(
+        stream,
+        "POST /debug/dump-repro HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )?;
+    let mut resp = String::new();
+    stream.read_to_string(&mut resp)?;
+    let (head, json_body) = resp
+        .split_once("\r\n\r\n")
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "malformed HTTP response"))?;
+    if !head.starts_with("HTTP/1.1 200") && !head.starts_with("HTTP/1.0 200") {
+        let status = head.lines().next().unwrap_or("HTTP error");
+        return Err(io::Error::other(format!("dump-repro failed: {status}")));
+    }
+    if let Some(path) = out_path {
+        std::fs::write(&path, json_body)?;
+        println!("Saved repro snapshot ({} bytes) to {path}", json_body.len());
+    } else {
+        println!("{json_body}");
+    }
+    Ok(())
+}

@@ -24,7 +24,9 @@ fn prepared_payload_rider_stays_on_live_cart() {
     let error_limit = expected["maximum_anchor_error"].as_f64().unwrap();
     let travel_minimum = expected["minimum_horizontal_travel"].as_f64().unwrap();
 
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps

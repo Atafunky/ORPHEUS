@@ -5,7 +5,9 @@ use crate::mover_settings::MoverCatalog;
 #[test]
 #[ignore = "tier:t3a-runtime: requires all 32 stock 104319 hero movers and the Practice Range collision cache"]
 fn prepared_all_stock_movers_stop_at_their_authored_enemy_radius() {
-    let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let movers = MoverCatalog::load(root.join("data/game_movers_174.json")).unwrap();
     let scene = SceneAssets::load(&root)
         .unwrap()

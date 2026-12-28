@@ -222,7 +222,7 @@ fn paired_controllers(case: &Json, placement: &Json, world: &mut TallWallWorld) 
         json!([0]),
     );
     fixture["items"] = json!(legacy.max(modern) + 1);
-    let _ = case;
+    let _case_id = &case;
     Component::start(
         Arc::new(store(vec![fixture])),
         614,

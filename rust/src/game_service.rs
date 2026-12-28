@@ -245,6 +245,7 @@ enum Request {
     },
     #[cfg(feature = "inspector")]
     DumpRepro {
+        note: Option<String>,
         reply: mpsc::SyncSender<io::Result<Vec<u8>>>,
     },
     #[cfg(test)]
@@ -687,9 +688,12 @@ impl GameService {
     }
 
     #[cfg(feature = "inspector")]
-    pub(crate) fn debug_dump_repro(&self) -> io::Result<Vec<u8>> {
+    pub(crate) fn debug_dump_repro(&self, note: Option<&str>) -> io::Result<Vec<u8>> {
         let (reply, receive) = mpsc::sync_channel(1);
-        self.enqueue(Request::DumpRepro { reply })?;
+        self.enqueue(Request::DumpRepro {
+            note: note.map(str::to_owned),
+            reply,
+        })?;
         receive
             .recv_timeout(DEBUG_WAIT)
             .map_err(|error| match error {

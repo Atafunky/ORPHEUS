@@ -29,7 +29,10 @@ fn repo_root() -> &'static Path {
 
 fn is_test_source(path: &Path, content: &str) -> bool {
     let normalized = path.to_string_lossy().replace('\\', "/");
-    if normalized.contains("/tests/") || normalized.contains("/benches/") {
+    if normalized.contains("/tests/")
+        || normalized.contains("_tests/")
+        || normalized.contains("/benches/")
+    {
         return true;
     }
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {

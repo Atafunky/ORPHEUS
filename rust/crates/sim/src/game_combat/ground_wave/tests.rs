@@ -160,7 +160,7 @@ fn prepared_earthshatter_wave_settles_authored_damage_as_it_reaches_each_bot() {
         script_wire::{Value, Variables},
     };
     use flate2::read::GzDecoder;
-    use std::{fs::File, path::PathBuf, time::Duration};
+    use std::{fs::File, time::Duration};
 
     struct Host {
         frame: Arc<RoomSpatialFrame>,
@@ -263,6 +263,31 @@ fn prepared_earthshatter_wave_settles_authored_damage_as_it_reaches_each_bot() {
         }
         fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
             None
+        }
+
+        fn can_break_breakables(&self, _site: Site) -> bool {
+            false
+        }
+        fn emit_contact_effect(
+            &mut self,
+            _site: Site,
+            _source: u32,
+            _resource: u64,
+            _targets: &[u32],
+        ) -> bool {
+            false
+        }
+        fn self_damage(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn queue_contact_damage(
+            &mut self,
+            _site: Site,
+            _source_frame: u32,
+            _damage: f64,
+            _changes: &[(u32, Option<[f64; 3]>)],
+        ) -> bool {
+            false
         }
     }
     impl WorldMovement for Host {
@@ -396,7 +421,9 @@ fn prepared_earthshatter_wave_settles_authored_damage_as_it_reaches_each_bot() {
             false
         }
     }
-    let path = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap())
+    let path = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf()
         .join("data/game_graphs_174.json.gz");
     let codecs =
         crate::script_codecs::CodecTable::load(path.with_file_name("statescript_codecs_174.json"))
@@ -686,6 +713,34 @@ fn shockwave_wire_projection_emits_traveled_distance_and_networked_action_effect
         }
         fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
             None
+        }
+
+        fn can_break_breakables(&self, _site: Site) -> bool {
+            false
+        }
+        fn emit_contact_effect(
+            &mut self,
+            _site: Site,
+            _source: u32,
+            _resource: u64,
+            _targets: &[u32],
+        ) -> bool {
+            false
+        }
+        fn self_damage(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn queue_health_changes(&mut self, _site: Site, _changes: &[(u32, f64)]) -> bool {
+            false
+        }
+        fn queue_contact_damage(
+            &mut self,
+            _site: Site,
+            _source_frame: u32,
+            _damage: f64,
+            _changes: &[(u32, Option<[f64; 3]>)],
+        ) -> bool {
+            false
         }
     }
     let mut world = GenericWorld;

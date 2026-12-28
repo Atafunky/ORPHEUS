@@ -27,7 +27,9 @@ fn prepared_escort_door_uses_authored_pose_for_collision_and_reliable_delivery()
     let opened = number("open_pose_state") as u16;
     let closed = number("closed_pose_state") as u16;
     let anim = number("open_anim_state") as u16;
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog

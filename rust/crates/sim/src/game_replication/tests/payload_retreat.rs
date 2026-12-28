@@ -22,7 +22,9 @@ fn prepared_payload_retreat_notifies_both_teams_at_the_authored_deadline() {
         |value: &serde_json::Value| orpheus_core::parse_guid(value.as_str().unwrap()).unwrap();
     let wait = receiver["wait_state"].as_u64().unwrap() as u16;
     let delay = sender["wait_ms"].as_u64().unwrap();
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
         .unwrap()
@@ -192,7 +194,9 @@ fn prepared_payload_integrates_authored_unattended_rail() {
     let expected = &contract["expected"];
     let guid =
         |value: &serde_json::Value| orpheus_core::parse_guid(value.as_str().unwrap()).unwrap();
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
         .unwrap()

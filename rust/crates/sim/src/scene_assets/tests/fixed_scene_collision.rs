@@ -73,7 +73,9 @@ fn fixed_collision_follows_the_mode_and_spawned_placeables() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a derived 104319 runtime with fixed scene models"]
 fn prepared_paris_vehicle_blocks_player_and_weapon_queries() {
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let mut map = maps

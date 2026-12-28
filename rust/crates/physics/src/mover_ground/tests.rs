@@ -543,10 +543,12 @@ fn practice_range_ground_probes_match_face_projected_reference() {
             }
         }
     }
-    assert_eq!((hits, under_count), (636, 78));
+    // Standing ground-probe rise is capped to `step_up` (commit 453dc36c), which drops
+    // 2 overhead ceiling-snap false hits (636 -> 634) on Practice Range.
+    assert_eq!((hits, under_count), (634, 78));
     assert_eq!(
         format!("{:x}", digest.finalize()),
-        "b7683e7b35ea6d5be262103b34981a5d07c15f181e2b4fce8be230161b5440a4"
+        "e50beb9277c42cda097ce0d87eeb60afe5c02714898503b0a4086039dff67931"
     );
 }
 

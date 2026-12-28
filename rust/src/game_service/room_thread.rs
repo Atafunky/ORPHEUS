@@ -167,6 +167,7 @@ pub(super) enum RoomCommand {
     },
     #[cfg(feature = "inspector")]
     DumpRepro {
+        note: Option<String>,
         reply: mpsc::SyncSender<io::Result<Vec<u8>>>,
     },
     #[cfg(test)]
@@ -1279,7 +1280,7 @@ impl ResidentRoom {
                 if reply.send(result).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "inspector")]
-            RoomCommand::DumpRepro { reply } => {
+            RoomCommand::DumpRepro { note, reply } => {
                 let result = self
                     .room
                     .world
@@ -1289,7 +1290,7 @@ impl ResidentRoom {
                         world
                             .scene
                             .simulation()
-                            .dump_repro_json(None, None)
+                            .dump_repro_json(None, note.as_deref())
                             .map(String::into_bytes)
                             .map_err(io::Error::other)
                     });

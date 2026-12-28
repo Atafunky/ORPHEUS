@@ -513,9 +513,9 @@ mod tests {
     #[test]
     #[ignore = "tier:t3a-runtime: requires the private 104319 actor voice catalog"]
     fn prepared_actor_voice_catalog_contains_playable_actor_criteria() {
-        use std::path::PathBuf;
-
-        let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let catalog = ActorVoiceCatalog::load(&root.join(crate::runtime::ACTOR_VOICE_CATALOG))
             .unwrap()
             .unwrap();

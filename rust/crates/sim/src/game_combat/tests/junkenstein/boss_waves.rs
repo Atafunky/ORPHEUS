@@ -13,7 +13,9 @@ fn authored_roadhog_wave_runs_its_intro_and_both_weapon_modes() {
         script_wire::{Value, Variables},
     };
 
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(runtime.join("data/game_heroes_174.json")).unwrap();
@@ -388,7 +390,9 @@ fn authored_reaper_publishes_an_observer_baseline_and_receives_wave_setup() {
         script_init::{CreationKind, EntityCreation},
         script_wire::{Value, Variables},
     };
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(runtime.join("data/game_heroes_174.json")).unwrap();

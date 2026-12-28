@@ -399,7 +399,9 @@ mod tests {
         let section_value = expected["section"].as_i64().unwrap();
         let state = expected["tracking_state"].as_u64().unwrap() as u16;
         let count = expected["count_variable"].as_u64().unwrap() as u32;
-        let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let dir = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
         let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let map = catalog
@@ -533,7 +535,9 @@ mod tests {
         .unwrap();
         let guid =
             |value: &serde_json::Value| orpheus_core::parse_guid(value.as_str().unwrap()).unwrap();
-        let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let dir = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
         let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let input = &fixture["input"];

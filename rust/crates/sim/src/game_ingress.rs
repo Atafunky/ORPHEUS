@@ -478,13 +478,9 @@ mod tests {
     #[test]
     #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 game schema"]
     fn matches_a_python_mixed_frame_and_pong_with_the_runtime_schema() {
-        use std::path::{Path, PathBuf};
-
-        let root = std::env::var_os("ORPHEUS_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../..")).to_owned()
-            });
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let schemas = Schemas::load(root.join("data/game_schemas_174.json")).unwrap();
         // Python write_channel + tests/test_game_commands.py::record(5000).
         let frame = [

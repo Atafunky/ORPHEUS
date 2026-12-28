@@ -9,7 +9,9 @@ fn normal_cassidy_flashbang_input_produces_authored_gravity_and_range_blast() {
         game_replication::BodyStep,
         projectile_flight::{ProjectileFlight, lifted_direction},
     };
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
@@ -149,7 +151,9 @@ fn normal_cassidy_roll_moves_without_stopping_the_owner_vm() {
         game_replication::BodyStep,
         script_snapshot_wire::View,
     };
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
@@ -344,7 +348,9 @@ fn normal_cassidy_charges_locks_and_fires_the_authored_deadeye() {
         script_stream::{BodyStream, ChangeKey, DeltaKind},
     };
 
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))

@@ -322,13 +322,10 @@ mod tests {
     fn all_heroes_match_python_owner_and_observer_create_bytes() {
         use crate::game_heroes::HeroCatalog;
         use crate::script_graph::GraphStore;
-        use std::path::{Path, PathBuf};
 
-        let root = std::env::var_os("ORPHEUS_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../..")).to_owned()
-            });
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let heroes = HeroCatalog::load(root.join("data/game_heroes_174.json")).unwrap();
         let graphs = GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap();
         let pools = PoolCatalog::from_graphs(&graphs).unwrap();

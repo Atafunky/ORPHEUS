@@ -469,7 +469,9 @@ fn prepared_practice_actor_startup_matrix() {
         revision.len() == 40 && revision.bytes().all(|b| b.is_ascii_hexdigit()),
         "startup report source revision must be a full Git SHA-1"
     );
-    let runtime = PathBuf::from(env::var_os("ORPHEUS_RUNTIME_DIR").expect("prepared runtime"));
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let inputs = scene_inputs(&runtime);
     let (scene, actors) = match measure_scene(&runtime) {
         Ok(measured) => measured,

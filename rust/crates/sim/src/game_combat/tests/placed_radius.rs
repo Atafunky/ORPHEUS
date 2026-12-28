@@ -112,7 +112,9 @@ fn prepared_route_notification_tracker_applies_authored_actor_masks() {
     let radius = binding["radius_variable"].as_u64().unwrap() as u32;
     let targets = binding["targets_variable"].as_u64().unwrap() as u32;
     let count = binding["count_variable"].as_u64().unwrap() as u32;
-    let _directory = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _directory = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let graph = graphs.graph(graph_id).unwrap();
 
@@ -192,7 +194,9 @@ fn prepared_route_notification_tracker_applies_authored_actor_masks() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a derived 104319 Paris collision scene"]
 fn prepared_paris_placement_tracks_the_attacker_at_spawn() {
-    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps

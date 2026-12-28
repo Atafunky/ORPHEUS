@@ -5,7 +5,9 @@ use super::*;
 fn castle_summoner_deadeye_sightlines_follow_real_collision() {
     use crate::game_bots::{BotCatalog, BotWalk};
     use crate::game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog};
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::scene_assets::SceneAssets::load(&runtime).unwrap();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))

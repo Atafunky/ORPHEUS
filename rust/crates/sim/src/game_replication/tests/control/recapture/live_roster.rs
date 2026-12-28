@@ -24,7 +24,9 @@ fn prepared_control_recapture_uses_live_room_roster() {
     let inactive = input["inactive_stage"].as_u64().unwrap() as usize;
     let capture_scale = input["capture_scale"].as_f64().unwrap();
     let score_scale = input["score_scale"].as_f64().unwrap();
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map_guid = orpheus_core::parse_guid(input["map"].as_str().unwrap()).unwrap();

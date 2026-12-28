@@ -46,7 +46,9 @@ fn prepared_timed_capture_completion_notifies_only_the_capturing_bodies() {
     .unwrap();
     let guid =
         |value: &serde_json::Value| orpheus_core::parse_guid(value.as_str().unwrap()).unwrap();
-    let _root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let hero = assets.heroes().get(SOLDIER).unwrap();

@@ -11,7 +11,9 @@ fn prepared_hybrid_uses_player_rail_command_after_initial_auto_drive() {
     .unwrap();
     let case = &fixture["hybrid"];
     let guid = |key| orpheus_core::parse_guid(case[key].as_str().unwrap()).unwrap();
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut map = catalog
@@ -137,7 +139,9 @@ fn prepared_payload_defender_return_restarts_the_authored_release_wait() {
     let forward = &contract["forward"];
     let first_start = forward["start_counter"].as_i64().unwrap();
     let restart = forward["restart_counter"].as_i64().unwrap();
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
@@ -313,7 +317,9 @@ fn prepared_payload_dwell_uses_waypoint_vm_and_replicates_the_hold() {
     let variable = expected["hold_variable"].as_u64().unwrap() as u32;
     let hold_value = ScriptValue::Integer(expected["hold_value"].as_i64().unwrap());
     let speed = expected["player_speed"].as_f64().unwrap();
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
@@ -539,7 +545,9 @@ fn prepared_payload_uses_authored_routes_and_acknowledged_objective_frames() {
         .as_i64()
         .unwrap();
     let seat_fields = &case["expected"]["live_seat"];
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut count = 0;

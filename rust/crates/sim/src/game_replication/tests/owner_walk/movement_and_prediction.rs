@@ -320,7 +320,9 @@ fn full_kit_translated_oblique_hit_publishes_static_attach() {
     use crate::script_snapshot_wire::View;
     use crate::{collision_cache::read_movement_cache, collision_scene::CollisionScene};
 
-    let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let cache =
         read_movement_cache(std::fs::File::open(root.join("collision/0688.col")).unwrap()).unwrap();
     let ids = Default::default();
@@ -1000,7 +1002,9 @@ fn prepared_venom_mine_expires_with_a_silent_flight() {
 #[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_tracks_a_second_player_body_entering_its_radius() {
     let (bytes, _) = prepared_bundle(false);
-    let _root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let hero = prepared_widowmaker_hero();
     let factory = PlayerBodyFactory::from_body(
         Arc::new(GraphStore::from_json(&bytes).unwrap()),

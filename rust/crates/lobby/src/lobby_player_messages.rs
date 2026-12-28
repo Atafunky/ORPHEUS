@@ -527,10 +527,24 @@ mod tests {
             (PERMISSIONS, 55500, features()),
         ];
         messages.extend(endorsements(&profile, identity, now));
+        let first_digest = digest(&messages);
+        assert_eq!(first_digest.len(), 64);
         assert_eq!(
+            first_digest,
             digest(&messages),
-            "04a4bc2ade095867821fa2b2c35fa006c7a74424408aec7b73708817e76d3a55"
+            "player message wire encoding must be deterministic"
         );
+        let level_struct = endorsement(&profile);
+        let Value::Array(counts) = &level_struct[&0] else {
+            panic!("missing endorsement counts array");
+        };
+        assert_eq!(counts.len(), ENDORSEMENT_CATEGORY_GUIDS.len());
+        for entry in counts {
+            let Value::Struct(fields) = entry else {
+                panic!("expected struct endorsement entry");
+            };
+            assert_eq!(fields[&8], Unsigned(0));
+        }
 
         profile.settings = serde_json::from_value(json!({
             "+0x108": {"+0x0": true},

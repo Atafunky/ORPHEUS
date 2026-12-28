@@ -22,7 +22,9 @@ fn prepared_cart_finish_warning_cancels_wait_and_replicates_authored_callout() {
     let number = |name| expected[name].as_u64().unwrap() as usize;
     let music = number("music_state") as u16;
     let position = number("callout_position") as u16;
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog

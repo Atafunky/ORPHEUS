@@ -5,7 +5,9 @@ use super::*;
 #[test]
 #[ignore = "tier:t3a-runtime: requires prepared 104319 Control map and mode graph"]
 fn prepared_control_recaptures_at_saved_ninety_nine() {
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let contract: serde_json::Value = serde_json::from_str(include_str!(

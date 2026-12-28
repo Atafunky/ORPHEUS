@@ -85,7 +85,9 @@ fn prepared_helix_and_particle_blasts_resolve_knockback_from_mode_rules() {
         }
     }
 
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap();
     for (index, hero, radius, expected) in [
         (0x0254, 0x02e0_0000_0000_006e, Value::Null, [4.0, 6.0, 0.0]),

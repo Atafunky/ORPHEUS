@@ -2,7 +2,7 @@ use super::*;
 use crate::script_init::{
     Component, EmptyWorld, MAX_INIT_WORK, player_entity_variables, player_roots,
 };
-use std::{path::PathBuf, sync::Arc};
+use std::sync::Arc;
 
 const BODY: u32 = 0xa000_0101;
 const CANISTER: u64 = 0x0400_0000_0000_072d;
@@ -55,7 +55,9 @@ fn lease_windows_follow_body_slots_and_reserve_one_entity_per_frame() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 statescript catalog"]
 fn authored_soldier_leases_match_python_and_exclude_the_rifle() {
-    let _root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let body = &graphs.bodies()[&0x0400_0000_0000_03cf];
     let mut component = Component::start(

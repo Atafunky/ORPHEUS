@@ -45,7 +45,7 @@ pub trait InspectorGeometry: Send + Sync + 'static {
 }
 
 type StateHandler = Box<dyn Fn() -> io::Result<Vec<u8>> + Send + Sync>;
-pub type DumpReproHandler = Box<dyn Fn() -> io::Result<Vec<u8>> + Send + Sync>;
+pub type DumpReproHandler = Box<dyn Fn(Option<&str>) -> io::Result<Vec<u8>> + Send + Sync>;
 pub type ControlHandler =
     Box<dyn Fn([u64; 2], RoomControlCommand) -> io::Result<RoomControlStatus> + Send + Sync>;
 
@@ -387,7 +387,7 @@ fn serve_peer(mut socket: PeerStream, endpoint: &Endpoint) -> io::Result<()> {
                     let Some(dump_repro) = &endpoint.dump_repro else {
                         return error_response(&mut socket, "404 Not Found");
                     };
-                    let Ok(body) = dump_repro() else {
+                    let Ok(body) = dump_repro(None) else {
                         return error_response(&mut socket, "503 Service Unavailable");
                     };
                     respond(&mut socket, "200 OK", "application/json", &body)
@@ -396,6 +396,34 @@ fn serve_peer(mut socket: PeerStream, endpoint: &Endpoint) -> io::Result<()> {
             }
         }
         Some("POST") => {
+            if route == "/debug/dump-repro" && query.is_none() {
+                if headers.cross_site_fetch {
+                    return error_response(&mut socket, "403 Forbidden");
+                }
+                let Some(dump_repro) = &endpoint.dump_repro else {
+                    return error_response(&mut socket, "404 Not Found");
+                };
+                let note = if headers.content_length.unwrap_or(0) > 0 {
+                    let Some(body) =
+                        read_json_post::<513>(&mut socket, &headers, &buffer[body_start..filled])?
+                    else {
+                        return Ok(());
+                    };
+                    let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(&body) else {
+                        return error_response(&mut socket, "400 Bad Request");
+                    };
+                    parsed
+                        .get("note")
+                        .and_then(serde_json::Value::as_str)
+                        .map(|s| s.chars().take(160).collect::<String>())
+                } else {
+                    None
+                };
+                let Ok(body) = dump_repro(note.as_deref()) else {
+                    return error_response(&mut socket, "503 Service Unavailable");
+                };
+                return respond(&mut socket, "200 OK", "application/json", &body);
+            }
             if let Some(kind) = control::parse_host_console_route(route, query) {
                 let Some(console) = &endpoint.host_console else {
                     return error_response(&mut socket, "403 Forbidden");
@@ -821,6 +849,48 @@ mod tests {
         stream.read_to_string(&mut resp).expect("read");
         assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
         assert!(resp.contains(r#"{"tick":1}"#), "{resp}");
+        http.stop().expect("stop");
+    }
+
+    #[test]
+    fn post_debug_dump_repro_passes_note_and_enforces_5kb_budget() {
+        let mut http = DebugHttp::bind_with_options(
+            0,
+            StubGeometry,
+            || Ok(serde_json::json!({"tick": 7})),
+            InspectorOptions {
+                dump_repro: Some(Box::new(|note| {
+                    serde_json::to_vec(&serde_json::json!({
+                        "schema_version": 1,
+                        "tick": 7,
+                        "note": note,
+                    }))
+                    .map_err(io::Error::other)
+                })),
+                ..InspectorOptions::default()
+            },
+        )
+        .expect("bind inspector");
+        let addr = http.addr();
+        let req_body = r#"{"note":"railing-test"}"#;
+        let mut stream = TcpStream::connect(addr).expect("connect");
+        write!(
+            stream,
+            "POST /debug/dump-repro HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{req_body}",
+            req_body.len()
+        )
+        .expect("write");
+        let mut resp = String::new();
+        stream.read_to_string(&mut resp).expect("read");
+        assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
+        let (_, json_body) = resp.split_once("\r\n\r\n").expect("http body");
+        assert!(
+            json_body.len() <= 5120,
+            "dump-repro exceeded 5KB budget: {}",
+            json_body.len()
+        );
+        let parsed: serde_json::Value = serde_json::from_str(json_body).expect("valid json");
+        assert_eq!(parsed["note"], "railing-test");
         http.stop().expect("stop");
     }
 }

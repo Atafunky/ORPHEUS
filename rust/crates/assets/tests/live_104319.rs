@@ -817,3 +817,91 @@ fn raycast_receiver_extraction_matches_donor_control_on_live_104319() {
         }
     }
 }
+
+#[test]
+#[ignore = "tier:t3b-casc: requires local 104319 Overwatch install in ORPHEUS_GAME_DIR"]
+fn live_104319_pe_extract_schemas_emits_verified_header_prefixes() {
+    let game_dir = env_path("ORPHEUS_GAME_DIR");
+    let install = Install::open(&game_dir, "zhCN").unwrap();
+    let out = std::env::temp_dir().join("orpheus-t3b-pe-prefixes");
+    let outputs = client::derive(&install, &out).unwrap();
+    let mut found_prefixes = std::collections::BTreeMap::new();
+    for item in &outputs {
+        if item.path == client::LOBBY_SCHEMAS || item.path == client::GAME_SCHEMAS {
+            let doc: serde_json::Value = serde_json::from_slice(&item.bytes).unwrap();
+            if let Some(map) = doc
+                .get("header_prefixes")
+                .and_then(serde_json::Value::as_object)
+            {
+                for (crc, val) in map {
+                    found_prefixes.insert(crc.clone(), val.as_u64().unwrap_or(0));
+                }
+            }
+        }
+    }
+    assert!(
+        !found_prefixes.is_empty(),
+        "client::derive on real 104319 Overwatch.exe must emit non-empty header_prefixes"
+    );
+    for (crc, prefix) in &found_prefixes {
+        assert!(
+            *prefix > 0,
+            "header_prefixes[{crc}] must be positive, got {prefix}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "tier:t3b-casc: requires a freshly derived ORPHEUS_RUNTIME_DIR"]
+fn live_104319_all_32_heroes_have_valid_skeletal_crouch_capsules() {
+    let runtime = env_path("ORPHEUS_RUNTIME_DIR");
+    let heroes: serde_json::Value =
+        serde_json::from_slice(&fs::read(runtime.join(heroes::GAME_HEROES)).unwrap()).unwrap();
+    let chv: serde_json::Value =
+        serde_json::from_slice(&fs::read(runtime.join("data/combat_hurt_volumes.json")).unwrap())
+            .unwrap();
+    let bodies = chv["bodies"].as_object().expect("bodies map");
+    let hero_map = heroes.as_object().expect("heroes map");
+    assert_eq!(hero_map.len(), 32, "expected all 32 playable heroes");
+    let mut lowered_heads = 0usize;
+    for (hero_guid, hero) in hero_map {
+        let body_guid = hero["body"].as_str().expect("hero body guid");
+        let entry = bodies
+            .get(body_guid)
+            .or_else(|| bodies.get(&body_guid.to_ascii_lowercase()))
+            .unwrap_or_else(|| panic!("missing hurt volume for hero {hero_guid} body {body_guid}"));
+        let stand_body_y = entry["body"]["upper"]
+            .as_f64()
+            .unwrap_or_else(|| panic!("missing standing body.upper for {hero_guid}"));
+        let crouch_body_y = entry["crouched"]["body"]["upper"]
+            .as_f64()
+            .unwrap_or_else(|| panic!("missing crouched.body.upper for {hero_guid}"));
+        let crouch_caps = entry["crouched"]["capsules"]
+            .as_array()
+            .unwrap_or_else(|| panic!("missing crouched.capsules for {hero_guid}"));
+        assert!(
+            !crouch_caps.is_empty(),
+            "hero {hero_guid} ({body_guid}) has empty crouched.capsules"
+        );
+        assert!(
+            stand_body_y.is_finite() && stand_body_y > 0.4,
+            "hero {hero_guid} ({body_guid}) invalid standing.body.upper={stand_body_y}"
+        );
+        assert!(
+            crouch_body_y.is_finite() && crouch_body_y > 0.4 && crouch_body_y < 3.0,
+            "hero {hero_guid} ({body_guid}) invalid crouched.body.upper={crouch_body_y}"
+        );
+        if let (Some(sh), Some(ch)) = (
+            entry["head"]["upper"].as_f64(),
+            entry["crouched"]["head"]["upper"].as_f64(),
+        ) {
+            if ch < sh - 0.05 {
+                lowered_heads += 1;
+            }
+        }
+    }
+    assert!(
+        lowered_heads >= 20,
+        "expected >=20 heroes with skeletal crouched head lowered vs standing, got {lowered_heads}"
+    );
+}

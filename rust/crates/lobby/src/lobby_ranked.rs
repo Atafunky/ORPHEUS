@@ -803,14 +803,20 @@ mod tests {
             }
         }
 
-        let card = if ranked.seasons.contains_key(&25) {
-            CARD_BASE | 0x121
-        } else {
-            CARD_BASE | 0x1b3
+        let active_season = ranked
+            .seasons
+            .get(&25)
+            .copied()
+            .unwrap_or(ranked.seasons[&ranked.default_season]);
+        let mut rank_profile = Profile {
+            season: active_season.number as i64,
+            ..season_25.clone()
         };
+        rank_profile.matches.insert("tank".into(), json!(5));
+        let card = active_season.card;
         let places = LeaderboardPlaces::from([(Queue::Tank, 7)]);
         assert_eq!(
-            ranked.rank(&season_25, card, TANK, &places).unwrap(),
+            ranked.rank(&rank_profile, card, TANK, &places).unwrap(),
             Some(MatchRank {
                 skill_rating: 3100,
                 top_500_place: 7,
@@ -818,17 +824,18 @@ mod tests {
             })
         );
         assert_eq!(
-            ranked.rank(&season_25, card, DAMAGE, &places).unwrap(),
+            ranked.rank(&rank_profile, card, DAMAGE, &places).unwrap(),
             Some(MatchRank::default())
         );
-        let inactive_card = if ranked.seasons.contains_key(&25) {
-            ROLE_QUEUE
-        } else {
-            CARD_BASE | 0x121
-        };
+        let inactive_card = ranked
+            .seasons
+            .values()
+            .find(|s| s.card != card && active_season.open_card != Some(s.card))
+            .expect("template has at least two distinct season cards")
+            .card;
         assert_eq!(
             ranked
-                .rank(&season_25, inactive_card, TANK, &places)
+                .rank(&rank_profile, inactive_card, TANK, &places)
                 .unwrap(),
             None
         );

@@ -645,11 +645,13 @@ fn quick_melee_hit_list_projects_empty_hits_payload() {
 #[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein boss intro graphs"]
 fn authored_boss_intro_receiver_publishes_one_active_camera() {
     use crate::script_init::Component;
-    use std::{path::PathBuf, sync::Arc};
+    use std::sync::Arc;
 
     const BOSS: u32 = 0xc000_1000;
     const BONE: u64 = 0x0880_0000_0000_0010;
-    let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let codecs = CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap();
     let encoder = SnapshotEncoder::new(&graphs, &codecs);
@@ -700,11 +702,10 @@ fn authored_boss_intro_receiver_publishes_one_active_camera() {
 #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 graph and codec tables"]
 fn actual_shared_ui_graph_baselines_match_python() {
     use sha2::{Digest, Sha256};
-    use std::path::{Path, PathBuf};
 
-    let root = std::env::var_os("ORPHEUS_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../..")).to_owned());
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap();
     let codecs = CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap();
     let encoder = SnapshotEncoder::new(&graphs, &codecs);

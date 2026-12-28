@@ -271,7 +271,9 @@ mod tests {
         let case = &contract["prepared_replay"];
         let guid = |key: &str| orpheus_core::parse_guid(case[key].as_str().unwrap()).unwrap();
         let number = |key: &str| case[key].as_u64().unwrap() as u32;
-        let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let dir = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
         let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
         let map = catalog

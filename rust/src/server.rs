@@ -436,7 +436,7 @@ impl Server {
             let worker = Arc::clone(&game);
             let repro_worker = Arc::clone(&game);
             let mut options = InspectorOptions {
-                dump_repro: Some(Box::new(move || repro_worker.debug_dump_repro())),
+                dump_repro: Some(Box::new(move |note| repro_worker.debug_dump_repro(note))),
                 ..InspectorOptions::default()
             };
             if config.gm_events {

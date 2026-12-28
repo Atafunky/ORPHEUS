@@ -501,6 +501,34 @@ fn control_block_interrupts_authored_channels_releases_buttons_and_recovers() {
         fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
             Some(1.0)
         }
+
+        fn can_break_breakables(&self, _site: Site) -> bool {
+            false
+        }
+        fn emit_contact_effect(
+            &mut self,
+            _site: Site,
+            _source: u32,
+            _resource: u64,
+            _targets: &[u32],
+        ) -> bool {
+            false
+        }
+        fn self_damage(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn queue_health_changes(&mut self, _site: Site, _changes: &[(u32, f64)]) -> bool {
+            false
+        }
+        fn queue_contact_damage(
+            &mut self,
+            _site: Site,
+            _source_frame: u32,
+            _damage: f64,
+            _changes: &[(u32, Option<[f64; 3]>)],
+        ) -> bool {
+            false
+        }
     }
     let mut world = CooldownWorld;
     let mut component = Component::start(
@@ -677,6 +705,34 @@ fn ability_cooldown_restarts_and_stack_displacement_stops_the_running_ability() 
         }
         fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
             Some(1.0)
+        }
+
+        fn can_break_breakables(&self, _site: Site) -> bool {
+            false
+        }
+        fn emit_contact_effect(
+            &mut self,
+            _site: Site,
+            _source: u32,
+            _resource: u64,
+            _targets: &[u32],
+        ) -> bool {
+            false
+        }
+        fn self_damage(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn queue_health_changes(&mut self, _site: Site, _changes: &[(u32, f64)]) -> bool {
+            false
+        }
+        fn queue_contact_damage(
+            &mut self,
+            _site: Site,
+            _source_frame: u32,
+            _damage: f64,
+            _changes: &[(u32, Option<[f64; 3]>)],
+        ) -> bool {
+            false
         }
     }
     let mut world = CooldownWorld;

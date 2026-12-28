@@ -67,9 +67,7 @@ pub trait WorldCombat {
         _elapsed_ms: u64,
     ) -> bool;
 
-    fn can_break_breakables(&self, _site: Site) -> bool {
-        false
-    }
+    fn can_break_breakables(&self, _site: Site) -> bool;
 
     #[must_use]
     fn break_breakables_in_sphere(&mut self, _site: Site, _center: [f64; 3], _radius: f64) -> bool;
@@ -86,14 +84,10 @@ pub trait WorldCombat {
         _source: u32,
         _resource: u64,
         _targets: &[u32],
-    ) -> bool {
-        false
-    }
+    ) -> bool;
 
     #[must_use]
-    fn self_damage(&mut self, _site: Site, _amount: f64) -> bool {
-        false
-    }
+    fn self_damage(&mut self, _site: Site, _amount: f64) -> bool;
 
     /// Admit a signed health request for application by the world.
     #[must_use]
@@ -101,9 +95,7 @@ pub trait WorldCombat {
 
     /// Admit every signed change together or leave the host queue unchanged.
     #[must_use]
-    fn queue_health_changes(&mut self, _site: Site, _changes: &[(u32, f64)]) -> bool {
-        false
-    }
+    fn queue_health_changes(&mut self, _site: Site, _changes: &[(u32, f64)]) -> bool;
 
     #[must_use]
     fn queue_contact_damage(
@@ -112,9 +104,7 @@ pub trait WorldCombat {
         _source_frame: u32,
         _damage: f64,
         _changes: &[(u32, Option<[f64; 3]>)],
-    ) -> bool {
-        false
-    }
+    ) -> bool;
 
     /// Restore the owner's shield pools. A zero amount checks support without changing health.
     #[must_use]

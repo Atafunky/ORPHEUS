@@ -448,14 +448,15 @@ mod mover_wire_tests {
     use std::{
         collections::{BTreeMap, BTreeSet},
         fs::{self, File},
-        path::PathBuf,
         sync::Arc,
     };
 
     #[test]
     #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range movement cache"]
     fn practice_range_player_movement_records_match_python() {
-        let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let runtime = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let cache =
             read_movement_cache(File::open(runtime.join("collision/0688.col")).unwrap()).unwrap();
         let ids = BTreeSet::new();

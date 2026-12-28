@@ -13,7 +13,9 @@ fn admitted_flashbang_hits_deliver_effects_to_all_boss_pairs() {
         script_snapshot_wire::{SnapshotEncoder, View},
         script_wire::{Value, Variables},
     };
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
@@ -208,7 +210,9 @@ fn authored_encounter_enemies_publish_their_observer_baselines() {
         script_wire::{Value, Variables},
     };
 
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(runtime.join("data/game_heroes_174.json")).unwrap();

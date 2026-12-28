@@ -138,7 +138,9 @@ fn weapon_queries_preserve_openings_in_the_prepared_combat_geometry() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires prepared 104319 Practice Range expanded ray geometry"]
 fn prepared_map_selects_the_validated_combat_ray_side_cache() {
-    let _dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let prepared = assets
         .map_collision(&GameMap::practice_range(), true)
@@ -157,7 +159,9 @@ fn prepared_map_fallback_preserves_projectile_sweeps_without_mover_contacts() {
         "../../../../../../fixtures/behavior/map-combat-ray-geometry-v1.json"
     ))
     .unwrap();
-    let dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let mut assets = SceneAssets::load(&dir).unwrap();
     let map = GameMap::practice_range();
     let movement_name = format!("{:04X}.col", map.map_guid as u32);
@@ -737,7 +741,9 @@ fn normal_cassidy_common_npc_damage_charge_and_retirement() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn repeated_rooms_share_collision_indexes_and_keep_independent_bodies() {
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let first = assets.prepare(GameMap::practice_range()).unwrap();
     let mut second = assets.prepare(GameMap::practice_range()).unwrap();
@@ -761,7 +767,9 @@ fn repeated_rooms_share_collision_indexes_and_keep_independent_bodies() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_practice_debug_view_contains_real_collision_layers() {
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
     let view = serde_json::to_value(scene.debug_geometry().view()).unwrap();
@@ -799,7 +807,9 @@ fn stock_soldier_owner_session_idles_fires_reloads_and_sprints() {
 
     const SESSION_FRAMES: u32 = 1513;
     #[cfg(feature = "inspector")]
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     #[cfg(feature = "inspector")]
     let coverage = script_coverage::Capture::from_env(&runtime);
     #[cfg(not(feature = "inspector"))]

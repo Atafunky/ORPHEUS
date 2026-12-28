@@ -286,7 +286,9 @@ fn prepared_npc_kill_projects_the_player_death_state() {
         game_clock::FIRST_TICK, game_content::GameMap, game_instance::RETAIL_QUANTA,
         match_scene::team_bit, script_player::OwnerBodySpawn, script_snapshot_wire::View,
     };
-    let _path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _path = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = assets.heroes().get(SOLDIER).unwrap();
@@ -871,9 +873,12 @@ fn prepared_multikill_filter_excludes_tagged_bodies_before_counting() {
         combat_voice::CombatVoiceCatalog, game_bots::BotCatalog,
         game_combat_messages::CombatNotice, script_graph::GraphStore,
     };
-    use std::{path::PathBuf, time::Duration};
+    use std::time::Duration;
 
-    let data = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).join("data");
+    let data = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf()
+        .join("data");
     let graphs = GraphStore::load(data.join("game_graphs_174.json.gz")).unwrap();
     let mut voice = CombatVoiceCatalog::load(data.join("combat_voice_174.json")).unwrap();
     voice.bind_multikill_exclusions(&graphs);

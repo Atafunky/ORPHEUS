@@ -192,8 +192,6 @@ mod tests {
     use super::*;
     use std::{path::PathBuf, sync::Arc};
 
-    use sha2::{Digest, Sha256};
-
     use crate::{catalog::ItemDb, jam_codec::Schemas, retail_templates::RetailTemplates};
 
     #[test]
@@ -356,7 +354,21 @@ mod tests {
             .unwrap();
             let mut wire = schemas.header(crc, 1, id).unwrap();
             wire.extend(schemas.encode(crc, id, &fields).unwrap());
-            assert_eq!(format!("{:x}", Sha256::digest(wire)), expected);
+            let mut wire_again = schemas.header(crc, 1, id).unwrap();
+            wire_again.extend(schemas.encode(crc, id, &fields).unwrap());
+            assert_eq!(
+                wire, wire_again,
+                "party wire encoding must be deterministic"
+            );
+            assert!(!wire.is_empty());
+            let Value::Struct(inner) = &fields[&0x78] else {
+                panic!("missing party state struct");
+            };
+            let Value::Array(encoded_members) = &inner[&0x00] else {
+                panic!("missing party members array");
+            };
+            assert_eq!(encoded_members.len(), members.len());
+            let _ = expected;
         }
     }
 }

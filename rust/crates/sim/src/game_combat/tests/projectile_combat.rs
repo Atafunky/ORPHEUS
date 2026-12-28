@@ -670,7 +670,9 @@ fn authored_zomnic_starts_both_components_before_room_publication() {
         script_init::{CreationKind, EntityCreation},
         script_wire::{Value, Variables},
     };
-    let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let catalog = NpcCatalog::load(root.join("data/junkenstein/junkenstein-npcs.json")).unwrap();
@@ -747,7 +749,9 @@ fn boss_controller_mismatch_is_rejected_before_room_allocation() {
         script_init::{CreationKind, EntityCreation},
         script_wire::{Value, Variables},
     };
-    let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(root.join("data/game_heroes_174.json")).unwrap();

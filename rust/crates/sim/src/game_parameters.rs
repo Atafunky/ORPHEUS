@@ -337,7 +337,6 @@ impl<'a> Parameters<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     use crate::{
         bits::BitReader,
@@ -535,10 +534,10 @@ mod tests {
     #[test]
     #[ignore = "tier:t3a-runtime: requires authorized 104319 game schemas and hero catalog in ORPHEUS_RUNTIME_DIR"]
     fn reliable_21616_messages_match_the_python_reader_and_hero_select_requests() {
-        let data = PathBuf::from(
-            std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("set ORPHEUS_RUNTIME_DIR"),
-        )
-        .join("data");
+        let data = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf()
+            .join("data");
         let schemas = Schemas::load(data.join("game_schemas_174.json")).unwrap();
         let heroes = HeroCatalog::load(data.join("game_heroes_174.json")).unwrap();
         // Python game.messages.write_channel with synthetic entity IDs and the

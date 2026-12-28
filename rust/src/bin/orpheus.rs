@@ -49,6 +49,7 @@ Usage:
   orpheus check-runtime [options]  Verify (or auto-derive) a 104319 runtime pack and StateScript graphs
   orpheus script-query [options]   Query 104319 StateScript graphs, nodes, and hero bindings
   orpheus test-affected [options]  Map git changes across the Cargo DAG to affected crate tests
+  orpheus dump-repro [options]     Fetch a <=5KB repro snapshot from the local inspector HTTP API
 
 Run `orpheus <subcommand> --help` for subcommand options.";
 
@@ -124,6 +125,7 @@ fn main() -> ExitCode {
         Some("check-runtime") => cmd_check_runtime(args).map(|()| true),
         Some("script-query") => orpheus_cli::cmd_script_query(args).map(|()| true),
         Some("test-affected") => orpheus_cli::cmd_test_affected(args).map(|()| true),
+        Some("dump-repro") => orpheus_cli::cmd_dump_repro(args).map(|()| true),
         _ => {
             eprintln!("orpheus: unknown subcommand {:?}\n\n{ROOT_USAGE}", cmd);
             return ExitCode::FAILURE;

@@ -90,7 +90,9 @@ fn assert_overtime_fill(
 #[test]
 #[ignore = "tier:t3a-runtime: requires the prepared 104319 objective maps, graphs and collision"]
 fn prepared_objective_overtime_delivers_hud_countdown_retry_and_late_join() {
-    let _root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = PlayerCard::default();
@@ -321,7 +323,9 @@ fn assert_prepared_hybrid_cart_overtime(expires_during_unlock: bool) {
         room_primitives::MAP_ENTITY_BIT,
     };
 
-    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let fixture: serde_json::Value = serde_json::from_str(include_str!(

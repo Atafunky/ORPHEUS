@@ -7,9 +7,10 @@ fn prepared_all_32_heroes_compile_start_and_step_cleanly() {
         commands::Command, game_clock::FIRST_TICK, game_combat::RoomSimulation,
         game_content::GameMap, game_replication::BodyId, script_graph::RoomSpatialNeeds,
     };
-    use std::path::PathBuf;
 
-    let _runtime_dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime_dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let heroes: Vec<_> = assets.heroes().heroes().cloned().collect();
     assert_eq!(heroes.len(), 32, "expected 32 retail heroes");
@@ -204,9 +205,10 @@ fn all_32_heroes_targeted_abilities_crouch_emotes_and_refuse_audit() {
         script_graph::RoomSpatialNeeds,
         script_init::UnknownsPolicy,
     };
-    use std::path::PathBuf;
 
-    let _runtime_dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime_dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let heroes: Vec<_> = assets.heroes().heroes().cloned().collect();
     assert_eq!(heroes.len(), 32, "expected 32 retail heroes");

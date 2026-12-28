@@ -19,7 +19,9 @@ fn prepared_wheel_packet_bindings_reach_both_authored_handlers() {
         script_stream::{BodyStream, ChangeKey, DeltaKind},
     };
 
-    let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let voice_catalog = crate::actor_voice::ActorVoiceCatalog::load(
         &root.join(crate::runtime::ACTOR_VOICE_CATALOG),

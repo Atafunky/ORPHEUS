@@ -517,7 +517,11 @@ mod tests {
             ("damage".into(), 13.into()),
             ("support".into(), 8.into()),
         ]);
-        reaper.matches.insert("tank".into(), 4.into());
+        reaper.matches.extend([
+            ("tank".into(), 5.into()),
+            ("damage".into(), 13.into()),
+            ("support".into(), 8.into()),
+        ]);
         let mut npc = Profile {
             player_name: "Fävorite 群".into(),
             lobby_hero: "B.O.B.".into(),
@@ -525,6 +529,7 @@ mod tests {
             ..Profile::default()
         };
         npc.wins.insert("support".into(), 2.into());
+        npc.matches.insert("support".into(), 2.into());
 
         for (profile, length, digest) in [
             (

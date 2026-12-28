@@ -501,7 +501,9 @@ fn secondary_volley_uses_authored_projectile_and_owner_lease() {
 #[ignore = "tier:t3a-runtime: requires separately prepared 104319 Flashbang effect graphs"]
 fn authored_flashbang_duration_follows_both_mode_branches() {
     use serde_json::json;
-    let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap();
     let duration_var = 0x0d80_0000_0000_00d7_u64;
     let config = graphs
@@ -920,7 +922,9 @@ fn unsupported_projectile_modes_do_not_become_hitscan_or_straight_damage() {
 #[ignore = "tier:t3a-runtime: requires a tagged separately prepared 104319 statescript catalog"]
 fn prepared_soldier_without_target_tags_reports_unavailable_filter() {
     use crate::{script_expr::EvalError, script_init::Issue};
-    let _root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let (component, ecs, subject) = prepared_soldier_component(graphs, false);
     assert!(
@@ -945,7 +949,9 @@ fn prepared_shared_combat_graph_projects_hit_and_elimination_effects() {
         HealthTargetFacts, HitTags, HostEvent, HostHealthContext, RoomEntityStatus,
     };
 
-    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let (mut component, mut ecs, subject) = prepared_soldier_component(Arc::clone(&graphs), true);
     let instance = component

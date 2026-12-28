@@ -27,7 +27,9 @@ fn prepared_timed_player_deaths_respawn_at_the_mode_selected_placement() {
     ))
     .unwrap();
     let expected = &contract["expected"]["ordinary_death"];
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let card = PlayerCard::default();
@@ -248,7 +250,9 @@ fn prepared_timed_spawn_candidates_follow_the_selected_objective_and_reliable_de
     ))
     .unwrap();
     let id = contract["expected"]["shared_variable"].as_u64().unwrap() as u32;
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let card = PlayerCard::default();

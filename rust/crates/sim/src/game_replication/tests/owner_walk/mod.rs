@@ -454,9 +454,9 @@ fn trace_button(listener: &serde_json::Value) -> u8 {
 /// bytes and the authored trace node's state-group box item, as carried by
 /// the real node.
 fn prepared_bundle(widow_body: bool) -> (Vec<u8>, u64) {
-    let root = std::path::PathBuf::from(
-        std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("ORPHEUS_RUNTIME_DIR"),
-    );
+    let root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let packed = std::fs::read(root.join("data/game_graphs_174.json.gz")).unwrap();
     let mut bundle: serde_json::Value =
         serde_json::from_reader(flate2::read::GzDecoder::new(packed.as_slice())).unwrap();
@@ -527,9 +527,9 @@ fn prepared_store(widow_body: bool) -> (Arc<GraphStore>, u64) {
 fn prepared_widowmaker_hero() -> Hero {
     static HERO: std::sync::OnceLock<Hero> = std::sync::OnceLock::new();
     HERO.get_or_init(|| {
-        let root = std::path::PathBuf::from(
-            std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("ORPHEUS_RUNTIME_DIR"),
-        );
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         crate::game_heroes::HeroCatalog::load(root.join("data/game_heroes_174.json"))
             .unwrap()
             .get(0x02E0_0000_0000_000A)

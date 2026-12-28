@@ -351,7 +351,9 @@ fn assert_viewer_wins(world: &WorldDelivery, expected: &serde_json::Value) {
 #[test]
 #[ignore = "tier:t3a-runtime: requires the prepared 104319 Control map and graphs"]
 fn prepared_control_registers_authored_points_before_publication() {
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut map = catalog
@@ -444,7 +446,9 @@ fn prepared_control_registers_authored_points_before_publication() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires the prepared 104319 Control map and graphs"]
 fn prepared_control_current_point_rotates_with_reliable_mode_frames() {
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
@@ -792,7 +796,9 @@ fn prepared_control_current_point_rotates_with_reliable_mode_frames() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires the prepared 104319 Control map and graphs"]
 fn prepared_control_publishes_authored_hud_progress_and_goal() {
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
@@ -948,7 +954,9 @@ fn prepared_control_publishes_authored_hud_progress_and_goal() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires the prepared 104319 Control maps, graphs and collision"]
 fn prepared_control_transitions_and_retires_each_native_presenter() {
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = PlayerCard::default();
@@ -1233,7 +1241,9 @@ fn prepared_control_body_phase_follows_authored_publication() {
     let guid = |key| orpheus_core::parse_guid(contract[key].as_str().unwrap()).unwrap();
     let ended = &contract["round_ended"];
     let ended_topic = orpheus_core::parse_guid(ended["topic"].as_str().unwrap()).unwrap();
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mode_scripts = assets.graphs().mode_scripts(guid("mode")).unwrap();

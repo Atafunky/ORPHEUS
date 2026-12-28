@@ -3,9 +3,9 @@ use super::*;
 #[test]
 #[ignore = "tier:t3a-runtime: requires local 104319 runtime via ORPHEUS_RUNTIME_DIR"]
 fn retail_104319_practice_range_barriers_health_packs_target_and_breakables() {
-    let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .expect("ORPHEUS_RUNTIME_DIR");
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::scene_assets::SceneAssets::load(&runtime).unwrap();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps
@@ -1057,7 +1057,9 @@ fn prepared_selectable_target_catalog_health_delivery() {
     use crate::game_combat::health::HealthEffect;
     use crate::game_content::{MapCatalog, PRACTICE_RANGE_MAP, PRACTICE_RANGE_MODE};
     use crate::script_snapshot_wire::View;
-    let path = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let path = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = MapCatalog::load(path.join("data/game_maps_174.json"))
         .unwrap()

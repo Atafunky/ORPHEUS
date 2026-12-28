@@ -8,7 +8,9 @@ use serde_json::{Value as Json, json};
 fn prepared_timed_points_initialize_from_the_authored_mode_reset() {
     use crate::pvp_mode::START_IMMEDIATELY;
 
-    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let contract: Json = serde_json::from_str(include_str!(

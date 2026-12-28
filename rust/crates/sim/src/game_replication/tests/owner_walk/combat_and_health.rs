@@ -192,9 +192,9 @@ fn prepared_venom_mine_kill_survives_ruleset_mounted_bots_when_pack_enriched() {
     // bare pack; the partner's enriched extraction is tracked upstream.
     use crate::game_content::PRACTICE_RANGE_MODE;
     let mut lane = MineLane::spawn_with(Some(2.0), 1.0, 74.0, &["0x0BA8"]);
-    let runtime = std::path::PathBuf::from(
-        std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("set ORPHEUS_RUNTIME_DIR"),
-    );
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let pack = GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap();
     if pack.mode_variables(PRACTICE_RANGE_MODE).is_none() {
         eprintln!(

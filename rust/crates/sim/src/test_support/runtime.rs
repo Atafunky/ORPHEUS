@@ -48,6 +48,10 @@ pub(crate) fn shared_runtime_104319() -> Arc<SharedRuntime104319> {
 }
 
 impl SharedRuntime104319 {
+    pub(crate) fn root_dir(&self) -> &std::path::Path {
+        &self.root
+    }
+
     pub(crate) fn maps(&self) -> Arc<MapCatalog> {
         self.maps
             .get_or_init(|| {

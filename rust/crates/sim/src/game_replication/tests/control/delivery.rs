@@ -89,7 +89,9 @@ fn assert_point_presentation(
 #[test]
 #[ignore = "tier:t3a-runtime: requires prepared 104319 Control map and mode graph"]
 fn prepared_control_recapture_retries_point_and_mode_and_bootstraps_opponent() {
-    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let timeline: Json = serde_json::from_str(include_str!(

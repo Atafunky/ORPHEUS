@@ -886,7 +886,9 @@ fn piledriver_velocity_slots_and_world_space_launch_direction() {
 #[test]
 #[ignore = "tier:t3a-runtime: requires local 104319 runtime in ORPHEUS_RUNTIME_DIR"]
 fn retail_104319_entities_and_statescript_mechanics_verify_without_static_rules() {
-    let runtime_dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime_dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::scene_assets::SceneAssets::load(&runtime_dir).unwrap();
     let mut prepared = assets
         .prepare(crate::game_content::GameMap::practice_range())

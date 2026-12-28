@@ -240,7 +240,9 @@ mod tests {
     #[ignore = "tier:t3a-runtime: requires external 104319 encounter body definitions"]
     fn authored_boss_profiles_use_exact_encounter_bodies_and_pools() {
         use crate::{game_heroes::HeroCatalog, script_graph::GraphStore};
-        let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let root = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
         let graphs = GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap();
         let heroes = HeroCatalog::load(root.join("data/game_heroes_174.json")).unwrap();
         let catalog =

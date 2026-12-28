@@ -118,30 +118,6 @@ pub fn derive_with_progress(
         );
         queue.extend(used);
     }
-    let movers_path = out.join("data/game_movers_174.json");
-    if movers_path.is_file() {
-        if let Some(movers) = read_json(&movers_path)?.as_object() {
-            for guid_str in movers.keys() {
-                let Ok(guid) = parse_hex_guid(guid_str) else {
-                    continue;
-                };
-                if guid >> 48 != 0x0400 {
-                    continue;
-                }
-                let key = guid_hex(guid);
-                if bodies.contains_key(&key) || entities.contains_key(&key) {
-                    continue;
-                }
-                let index = guid & INDEX;
-                if let Ok(asset) = assets.entity(index) {
-                    let name = format!("entity {index:04X}");
-                    let (record, _used) =
-                        body_record(&assets, &asset, Json::Null, name.into(), false)?;
-                    entities.insert(key, Json::Object(record));
-                }
-            }
-        }
-    }
     let associations: BTreeSet<u64> = entities
         .values()
         .filter_map(|row| row.get("ai_association").and_then(Json::as_u64))

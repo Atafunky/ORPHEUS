@@ -6,7 +6,9 @@ fn normal_gate_damage_stages_publish_the_authored_animations() {
     use crate::game_content::{JUNKENSTEIN_MAP, MapCatalog};
     use crate::script_snapshot_wire::View;
 
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
@@ -102,7 +104,9 @@ pub(in crate::scene_assets::tests) fn verify_normal_cassidy_damage_and_charge(
         script_enemy::EnemySpawn,
         script_init::{CreationKind, EntityCreation, PlayScript},
     };
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let graphs = Arc::clone(&assets.graphs);
     let codecs = Arc::clone(assets.codecs.as_ref().unwrap());
@@ -614,7 +618,9 @@ pub(in crate::scene_assets::tests) fn verify_normal_cassidy_damage_and_charge(
 fn junkenstein_notification_updates_follow_authored_messages() {
     use crate::game_content::JUNKENSTEIN_MAP;
 
-    let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
@@ -693,7 +699,9 @@ fn junkenstein_room_clock_starts_countdown_once_after_cassidy_selection() {
     use crate::{game_content::JUNKENSTEIN_MAP, script_init::StateKind};
     use sha2::Digest;
 
-    let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
@@ -1165,9 +1173,9 @@ fn junkenstein_room_clock_starts_countdown_once_after_cassidy_selection() {
 #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein runtime"]
 fn junkenstein_allows_selecting_multiple_heroes_beyond_cassidy() {
     use crate::game_content::JUNKENSTEIN_MAP;
-    let _runtime = std::path::PathBuf::from(
-        std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("ORPHEUS_RUNTIME_DIR"),
-    );
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();

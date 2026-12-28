@@ -455,6 +455,34 @@ fn total_health_watchers_poll_damage_death_and_unbinding() {
         fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
             None
         }
+
+        fn can_break_breakables(&self, _site: Site) -> bool {
+            false
+        }
+        fn emit_contact_effect(
+            &mut self,
+            _site: Site,
+            _source: u32,
+            _resource: u64,
+            _targets: &[u32],
+        ) -> bool {
+            false
+        }
+        fn self_damage(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn queue_health_changes(&mut self, _site: Site, _changes: &[(u32, f64)]) -> bool {
+            false
+        }
+        fn queue_contact_damage(
+            &mut self,
+            _site: Site,
+            _source_frame: u32,
+            _damage: f64,
+            _changes: &[(u32, Option<[f64; 3]>)],
+        ) -> bool {
+            false
+        }
     }
     let fixture = graph(
         42,
@@ -1840,6 +1868,34 @@ fn authored_boss_team_contact_releases_on_end_and_instance_retirement() {
         }
         fn cooldown_rate_modifier(&self, _site: Site) -> Option<f64> {
             None
+        }
+
+        fn can_break_breakables(&self, _site: Site) -> bool {
+            false
+        }
+        fn emit_contact_effect(
+            &mut self,
+            _site: Site,
+            _source: u32,
+            _resource: u64,
+            _targets: &[u32],
+        ) -> bool {
+            false
+        }
+        fn self_damage(&mut self, _site: Site, _amount: f64) -> bool {
+            false
+        }
+        fn queue_health_changes(&mut self, _site: Site, _changes: &[(u32, f64)]) -> bool {
+            false
+        }
+        fn queue_contact_damage(
+            &mut self,
+            _site: Site,
+            _source_frame: u32,
+            _damage: f64,
+            _changes: &[(u32, Option<[f64; 3]>)],
+        ) -> bool {
+            false
         }
     }
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());

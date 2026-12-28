@@ -4,7 +4,9 @@ use super::*;
 #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein runtime"]
 fn junkenstein_notifications_and_countdown_share_reliable_delivery() {
     use crate::game_content::{JUNKENSTEIN_MAP, JunkensteinCard};
-    let _root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _root = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
@@ -346,7 +348,9 @@ fn queued_player_requests_ignore_invalid_input_but_propagate_replacement_failure
 fn native_world_resumes_a_gap_before_switching_the_body_and_acknowledging_input() {
     use crate::game_instance::TeamMemberCounts;
 
-    let _runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let owner = 0xa000_0100;
@@ -512,7 +516,9 @@ fn native_world_resumes_a_gap_before_switching_the_body_and_acknowledging_input(
 fn prepared_practice_catalog_exercises_transactional_owner_admission() {
     use crate::{game_combat::PlayerBodyEvent, game_instance::TeamMemberCounts};
 
-    let _runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
+    let _runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let viewer = PlayerAppearance {

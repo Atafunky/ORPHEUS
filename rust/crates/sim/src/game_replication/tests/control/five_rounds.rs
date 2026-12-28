@@ -32,7 +32,9 @@ fn prepared_control_rotates_authored_stages_until_the_deciding_round() {
     let winner = expected["winner"].as_u64().unwrap() as u8;
     let occupants: [u8; 5] = serde_json::from_value(input["occupants"].clone()).unwrap();
     let wins: [[u32; 2]; 5] = serde_json::from_value(expected["wins"].clone()).unwrap();
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let guid = orpheus_core::parse_guid(input["map"].as_str().unwrap()).unwrap();
@@ -287,7 +289,9 @@ fn prepared_control_clock_crosses_summary_and_setup_in_one_sample() {
     .unwrap();
     let expected = &contract["expected"];
     let clock = &expected["intermission_clock"];
-    let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let dir = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
     let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let map = catalog
