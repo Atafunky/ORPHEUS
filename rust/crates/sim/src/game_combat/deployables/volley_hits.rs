@@ -33,7 +33,7 @@ pub(super) fn queue_deployable_volley_hits(
     else {
         return;
     };
-    let default_origin = [position[0], position[1] + 0.85, position[2]];
+    let default_origin = frame.actor_target_pose(wire_entity, position).center();
     for report in shots {
         let shot = report.event;
         let Some(node) = component.shot_node(&shot) else {
@@ -116,11 +116,8 @@ pub(super) fn queue_deployable_volley_hits(
             if !team_ok {
                 continue;
             }
-            let target_pos = [
-                candidate.position[0],
-                candidate.position[1] + 1.0,
-                candidate.position[2],
-            ];
+            let target_pose = frame.actor_target_pose(candidate.entity, candidate.position);
+            let target_pos = target_pose.center();
             let dx = target_pos[0] - origin[0];
             let dy = target_pos[1] - origin[1];
             let dz = target_pos[2] - origin[2];
@@ -133,7 +130,7 @@ pub(super) fn queue_deployable_volley_hits(
             }
             let dir = [dx / dist, dy / dist, dz / dist];
             if let Some(Some(hit)) = frame.ray_cast(site, tick, origin, dir, dist) {
-                if hit.distance + 0.35 < dist {
+                if hit.distance + target_pose.radius < dist {
                     continue;
                 }
             }

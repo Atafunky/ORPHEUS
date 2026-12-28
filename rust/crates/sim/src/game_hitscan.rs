@@ -226,6 +226,10 @@ impl TargetPose {
             [x, y + self.radius.max(self.height - self.radius), z],
         ]
     }
+
+    pub(crate) fn center(self) -> Vec3 {
+        [self.feet[0], self.feet[1] + self.height * 0.5, self.feet[2]]
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

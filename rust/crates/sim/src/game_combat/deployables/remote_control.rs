@@ -57,7 +57,24 @@ impl RoomSimulation {
         mut position: Vec3,
         rays: Option<&TriangleIndex>,
     ) -> Vec3 {
-        let probe = [position[0], position[1] + 1.0, position[2]];
+        let probe = self
+            .pet(target)
+            .and_then(|pet| pet.control_mover.as_ref())
+            .map(|mover| {
+                let (height, _) = mover.capsule();
+                [position[0], position[1] + height * 0.5, position[2]]
+            })
+            .or_else(|| {
+                self.spatial()
+                    .spatial_frame
+                    .as_ref()
+                    .map(|(_, frame)| frame.actor_target_pose(target, position).center())
+            })
+            .unwrap_or([
+                position[0],
+                position[1] + crate::mover_settings::MoverSettings::default().stand_height * 0.5,
+                position[2],
+            ]);
         let site = crate::script_init::Site {
             entity: target,
             instance: 0,

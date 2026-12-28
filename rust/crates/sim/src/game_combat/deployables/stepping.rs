@@ -122,7 +122,7 @@ impl RoomSimulation {
                 {
                     continue;
                 }
-                let center = [dep.position[0], dep.position[1] + 0.1, dep.position[2]];
+                let center = dep.position;
                 let mut triggered = false;
                 let mut victims = Vec::new();
                 for c in frame.candidates() {
@@ -293,7 +293,7 @@ impl RoomSimulation {
                     let (sin_y, cos_y) = rad.sin_cos();
                     let dir = [sin_y, 0.0, cos_y];
                     let step = 15.0 * dt;
-                    let origin = [pet.position[0], pet.position[1] + 1.0, pet.position[2]];
+                    let origin = frame.actor_target_pose(pet_wire, pet.position).center();
                     let site = Site {
                         entity: pet_wire,
                         instance: 0,
@@ -338,7 +338,7 @@ impl RoomSimulation {
                     pet.ai_fire_cooldown -= 1;
                     continue;
                 }
-                let origin = [pet.position[0], pet.position[1] + 1.1, pet.position[2]];
+                let origin = frame.actor_target_pose(pet_wire, pet.position).center();
                 let site = Site {
                     entity: pet_wire,
                     instance: 0,
@@ -353,7 +353,7 @@ impl RoomSimulation {
                     if !free_for_all && c.team == Some(pet.team) {
                         continue;
                     }
-                    let tpos = [c.position[0], c.position[1] + 1.0, c.position[2]];
+                    let tpos = frame.actor_target_pose(c.entity, c.position).center();
                     let dx = tpos[0] - origin[0];
                     let dy = tpos[1] - origin[1];
                     let dz = tpos[2] - origin[2];

@@ -195,7 +195,7 @@ impl RoomScriptWorld<'_> {
         if self.owner_input().is_some() {
             return self.owner_queue_blink(site, frame, distance, duration_secs);
         }
-        let Some(_sub) = self.subject_comp() else {
+        let Some(sub) = self.subject_comp() else {
             return false;
         };
         if self.is_live_rigid_subject(site) || !distance.is_finite() || distance <= 0.0 {
@@ -226,9 +226,11 @@ impl RoomScriptWorld<'_> {
         let dir = [raw[0] / len, 0.0, raw[2] / len];
         let mut travel = distance;
         if let Some(sf) = self.spatial_frame() {
-            let origin = [pose.position[0], pose.position[1] + 0.9, pose.position[2]];
-            if let Some(Some(hit)) = sf.ray_cast(site, frame, origin, dir, distance + 0.5) {
-                travel = (hit.distance - 0.5).max(0.0);
+            let actor_pose = sf.actor_target_pose(sub.entity, pose.position);
+            let origin = actor_pose.center();
+            let clearance = actor_pose.radius;
+            if let Some(Some(hit)) = sf.ray_cast(site, frame, origin, dir, distance + clearance) {
+                travel = (hit.distance - clearance).max(0.0);
             }
         }
         let destination = [
@@ -788,9 +790,14 @@ impl RoomScriptWorld<'_> {
                                     && c.entity != sub.owner
                                     && c.team != sub.team
                             }) {
-                                let dx = target.position[0] - pose.position[0];
-                                let dy = (target.position[1] + 1.0) - (pose.position[1] + 0.8);
-                                let dz = target.position[2] - pose.position[2];
+                                let self_center =
+                                    frame.actor_target_pose(sub.entity, pose.position).center();
+                                let target_center = frame
+                                    .actor_target_pose(target.entity, target.position)
+                                    .center();
+                                let dx = target_center[0] - self_center[0];
+                                let dy = target_center[1] - self_center[1];
+                                let dz = target_center[2] - self_center[2];
                                 let len = dx.hypot(dy).hypot(dz);
                                 if len > 1e-6 {
                                     return Some([dx / len, dy / len, dz / len]);
