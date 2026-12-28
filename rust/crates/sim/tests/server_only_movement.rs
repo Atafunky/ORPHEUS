@@ -1,19 +1,21 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
-use orpheus::{
+use orpheus_collision::{collision_index::TriangleIndex, contact_world::ContactWorld};
+use orpheus_sim::{
     commands::Command,
     mover::Mover,
     mover_correction::CorrectionHistory,
     mover_modifiers::{DirectionModifier, Operation, directed_throttles},
     mover_settings::MoverSettings,
 };
-use orpheus_collision::{collision_index::TriangleIndex, contact_world::ContactWorld};
 use serde_json::Value as Json;
 
 fn load_contract() -> Json {
     let dir = std::env::var_os("ORPHEUS_BEHAVIOR_FIXTURES")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/behavior"));
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/behavior")
+        });
     let contract: Json =
         serde_json::from_slice(&std::fs::read(dir.join("server-only-movement-v1.json")).unwrap())
             .unwrap();

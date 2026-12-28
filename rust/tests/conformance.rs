@@ -1413,8 +1413,8 @@ fn h32_slot_button_mapping_covers_all_v2_slots() {
 fn golden_trace_offline_client_prediction_regression() {
     let traces = live_harness::load_all_golden_traces().expect("load golden traces");
     assert!(
-        traces.len() >= 6,
-        "expected >= 6 golden traces, got {}",
+        traces.len() >= 20,
+        "expected >= 20 golden traces, got {}",
         traces.len()
     );
     for (path, trace) in &traces {
@@ -1688,6 +1688,72 @@ fn glb_five_pools_and_anti_heal_shield_regen() {
 #[test]
 fn glb_summons_lamp_and_recall_contracts() {
     suite_mobility_edge_ults_and_stress::verify_global_summons_and_lamps();
+}
+
+#[test]
+fn hybrid_live_rig_assertions_catch_vm_kills_voice_and_team_coloring() {
+    live_harness::assert_zero_vm_kills("INFO room tick ok\nINFO player spawned\n").unwrap();
+    for bad in [
+        "ERR SnapshotError::Incomplete at tick 42",
+        "WARN cancel_body_script for entity 0x1001",
+        "WARN runtime_halted after state fault",
+        "WARN UnsupportedState STU_DEADBEEF",
+        "WARN UnsupportedAction STU_CAFEBABE",
+    ] {
+        assert!(
+            live_harness::assert_zero_vm_kills(bad).is_err(),
+            "expected assert_zero_vm_kills to reject: {bad}"
+        );
+    }
+
+    let ult_matrix = live_harness::VoiceMatrixExpectation {
+        caster_expected: true,
+        ally_expected: true,
+        enemy_expected: true,
+    };
+    live_harness::assert_three_way_voice_matrix(&[1], &[2], &[3], ult_matrix).unwrap();
+    assert!(live_harness::assert_three_way_voice_matrix(&[1], &[], &[3], ult_matrix).is_err());
+
+    let self_only = live_harness::VoiceMatrixExpectation {
+        caster_expected: true,
+        ally_expected: false,
+        enemy_expected: false,
+    };
+    live_harness::assert_three_way_voice_matrix(&[10], &[], &[], self_only).unwrap();
+    assert!(live_harness::assert_three_way_voice_matrix(&[10], &[20], &[], self_only).is_err());
+
+    let schemas = combat_roundtrip_schemas();
+    let mut telemetry = WireTelemetry::default();
+    let c0 = Create::new(
+        0x0400_0000_0000_0010,
+        vec![
+            orpheus::match_scene::team_filter_component(0, orpheus::match_scene::HERO_BIT).unwrap(),
+        ],
+    );
+    let c1 = Create::new(
+        0x0400_0000_0000_0010,
+        vec![
+            orpheus::match_scene::team_filter_component(1, orpheus::match_scene::HERO_BIT).unwrap(),
+        ],
+    );
+    let u0 = EntityUpdate {
+        entity: 0xA000_0001,
+        operation: Some(Operation::Create(Box::new(c0))),
+        ..EntityUpdate::default()
+    };
+    let u1 = EntityUpdate {
+        entity: 0xA000_0002,
+        operation: Some(Operation::Create(Box::new(c1))),
+        ..EntityUpdate::default()
+    };
+    let payload = frame(1, 0, &[], &[], &[&u0, &u1]).unwrap();
+    apply_world_frame_payload(&mut telemetry, &schemas, &payload).unwrap();
+    live_harness::assert_component26_team_coloring(&telemetry, &[0xA000_0001], &[0xA000_0002])
+        .unwrap();
+    assert!(
+        live_harness::assert_component26_team_coloring(&telemetry, &[0xA000_0002], &[0xA000_0001])
+            .is_err()
+    );
 }
 
 #[test]

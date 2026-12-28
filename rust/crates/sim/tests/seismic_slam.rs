@@ -1,7 +1,7 @@
 use orpheus_statescript::script_init::*;
 use std::{collections::VecDeque, path::PathBuf, sync::Arc};
 
-use orpheus::{
+use orpheus_sim::{
     script_expr::{Scope, Variable},
     script_graph::GraphStore,
     script_init::{Component, LandingSelection, MAX_INIT_WORK, Root, Site, World},
@@ -13,7 +13,9 @@ use serde_json::{Value as Json, json};
 fn load_contract(name: &str, case_id: &str) -> Json {
     let dir = std::env::var_os("ORPHEUS_BEHAVIOR_FIXTURES")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/behavior"));
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/behavior")
+        });
     let contract: Json = serde_json::from_slice(&std::fs::read(dir.join(name)).unwrap()).unwrap();
     assert_eq!(contract["schema_version"], 1);
     assert_eq!(contract["case_id"], case_id);
@@ -323,7 +325,7 @@ fn immediate_wave_samples_zero_then_reach_and_finishes() {
     );
     assert_eq!(
         inst.states[&0].kind,
-        orpheus::script_init::StateKind::Shockwave {
+        orpheus_sim::script_init::StateKind::Shockwave {
             managed: !expected["auxiliary_list_present"].as_bool().unwrap(),
             traveled: 0.0,
         }

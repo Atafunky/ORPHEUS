@@ -1,7 +1,7 @@
 use orpheus_statescript::script_init::*;
 use std::{path::PathBuf, sync::Arc};
 
-use orpheus::{
+use orpheus_sim::{
     contact_world::ContactWorld,
     mover::Mover,
     mover_settings::MoverSettings,
@@ -105,10 +105,10 @@ struct WbTestWorld {
 }
 
 impl WbTestWorld {
-    fn tracked_samples(&self) -> Vec<orpheus::script_init::TrackedTarget> {
+    fn tracked_samples(&self) -> Vec<orpheus_sim::script_init::TrackedTarget> {
         self.cone_targets
             .iter()
-            .map(|&entity| orpheus::script_init::TrackedTarget {
+            .map(|&entity| orpheus_sim::script_init::TrackedTarget {
                 entity,
                 surface_distance: self
                     .surface_distances
@@ -172,7 +172,7 @@ impl WorldCombat for WbTestWorld {
         delta: f64,
         impulse: Option<[f64; 3]>,
         _loadout: Option<u64>,
-        _tags: orpheus::script_init::HitTags,
+        _tags: orpheus_sim::script_init::HitTags,
     ) -> bool {
         self.contact_hits.push((-delta, vec![(target, impulse)]));
         true
@@ -354,7 +354,7 @@ impl WorldSpatial for WbTestWorld {
         _pitch_offset_deg: Option<f64>,
         _visible: bool,
         _filter: &Json,
-    ) -> Option<Vec<orpheus::script_init::TrackedTarget>> {
+    ) -> Option<Vec<orpheus_sim::script_init::TrackedTarget>> {
         Some(self.tracked_samples())
     }
     fn swept_tracked_targets(
@@ -368,7 +368,7 @@ impl WorldSpatial for WbTestWorld {
         _sight_origin: Option<[f64; 3]>,
         visible: bool,
         _filter: &Json,
-    ) -> Option<Vec<orpheus::script_init::TrackedTarget>> {
+    ) -> Option<Vec<orpheus_sim::script_init::TrackedTarget>> {
         self.last_swept_visible = Some(visible);
         Some(self.tracked_samples())
     }
@@ -394,7 +394,7 @@ impl WorldMessaging for WbTestWorld {
         &mut self,
         _site: Site,
         _target: u32,
-        _request: orpheus::script_init::PlayScript,
+        _request: orpheus_sim::script_init::PlayScript,
     ) -> bool {
         true
     }
@@ -928,7 +928,7 @@ fn grapple_trace_preserves_anchor_and_pendulum_tether_constrains_rope() {
 
 #[test]
 fn chase_resolves_a_bone_relative_target_before_interpolating() {
-    use orpheus::script_expr::{Scope, Variable};
+    use orpheus_sim::script_expr::{Scope, Variable};
 
     let graphs = graph_store(
         0x105,
@@ -1321,11 +1321,11 @@ fn real_pack_piledriver_full_lifecycle_releases_locks_without_diagnostics() {
         encoder
             .project(
                 comp.snapshot().unwrap(),
-                orpheus::script_snapshot_wire::View::Owner,
+                orpheus_sim::script_snapshot_wire::View::Owner,
             )
             .expect("pre-crouch owner projection");
     }
-    let crouch_mask = orpheus::script_runtime::held_button_mask(12).unwrap();
+    let crouch_mask = orpheus_sim::script_runtime::held_button_mask(12).unwrap();
     for step in 0..80 {
         frame += 1;
         if step >= 50 && world.positions[0].1[1] > 0.0 {
@@ -1336,7 +1336,7 @@ fn real_pack_piledriver_full_lifecycle_releases_locks_without_diagnostics() {
                     .unwrap();
             }
         }
-        let cmd = orpheus::commands::Command {
+        let cmd = orpheus_sim::commands::Command {
             frame,
             buttons: if step < 2 { crouch_mask } else { 0 },
             ..Default::default()
@@ -1345,7 +1345,7 @@ fn real_pack_piledriver_full_lifecycle_releases_locks_without_diagnostics() {
         encoder
             .project(
                 comp.snapshot().unwrap(),
-                orpheus::script_snapshot_wire::View::Owner,
+                orpheus_sim::script_snapshot_wire::View::Owner,
             )
             .unwrap_or_else(|err| {
                 panic!("owner project failed at step={step} frame={frame}: {err}")

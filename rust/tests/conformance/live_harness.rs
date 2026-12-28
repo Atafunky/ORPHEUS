@@ -382,3 +382,123 @@ fn compare_o4_trajectory_raw(
         verdict,
     }
 }
+
+/// Hybrid live test rig (§2.2): 1 hidden retail `Overwatch.exe` (`solo`) plus
+/// `N` pure-Rust `wire_client::GameClient` peers sharing the same room.
+/// Never launched during offline CI; gated strictly behind `tier:t4-live-l3`.
+#[allow(dead_code)]
+pub struct HybridLiveRig {
+    pub solo: LiveSoloSession,
+    pub wire_peers: Vec<crate::wire_client::GameClient>,
+    pub server_log_cursor: usize,
+}
+
+#[allow(dead_code)]
+impl HybridLiveRig {
+    pub fn start(seed: u64, wire_peer_count: usize) -> Result<Self, String> {
+        let solo = LiveSoloSession::start(seed)?;
+        let _ = wire_peer_count;
+        Ok(Self {
+            solo,
+            wire_peers: Vec::new(),
+            server_log_cursor: 0,
+        })
+    }
+
+    pub fn assert_zero_vm_kills(&self, server_log: &str) -> Result<(), String> {
+        let tail = server_log
+            .get(self.server_log_cursor..)
+            .unwrap_or(server_log);
+        assert_zero_vm_kills(tail)
+    }
+}
+
+/// Fail if a server log slice contains any VM kill / incomplete snapshot / unsupported node marker.
+pub fn assert_zero_vm_kills(server_log: &str) -> Result<(), String> {
+    const FORBIDDEN_MARKERS: &[&str] = &[
+        "SnapshotError::Incomplete",
+        "cancel_body_script",
+        "runtime_halted",
+        "UnsupportedState",
+        "UnsupportedAction",
+    ];
+    let mut hits = Vec::new();
+    for (idx, line) in server_log.lines().enumerate() {
+        for marker in FORBIDDEN_MARKERS {
+            if line.contains(marker) {
+                hits.push(format!("line {}: `{marker}` -> {}", idx + 1, line.trim()));
+            }
+        }
+    }
+    if !hits.is_empty() {
+        return Err(format!("VM kill/incomplete detected:\n{}", hits.join("\n")));
+    }
+    Ok(())
+}
+
+/// Expected delivery matrix across caster, ally, and enemy perspectives (§2.2 / §3).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VoiceMatrixExpectation {
+    pub caster_expected: bool,
+    pub ally_expected: bool,
+    pub enemy_expected: bool,
+}
+
+/// Verify three-perspective voice cue delivery strictly matches `expected`.
+pub fn assert_three_way_voice_matrix(
+    caster_cues: &[u64],
+    ally_cues: &[u64],
+    enemy_cues: &[u64],
+    expected: VoiceMatrixExpectation,
+) -> Result<(), String> {
+    let checks = [
+        ("caster", !caster_cues.is_empty(), expected.caster_expected),
+        ("ally", !ally_cues.is_empty(), expected.ally_expected),
+        ("enemy", !enemy_cues.is_empty(), expected.enemy_expected),
+    ];
+    let mut errs = Vec::new();
+    for (role, actual, want) in checks {
+        if actual != want {
+            errs.push(format!("{role}: expected delivered={want}, got {actual}"));
+        }
+    }
+    if !errs.is_empty() {
+        return Err(format!(
+            "three-way voice matrix mismatch: {}",
+            errs.join("; ")
+        ));
+    }
+    Ok(())
+}
+
+/// Verify Component 26 team coloring for every listed entity with zero cross-team mis-coloring.
+pub fn assert_component26_team_coloring(
+    telemetry: &crate::wire_client::WireTelemetry,
+    expected_team0: &[u32],
+    expected_team1: &[u32],
+) -> Result<(), String> {
+    let mut errs = Vec::new();
+    for &wire in expected_team0 {
+        match telemetry.entities.get(&wire).and_then(|e| e.team) {
+            Some(0) => {}
+            other => errs.push(format!(
+                "entity {wire:#x}: expected team Some(0), got {other:?}"
+            )),
+        }
+    }
+    for &wire in expected_team1 {
+        match telemetry.entities.get(&wire).and_then(|e| e.team) {
+            Some(1) => {}
+            other => errs.push(format!(
+                "entity {wire:#x}: expected team Some(1), got {other:?}"
+            )),
+        }
+    }
+    if !errs.is_empty() {
+        return Err(format!(
+            "Component 26 team coloring mismatch:\n{}",
+            errs.join("\n")
+        ));
+    }
+    Ok(())
+}

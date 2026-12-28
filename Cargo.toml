@@ -121,32 +121,12 @@ name = "profile_settings"
 path = "rust/tests/profile_settings.rs"
 
 [[test]]
-name = "server_only_movement"
-path = "rust/tests/server_only_movement.rs"
-
-[[test]]
-name = "body_short_action_retry"
-path = "rust/tests/body_short_action_retry.rs"
-
-[[test]]
-name = "wrecking_ball"
-path = "rust/tests/wrecking_ball.rs"
-
-[[test]]
-name = "seismic_slam"
-path = "rust/tests/seismic_slam.rs"
-
-[[test]]
 name = "server_bind_host"
 path = "rust/tests/server_bind_host.rs"
 
 [[test]]
 name = "code_quality_gates"
 path = "rust/tests/code_quality_gates.rs"
-
-[[test]]
-name = "opcode_enum_macro"
-path = "rust/tests/derive_opcaode.rs"
 
 [[test]]
 name = "conformance"

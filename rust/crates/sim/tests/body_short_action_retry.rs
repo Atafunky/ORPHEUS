@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use orpheus::{
+use orpheus_sim::{
     script_codecs::CodecTable,
     script_graph::GraphStore,
     script_init::{EmptyWorld, MAX_INIT_WORK, Root, initialize},
@@ -13,7 +13,9 @@ use serde_json::{Value as Json, json};
 fn load_contract() -> Json {
     let dir = std::env::var_os("ORPHEUS_BEHAVIOR_FIXTURES")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/behavior"));
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/behavior")
+        });
     let contract: Json = serde_json::from_slice(
         &std::fs::read(dir.join("body-short-action-retry-v1.json")).unwrap(),
     )

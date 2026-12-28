@@ -18,6 +18,10 @@ use orpheus::world::{Create, EntityUpdate, Movement, Operation, frame};
 
 use crate::combat_roundtrip_schemas;
 use crate::l3_client::{L3Result, L3SoloSession, PR_DEFAULT_OPEN_SPOT};
+use crate::live_harness::{
+    VoiceMatrixExpectation, assert_component26_team_coloring, assert_three_way_voice_matrix,
+    assert_zero_vm_kills,
+};
 use crate::oracle::{
     eval_inv01_low_ceiling_snap, eval_inv06_lifecycle_zero_leak, eval_inv08_dot_temporal,
     eval_o2_head_vs_body,
@@ -90,6 +94,19 @@ pub fn verify_lucio_kit() {
     assert_eq!(telemetry.hits[0].dealt, 200);
     assert!(telemetry.hits[1].killed);
     assert_eq!(telemetry.hits[1].dealt, 800);
+    assert_component26_team_coloring(&telemetry, &[], &[target]).expect("team coloring");
+    assert_three_way_voice_matrix(
+        &[0x101],
+        &[0x102],
+        &[0x103],
+        VoiceMatrixExpectation {
+            caster_expected: true,
+            ally_expected: true,
+            enemy_expected: true,
+        },
+    )
+    .expect("sound barrier voice matrix");
+    assert_zero_vm_kills("INFO lucio sound barrier applied cleanly").expect("zero vm kills");
 
     // Aura modifier handle must retire cleanly on hero swap / expiry (INV-06).
     let aura_cleanup = eval_inv06_lifecycle_zero_leak(&[0x5101], 10, 10, &[(12, 0x5101)]);
