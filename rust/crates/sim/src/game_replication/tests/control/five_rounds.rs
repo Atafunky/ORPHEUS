@@ -12,7 +12,7 @@ fn sample(scene: &mut PreparedScene, tick: &mut u32, at: f64) -> Option<u8> {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 Control map and mode graph"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 Control map and mode graph"]
 fn prepared_control_rotates_authored_stages_until_the_deciding_round() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../../fixtures/behavior/control-five-rounds-v1.json"
@@ -279,7 +279,7 @@ fn prepared_control_rotates_authored_stages_until_the_deciding_round() {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 Control map and mode graph"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 Control map and mode graph"]
 fn prepared_control_clock_crosses_summary_and_setup_in_one_sample() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../../fixtures/behavior/control-round-v1.json"

@@ -53,7 +53,7 @@ fn assert_stage_selection(
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Control map and graphs"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Control map and graphs"]
 fn prepared_control_room_consumes_authored_stage_rules() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),

@@ -511,7 +511,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the private 104319 actor voice catalog"]
+    #[ignore = "tier:t3a-runtime: requires the private 104319 actor voice catalog"]
     fn prepared_actor_voice_catalog_contains_playable_actor_criteria() {
         use std::path::PathBuf;
 

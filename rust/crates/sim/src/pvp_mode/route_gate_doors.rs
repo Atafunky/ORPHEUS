@@ -263,7 +263,7 @@ mod tests {
     };
 
     #[test]
-    #[ignore = "requires 104319 route placements at ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires 104319 route placements at ORPHEUS_RUNTIME_DIR"]
     fn prepared_door_holds_its_last_contact_pose_until_a_directed_transition_finishes() {
         let contract: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../../fixtures/behavior/route-gate-door-v1.json"

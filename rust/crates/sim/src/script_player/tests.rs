@@ -36,7 +36,7 @@ impl PlayerBodyRuntime {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein runtime"]
 fn castle_summoner_deadeye_sightlines_follow_real_collision() {
     use crate::game_bots::{BotCatalog, BotWalk};
     use crate::game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog};
@@ -3902,7 +3902,7 @@ fn secondary_volley_uses_authored_projectile_and_owner_lease() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Flashbang effect graphs"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Flashbang effect graphs"]
 fn authored_flashbang_duration_follows_both_mode_branches() {
     use serde_json::json;
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
@@ -4422,11 +4422,11 @@ fn prepared_soldier_component(
 }
 
 #[test]
-#[ignore = "requires a tagged separately prepared 104319 statescript catalog"]
+#[ignore = "tier:t3a-runtime: requires a tagged separately prepared 104319 statescript catalog"]
 fn prepared_soldier_without_target_tags_reports_unavailable_filter() {
     use crate::{script_expr::EvalError, script_init::Issue};
-    let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
+    let _root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let (component, ecs, subject) = prepared_soldier_component(graphs, false);
     assert!(
         ecs.get::<crate::room_script_world::components::ScriptTagsAndModsComponent>(subject)
@@ -4444,14 +4444,14 @@ fn prepared_soldier_without_target_tags_reports_unavailable_filter() {
 }
 
 #[test]
-#[ignore = "requires a tagged separately prepared 104319 statescript catalog"]
+#[ignore = "tier:t3a-runtime: requires a tagged separately prepared 104319 statescript catalog"]
 fn prepared_shared_combat_graph_projects_hit_and_elimination_effects() {
     use crate::script_init::{
         HealthTargetFacts, HitTags, HostEvent, HostHealthContext, RoomEntityStatus,
     };
 
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let (mut component, mut ecs, subject) = prepared_soldier_component(Arc::clone(&graphs), true);
     let instance = component
         .snapshot()
@@ -4591,7 +4591,7 @@ fn prepared_shared_combat_graph_projects_hit_and_elimination_effects() {
 }
 
 #[test]
-#[ignore = "requires a tagged separately prepared 104319 statescript catalog"]
+#[ignore = "tier:t3a-runtime: requires a tagged separately prepared 104319 statescript catalog"]
 fn prepared_wheel_packet_bindings_reach_both_authored_handlers() {
     use crate::{
         collision_cache::{CollisionCache, Mesh, Triangle},
@@ -4610,7 +4610,7 @@ fn prepared_wheel_packet_bindings_reach_both_authored_handlers() {
     };
 
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let voice_catalog = crate::actor_voice::ActorVoiceCatalog::load(
         &root.join(crate::runtime::ACTOR_VOICE_CATALOG),
     )
@@ -5487,13 +5487,13 @@ fn prepared_wheel_packet_bindings_reach_both_authored_handlers() {
 }
 
 #[test]
-#[ignore = "requires a tagged separately prepared 104319 statescript catalog"]
+#[ignore = "tier:t3a-runtime: requires a tagged separately prepared 104319 statescript catalog"]
 fn prepared_soldier_starts_the_tagged_body_and_weapon_tree() {
     use crate::{game_clock::FIRST_TICK, script_codecs::PayloadMode, script_init::StateKind};
     use std::path::PathBuf;
 
     let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let pools = crate::game_pools::PoolCatalog::from_graphs(&graphs)
         .unwrap()
         .hero_pools(SOLDIER)
@@ -5953,7 +5953,7 @@ fn prepared_soldier_starts_the_tagged_body_and_weapon_tree() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 hero and graph catalogs"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 hero and graph catalogs"]
 fn authored_armour_and_shield_roots_reproduce_the_reference_body_pools() {
     use crate::game_clock::FIRST_TICK;
     use std::path::PathBuf;
@@ -5961,7 +5961,7 @@ fn authored_armour_and_shield_roots_reproduce_the_reference_body_pools() {
     let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let heroes =
         crate::game_heroes::HeroCatalog::load(root.join("data/game_heroes_174.json")).unwrap();
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let catalog = crate::game_pools::PoolCatalog::from_graphs(&graphs).unwrap();
     for (hero, secondary_state) in [(0x02e0_0000_0000_0007, 3), (0x02e0_0000_0000_0068, 1)] {
         let body = &graphs.bodies()[&heroes.get(hero).unwrap().body];
@@ -6319,7 +6319,7 @@ fn voice_stimulus_state_and_array_criteria_emit_room_cues() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 runtime"]
 fn prepared_soldier_emote_and_need_healing_close_cleanly() {
     use crate::{
         commands::Command, game_clock::FIRST_TICK, game_combat::RoomSimulation,
@@ -6502,7 +6502,7 @@ fn prepared_soldier_emote_and_need_healing_close_cleanly() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 runtime"]
 fn prepared_all_32_heroes_compile_start_and_step_cleanly() {
     use crate::{
         commands::Command, game_clock::FIRST_TICK, game_combat::RoomSimulation,
@@ -6695,7 +6695,7 @@ fn prepared_all_32_heroes_compile_start_and_step_cleanly() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 runtime"]
 fn all_32_heroes_targeted_abilities_crouch_emotes_and_refuse_audit() {
     use crate::{
         commands::Command,

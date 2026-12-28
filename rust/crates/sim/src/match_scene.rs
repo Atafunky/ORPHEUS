@@ -1032,7 +1032,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 spawn and stat catalogs"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 spawn and stat catalogs"]
     fn matches_the_python_practice_range_create_frame_and_budget() {
         let data = runtime();
         let movers = MoverCatalog::load(data.join("game_movers_174.json")).unwrap();
@@ -1122,15 +1122,15 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 Junkenstein runtime"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein runtime"]
     fn junkenstein_entrance_mounts_mission_notification_receivers() {
         use crate::{
-            game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog},
+            game_content::{JUNKENSTEIN_MAP, JunkensteinCard},
             scene_assets::SceneAssets,
         };
         let runtime = runtime().parent().unwrap().to_path_buf();
         let assets = SceneAssets::load(&runtime).unwrap();
-        let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+        let maps = crate::test_support::runtime::shared_runtime_104319().maps();
         for index in [
             0x3c, 0x3d, 0x3e, 0x4a, 0x43, 0x44, 0x45, 0x49, 0x16b, 0x16c, 0x16d, 0x16e, 0x16f,
             0x170,
@@ -1176,7 +1176,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 graph bundle"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 graph bundle"]
     fn junkenstein_mode_entrance_matches_reference_frame() {
         let graphs = GraphStore::load(runtime().join("game_graphs_174.json.gz")).unwrap();
         for mode in [
@@ -1194,7 +1194,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 graph bundle"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 graph bundle"]
     fn mode_ui_preserves_its_shared_variable_state_with_or_without_countdown() {
         let graphs = GraphStore::load(runtime().join("game_graphs_174.json.gz")).unwrap();
         let cases = [
@@ -1217,7 +1217,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 graph bundle"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 graph bundle"]
     fn mode_presentation_for_mode_discovers_06df_and_0cb6_dynamically() {
         let graphs = GraphStore::load(runtime().join("game_graphs_174.json.gz")).unwrap();
         // Practice Range (0x18): 0x13C0 instance 1 with 06DF slot 4 active + 0x0CB6 child on st 21

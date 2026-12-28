@@ -5,7 +5,6 @@ use super::{
     *,
 };
 use crate::{
-    game_content::MapCatalog,
     pvp_mode::START_IMMEDIATELY,
     scene_assets::SceneAssets,
     script_expr::{Scope, Variable},
@@ -142,7 +141,7 @@ fn assert_cart_gate_publication(
 }
 
 #[test]
-#[ignore = "requires the 104319 runtime with authored rail waypoint bindings"]
+#[ignore = "tier:t3a-runtime: requires the 104319 runtime with authored rail waypoint bindings"]
 fn prepared_player_drive_resolves_physical_arrival_through_the_placed_waypoint() {
     use crate::{
         game_clock::FIRST_TICK, game_combat::PlayerBodyState, game_heroes::SOLDIER,
@@ -150,7 +149,7 @@ fn prepared_player_drive_resolves_physical_arrival_through_the_placed_waypoint()
     };
 
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(runtime).unwrap();
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../../fixtures/behavior/payload-waypoint-placement-v1.json"
@@ -280,7 +279,7 @@ fn prepared_player_drive_resolves_physical_arrival_through_the_placed_waypoint()
 }
 
 #[test]
-#[ignore = "requires the 104319 runtime with authored rail waypoint bindings"]
+#[ignore = "tier:t3a-runtime: requires the 104319 runtime with authored rail waypoint bindings"]
 fn prepared_route_auto_drive_delivers_arrival_to_its_end_placement() {
     use crate::{
         game_clock::FIRST_TICK, game_combat::PlayerBodyState, game_heroes::SOLDIER,
@@ -288,7 +287,7 @@ fn prepared_route_auto_drive_delivers_arrival_to_its_end_placement() {
     };
 
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(runtime).unwrap();
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../../fixtures/behavior/payload-waypoint-placement-v1.json"
@@ -419,7 +418,7 @@ fn prepared_route_auto_drive_delivers_arrival_to_its_end_placement() {
 }
 
 #[test]
-#[ignore = "requires the 104319 runtime with authored rail waypoint bindings"]
+#[ignore = "tier:t3a-runtime: requires the 104319 runtime with authored rail waypoint bindings"]
 fn prepared_payload_waypoints_bind_and_update_the_native_cart_range() {
     const SECTION: Variable = Variable {
         scope: Scope::Entity,
@@ -434,7 +433,7 @@ fn prepared_payload_waypoints_bind_and_update_the_native_cart_range() {
         id: 955,
     };
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(runtime).unwrap();
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../../fixtures/behavior/payload-waypoint-placement-v1.json"

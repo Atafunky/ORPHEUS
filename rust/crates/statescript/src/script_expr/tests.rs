@@ -4152,7 +4152,7 @@ fn random_float_literal_rounds_bounds_and_supports_reverse_ranges() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn authored_controller_hud_and_soldier_config_values_match_python() {
     let data =
         PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("set ORPHEUS_RUNTIME_DIR"))
@@ -5164,7 +5164,7 @@ fn native_friendship_requires_a_distinct_host_relation_and_preserves_unavailable
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn authored_duration_checks_membership_before_reading_the_time_rule() {
     struct Selected {
         member: Option<bool>,

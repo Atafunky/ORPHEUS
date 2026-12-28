@@ -2820,7 +2820,7 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                     PR_DEFAULT_OPEN_SPOT,
                     Some(100.0),
                     1400,
-                    0.0,
+                    0.0, // non-xz-probe: Recall rewinds Tracer back to start position
                     20.0,
                     50.0,
                     |ms, g| {

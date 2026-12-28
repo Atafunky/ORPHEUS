@@ -1598,7 +1598,7 @@ fn play_script_binds_named_arrays_and_retires_only_after_pending_work() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Junkenstein PlayScript callers"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein PlayScript callers"]
 fn authored_boss_play_script_requests_resolve_the_controller_and_body() {
     const MODE: u32 = 0xd000_0010;
     const BODY: u32 = 0xc000_1000;
@@ -1766,7 +1766,7 @@ fn authored_boss_play_script_requests_resolve_the_controller_and_body() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Junkenstein wave body graph"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein wave body graph"]
 fn authored_boss_team_contact_releases_on_end_and_instance_retirement() {
     #[derive(Default)]
     struct Contacts(Vec<(Site, bool)>);
@@ -1885,7 +1885,7 @@ fn authored_boss_team_contact_releases_on_end_and_instance_retirement() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Junkenstein boss intro graphs"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein boss intro graphs"]
 fn authored_boss_facing_polls_and_retires_with_its_state() {
     const BODY: u32 = 0xc000_1000;
     const ANCHOR: u32 = 0x8000_0001;

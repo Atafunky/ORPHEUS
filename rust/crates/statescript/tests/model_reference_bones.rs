@@ -22,7 +22,7 @@ struct Binding {
 }
 
 #[test]
-#[ignore = "requires ORPHEUS_RUNTIME_DIR enriched with bones and ORPHEUS_MODEL_SKELETONS pointing to its local source export"]
+#[ignore = "tier:t3a-runtime: requires ORPHEUS_RUNTIME_DIR enriched with bones and ORPHEUS_MODEL_SKELETONS pointing to its local source export"]
 fn prepared_model_reference_bones_match_modelspace_hardpoint_positions() {
     let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let store = GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap();

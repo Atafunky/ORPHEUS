@@ -547,15 +547,15 @@ fn check(bits: &BitWriter, length: usize, hex: &str) {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein runtime"]
 fn mission_notifications_include_authored_entity_inputs() {
     use crate::{
-        game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog},
+        game_content::{JUNKENSTEIN_MAP, JunkensteinCard},
         scene_assets::SceneAssets,
     };
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&root).unwrap();
-    let maps = MapCatalog::load(root.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = maps
         .game_map(
@@ -3198,7 +3198,7 @@ fn quick_melee_hit_list_projects_empty_hits_payload() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Junkenstein boss intro graphs"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein boss intro graphs"]
 fn authored_boss_intro_receiver_publishes_one_active_camera() {
     use crate::script_init::Component;
     use std::{path::PathBuf, sync::Arc};
@@ -3206,7 +3206,7 @@ fn authored_boss_intro_receiver_publishes_one_active_camera() {
     const BOSS: u32 = 0xc000_1000;
     const BONE: u64 = 0x0880_0000_0000_0010;
     let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let codecs = CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap();
     let encoder = SnapshotEncoder::new(&graphs, &codecs);
     let mut component = Component::start(
@@ -3253,7 +3253,7 @@ fn authored_boss_intro_receiver_publishes_one_active_camera() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 graph and codec tables"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 graph and codec tables"]
 fn actual_shared_ui_graph_baselines_match_python() {
     use sha2::{Digest, Sha256};
     use std::path::{Path, PathBuf};

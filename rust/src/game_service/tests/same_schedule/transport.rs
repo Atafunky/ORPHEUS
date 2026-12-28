@@ -43,7 +43,7 @@ fn body_chunk(schemas: &Schemas, packet: &Packet, body: u32) -> Option<ReceivedC
 }
 
 #[test]
-#[ignore = "requires a target-tagged 104319 Practice Range pack without bot VM graphs"]
+#[ignore = "tier:t3a-runtime: requires a target-tagged 104319 Practice Range pack without bot VM graphs"]
 fn prepared_owner_post_startup_loss_receipts() {
     let probe = std::env::var_os("ORPHEUS_RECEIVER_PROBE");
     let mut rows = Vec::new();

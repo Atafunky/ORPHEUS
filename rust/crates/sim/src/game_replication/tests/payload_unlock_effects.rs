@@ -25,7 +25,7 @@ fn step(scene: &mut PreparedScene, tick: u32, at: Duration, actors: &[ActorSampl
 }
 
 #[test]
-#[ignore = "requires 104319 payload placement graphs"]
+#[ignore = "tier:t3a-runtime: requires 104319 payload placement graphs"]
 fn prepared_cart_unlock_runs_placement_effects_on_the_authored_timer() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/payload-cart-unlock-effects-v1.json"

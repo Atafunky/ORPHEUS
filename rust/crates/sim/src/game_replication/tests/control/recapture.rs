@@ -3,7 +3,7 @@ mod live_roster;
 use super::*;
 
 #[test]
-#[ignore = "requires prepared 104319 Control map and mode graph"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 Control map and mode graph"]
 fn prepared_control_recaptures_at_saved_ninety_nine() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();

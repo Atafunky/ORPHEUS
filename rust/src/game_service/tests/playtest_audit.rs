@@ -39,7 +39,7 @@ fn ecs_combat_actor_query_unifies_player_and_bot_families() {
 }
 
 #[test]
-#[ignore = "requires the 104319 runtime in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires the 104319 runtime in ORPHEUS_RUNTIME_DIR"]
 fn audit_104319_all_32_heroes_practice_range_and_tolerated_unknowns() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();

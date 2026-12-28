@@ -151,7 +151,7 @@ fn travelling_wave_selects_grounded_opponents_at_the_authored_arrival_times() {
 /// Exercise the stock ground probe, travelling wave, and both authored health placements.
 /// The independent close-contact selection and presentation subgraphs are outside this probe.
 #[test]
-#[ignore = "requires the prepared 104319 Practice Range StateScript pack"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Practice Range StateScript pack"]
 fn prepared_earthshatter_wave_settles_authored_damage_as_it_reaches_each_bot() {
     use crate::{
         game_combat::RoomScriptRequests,

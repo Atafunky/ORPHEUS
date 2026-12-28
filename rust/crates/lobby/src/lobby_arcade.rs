@@ -396,7 +396,7 @@ mod tests {
     };
 
     #[test]
-    #[ignore = "requires the 104319 queue catalog in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires the 104319 queue catalog in ORPHEUS_RUNTIME_DIR"]
     fn junkenstein_queue_routes_all_offered_cards_to_the_authored_map_and_mode() {
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let catalog: serde_json::Value = serde_json::from_reader(BufReader::new(
@@ -453,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires an authorized 104319 Arcade catalog in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires an authorized 104319 Arcade catalog in ORPHEUS_RUNTIME_DIR"]
     fn published_archives_cards_follow_the_login_event_snapshot() {
         use crate::published_events::PublishedEvents;
 
@@ -482,7 +482,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires an authorized 104319 Arcade catalog in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires an authorized 104319 Arcade catalog in ORPHEUS_RUNTIME_DIR"]
     fn arcade_and_pass_wire_bytes_match_python_across_events_seasons_and_dates() {
         let data = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).join("data");
         let schemas = Schemas::load(data.join("schemas_174.json")).unwrap();

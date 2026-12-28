@@ -232,7 +232,7 @@ fn handshake(client: &mut TcpStream) -> (Jam, Jam) {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime in ORPHEUS_RUNTIME_DIR"]
 fn native_server_logs_in_saved_profile_and_loads_practice_over_udp() {
     use crate::{
         accounts::load_or_create_profile,

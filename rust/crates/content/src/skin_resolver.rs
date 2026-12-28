@@ -222,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires 104319 extracted_items.json in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires 104319 extracted_items.json in ORPHEUS_RUNTIME_DIR"]
     fn resolves_live_104319_skins_from_extracted_items_json() {
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let resolver = SkinResolver::load(runtime.join("data")).unwrap();

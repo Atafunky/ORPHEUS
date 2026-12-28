@@ -9,7 +9,7 @@ use crate::{
 };
 
 #[test]
-#[ignore = "requires 104319 Escort and Hybrid placement graphs"]
+#[ignore = "tier:t3a-runtime: requires 104319 Escort and Hybrid placement graphs"]
 fn prepared_cart_activation_sends_the_authored_callout_once() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/payload-cart-activation-v1.json"

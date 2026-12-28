@@ -3,7 +3,7 @@ use crate::game_bots::BOT_ENTITY;
 use crate::mover_settings::MoverCatalog;
 
 #[test]
-#[ignore = "requires all 32 stock 104319 hero movers and the Practice Range collision cache"]
+#[ignore = "tier:t3a-runtime: requires all 32 stock 104319 hero movers and the Practice Range collision cache"]
 fn prepared_all_stock_movers_stop_at_their_authored_enemy_radius() {
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let movers = MoverCatalog::load(root.join("data/game_movers_174.json")).unwrap();
@@ -64,9 +64,9 @@ fn prepared_all_stock_movers_stop_at_their_authored_enemy_radius() {
 }
 
 #[test]
-#[ignore = "requires the 104319 Practice Range runtime and the original hero movers"]
+#[ignore = "tier:t3a-runtime: requires the 104319 Practice Range runtime and the original hero movers"]
 fn prepared_owner_holds_against_enemy_and_can_cross_an_ally() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     for (guid, toggle_roll) in [
         (crate::game_heroes::WRECKING_BALL, false),
         (crate::game_heroes::WRECKING_BALL, true),

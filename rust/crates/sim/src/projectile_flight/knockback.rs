@@ -50,7 +50,7 @@ fn authored_knockback_sorts_and_interpolates_range_independently_of_damage() {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 graphs with default mode and actor rules"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 graphs with default mode and actor rules"]
 fn prepared_helix_and_particle_blasts_resolve_knockback_from_mode_rules() {
     use crate::{
         body_ruleset::{self, ActorKind},

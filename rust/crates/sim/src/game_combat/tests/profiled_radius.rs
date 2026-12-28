@@ -4,7 +4,6 @@ use crate::{
     collision_cache::{CollisionCache, Mesh, Placement, Shape, Triangle},
     collision_scene::BreakableState,
     game_clock::FIRST_TICK,
-    game_content::MapCatalog,
     pvp_mode::{FIRST_ATTACKING_TEAM, FIRST_DEFENDING_TEAM, MODE_ESCORT, START_IMMEDIATELY},
     room_primitives::MAP_ENTITY_BIT,
     room_script_world::{
@@ -19,11 +18,11 @@ use crate::{
 use serde_json::{Value as Json, json};
 
 #[test]
-#[ignore = "requires a derived 104319 Dorado room and cart sight profile"]
+#[ignore = "tier:t3a-runtime: requires a derived 104319 Dorado room and cart sight profile"]
 fn prepared_escort_cart_tracker_queries_the_room_frame() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps
         .game_map(0x0800_0000_0000_02c3, MODE_ESCORT, "Escort", false, &[6, 6])
         .unwrap();

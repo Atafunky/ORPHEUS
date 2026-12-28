@@ -122,7 +122,7 @@ fn class_mismatch_with_the_export_is_loud() {
 /// transition-plug edges for these groups, which is why the pinned pack
 /// ships them as bare class tags: the packer drops nothing the export has.
 #[test]
-#[ignore = "requires the locally exported .01B graph XML (ORPHEUS_EXPORTED_GRAPH_XML) and the pinned pack"]
+#[ignore = "tier:t3b-casc: requires the locally exported .01B graph XML (ORPHEUS_EXPORTED_GRAPH_XML) and the pinned pack"]
 fn real_hook_export_confirms_the_recorded_state_groups_and_their_edges() {
     use flate2::read::GzDecoder;
     use std::fs::File;

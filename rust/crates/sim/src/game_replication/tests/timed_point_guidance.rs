@@ -3,7 +3,6 @@ use super::{
     *,
 };
 use crate::{
-    game_content::MapCatalog,
     pvp_mode::{MatchPhase, START_IMMEDIATELY, presentation::POINT_GUIDANCE_INSTANCE},
     room_primitives::ActorSample,
     script_wire::Value as ScriptValue,
@@ -65,7 +64,7 @@ fn join(scene: &PreparedScene, team: u8, entity: u32, now: Duration) -> WorldDel
 }
 
 #[test]
-#[ignore = "requires 104319 timed mode and point placement graphs"]
+#[ignore = "tier:t3a-runtime: requires 104319 timed mode and point placement graphs"]
 fn prepared_timed_capture_rooms_run_authored_point_guidance() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/timed-point-guidance-v1.json"
@@ -115,7 +114,7 @@ fn prepared_timed_capture_rooms_run_authored_point_guidance() {
         }
     };
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(&runtime).unwrap();
     let wait = expected["wait_ms"].as_u64().unwrap();
     let before = Duration::from_millis((wait / FRAME_MS) * FRAME_MS);
@@ -225,7 +224,7 @@ fn prepared_timed_capture_rooms_run_authored_point_guidance() {
 }
 
 #[test]
-#[ignore = "requires 104319 timed modes and the native mode announcer graphs"]
+#[ignore = "tier:t3a-runtime: requires 104319 timed modes and the native mode announcer graphs"]
 fn prepared_timed_rooms_run_authored_battle_opening() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/match-audio-v1.json"
@@ -244,7 +243,7 @@ fn prepared_timed_rooms_run_authored_battle_opening() {
         .map(parse)
         .collect();
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(&runtime).unwrap();
     let tick_room = |scene: &mut PreparedScene, now| {
         scene.advance_custom_mode(now, [1, 1]).unwrap();

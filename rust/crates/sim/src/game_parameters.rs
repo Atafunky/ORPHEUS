@@ -533,7 +533,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires authorized 104319 game schemas and hero catalog in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires authorized 104319 game schemas and hero catalog in ORPHEUS_RUNTIME_DIR"]
     fn reliable_21616_messages_match_the_python_reader_and_hero_select_requests() {
         let data = PathBuf::from(
             std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("set ORPHEUS_RUNTIME_DIR"),

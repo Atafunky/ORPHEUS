@@ -209,7 +209,7 @@ fn owner_shield_wire_repeats_current_values_across_loss_and_expiry() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 runtime"]
 fn prepared_adaptive_shield_latches_the_count_used_by_its_health_pool() {
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&root).unwrap();

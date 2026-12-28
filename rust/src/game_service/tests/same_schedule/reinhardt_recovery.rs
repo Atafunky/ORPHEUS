@@ -16,7 +16,7 @@ const EARTHSHATTER_GRAPH: u32 = 190;
 const SHIELD_DEFINITION: u32 = 0x011a;
 
 #[test]
-#[ignore = "requires the local 104319 Practice Range runtime via ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires the local 104319 Practice Range runtime via ORPHEUS_RUNTIME_DIR"]
 fn prepared_reinhardt_shield_and_ability_recovery() {
     let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("prepared runtime"));
     let assets = SceneAssets::load(&root).unwrap();

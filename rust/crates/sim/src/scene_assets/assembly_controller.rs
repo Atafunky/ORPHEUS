@@ -280,11 +280,11 @@ fn check(vm: &Component) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{game_content::MapCatalog, pvp_mode::START_IMMEDIATELY, scene_assets::SceneAssets};
+    use crate::{pvp_mode::START_IMMEDIATELY, scene_assets::SceneAssets};
     use std::{path::PathBuf, time::Duration};
 
     #[test]
-    #[ignore = "requires 104319 objective room assets at ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires 104319 objective room assets at ORPHEUS_RUNTIME_DIR"]
     fn prepared_first_assembly_broadcasts_follow_the_authored_sequence() {
         let contract: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../../fixtures/behavior/custom-assembly-broadcasts-v1.json"
@@ -309,7 +309,7 @@ mod tests {
         )]);
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let assets = SceneAssets::load(&runtime).unwrap();
-        let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+        let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
         for case in input["cases"].as_array().unwrap() {
             let map = catalog
                 .game_map(

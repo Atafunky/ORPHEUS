@@ -537,7 +537,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared lobby template corpus"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared lobby template corpus"]
     fn real_templates_and_localized_login_match_python_wire_hashes() {
         let root = std::env::var_os("ORPHEUS_RUNTIME_DIR")
             .map(std::path::PathBuf::from)

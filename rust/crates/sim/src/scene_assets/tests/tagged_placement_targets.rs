@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::{
-    game_content::{MapCatalog, TaggedPlacementPosition},
+    game_content::TaggedPlacementPosition,
     pvp_mode::START_IMMEDIATELY,
     room_primitives::MAP_ENTITY_BIT,
     room_script_world::{
@@ -103,13 +103,13 @@ fn tagged_placement_tracker_uses_authored_radius_and_room_index() {
 }
 
 #[test]
-#[ignore = "requires a derived 104319 runtime with tagged placement positions"]
+#[ignore = "tier:t3a-runtime: requires a derived 104319 runtime with tagged placement positions"]
 fn prepared_capture_points_publish_only_their_authored_outline_recipients() {
     let fixture = fixture();
     let contract = &fixture["prepared_room"];
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let graph_id = contract["graph"].as_u64().unwrap() as u32;
     let tracker = contract["tracker_state"].as_u64().unwrap() as u16;
     let publisher = contract["publisher_state"].as_u64().unwrap() as u16;

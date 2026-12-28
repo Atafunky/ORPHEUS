@@ -20,6 +20,7 @@ members = [
     "rust/crates/wire",
     "rust/crates/workshop",
     "rust/crates/macro",
+    "rust/xtask",
 ]
 default-members = [
     ".",
@@ -150,6 +151,10 @@ path = "rust/tests/derive_opcaode.rs"
 [[test]]
 name = "conformance"
 path = "rust/tests/conformance.rs"
+
+[[example]]
+name = "conformance_gen"
+path = "rust/tests/conformance_gen.rs"
 
 [[bench]]
 name = "script_actions"

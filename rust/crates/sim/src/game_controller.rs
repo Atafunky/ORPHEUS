@@ -800,7 +800,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires an authorized 104319 runtime in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime in ORPHEUS_RUNTIME_DIR"]
     fn junkenstein_controller_matches_reference_parent_tree() {
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let graphs = GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap();
@@ -827,7 +827,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires an authorized 104319 runtime in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime in ORPHEUS_RUNTIME_DIR"]
     fn practice_and_pvp_controller_frames_match_reference_graphs_and_bytes() {
         let runtime = PathBuf::from(
             std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("set ORPHEUS_RUNTIME_DIR"),

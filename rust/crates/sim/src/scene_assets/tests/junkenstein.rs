@@ -77,16 +77,16 @@ fn junkenstein_participant_queries_use_live_room_bodies_and_reject_unknown_filte
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 Junkenstein collision and graph data"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein collision and graph data"]
 fn junkenstein_prepares_all_card_difficulties_and_challenges() {
-    use crate::game_content::{JUNKENSTEIN_MAP, MapCatalog};
+    use crate::game_content::JUNKENSTEIN_MAP;
     const JUNKENSTEIN_CARDS: &[u32] = &[
         0x3c, 0x3d, 0x4a, 0x3e, 0x43, 0x44, 0x49, 0x45, 0x16b, 0x16c, 0x16d, 0x16e, 0x16f, 0x170,
     ];
 
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     for &index in JUNKENSTEIN_CARDS {
         let card = JunkensteinCard::from_index(index).unwrap();
         let map = maps
@@ -205,7 +205,7 @@ fn junkenstein_prepares_all_card_difficulties_and_challenges() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein runtime"]
 fn normal_cassidy_receives_victory_view_and_result() {
     use crate::game_content::{JUNKENSTEIN_MAP, MapCatalog};
     use crate::{
@@ -343,14 +343,14 @@ fn normal_cassidy_receives_victory_view_and_result() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein runtime"]
 fn configured_normal_validation_changes_gate_capacity_and_scopes_immunity() {
-    use crate::game_content::{JUNKENSTEIN_MAP, MapCatalog};
+    use crate::game_content::JUNKENSTEIN_MAP;
     use crate::pve_encounter::validation::JunkensteinValidation;
 
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let mut assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let prepare = |assets: &SceneAssets, index| {
         let card = JunkensteinCard::from_index(index).unwrap();
         let map = maps
@@ -395,7 +395,7 @@ fn configured_normal_validation_changes_gate_capacity_and_scopes_immunity() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein runtime"]
 fn normal_gate_damage_stages_publish_the_authored_animations() {
     use crate::game_content::{JUNKENSTEIN_MAP, MapCatalog};
     use crate::script_snapshot_wire::View;
@@ -1001,7 +1001,7 @@ pub(super) fn verify_normal_cassidy_damage_and_charge(heroes: &[u64], variants: 
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein collision and graph data"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein collision and graph data"]
 fn normal_cassidy_flashbang_input_produces_authored_gravity_and_range_blast() {
     use crate::{
         game_combat::PosedShot,
@@ -1141,7 +1141,7 @@ fn normal_cassidy_flashbang_input_produces_authored_gravity_and_range_blast() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein collision and graph data"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein collision and graph data"]
 fn normal_cassidy_roll_moves_without_stopping_the_owner_vm() {
     use crate::{
         commands::Command,
@@ -1332,7 +1332,7 @@ fn normal_cassidy_roll_moves_without_stopping_the_owner_vm() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 Junkenstein collision and graph data"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein collision and graph data"]
 fn normal_cassidy_charges_locks_and_fires_the_authored_deadeye() {
     use crate::{
         commands::Command,
@@ -1718,13 +1718,13 @@ fn normal_cassidy_charges_locks_and_fires_the_authored_deadeye() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 Junkenstein collision and graph data"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein collision and graph data"]
 fn junkenstein_notification_updates_follow_authored_messages() {
-    use crate::game_content::{JUNKENSTEIN_MAP, MapCatalog};
+    use crate::game_content::JUNKENSTEIN_MAP;
 
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = maps
         .game_map(
@@ -1796,17 +1796,14 @@ fn junkenstein_notification_updates_follow_authored_messages() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 Junkenstein collision and graph data"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein collision and graph data"]
 fn junkenstein_room_clock_starts_countdown_once_after_cassidy_selection() {
-    use crate::{
-        game_content::{JUNKENSTEIN_MAP, MapCatalog},
-        script_init::StateKind,
-    };
+    use crate::{game_content::JUNKENSTEIN_MAP, script_init::StateKind};
     use sha2::Digest;
 
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = maps
         .game_map(
@@ -2273,14 +2270,14 @@ fn junkenstein_room_clock_starts_countdown_once_after_cassidy_selection() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein runtime"]
 fn junkenstein_allows_selecting_multiple_heroes_beyond_cassidy() {
-    use crate::game_content::{JUNKENSTEIN_MAP, MapCatalog};
+    use crate::game_content::JUNKENSTEIN_MAP;
     let runtime = std::path::PathBuf::from(
         std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("ORPHEUS_RUNTIME_DIR"),
     );
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = maps
         .game_map(

@@ -53,10 +53,10 @@ fn lease_windows_follow_body_slots_and_reserve_one_entity_per_frame() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 statescript catalog"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 statescript catalog"]
 fn authored_soldier_leases_match_python_and_exclude_the_rifle() {
-    let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
+    let _root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let body = &graphs.bodies()[&0x0400_0000_0000_03cf];
     let mut component = Component::start(
         Arc::clone(&graphs),

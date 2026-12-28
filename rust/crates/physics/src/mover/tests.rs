@@ -404,7 +404,7 @@ fn owner_move_supported_arrival_only_retires_forward_drive() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range movement cache"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range movement cache"]
 fn practice_range_owner_move_replays_last_promoted_arrival() {
     let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let cache = read_movement_cache(File::open(root.join("collision/0688.col")).unwrap()).unwrap();

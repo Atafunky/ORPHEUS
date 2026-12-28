@@ -20,7 +20,7 @@ fn step_room(scene: &mut PreparedScene, frame: u32, now: Duration) {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 timed objectives and tagged spawn placements"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 timed objectives and tagged spawn placements"]
 fn prepared_timed_player_deaths_respawn_at_the_mode_selected_placement() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/timed-respawn-candidates-v1.json"
@@ -241,7 +241,7 @@ fn spawn_attacker(scene: &mut PreparedScene, feet: [f64; 3]) {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 timed objectives and tagged spawn placements"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 timed objectives and tagged spawn placements"]
 fn prepared_timed_spawn_candidates_follow_the_selected_objective_and_reliable_delivery() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/timed-respawn-candidates-v1.json"

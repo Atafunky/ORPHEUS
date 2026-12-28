@@ -453,7 +453,7 @@ mod mover_wire_tests {
     };
 
     #[test]
-    #[ignore = "requires a prepared 104319 Practice Range movement cache"]
+    #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range movement cache"]
     fn practice_range_player_movement_records_match_python() {
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let cache =

@@ -593,7 +593,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a prepared 104319 Practice Range pack"]
+    #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
     fn prepared_practice_geometry_samples_the_highest_patrol_waypoint() {
         let assets = crate::scene_assets::SceneAssets::load(
             std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap(),

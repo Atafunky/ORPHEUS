@@ -2,7 +2,7 @@ use super::*;
 use crate::{game_clock::TICK_PERIOD, vitals::Death};
 
 #[test]
-#[ignore = "requires prepared 104319 Control submaps and player bodies"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 Control submaps and player bodies"]
 fn prepared_deaths_use_the_rotated_team_selector() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),

@@ -186,7 +186,7 @@ fn lua_fault_in_one_room_leaves_sibling_room_and_patrol_alive() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 #[cfg(feature = "lua-debug")]
 fn prepared_rooms_keep_patrol_script_state_local() {
     use crate::{
@@ -245,7 +245,7 @@ fn prepared_rooms_keep_patrol_script_state_local() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 game schemas"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 game schemas"]
 fn worker_serves_loading_using_the_retail_schemas() {
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let schemas = Schemas::load(root.join("data/game_schemas_174.json")).unwrap();
@@ -290,7 +290,7 @@ fn canceled_seat_is_rejected_before_tick_and_released() {
 /// the exact encoded size is pinned so the search cannot drift to a smaller
 /// ceiling unnoticed. Synthetic names; the pack supplies only schemas and map.
 #[test]
-#[ignore = "requires an authorized base 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized base 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn roster_budget_contract_projects_localized_names_once() {
     use crate::game_instance::{Instance, Member, SeatedBot};
     use orpheus_sim::jam_codec::Schemas;
@@ -368,7 +368,7 @@ fn roster_budget_contract_projects_localized_names_once() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range scene"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene"]
 fn busy_peers_resume_in_round_robin_order_after_the_global_input_budget() {
     use crate::{commands::Command, scene_assets::SceneAssets};
 
@@ -463,55 +463,55 @@ fn busy_peers_resume_in_round_robin_order_after_the_global_input_budget() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range scene"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene"]
 fn prepared_world_waits_for_ownership_and_retries_baselines_before_scripts() {
     exercise_prepared_world(PreparedFixture::Stock);
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range scene without bot VM graphs"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene without bot VM graphs"]
 fn prepared_worker_retries_a_concrete_owner_vm_on_encrypted_loopback() {
     exercise_prepared_world(PreparedFixture::Owner);
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range scene without bot VM graphs"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene without bot VM graphs"]
 fn prepared_worker_delivers_a_volley_hit_and_replaces_the_bot_over_encrypted_udp() {
     exercise_prepared_world(PreparedFixture::Combat);
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range scene without bot VM graphs"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene without bot VM graphs"]
 fn prepared_worker_delivers_helix_flight_damage_and_predicted_release_over_encrypted_udp() {
     exercise_prepared_world(PreparedFixture::Projectile);
 }
 
 #[test]
-#[ignore = "requires a tagged 104319 Practice Range scene without bot VM graphs"]
+#[ignore = "tier:t3a-runtime: requires a tagged 104319 Practice Range scene without bot VM graphs"]
 fn prepared_worker_retries_the_stock_soldier_vm_on_encrypted_loopback() {
     exercise_prepared_world(PreparedFixture::StockOwner);
 }
 
 #[test]
-#[ignore = "requires a tagged 104319 Practice Range scene with stock bot VM graphs"]
+#[ignore = "tier:t3a-runtime: requires a tagged 104319 Practice Range scene with stock bot VM graphs"]
 fn prepared_worker_delivers_a_stock_nameplate_and_nonlethal_hit_over_encrypted_udp() {
     exercise_prepared_world(PreparedFixture::StockNameplate { hit_effect: false });
 }
 
 #[test]
-#[ignore = "requires a tagged 104319 Practice Range scene with stock bot definitions"]
+#[ignore = "tier:t3a-runtime: requires a tagged 104319 Practice Range scene with stock bot definitions"]
 fn prepared_worker_keeps_owner_vm_active_after_hitting_stationary_bot() {
     exercise_prepared_world(PreparedFixture::StockNameplate { hit_effect: true });
 }
 
 #[test]
-#[ignore = "requires a tagged 104319 Practice Range scene"]
+#[ignore = "tier:t3a-runtime: requires a tagged 104319 Practice Range scene"]
 fn prepared_worker_delivers_stock_helix_over_encrypted_udp() {
     exercise_prepared_world(PreparedFixture::StockProjectile);
 }
 
 #[test]
-#[ignore = "requires a tagged 104319 Practice Range scene with authored mode rules"]
+#[ignore = "tier:t3a-runtime: requires a tagged 104319 Practice Range scene with authored mode rules"]
 fn prepared_worker_applies_stock_projectile_self_damage_and_launch() {
     exercise_prepared_world(PreparedFixture::StockSelfProjectile(
         world_harness::GroundShot {
@@ -523,7 +523,7 @@ fn prepared_worker_applies_stock_projectile_self_damage_and_launch() {
 }
 
 #[test]
-#[ignore = "requires a tagged 104319 Practice Range scene with authored mode rules"]
+#[ignore = "tier:t3a-runtime: requires a tagged 104319 Practice Range scene with authored mode rules"]
 fn prepared_worker_applies_stock_particle_splash_damage_and_launch() {
     exercise_prepared_world(PreparedFixture::StockSelfProjectile(
         world_harness::GroundShot {
@@ -535,13 +535,13 @@ fn prepared_worker_applies_stock_particle_splash_damage_and_launch() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range scene with compatible owner graph metadata"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene with compatible owner graph metadata"]
 fn prepared_worker_delivers_stock_biotic_canister_and_field() {
     exercise_prepared_world(PreparedFixture::StockBiotic);
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Junkenstein map, collision and graph data"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein map, collision and graph data"]
 fn junkenstein_worker_delivers_castle_gate_and_mode_frame() {
     use crate::game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog};
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
@@ -1802,7 +1802,7 @@ fn paused_room_keeps_keepalive_disconnect_and_packet_budget_sane_without_busy_sp
 }
 
 #[test]
-#[ignore = "requires an authorized base 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires an authorized base 104319 Practice Range runtime"]
 #[cfg(feature = "lua-debug")]
 fn prepared_practice_rooms_hot_reload_and_roll_back_without_interrupting_patrol() {
     use crate::{

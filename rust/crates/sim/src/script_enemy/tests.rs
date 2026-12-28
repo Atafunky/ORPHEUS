@@ -1529,11 +1529,11 @@ fn shared_flashbang_effect_dispatch_contract() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Boss intro and controller graphs"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Boss intro and controller graphs"]
 fn authored_boss_intro_end_releases_the_paired_controller_facing() {
     use crate::{game_content::JUNKENSTEIN_REVENGE, script_init::Root};
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let hero = 0x02e0_0000_0000_0002;
     let binding = EnemyBinding {
         mode_voice_set: None,
@@ -1682,7 +1682,7 @@ fn authored_boss_intro_end_releases_the_paired_controller_facing() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Flashbang effect graphs"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Flashbang effect graphs"]
 fn authored_flashbang_wrapper_sets_the_loaded_hit_effect_schema() {
     use crate::{game_heroes::HeroCatalog, npc_catalog::encounter_definition};
     use crate::{
@@ -1690,7 +1690,7 @@ fn authored_flashbang_wrapper_sets_the_loaded_hit_effect_schema() {
         script_snapshot_wire::{SnapshotEncoder, View},
     };
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let heroes = HeroCatalog::load(root.join("data/game_heroes_174.json")).unwrap();
     let codecs = CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap();
     let encoder = SnapshotEncoder::new(&graphs, &codecs);
@@ -1920,11 +1920,11 @@ fn authored_flashbang_wrapper_sets_the_loaded_hit_effect_schema() {
 }
 
 #[test]
-#[ignore = "requires the external 104319 Boss body/controller graphs"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Boss body/controller graphs"]
 fn prepared_boss_pools_register_without_profile_duplication() {
     use crate::{game_heroes::HeroCatalog, npc_catalog::encounter_definition};
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let heroes = HeroCatalog::load(root.join("data/game_heroes_174.json")).unwrap();
     for index in [2, 4, 0x16, 0x40, 0x65] {
         let hero = 0x02e0_0000_0000_0000 | index;

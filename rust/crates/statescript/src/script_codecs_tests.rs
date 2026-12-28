@@ -320,7 +320,7 @@ fn samples() -> BTreeMap<String, Vec<StatePayload>> {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 state codec table"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 state codec table"]
 fn actual_payloads_match_python_in_owner_and_both_observer_modes() {
     use sha2::{Digest, Sha256};
     use std::path::PathBuf;

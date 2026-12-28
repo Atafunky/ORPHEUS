@@ -125,13 +125,13 @@ fn a_lost_initial_owner_delta_holds_only_newer_pools_for_its_body() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Practice Range"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Practice Range"]
 fn prepared_shield_cast_waits_for_the_frozen_owner_baseline_before_sending_new_pools() {
     use crate::game_instance::TeamMemberCounts;
     use crate::script_init::{HUD_HEALTH, HUD_MAX_HEALTH};
     use crate::script_wire::Value as ScriptValue;
 
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene
         .heroes()

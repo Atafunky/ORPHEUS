@@ -735,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 handoff schema"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 handoff schema"]
     fn encoded_lobby_ticket_authenticates_a_loopback_udp_peer() {
         use crate::match_handoff::{HANDOFF, HANDOFF_MESSAGE};
 

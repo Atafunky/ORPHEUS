@@ -4,7 +4,6 @@ use std::{path::PathBuf, sync::Arc};
 use super::*;
 use crate::{
     script_expr::equal,
-    script_graph::GraphStore,
     script_init::{MAX_INIT_WORK, Root, Site, World},
     script_wire::Variables,
     world::GAME_MODE_ENTITY,
@@ -56,14 +55,14 @@ impl WorldEntities for Samples {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 mode graphs"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 mode graphs"]
 fn indexed_rotation_follows_authored_watch_and_publisher() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../../fixtures/behavior/control-indexed-rotation-v1.json"
     ))
     .unwrap();
-    let dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(dir.join("data/game_graphs_174.json.gz")).unwrap());
+    let _dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let mode = 0x0230_0000_0000_0017;
     let graph = graphs
         .graph(graphs.mode_scripts(mode).unwrap().graph.unwrap())

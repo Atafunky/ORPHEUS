@@ -5,7 +5,7 @@ use super::{
 use crate::{game_content::MapCatalog, game_heroes::SOLDIER, pvp_mode, scene_assets::SceneAssets};
 
 #[test]
-#[ignore = "requires the prepared 104319 Paris placement and voice assets"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Paris placement and voice assets"]
 fn prepared_paris_placed_voice_uses_room_motion_and_reliable_delivery() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let contract: serde_json::Value = serde_json::from_str(include_str!(

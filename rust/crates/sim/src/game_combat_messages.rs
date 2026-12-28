@@ -456,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 game schemas"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 game schemas"]
     fn combat_notice_messages_match_python() {
         const KILLER: u32 = 0xa000_0101;
         const TARGET: u32 = 0xa004_0010;
@@ -515,7 +515,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 game schemas"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 game schemas"]
     fn elimination_frame_resumes_at_exact_bit() {
         use crate::{
             bits::BitReader,
@@ -557,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 game schemas"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 game schemas"]
     fn boss_intro_voice_notices_match_python() {
         let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let schemas = Schemas::load(root.join("data/game_schemas_174.json")).unwrap();

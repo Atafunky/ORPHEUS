@@ -2737,12 +2737,12 @@ fn gate_voice_anchor_waits_for_the_placeable_acknowledgment() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 Junkenstein runtime"]
 fn junkenstein_notifications_and_countdown_share_reliable_delivery() {
-    use crate::game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog};
+    use crate::game_content::{JUNKENSTEIN_MAP, JunkensteinCard};
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&root).unwrap();
-    let maps = MapCatalog::load(root.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = maps
         .game_map(
@@ -2994,9 +2994,9 @@ fn pending_queue_closes_after_the_prefix_at_a_boundary_or_capacity() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack without bot VM graphs"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack without bot VM graphs"]
 fn queued_player_requests_ignore_invalid_input_but_propagate_replacement_failure() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     // Script support is independently optional in this developer preview.
     scene.owner_body_factory = None;
@@ -3078,7 +3078,7 @@ fn queued_player_requests_ignore_invalid_input_but_propagate_replacement_failure
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack without bot VM graphs"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack without bot VM graphs"]
 fn native_world_resumes_a_gap_before_switching_the_body_and_acknowledging_input() {
     use crate::game_instance::TeamMemberCounts;
 
@@ -3244,7 +3244,7 @@ fn native_world_resumes_a_gap_before_switching_the_body_and_acknowledging_input(
 }
 
 #[test]
-#[ignore = "requires a prepared, tagged 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires a prepared, tagged 104319 Practice Range runtime"]
 fn prepared_practice_catalog_exercises_transactional_owner_admission() {
     use crate::{game_combat::PlayerBodyEvent, game_instance::TeamMemberCounts};
 
@@ -5292,7 +5292,7 @@ fn owner_correction_respects_create_budget_and_failed_transport() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack without bot VM graphs"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack without bot VM graphs"]
 fn prepared_worker_resumes_unposed_vm_frames_before_advancing_physics() {
     let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
     let assets = SceneAssets::load(runtime).unwrap();

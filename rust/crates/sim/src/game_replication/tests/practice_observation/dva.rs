@@ -25,7 +25,7 @@ fn has_pilot_camera_lock(body: &PlayerBodyState) -> bool {
 }
 
 #[test]
-#[ignore = "requires local 104319 runtime"]
+#[ignore = "tier:t3a-runtime: requires local 104319 runtime"]
 fn prepared_dva_spawns_into_meka_without_black_screen_in_practice_and_junkenstein() {
     let runtime_dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime_dir).unwrap();

@@ -15,7 +15,7 @@ fn game_dir() -> PathBuf {
 }
 
 #[test]
-#[ignore = "requires local 104319 Overwatch install in ORPHEUS_GAME_DIR"]
+#[ignore = "tier:t3b-casc: requires local 104319 Overwatch install in ORPHEUS_GAME_DIR"]
 fn every_graph_and_definition_is_stored_reads_and_matches_its_key() {
     let game = Game::open_any_locale(&game_dir()).unwrap();
     assert_eq!(

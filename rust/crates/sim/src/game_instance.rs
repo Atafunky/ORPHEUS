@@ -463,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 game schemas"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 game schemas"]
     fn map_load_and_roster_updates_match_python_for_teams_and_free_for_all() {
         use crate::{game_messages::encode, jam_codec::Schemas};
         use sha2::{Digest, Sha256};

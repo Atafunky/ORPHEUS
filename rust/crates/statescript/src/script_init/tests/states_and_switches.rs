@@ -94,7 +94,7 @@ fn state_switch_uses_explicit_operands_when_the_indexed_flag_is_set() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Control mode graph"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Control mode graph"]
 fn authored_control_fixed_stage_selects_identifier_and_publishes_stack() {
     const STAGE_RULE: u32 = 9545;
     const SELECTED_STAGE: u32 = 10146;
@@ -427,7 +427,7 @@ fn recent_input_handles_shrinking_empty_and_zero_lifetime_candidates() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime with the respawn selector graph"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime with the respawn selector graph"]
 fn authored_spawn_selector_replies_to_each_controller_with_a_placement() {
     #[derive(serde::Deserialize)]
     struct Team {

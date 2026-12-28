@@ -166,7 +166,7 @@ fn fixed_random_requires_authored_operands_and_a_host_result() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Control mode graph"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Control mode graph"]
 fn authored_control_rotation_consumes_fixed_random_queries_across_rounds() {
     const ROUND: u32 = 7901;
     const STAGE: u32 = 10146;

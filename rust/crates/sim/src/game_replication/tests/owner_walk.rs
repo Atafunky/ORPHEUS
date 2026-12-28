@@ -507,7 +507,7 @@ fn owner_static_trace_releases_on_scope_exit_and_recasts() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_shipped_default_spawns_without_the_support_class_rejection() {
     // Live-shape regression: the shipped factory default (no policy opt-in
     // anywhere) must take her full kit ? including the support graph 0x001B
@@ -562,7 +562,7 @@ fn full_kit_shipped_default_spawns_without_the_support_class_rejection() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_under_the_normal_policy_runs_the_pull_to_the_terminal_and_latches_the_press() {
     // The unspliced prepared kit under the reference production policy,
     // walked on the authored clock (one commanded frame per step, like the
@@ -686,7 +686,7 @@ fn full_kit_under_the_normal_policy_runs_the_pull_to_the_terminal_and_latches_th
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_under_the_normal_policy_records_the_out_of_range_miss() {
     // The same kit walk with the panel beyond the authored 20 m trace
     // length: the hit flag stays false, no movement activation ever
@@ -741,7 +741,7 @@ fn full_kit_under_the_normal_policy_records_the_out_of_range_miss() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_ground_jump_and_a_fresh_press_pin_the_relaunch_gates() {
     use crate::script_snapshot_wire::View;
 
@@ -822,7 +822,7 @@ fn full_kit_ground_jump_and_a_fresh_press_pin_the_relaunch_gates() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_authored_relaunch_edges_pin_the_ability_start_path() {
     // Data-level truth of the relaunch path on the unspliced prepared pack:
     // the state-group boxes carry no plug API at all (editor grouping plus
@@ -898,7 +898,7 @@ fn full_kit_authored_relaunch_edges_pin_the_ability_start_path() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn owner_hook_runs_the_prepared_widowmaker_graph() {
     // Production chain over prepared data: the real Widowmaker body graphs and
     // the real codec table. The trace ray category needs no bundle table: the
@@ -1334,7 +1334,7 @@ fn drive_full_kit(
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_diagnostics_gate_the_hook_under_the_strict_policy() {
     // Strict policy (the reference strict component): the initialization
     // report is relevant, so the very first commanded step stops the body
@@ -1379,7 +1379,7 @@ fn full_kit_diagnostics_gate_the_hook_under_the_strict_policy() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_under_the_normal_policy_reaches_the_authored_hook_chain() {
     // The reference normal policy (runtime.py: non-strict natives answer
     // typed null, unmodeled classes take the plain base lifecycle): the
@@ -1802,7 +1802,7 @@ impl HookLane {
 const HOOK_PRESS: u32 = 0x040 | 0x008;
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_hook_far_hit_runs_the_trace_to_the_terminal() {
     // A wall at 4 m sits inside the authored [2.5, 20] gate: the hit flag
     // is true, the hit branch begins the movement, the production mover
@@ -1841,7 +1841,7 @@ fn prepared_hook_far_hit_runs_the_trace_to_the_terminal() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_hook_near_hit_trips_the_authored_physics_explosion() {
     // A wall at 1.5 m is closer than the graph's own 2.0 m watcher: the
     // gate Wait's end plug begins the movement and the BooleanSwitch (pos
@@ -1879,7 +1879,7 @@ fn prepared_hook_near_hit_trips_the_authored_physics_explosion() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_hook_hit_beyond_the_authored_range_is_a_miss() {
     // A wall at 30 m is beyond the authored 20 m trace length: the ray
     // never reaches it, the hit flag stays false, and the miss branch
@@ -1905,7 +1905,7 @@ fn prepared_hook_hit_beyond_the_authored_range_is_a_miss() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_falling_hook_then_resolved_miss_has_no_second_drive() {
     let mut lane = HookLane::flavors_from(false, rim_cache(&[]), 1.0, [0.0, 4.0, 0.0]);
     let pose = |lane: &HookLane| {
@@ -1955,7 +1955,7 @@ fn full_kit_falling_hook_then_resolved_miss_has_no_second_drive() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_hook_terminal_arms_the_listener_for_the_next_pull() {
     // The listener button (raw slot 3) is a member of the MoveTo's own
     // subgraph (m_subgraphPlug.m_FF3DAF1E lists it), so the authored design
@@ -2525,7 +2525,7 @@ fn direct_target(pitch: i32, plane_z: f64, eye_y: f64) -> [f64; 3] {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_direct_lip_routes_the_movement_to_the_validated_edge() {
     // Exported destination selector, byte-decoded: I1221 ? I1220 : I431.
     // The wall branch reads m_5ED803CF, so a promoted rope must publish its
@@ -2597,7 +2597,7 @@ fn full_kit_direct_lip_routes_the_movement_to_the_validated_edge() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack ORPHEUS_RUNTIME_DIR"]
 fn full_kit_aim_just_above_the_lip_attaches_to_the_same_edge() {
     let mut lane = HookLane::full_kit_rim();
     let pitch = -3400;
@@ -2643,7 +2643,7 @@ fn full_kit_aim_just_above_the_lip_attaches_to_the_same_edge() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack ORPHEUS_RUNTIME_DIR"]
 fn full_kit_pulls_a_mid_wall_hit_to_the_raw_anchor_without_a_lift() {
     let mut lane = HookLane::full_kit_rim();
     let want = direct_target(MID_WALL_AIM_PITCH, 14.0, 1.55);
@@ -2693,7 +2693,7 @@ fn full_kit_pulls_a_mid_wall_hit_to_the_raw_anchor_without_a_lift() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_keeps_the_direct_pull_behind_an_unrelated_occluder() {
     // The reference fin case: an unrelated slab stands on the eye-to-anchor
     // line below the lip. The sight test rejects the candidate ? proximity
@@ -2742,7 +2742,7 @@ fn rim_cache_answers_the_lip_aim_where_the_fixture_pins_it() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_direct_floor_hit_keeps_the_raw_attachment() {
     let mut lane = HookLane::full_kit_rim();
     // Downward aim: the floor is hit before the rim and beyond the
@@ -2767,7 +2767,7 @@ fn full_kit_direct_floor_hit_keeps_the_raw_attachment() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_translated_oblique_hit_publishes_static_attach() {
     use crate::script_snapshot_wire::View;
     use crate::{collision_cache::read_movement_cache, collision_scene::CollisionScene};
@@ -2882,7 +2882,7 @@ fn along_segment(origin: [f64; 3], anchor: [f64; 3], tip: [f64; 3]) -> f64 {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_promoted_flight_tip_interpolates_to_the_lip() {
     // The presentation rope tip must run from the launch origin toward the
     // same validated edge the pull will terminate on, not along the raw ray
@@ -2928,7 +2928,7 @@ fn full_kit_promoted_flight_tip_interpolates_to_the_lip() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn full_kit_unpromoted_flight_tip_stays_on_the_raw_ray() {
     // A mid-wall direct hit and an out-of-range miss keep the historical
     // ray trajectory: the tip's distance to the raw ray line stays at zero
@@ -3514,7 +3514,7 @@ impl MineLane {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_press_launches_the_authored_contract() {
     let mut lane = MineLane::full_kit(2.0);
     // The throw re-arms the recharge (the authored 15 s starts on the throw),
@@ -3742,7 +3742,7 @@ fn assert_deployed_mine_payload(updates: &[EntityUpdate], surface: &str) {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack carrying the deployed-definition entity record at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack carrying the deployed-definition entity record at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_deploy_projects_frozen_idle_baseline_and_arrow_message() {
     use crate::script_init::Snapshot;
     use crate::script_wire::Value;
@@ -3937,7 +3937,7 @@ fn prepared_venom_mine_deploy_projects_frozen_idle_baseline_and_arrow_message() 
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_floor_create_keeps_identity() {
     let mut lane = MineLane::open_room();
     let mut cache = panel_cache(0.0);
@@ -3975,7 +3975,7 @@ fn prepared_venom_mine_floor_create_keeps_identity() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_deploys_past_the_bot_and_detonates_through_the_production_tick() {
     let mut lane = MineLane::full_kit(2.0);
     let thrown_definition = 0x0400_0000_0000_00AF;
@@ -4104,7 +4104,7 @@ fn prepared_venom_mine_deploys_past_the_bot_and_detonates_through_the_production
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_expires_with_a_silent_flight() {
     let mut lane = MineLane::open_room();
     let mut frames = 0;
@@ -4131,14 +4131,14 @@ fn prepared_venom_mine_expires_with_a_silent_flight() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_tracks_a_second_player_body_entering_its_radius() {
     let (bytes, _) = prepared_bundle(false);
-    let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let _root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let hero = prepared_widowmaker_hero();
     let factory = PlayerBodyFactory::from_body(
         Arc::new(GraphStore::from_json(&bytes).unwrap()),
-        Arc::new(CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap()),
+        crate::test_support::runtime::shared_runtime_104319().codecs(),
         0,
         &hero,
         None,
@@ -4258,7 +4258,7 @@ fn prepared_venom_mine_tracks_a_second_player_body_entering_its_radius() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_without_target_geometry_is_not_hit_by_hitscan() {
     use crate::game_combat::{PosedHitscan, ShotContext};
     use crate::game_hitscan::{DamageTags, HitDefinition};
@@ -4446,7 +4446,7 @@ fn authored_terminal_reference(
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
 fn prepared_venom_mine_hostile_hitscan_destroys_it_without_poison_and_replaces_silently() {
     use crate::game_combat::{PosedHitscan, ShotContext};
     use crate::game_hitscan::{DamageTags, HitDefinition};
@@ -4813,7 +4813,7 @@ fn prepared_venom_mine_hostile_hitscan_destroys_it_without_poison_and_replaces_s
 /// proves the wall line-of-sight gate. The detonation itself records the
 /// authored `2016` triggered end.
 #[test]
-#[ignore = "requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
 fn prepared_venom_mine_explosion_settles_poison_only_inside_the_authored_radius() {
     let wall_z = 2.0;
     let contract = PREPARED_MINE;
@@ -5065,7 +5065,7 @@ fn splash_cache(wall_z: f64) -> crate::collision_cache::CollisionCache {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_dies_only_to_hostile_splash_on_the_terrain() {
     use crate::game_combat::{AdmittedFlight, ShotContext};
     use crate::game_projectiles::ProjectileToken;
@@ -5504,7 +5504,7 @@ fn prepared_venom_mine_dies_only_to_hostile_splash_on_the_terrain() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_live_replacement_is_silent_on_the_owner_stream() {
     // A far bot: the first plate must arm and live quietly until the second
     // deploy retires it (the full-kit lane's bot at the origin detonates it).
@@ -5634,7 +5634,7 @@ fn prepared_venom_mine_live_replacement_is_silent_on_the_owner_stream() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_sustains_the_schedule_through_cooldown_and_replacement() {
     // Wall at z = 2, bot at z = 5: outside the 3 m trigger scan, so the
     // first mine stays deployed and the lane observes replacement instead
@@ -5759,7 +5759,7 @@ fn prepared_venom_mine_sustains_the_schedule_through_cooldown_and_replacement() 
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_poison_kill_keeps_the_room_and_owner_running() {
     // 74 HP bot inside the scan: the 75-point window kills it mid-drain.
     // The room keeps scheduling through bot death and respawn (production
@@ -5809,7 +5809,7 @@ fn prepared_venom_mine_poison_kill_keeps_the_room_and_owner_running() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_venom_mine_kill_survives_ruleset_mounted_bots_when_pack_enriched() {
     // The exact live incident in one lane: practice-range stock bots that
     // mount the merged compatibility graph (0x0BA8) need the pack's
@@ -5926,7 +5926,7 @@ impl HookLane {
 /// travel; the no-jump control must stop at the wall without preserved motion.
 /// The gap-exit and held-button negative controls are the lanes below.
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_hook_airborne_jump_cancel_preserves_momentum_once() {
     const JUMP: u32 = 0x040;
     const FIRE: u32 = 0x008;
@@ -5996,7 +5996,7 @@ fn prepared_hook_airborne_jump_cancel_preserves_momentum_once() {
 /// parked projection (phase 23 presence), and the `Destroy` released inside
 /// the display window after the ack.
 #[test]
-#[ignore = "requires ORPHEUS_RUNTIME_DIR pointing at the extracted 104319 pack"]
+#[ignore = "tier:t3a-runtime: requires ORPHEUS_RUNTIME_DIR pointing at the extracted 104319 pack"]
 fn prepared_venom_mine_terminal_delivers_without_loss_or_double_action() {
     use crate::world::Operation;
 
@@ -6232,7 +6232,7 @@ fn prepared_venom_mine_terminal_delivers_without_loss_or_double_action() {
 /// helper cleans up within its bounded window, the observer stream carries
 /// no helper record, and a replacement spawns none.
 #[test]
-#[ignore = "requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
 fn prepared_venom_mine_notice_host_takes_the_passive_state_from_the_actor() {
     use crate::world::{ComponentValue, Operation};
     let mut lane = MineLane::armed_room(2.0, 5.0, 100.0);
@@ -6444,7 +6444,7 @@ fn prepared_venom_mine_notice_host_takes_the_passive_state_from_the_actor() {
 /// passive state still moves to a helper, the model retires on the ack,
 /// and the owner terminal delta still precedes the `Destroy`.
 #[test]
-#[ignore = "requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
 fn prepared_venom_mine_notice_host_also_takes_the_triggered_outcome() {
     use crate::world::Operation;
     let mut lane = MineLane::full_kit(2.0);
@@ -6558,7 +6558,7 @@ fn prepared_venom_mine_notice_host_also_takes_the_triggered_outcome() {
 /// stream in ONE delivery pass (no display withholding for viewers whose
 /// stream did not carry the presentation).
 #[test]
-#[ignore = "requires ORPHEUS_RUNTIME_DIR pointing at the extracted 104319 pack"]
+#[ignore = "tier:t3a-runtime: requires ORPHEUS_RUNTIME_DIR pointing at the extracted 104319 pack"]
 fn prepared_venom_mine_observer_gets_terminal_and_destroy_in_one_pass() {
     use crate::world::Operation;
 
@@ -6651,7 +6651,7 @@ fn prepared_venom_mine_observer_gets_terminal_and_destroy_in_one_pass() {
 /// component-less create, and a replacement deployment re-issues a fresh
 /// live link after the old actor is destroyed.
 #[test]
-#[ignore = "requires ORPHEUS_RUNTIME_DIR pointing at the extracted 104319 pack"]
+#[ignore = "tier:t3a-runtime: requires ORPHEUS_RUNTIME_DIR pointing at the extracted 104319 pack"]
 fn prepared_venom_mine_owner_view_receives_the_live_controller_link() {
     use crate::world::{ComponentValue, Operation};
 
@@ -6788,7 +6788,7 @@ fn prepared_venom_mine_owner_view_receives_the_live_controller_link() {
 /// The occluded bot (2.5 m away, behind the wall) proves the trigger scan
 /// keeps the actor armed but un-triggered.
 #[test]
-#[ignore = "requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
 fn prepared_venom_mine_splash_uses_the_authored_mesh_and_notifies_before_destroy() {
     use crate::vitals::Death;
     use crate::world::Operation;
@@ -7187,7 +7187,7 @@ fn is_deployed(wire: u32) -> bool {
 /// Before the event, the owner's baseline framing is the untouched shared
 /// snapshot ? the end state is delivered at the event, never at spawn.
 #[test]
-#[ignore = "requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 pack (ORPHEUS_RUNTIME_DIR)"]
 fn prepared_venom_mine_real_trigger_notifies_before_the_actor_retires() {
     use crate::world::Operation;
 

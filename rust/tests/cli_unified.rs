@@ -208,7 +208,7 @@ fn test_affected_maps_changed_paths_through_workspace_dag() {
 }
 
 #[test]
-#[ignore = "requires retail 104319 ORPHEUS_RUNTIME_DIR with data/game_graphs_174.json.gz"]
+#[ignore = "tier:t3a-runtime: requires retail 104319 ORPHEUS_RUNTIME_DIR with data/game_graphs_174.json.gz"]
 fn script_query_inspects_live_104319_graphs_and_heroes() {
     let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR")
         .expect("set ORPHEUS_RUNTIME_DIR to a derived 104319 runtime pack");

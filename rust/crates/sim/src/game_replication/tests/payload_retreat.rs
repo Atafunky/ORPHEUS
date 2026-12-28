@@ -8,7 +8,7 @@ use crate::{
 };
 
 #[test]
-#[ignore = "requires 104319 Escort rail, placement scripts and player bodies"]
+#[ignore = "tier:t3a-runtime: requires 104319 Escort rail, placement scripts and player bodies"]
 fn prepared_payload_retreat_notifies_both_teams_at_the_authored_deadline() {
     use crate::{game_instance::RETAIL_QUANTA, script_player::OwnerBodySpawn};
 
@@ -182,7 +182,7 @@ fn prepared_payload_retreat_notifies_both_teams_at_the_authored_deadline() {
 }
 
 #[test]
-#[ignore = "requires 104319 Escort rail and placement scripts"]
+#[ignore = "tier:t3a-runtime: requires 104319 Escort rail and placement scripts"]
 fn prepared_payload_integrates_authored_unattended_rail() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/payload-unattended-rail-v1.json"

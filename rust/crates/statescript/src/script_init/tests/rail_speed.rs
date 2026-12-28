@@ -259,7 +259,7 @@ fn rail_state_updates_its_signed_command_and_withdraws_on_parent_exit() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn authored_cart_push_switch_drives_and_releases_the_rail_command() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
@@ -516,7 +516,7 @@ fn rail_arrival_writes_outputs_before_the_arrival_and_completion_branches() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn authored_cart_arrival_reaches_the_waypoint_and_finishes_the_player_drive() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());

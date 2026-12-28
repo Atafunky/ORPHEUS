@@ -334,7 +334,7 @@ fn room_publication_reenters_flagged_subscriptions_only_when_sender_changes() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn authored_route_door_receives_directed_publication_and_restores_defaults() {
     use crate::script_expr::{Scope, Variable};
 
@@ -705,7 +705,7 @@ fn check_subscription_contract(fixture: &str) {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn authored_cart_activation_filters_the_section_and_withdraws_its_stack() {
     use crate::script_expr::Scope;
 

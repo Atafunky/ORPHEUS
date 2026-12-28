@@ -257,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires 104319 arena placements and original graphs"]
+    #[ignore = "tier:t3a-runtime: requires 104319 arena placements and original graphs"]
     fn prepared_mode_broadcast_reaches_each_placed_receiver_once() {
         let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let assets = SceneAssets::load(&dir).unwrap();

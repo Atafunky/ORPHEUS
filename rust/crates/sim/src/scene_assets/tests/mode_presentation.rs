@@ -25,7 +25,7 @@ fn authored_mode_variables_preserve_values_and_select_the_requested_mode() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_practice_mode_frame_exposes_authored_nameplate_variables() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(runtime).unwrap();

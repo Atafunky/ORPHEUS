@@ -237,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires external 104319 encounter body definitions"]
+    #[ignore = "tier:t3a-runtime: requires external 104319 encounter body definitions"]
     fn authored_boss_profiles_use_exact_encounter_bodies_and_pools() {
         use crate::{game_heroes::HeroCatalog, script_graph::GraphStore};
         let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());

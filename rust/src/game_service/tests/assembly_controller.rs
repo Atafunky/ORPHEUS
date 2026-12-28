@@ -44,7 +44,7 @@ struct Expected {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 objective room and team controller assets"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 objective room and team controller assets"]
 fn prepared_first_assembly_clears_the_team_controller_choice_once() {
     let contract: Contract = serde_json::from_str(include_str!(
         "../../../../fixtures/behavior/custom-assembly-controller-v1.json"
@@ -258,7 +258,7 @@ struct SeatExpected {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 objective room and team controller assets"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 objective room and team controller assets"]
 fn prepared_assembly_seat_change_and_reconnect_clear_stale_selection() {
     let SeatContract { input, expected } = serde_json::from_str(include_str!(
         "../../../../fixtures/behavior/custom-assembly-seat-lifecycle-v1.json"

@@ -67,7 +67,7 @@ fn late_viewer_receives_existing_mines(
 }
 
 #[test]
-#[ignore = "requires the local 104319 Practice Range and the Wrecking Ball stock graphs"]
+#[ignore = "tier:t3a-runtime: requires the local 104319 Practice Range and the Wrecking Ball stock graphs"]
 fn prepared_owner_q_delivers_armed_minefield_to_the_casting_peer() {
     let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&root).unwrap();

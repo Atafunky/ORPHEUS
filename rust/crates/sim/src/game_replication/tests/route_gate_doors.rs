@@ -12,7 +12,7 @@ use crate::{
 };
 
 #[test]
-#[ignore = "requires 104319 route placements and collision at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires 104319 route placements and collision at ORPHEUS_RUNTIME_DIR"]
 fn prepared_escort_door_uses_authored_pose_for_collision_and_reliable_delivery() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/route-gate-door-v1.json"

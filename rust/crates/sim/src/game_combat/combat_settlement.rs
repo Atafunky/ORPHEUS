@@ -403,6 +403,7 @@ impl RoomSimulation {
         );
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub(in crate::game_combat) fn damage_bot_with_hit(
         state: &mut BotState,
         amount: f64,

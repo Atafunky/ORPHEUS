@@ -118,7 +118,7 @@ fn player_vm_checkpoint(state: &State, owner: u32, expected: BodyId) -> Option<R
 }
 
 #[test]
-#[ignore = "requires a private decoded schedule, prepared 104319 runtime and new observation path"]
+#[ignore = "tier:t3a-runtime: requires a private decoded schedule, prepared 104319 runtime and new observation path"]
 fn same_schedule_practice_room() {
     let Some(schedule) = std::env::var_os("ORPHEUS_ROOM_SCHEDULE") else {
         // Prepared-suite runners have no experiment-specific schedule or output.

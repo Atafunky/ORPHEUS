@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-#[ignore = "requires the authorized 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the authorized 104319 Practice Range runtime"]
 fn prepared_widow_scheduled_held_ads_motion() {
     let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&root).unwrap();
@@ -316,7 +316,7 @@ fn phase_displacement(probe: &OwnerRecordProbe, name: &str) -> f64 {
 /// channel provably alive, and scheduled travel displacement is unchanged by
 /// the reconciliation channel itself.
 #[test]
-#[ignore = "requires the authorized 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the authorized 104319 Practice Range runtime"]
 fn prepared_widow_owner_movement_records_flow_when_frame_eligible() {
     let probe = run_owner_record_probe();
     for (phase, displacement) in &probe.phases {

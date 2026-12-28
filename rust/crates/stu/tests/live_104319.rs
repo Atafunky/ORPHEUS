@@ -33,7 +33,7 @@ fn int_val(value: Option<&Value>) -> Option<i64> {
 }
 
 #[test]
-#[ignore = "requires local 104319 Overwatch install in ORPHEUS_GAME_DIR"]
+#[ignore = "tier:t3b-casc: requires local 104319 Overwatch install in ORPHEUS_GAME_DIR"]
 fn every_stored_graph_definition_and_mode_decodes() {
     let game = game();
     for (kind, count, unknown) in [(GRAPH, 1587, 152), (DEFINITION, 3528, 0), (MODE, 25, 0)] {
@@ -51,7 +51,7 @@ fn every_stored_graph_definition_and_mode_decodes() {
 }
 
 #[test]
-#[ignore = "requires local 104319 Overwatch install in ORPHEUS_GAME_DIR"]
+#[ignore = "tier:t3b-casc: requires local 104319 Overwatch install in ORPHEUS_GAME_DIR"]
 fn graph_01ca_and_dva_meka_0407_decode_expected_fields() {
     let game = game();
 

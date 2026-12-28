@@ -432,7 +432,7 @@ fn release(game: &GameService, connection: u32, error: io::Error) -> io::Error {
 
 #[cfg(test)]
 #[test]
-#[ignore = "requires an authorized 104319 lobby schema"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 lobby schema"]
 fn junkenstein_queue_messages_encode_against_retail_schema() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let schemas =
@@ -531,7 +531,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires authorized 104319 lobby and game schemas in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires authorized 104319 lobby and game schemas in ORPHEUS_RUNTIME_DIR"]
     fn practice_request_hands_off_an_authenticated_udp_seat_and_releases_failed_sends() {
         let data = PathBuf::from(
             std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("set ORPHEUS_RUNTIME_DIR"),

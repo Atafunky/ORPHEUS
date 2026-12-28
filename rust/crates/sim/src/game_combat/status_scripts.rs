@@ -908,7 +908,7 @@ mod tests {
     use std::{path::PathBuf, time::Duration};
 
     #[test]
-    #[ignore = "requires 104319 Practice Range and the extracted status script catalog"]
+    #[ignore = "tier:t3a-runtime: requires 104319 Practice Range and the extracted status script catalog"]
     fn prepared_room_attaches_admitted_sleep_and_stun_once_and_retires_each_effect() {
         let dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let scene = SceneAssets::load(&dir).unwrap();

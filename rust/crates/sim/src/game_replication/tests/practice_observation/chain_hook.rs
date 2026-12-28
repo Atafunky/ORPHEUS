@@ -2,10 +2,10 @@ use super::*;
 use crate::{game_bots::BOT_ENTITY, game_clock::TICK_PERIOD, patrol_script::PatrolScript};
 
 #[test]
-#[ignore = "requires build 104319 Roadhog and Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires build 104319 Roadhog and Practice Range runtime"]
 fn prepared_chain_hook_floor_hit_reports_world_point_and_surface_normal() {
     use crate::script_expr::Value;
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let viewer = PlayerAppearance {
         entity: OWNER,

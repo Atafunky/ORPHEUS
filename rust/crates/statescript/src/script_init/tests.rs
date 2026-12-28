@@ -287,31 +287,31 @@ fn shared_ability_press_window_contract() {
 }
 
 #[test]
-#[ignore = "requires a local 1.74 graph pack"]
+#[ignore = "tier:t3a-runtime: requires a local 1.74 graph pack"]
 fn authored_sprint_stack_gates_track_input_and_reveal_the_base_on_release() {
     abilities_and_weapons::authored_sprint_stack_gates_track_input_and_reveal_the_base_on_release();
 }
 
 #[test]
-#[ignore = "requires a local 1.74 graph pack"]
+#[ignore = "tier:t3a-runtime: requires a local 1.74 graph pack"]
 fn isolated_soldier_sprint_ability_matches_the_authored_toggle_and_modifier_states() {
     abilities_and_weapons::isolated_soldier_sprint_ability_matches_the_authored_toggle_and_modifier_states();
 }
 
 #[test]
-#[ignore = "requires a local 1.74 graph pack"]
+#[ignore = "tier:t3a-runtime: requires a local 1.74 graph pack"]
 fn soldier_sprint_graph_reads_primary_crouch_and_melee_edges_as_in_python() {
     abilities_and_weapons::soldier_sprint_graph_reads_primary_crouch_and_melee_edges_as_in_python();
 }
 
 #[test]
-#[ignore = "requires a local 1.74 Practice Range NPC graph pack with graph 0B92"]
+#[ignore = "tier:t3a-runtime: requires a local 1.74 Practice Range NPC graph pack with graph 0B92"]
 fn firing_placement_reset_and_timer_boundaries_match_python() {
     abilities_and_weapons::firing_placement_reset_and_timer_boundaries_match_python();
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn controller_and_training_bot_supported_startup_edges_match_python() {
     abilities_and_weapons::controller_and_training_bot_supported_startup_edges_match_python();
 }

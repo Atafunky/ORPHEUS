@@ -18,7 +18,7 @@ fn env_path(key: &str) -> PathBuf {
 }
 
 #[test]
-#[ignore = "requires a freshly derived ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3b-casc: requires a freshly derived ORPHEUS_RUNTIME_DIR"]
 fn prepared_lobby_config_includes_subtitle_option() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../fixtures/behavior/lobby-subtitle-config-v1.json"
@@ -50,7 +50,7 @@ fn prepared_lobby_config_includes_subtitle_option() {
 }
 
 #[test]
-#[ignore = "requires a freshly derived ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3b-casc: requires a freshly derived ORPHEUS_RUNTIME_DIR"]
 fn prepared_route_gate_notification_placements_keep_authored_bindings() {
     let runtime = env_path("ORPHEUS_RUNTIME_DIR");
     let catalog: serde_json::Value =
@@ -147,7 +147,7 @@ fn prepared_route_gate_notification_placements_keep_authored_bindings() {
 }
 
 #[test]
-#[ignore = "requires ORPHEUS_GAME_DIR and ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3b-casc: requires ORPHEUS_GAME_DIR and ORPHEUS_RUNTIME_DIR"]
 fn pure_rust_derivations_match_runtime_104319_oracle() {
     let game_dir = env_path("ORPHEUS_GAME_DIR");
     let oracle_dir = env_path("ORPHEUS_RUNTIME_DIR");
@@ -735,7 +735,7 @@ fn pure_rust_derivations_match_runtime_104319_oracle() {
 /// Matrix entity definition must extract through the bounded reader with
 /// the donor-documented control values (receiver resource `000000000051.098`,
 /// default flags 0, the `010B` query override, four model triangles).
-#[ignore = "requires ORPHEUS_GAME_DIR"]
+#[ignore = "tier:t3b-casc: requires ORPHEUS_GAME_DIR"]
 #[test]
 fn raycast_receiver_extraction_matches_donor_control_on_live_104319() {
     let game_dir = env_path("ORPHEUS_GAME_DIR");

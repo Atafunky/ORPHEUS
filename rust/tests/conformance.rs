@@ -2,6 +2,7 @@
 
 #[path = "conformance/adapters.rs"]
 mod adapters;
+#[allow(dead_code)]
 #[path = "conformance/anchors.rs"]
 mod anchors;
 #[path = "conformance/control.rs"]
@@ -20,6 +21,7 @@ mod p5_full32_runner;
 mod report;
 #[path = "conformance/roster.rs"]
 mod roster;
+#[allow(dead_code)]
 #[path = "conformance/s2_s3.rs"]
 mod s2_s3;
 #[path = "conformance/stage_c_runner.rs"]
@@ -36,6 +38,7 @@ mod suite_mobility_edge_ults_and_stress;
 mod suite_summons_forms_and_amps;
 #[path = "conformance/suites/ui_and_mobility.rs"]
 mod suite_ui_and_mobility;
+#[allow(dead_code)]
 #[path = "conformance/v2_cases.rs"]
 mod v2_cases;
 #[path = "conformance/wire_client.rs"]
@@ -773,26 +776,7 @@ fn p1_control_plane_helpers_and_frame_tape_diff() {
 }
 
 #[test]
-#[ignore = "requires 104319 runtime"]
-fn mine_and_save_p2_anchors() {
-    let runtime_dir = adapters::default_runtime_dir();
-    let catalog = anchors::mine_practice_range_anchors(&runtime_dir)
-        .expect("P2 anchor mining should succeed");
-    let out_path = anchors::default_anchors_path();
-    if let Some(parent) = out_path.parent() {
-        std::fs::create_dir_all(parent).expect("create v2 anchor dir");
-    }
-    let json = serde_json::to_string_pretty(&catalog).expect("serialize anchors");
-    std::fs::write(&out_path, json).expect("write anchors_practice_range.json");
-    eprintln!(
-        "[P2] Mined {} anchors across T1..T8 -> {}",
-        catalog.anchors.len(),
-        out_path.display()
-    );
-}
-
-#[test]
-#[ignore = "requires 104319 runtime and target servers"]
+#[ignore = "tier:t3a-runtime: requires 104319 runtime and target servers"]
 fn live_p1_control_plane_verification() {
     use std::net::SocketAddr;
     use std::sync::Arc;
@@ -1099,12 +1083,6 @@ fn p3_v2_catalog_markdown_matches_generated_output() {
 }
 
 #[test]
-#[ignore = "regenerates docs/CONFORMANCE_V2_CATALOG.md"]
-fn generate_p3_v2_artifacts() {
-    v2_cases::write_generated_v2_catalog().expect("P3 V2 catalog should generate cleanly");
-}
-
-#[test]
 fn p6_covering_array_is_deterministic_and_pairwise_complete() {
     let a = v2_cases::generate_pairwise_covering_array();
     let b = v2_cases::generate_pairwise_covering_array();
@@ -1291,26 +1269,6 @@ fn o5_static_table_fixture_is_valid() {
 }
 
 #[test]
-#[ignore = "requires 104319 runtime to extract O5 static table"]
-fn generate_s3_o5_static_table() {
-    let runtime_dir = adapters::default_runtime_dir();
-    let table = s2_s3::extract_o5_static_table(&runtime_dir).expect("extract O5 static table");
-    let path = s2_s3::default_o5_static_table_path();
-    s2_s3::save_o5_static_table(&table, &path).expect("save o5_static_table.json");
-    eprintln!(
-        "Saved O5 table to {}: graphs={} states={} nodes={} cooldown={} modify_health={} cc={} surface_target={}",
-        path.display(),
-        table.total_graphs,
-        table.total_states,
-        table.total_nodes,
-        table.cooldown_nodes,
-        table.modify_health_nodes,
-        table.cc_status_nodes,
-        table.surface_target_nodes
-    );
-}
-
-#[test]
 fn p5_sampler_profile_fixture_loads_and_degrades_gracefully_when_uncalibrated() {
     let profile = p5_calibration::load_p5_profile(&p5_calibration::default_p5_profile_path())
         .expect("load p5_sampler_profile_104319.json");
@@ -1402,14 +1360,14 @@ fn p5_o4_centimeter_comparator_and_g4_determinism() {
 }
 
 #[test]
-#[ignore = "requires local Windows Overwatch.exe (104319) install"]
+#[ignore = "tier:t4-live-l3: requires local Windows Overwatch.exe (104319) install"]
 fn live_p5_client_pe_and_sampler_readiness() {
     let path = p5_calibration::run_p5_readiness_probe().expect("P5 readiness probe failed");
     eprintln!("[Stage D P5] Report written to {}", path.display());
 }
 
 #[test]
-#[ignore = "requires local Windows Overwatch.exe (104319) live session"]
+#[ignore = "tier:t4-live-l3: requires local Windows Overwatch.exe (104319) live session"]
 fn live_p5_calibrate_and_measure_retail_client() {
     let path = p5_calibration::run_p5_live_retail_calibration()
         .expect("P5 live retail calibration failed");
@@ -1417,7 +1375,7 @@ fn live_p5_calibrate_and_measure_retail_client() {
 }
 
 #[test]
-#[ignore = "requires local Windows Overwatch.exe (104319) active input session"]
+#[ignore = "tier:t4-live-l3: requires local Windows Overwatch.exe (104319) active input session"]
 fn live_p5_active_prediction_and_kb_arbitration() {
     let path = p5_calibration::run_p5_active_prediction_and_kb_arbitration()
         .expect("P5 active prediction & KB arbitration failed");
@@ -1425,7 +1383,7 @@ fn live_p5_active_prediction_and_kb_arbitration() {
 }
 
 #[test]
-#[ignore = "requires 104319 runtime and Current Rust playtest server"]
+#[ignore = "tier:t4-live-l3: requires 104319 runtime and Current Rust playtest server"]
 fn live_stage_c_breadth_and_stress() {
     let path = stage_c_runner::run_stage_c_breadth_and_stress()
         .expect("live Stage C breadth and stress suite failed");
@@ -1522,7 +1480,7 @@ fn golden_trace_offline_client_prediction_regression() {
 }
 
 #[test]
-#[ignore = "requires local Windows Overwatch.exe (104319) full 32-hero prediction scan"]
+#[ignore = "tier:t4-live-l3: requires local Windows Overwatch.exe (104319) full 32-hero prediction scan"]
 fn live_p5_full_32_heroes_prediction_scan() {
     let path = p5_full32_runner::run_live_p5_full_32_heroes_prediction_scan()
         .expect("live P5 full 32-hero prediction scan failed");
@@ -1553,7 +1511,7 @@ fn protocol_s2_s3_open_select_var_constant_matches_controller() {
 }
 
 #[test]
-#[ignore = "requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
+#[ignore = "tier:t4-live-l3: requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
 fn live_suite_ui_and_mobility() {
     let path = suite_ui_and_mobility::run_live_ui_and_mobility_suite()
         .expect("live UI and mobility suite failed");
@@ -1561,7 +1519,7 @@ fn live_suite_ui_and_mobility() {
 }
 
 #[test]
-#[ignore = "requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
+#[ignore = "tier:t4-live-l3: requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
 fn live_suite_barriers_and_absorbs() {
     let path = suite_barriers_and_absorbs::run_live_barriers_and_absorbs_suite()
         .expect("live barriers and absorbs suite failed");
@@ -1569,7 +1527,7 @@ fn live_suite_barriers_and_absorbs() {
 }
 
 #[test]
-#[ignore = "requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
+#[ignore = "tier:t4-live-l3: requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
 fn live_suite_cc_cleanse_and_sustain() {
     let path = suite_cc_cleanse_and_sustain::run_live_cc_cleanse_and_sustain_suite()
         .expect("live CC, cleanse, and sustain suite failed");
@@ -1577,7 +1535,7 @@ fn live_suite_cc_cleanse_and_sustain() {
 }
 
 #[test]
-#[ignore = "requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
+#[ignore = "tier:t4-live-l3: requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
 fn live_probe_quick_melee_freeze() {
     #[allow(non_snake_case)]
     let SOLDIER: u64 = roster::hero_guid("soldier");
@@ -1645,7 +1603,7 @@ fn live_probe_quick_melee_freeze() {
 }
 
 #[test]
-#[ignore = "requires local retail Overwatch.exe (104319); run Stage 1 summons/forms/amps live suite"]
+#[ignore = "tier:t4-live-l3: requires local retail Overwatch.exe (104319); run Stage 1 summons/forms/amps live suite"]
 fn live_suite_summons_forms_and_amps() {
     let report = suite_summons_forms_and_amps::run_live_summons_forms_and_amps_suite()
         .expect("Stage 1 summons_forms_and_amps live suite must pass");
@@ -1733,7 +1691,7 @@ fn glb_summons_lamp_and_recall_contracts() {
 }
 
 #[test]
-#[ignore = "requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
+#[ignore = "tier:t4-live-l3: requires fresh playtest orpheus.exe and 104319 runtime (local hidden window)"]
 fn live_suite_mobility_edge_ults_and_stress() {
     let path = suite_mobility_edge_ults_and_stress::run_live_mobility_edge_ults_and_stress_suite()
         .expect("live mobility/edge/ults/stress suite failed");

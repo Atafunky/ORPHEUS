@@ -274,7 +274,7 @@ fn selects_area_trackers_and_only_reachable_effects_for_the_active_mode() {
 }
 
 #[test]
-#[ignore = "requires a freshly derived 104319 ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires a freshly derived 104319 ORPHEUS_RUNTIME_DIR"]
 fn prepared_ball_areas_include_native_goals_and_effect_receivers() {
     let dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog: Json = serde_json::from_slice(&fs::read(dir.join(GAME_MAPS)).unwrap()).unwrap();

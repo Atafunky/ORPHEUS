@@ -2414,7 +2414,7 @@ fn reads_gzip_and_rejects_truncated_or_inconsistent_data() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 state graph bundle"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 state graph bundle"]
 fn whole_retail_wire_index_matches_the_python_reference() {
     use sha2::{Digest, Sha256};
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());

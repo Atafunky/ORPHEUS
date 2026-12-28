@@ -543,7 +543,7 @@ pub(super) fn normal_encounter_first_reaper_finishes_intro_and_pursues_live_defe
 }
 
 #[test]
-#[ignore = "requires the external 104319 Junkenstein scene and NPC graphs"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein scene and NPC graphs"]
 fn normal_street_wave_keeps_the_zomnic_body_running_after_setup() {
     use crate::{
         game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog},
@@ -801,14 +801,13 @@ fn normal_street_wave_keeps_the_zomnic_body_running_after_setup() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein runtime"]
 fn admitted_flashbang_hits_deliver_effects_to_all_boss_pairs() {
     use crate::{
-        game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog},
+        game_content::{JUNKENSTEIN_MAP, JunkensteinCard},
         game_heroes::HeroCatalog,
         npc_catalog::{NpcCatalog, encounter_definition},
         scene_assets::SceneAssets,
-        script_codecs::CodecTable,
         script_enemy::{EnemyGate, EnemySpawn},
         script_graph::GraphStore,
         script_init::{CreationKind, EntityCreation, Site},
@@ -817,12 +816,11 @@ fn admitted_flashbang_hits_deliver_effects_to_all_boss_pairs() {
     };
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
-    let codecs =
-        Arc::new(CodecTable::load(runtime.join("data/statescript_codecs_174.json")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
+    let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(runtime.join("data/game_heroes_174.json")).unwrap();
     let npcs = NpcCatalog::load(runtime.join("data/junkenstein/junkenstein-npcs.json")).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     for (hero, exclusion) in [
         (REAPER, None),
@@ -998,25 +996,22 @@ fn admitted_flashbang_hits_deliver_effects_to_all_boss_pairs() {
 }
 
 #[test]
-#[ignore = "requires the external 104319 Junkenstein enemy graphs and codecs"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein enemy graphs and codecs"]
 fn authored_encounter_enemies_publish_their_observer_baselines() {
     use crate::{
         game_content::{JUNKENSTEIN_MAP, JUNKENSTEIN_REVENGE, JunkensteinCard, MapCatalog},
         game_heroes::HeroCatalog,
         npc_catalog::{NpcCatalog, encounter_definition},
         pve_encounter::navigation::SHOCK_TIRE,
-        script_codecs::CodecTable,
         script_enemy::EnemySpawn,
-        script_graph::GraphStore,
         script_init::{CreationKind, EntityCreation, StateKind},
         script_snapshot_wire::{SnapshotEncoder, View},
         script_wire::{Value, Variables},
     };
 
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
-    let codecs =
-        Arc::new(CodecTable::load(runtime.join("data/statescript_codecs_174.json")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
+    let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(runtime.join("data/game_heroes_174.json")).unwrap();
     let npcs = NpcCatalog::load(runtime.join("data/junkenstein/junkenstein-npcs.json")).unwrap();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
@@ -1568,16 +1563,14 @@ fn authored_encounter_enemies_publish_their_observer_baselines() {
 }
 
 #[test]
-#[ignore = "requires the external 104319 Junkenstein NPC, graph and collision pack"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein NPC, graph and collision pack"]
 fn authored_shock_tire_damages_the_gate_and_retires() {
     use crate::{
         game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog},
         npc_catalog::NpcCatalog,
         pve_encounter::navigation::SHOCK_TIRE,
-        script_codecs::CodecTable,
         script_enemy::{EnemyGate, EnemySpawn},
         script_expr::to_float,
-        script_graph::GraphStore,
         script_init::{CreationKind, EntityCreation, PlayScript, Site},
         script_wire::Value,
         world::GAME_MODE_ENTITY,
@@ -1608,9 +1601,8 @@ fn authored_shock_tire_damages_the_gate_and_retires() {
     position[0] += 1.0;
     let previous = to_float(&scene.gate_snapshot().unwrap().variables[&8569]);
     let mode_variables = Arc::new(scene.encounter_snapshot().unwrap().variables.clone());
-    let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
-    let codecs =
-        Arc::new(CodecTable::load(runtime.join("data/statescript_codecs_174.json")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
+    let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let catalog = NpcCatalog::load(runtime.join("data/junkenstein/junkenstein-npcs.json")).unwrap();
     let request = EntityCreation {
         position,
@@ -1694,7 +1686,7 @@ fn authored_shock_tire_damages_the_gate_and_retires() {
 }
 
 #[test]
-#[ignore = "requires the external 104319 Junkenstein scene and NPC graphs"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein scene and NPC graphs"]
 fn normal_zombardier_wave_fires_at_a_live_defender() {
     use crate::{
         game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog},
@@ -1828,23 +1820,20 @@ fn normal_zombardier_wave_fires_at_a_live_defender() {
 }
 
 #[test]
-#[ignore = "requires the external 104319 Junkenstein Boss graphs and codecs"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein Boss graphs and codecs"]
 fn authored_junkrat_fires_a_grenade_at_the_defender() {
     use crate::{
         game_content::{JUNKENSTEIN_MAP, JUNKENSTEIN_REVENGE, JunkensteinCard, MapCatalog},
         game_heroes::HeroCatalog,
         npc_catalog::encounter_definition,
-        script_codecs::CodecTable,
         script_enemy::{EnemySpawn, EnemyTarget},
-        script_graph::GraphStore,
         script_init::{CreationKind, EntityCreation, PlayScript, Site},
         script_snapshot_wire::{SnapshotEncoder, View},
         script_wire::{Value, Variables},
     };
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
-    let codecs =
-        Arc::new(CodecTable::load(runtime.join("data/statescript_codecs_174.json")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
+    let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(runtime.join("data/game_heroes_174.json")).unwrap();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = MapCatalog::load(runtime.join("data/game_maps_174.json"))
@@ -1966,24 +1955,21 @@ fn authored_junkrat_fires_a_grenade_at_the_defender() {
 }
 
 #[test]
-#[ignore = "requires the external 104319 Junkenstein Boss graphs and codecs"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein Boss graphs and codecs"]
 fn authored_roadhog_wave_runs_its_intro_and_both_weapon_modes() {
     use crate::{
         game_content::{JUNKENSTEIN_MAP, JUNKENSTEIN_REVENGE, JunkensteinCard, MapCatalog},
         game_heroes::HeroCatalog,
         npc_catalog::encounter_definition,
-        script_codecs::CodecTable,
         script_enemy::EnemySpawn,
-        script_graph::GraphStore,
         script_init::{CreationKind, EntityCreation, PlayScript, Site, StateKind},
         script_snapshot_wire::{SnapshotEncoder, View},
         script_wire::{Value, Variables},
     };
 
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
-    let codecs =
-        Arc::new(CodecTable::load(runtime.join("data/statescript_codecs_174.json")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
+    let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(runtime.join("data/game_heroes_174.json")).unwrap();
     let hero = 0x02e0_0000_0000_0040;
     let definition = encounter_definition(None, &graphs, &heroes, hero).unwrap();
@@ -2346,22 +2332,19 @@ fn authored_roadhog_wave_runs_its_intro_and_both_weapon_modes() {
 }
 
 #[test]
-#[ignore = "requires the external 104319 Junkenstein Boss graphs and codecs"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein Boss graphs and codecs"]
 fn authored_reaper_publishes_an_observer_baseline_and_receives_wave_setup() {
     use crate::{
         game_content::{JUNKENSTEIN_MAP, JUNKENSTEIN_REVENGE, JunkensteinCard, MapCatalog},
         game_heroes::HeroCatalog,
         npc_catalog::encounter_definition,
-        script_codecs::CodecTable,
         script_enemy::EnemySpawn,
-        script_graph::GraphStore,
         script_init::{CreationKind, EntityCreation},
         script_wire::{Value, Variables},
     };
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
-    let codecs =
-        Arc::new(CodecTable::load(runtime.join("data/statescript_codecs_174.json")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
+    let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(runtime.join("data/game_heroes_174.json")).unwrap();
     let hero = 0x02e0_0000_0000_0002;
     let definition = encounter_definition(None, &graphs, &heroes, hero).unwrap();

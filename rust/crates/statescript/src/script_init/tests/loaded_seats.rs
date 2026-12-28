@@ -192,7 +192,7 @@ fn transition_poll_samples_only_the_requested_wait_at_the_current_time() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 mode graph"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 mode graph"]
 fn prepared_opening_uses_loaded_seats_and_both_team_limits() {
     use crate::script_expr::{Context, evaluate};
 

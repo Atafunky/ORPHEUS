@@ -591,7 +591,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 stat catalog"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 stat catalog"]
     fn actual_scoreboard_components_match_the_python_wire_corpus() {
         use crate::game_content::PRACTICE_RANGE_MODE;
         use std::{collections::BTreeSet, path::PathBuf};

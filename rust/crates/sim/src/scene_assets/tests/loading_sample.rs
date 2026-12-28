@@ -9,7 +9,7 @@ use crate::{
 use std::time::Duration;
 
 #[test]
-#[ignore = "requires a prepared 104319 arena"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 arena"]
 fn prepared_mode_reads_current_loaded_seats_without_counting_bodies() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&dir).unwrap();

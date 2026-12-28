@@ -4,7 +4,7 @@ use super::*;
 use crate::{scene_assets::SceneAssets, script_graph::graph_asset_index};
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range scene with stock bot definitions"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene with stock bot definitions"]
 fn prepared_worker_delivers_stock_projectile_launches_for_both_teams() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let schemas = Arc::new(Schemas::load(runtime.join("data/game_schemas_174.json")).unwrap());

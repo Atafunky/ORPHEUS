@@ -4,7 +4,6 @@ use super::{
 };
 use crate::{
     game_combat::PlayerBodyState,
-    game_content::MapCatalog,
     mover_settings::SOLDIER_BODY,
     pvp_mode::{PvpObjectiveRuntime, START_IMMEDIATELY, presentation},
     room_primitives::MAP_ENTITY_BIT,
@@ -13,7 +12,7 @@ use crate::{
 };
 
 #[test]
-#[ignore = "requires the prepared 104319 payload placement and native graph catalog"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 payload placement and native graph catalog"]
 fn prepared_payload_checkpoint_dispatches_authored_feedback_in_order() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/payload-checkpoint-feedback-v1.json"
@@ -33,7 +32,7 @@ fn prepared_payload_checkpoint_dispatches_authored_feedback_in_order() {
     let attack_variable = expected["attacking_team_variable"].as_u64().unwrap() as u32;
     let team_value = ScriptValue::Integer(expected["attacking_team"].as_i64().unwrap());
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(&runtime).unwrap();
     let map = catalog
         .game_map(

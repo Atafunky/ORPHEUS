@@ -7,7 +7,7 @@ use crate::{
 };
 
 #[test]
-#[ignore = "requires 104319 timed objective mode graphs and placements"]
+#[ignore = "tier:t3a-runtime: requires 104319 timed objective mode graphs and placements"]
 fn prepared_timed_rooms_publish_final_music_from_the_mode_clock() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/timed-mode-final-music-v1.json"

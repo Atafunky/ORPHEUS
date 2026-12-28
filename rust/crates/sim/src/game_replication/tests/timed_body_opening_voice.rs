@@ -1,7 +1,6 @@
 use super::*;
 use crate::{
     game_combat_messages::CombatNotice,
-    game_content::MapCatalog,
     pvp_mode::{MatchPhase, START_IMMEDIATELY},
 };
 
@@ -12,7 +11,7 @@ fn step_room(scene: &mut PreparedScene, frame: u32, now: Duration) {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 timed modes and the stock actor voice catalog"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 timed modes and the stock actor voice catalog"]
 fn prepared_battle_opening_reaches_present_bodies_and_plays_after_the_authored_wait() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/timed-body-opening-voice-v1.json"
@@ -32,7 +31,7 @@ fn prepared_battle_opening_reaches_present_bodies_and_plays_after_the_authored_w
             .component92_present,
         expected["controller_component_92_present"].as_bool(),
     );
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = catalog
         .game_map(
             guid(&input["map"]),

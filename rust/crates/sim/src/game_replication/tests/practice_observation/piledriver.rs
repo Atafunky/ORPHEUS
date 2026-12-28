@@ -3,9 +3,9 @@ use crate::{game_bots::BOT_ENTITY, game_clock::TICK_PERIOD, patrol_script::Patro
 use std::collections::BTreeMap;
 
 #[test]
-#[ignore = "requires stock 104319 Practice Range, hero graphs and movers"]
+#[ignore = "tier:t3a-runtime: requires stock 104319 Practice Range, hero graphs and movers"]
 fn prepared_piledriver_uses_capsule_ranges_and_corrects_enemy_owner() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let caster = PlayerAppearance {
         entity: OWNER,

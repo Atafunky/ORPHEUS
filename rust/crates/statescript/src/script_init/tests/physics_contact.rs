@@ -60,7 +60,7 @@ struct PhysicsContactCase {
 }
 
 #[test]
-#[ignore = "requires the current 104319 graph pack"]
+#[ignore = "tier:t3a-runtime: requires the current 104319 graph pack"]
 fn native_contact_parameters_feed_the_authored_touch_receiver() {
     const PLAYER: u32 = 23;
     const OTHER_PLAYER: u32 = 24;

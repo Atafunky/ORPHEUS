@@ -1,6 +1,5 @@
 use super::*;
 use crate::{
-    game_content::MapCatalog,
     pvp_mode::{AssaultRound, MatchPhase, PvpObjectiveRuntime, START_IMMEDIATELY},
     script_init::RoomMessage,
     script_player::OwnerBodySpawn,
@@ -39,7 +38,7 @@ fn advance_body(scene: &mut PreparedScene, id: BodyId, frame: u32) {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 timed objectives and native player body graphs"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 timed objectives and native player body graphs"]
 fn prepared_timed_capture_completion_notifies_only_the_capturing_bodies() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/timed-point-completion-credit-v1.json"
@@ -48,7 +47,7 @@ fn prepared_timed_capture_completion_notifies_only_the_capturing_bodies() {
     let guid =
         |value: &serde_json::Value| orpheus_core::parse_guid(value.as_str().unwrap()).unwrap();
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(root.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(&root).unwrap();
     let hero = assets.heroes().get(SOLDIER).unwrap();
     let body_graph = guid(&fixture["body_graph"]) as u32;

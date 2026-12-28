@@ -33,7 +33,7 @@ fn pick_hero(entity: u32, hero: u64) -> Message {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_world_delivery_emote_completes_and_wasd_cancels() {
     use crate::{
         accounts::Profile, catalog::ItemDb, collection::Collection,
@@ -403,7 +403,7 @@ fn prepared_world_delivery_emote_completes_and_wasd_cancels() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_world_delivery_all_32_heroes_full_ability_probe() {
     use crate::{
         accounts::Profile, catalog::ItemDb, collection::Collection,

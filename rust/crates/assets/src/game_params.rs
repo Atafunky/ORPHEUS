@@ -180,7 +180,7 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "requires ORPHEUS_GAME_DIR"]
+    #[ignore = "tier:t3b-casc: requires ORPHEUS_GAME_DIR"]
     fn derives_exact_104319_junkenstein_difficulty_params_from_casc() {
         let game_dir = PathBuf::from(std::env::var_os("ORPHEUS_GAME_DIR").unwrap());
         let install = Install::open_any_locale(&game_dir).unwrap();

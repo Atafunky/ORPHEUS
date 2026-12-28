@@ -3,7 +3,7 @@ use super::{
     *,
 };
 use crate::{
-    game_content::{MapCatalog, PRACTICE_RANGE_MODE},
+    game_content::PRACTICE_RANGE_MODE,
     pvp_mode::{MODE_CONTROL, START_IMMEDIATELY},
     vitals::Death,
 };
@@ -11,7 +11,7 @@ use crate::{
 macro_rules! prepared_room {
     ($name:ident, $map:expr, $mode:expr, $team:expr) => {
         #[test]
-        #[ignore = "requires the generated 104319 spawn room placement bindings"]
+        #[ignore = "tier:t3a-runtime: requires the generated 104319 spawn room placement bindings"]
         fn $name() {
             assert_treatment_and_picker_qualification($map, $mode, $team);
         }
@@ -47,7 +47,7 @@ prepared_room!(
 fn assert_treatment_and_picker_qualification(map: u64, mode: u64, team: u8) {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/spawn-room-membership-v1.json"
     ))

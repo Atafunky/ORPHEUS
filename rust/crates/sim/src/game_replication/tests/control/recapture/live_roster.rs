@@ -11,7 +11,7 @@ fn sample_room(scene: &mut PreparedScene, at: f64, tick: &mut u32) {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 Control map and mode graph"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 Control map and mode graph"]
 fn prepared_control_recapture_uses_live_room_roster() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),

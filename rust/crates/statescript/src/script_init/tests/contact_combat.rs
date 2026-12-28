@@ -607,7 +607,7 @@ fn discrete_modify_health_uses_authored_impulse_independently_of_graph_id() {
 }
 
 #[test]
-#[ignore = "requires the prepared build 104319 StateScript graphs"]
+#[ignore = "tier:t3a-runtime: requires the prepared build 104319 StateScript graphs"]
 fn prepared_piledriver_victim_node_emits_one_authored_pop_up() {
     let dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("ORPHEUS_RUNTIME_DIR"));
     let graphs = Arc::new(GraphStore::load(dir.join("data/game_graphs_174.json.gz")).unwrap());
@@ -946,7 +946,7 @@ fn contact_effect_uses_the_authored_resource_and_reacts_to_target_changes() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Junkenstein graphs"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein graphs"]
 fn prepared_contact_effect_accepts_distinct_104319_contact_sets() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let graphs = Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());

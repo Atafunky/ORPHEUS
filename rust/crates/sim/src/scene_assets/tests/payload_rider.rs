@@ -1,12 +1,11 @@
 use super::*;
 
 #[test]
-#[ignore = "requires the prepared 104319 Dorado room"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Dorado room"]
 fn prepared_payload_rider_stays_on_live_cart() {
     use crate::{
         commands::Command,
         game_combat::PlayerBodyState,
-        game_content::MapCatalog,
         game_heroes::SOLDIER,
         game_replication::BodyId,
         mover_ground::{GroundProbe, ProbePose},
@@ -27,7 +26,7 @@ fn prepared_payload_rider_stays_on_live_cart() {
 
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps
         .game_map(0x0800_0000_0000_02c3, MODE_ESCORT, "Escort", false, &[6, 6])
         .unwrap();

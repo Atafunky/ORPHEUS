@@ -433,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires an authorized 104319 runtime in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime in ORPHEUS_RUNTIME_DIR"]
     fn movement_velocity_matches_python_across_authored_mover_settings() {
         let path = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap())
             .join("data/game_movers_174.json");

@@ -340,7 +340,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared Battle.net descriptor set"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared Battle.net descriptor set"]
     fn loads_external_descriptors() {
         let path = std::env::var_os("ORPHEUS_BNET_DESCRIPTORS")
             .map(std::path::PathBuf::from)

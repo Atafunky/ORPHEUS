@@ -16,7 +16,7 @@ enum Phase {
 }
 
 #[test]
-#[ignore = "requires the private 104319 voice catalog and Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the private 104319 voice catalog and Practice Range runtime"]
 fn prepared_respawn_reaches_the_voice_graph_once_per_natural_respawn() {
     let contract: Json = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),

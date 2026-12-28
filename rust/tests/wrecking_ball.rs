@@ -1207,7 +1207,7 @@ fn piledriver_raycast_and_discrete_modify_health_finish_loop() {
 }
 
 #[test]
-#[ignore = "requires the prepared build 104319 runtime"]
+#[ignore = "tier:t3a-runtime: requires the prepared build 104319 runtime"]
 fn real_pack_wrecking_ball_graphs_and_mine_armed_wire_frame() {
     let root = prepared_runtime_root();
     let graphs_path = root.join("data/game_graphs_174.json.gz");
@@ -1283,7 +1283,7 @@ fn real_pack_wrecking_ball_graphs_and_mine_armed_wire_frame() {
 }
 
 #[test]
-#[ignore = "requires the prepared build 104319 runtime"]
+#[ignore = "tier:t3a-runtime: requires the prepared build 104319 runtime"]
 fn real_pack_piledriver_full_lifecycle_releases_locks_without_diagnostics() {
     let root = prepared_runtime_root();
     let graphs_path = root.join("data/game_graphs_174.json.gz");
@@ -1372,7 +1372,7 @@ fn real_pack_piledriver_full_lifecycle_releases_locks_without_diagnostics() {
 }
 
 #[test]
-#[ignore = "requires the prepared build 104319 runtime"]
+#[ignore = "tier:t3a-runtime: requires the prepared build 104319 runtime"]
 fn real_pack_roll_transitions_from_fold_anim_to_looping_ball_anim() {
     let root = prepared_runtime_root();
     let graphs_path = root.join("data/game_graphs_174.json.gz");
@@ -1422,7 +1422,7 @@ fn real_pack_roll_transitions_from_fold_anim_to_looping_ball_anim() {
 }
 
 #[test]
-#[ignore = "requires the prepared build 104319 runtime"]
+#[ignore = "tier:t3a-runtime: requires the prepared build 104319 runtime"]
 fn real_pack_adaptive_shield_enforces_los_and_survives_owner_death() {
     let root = prepared_runtime_root();
     let graphs_path = root.join("data/game_graphs_174.json.gz");

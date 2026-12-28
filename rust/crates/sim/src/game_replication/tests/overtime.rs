@@ -3,7 +3,6 @@ use super::{
     *,
 };
 use crate::{
-    game_content::MapCatalog,
     pvp_mode::{
         MODE_ASSAULT, MODE_CONTROL, MODE_ESCORT, MODE_HYBRID, PvpObjectiveRuntime,
         START_IMMEDIATELY,
@@ -89,10 +88,10 @@ fn assert_overtime_fill(
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 objective maps, graphs and collision"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 objective maps, graphs and collision"]
 fn prepared_objective_overtime_delivers_hud_countdown_retry_and_late_join() {
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(root.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(&root).unwrap();
     let card = PlayerCard::default();
     let contract: serde_json::Value = serde_json::from_str(include_str!(
@@ -304,13 +303,13 @@ fn prepared_objective_overtime_delivers_hud_countdown_retry_and_late_join() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 King's Row room"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 King's Row room"]
 fn prepared_hybrid_automatic_cart_holds_overtime_until_waypoint_arrival() {
     assert_prepared_hybrid_cart_overtime(false);
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 King's Row room"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 King's Row room"]
 fn prepared_hybrid_cart_unlock_holds_overtime_through_automatic_handoff() {
     assert_prepared_hybrid_cart_overtime(true);
 }
@@ -323,7 +322,7 @@ fn assert_prepared_hybrid_cart_overtime(expires_during_unlock: bool) {
     };
 
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(&runtime).unwrap();
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/objective-overtime-v1.json"

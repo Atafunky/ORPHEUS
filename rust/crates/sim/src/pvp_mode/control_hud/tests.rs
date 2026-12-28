@@ -149,7 +149,7 @@ pub(in crate::pvp_mode) fn assert_stage_selection(
 }
 
 #[test]
-#[ignore = "requires prepared 104319 Control mode and overlay graphs"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 Control mode and overlay graphs"]
 fn prepared_control_room_appearance_follows_mode_provider() {
     use crate::{
         game_content::MapCatalog,

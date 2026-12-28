@@ -314,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared Battle.net descriptor set"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared Battle.net descriptor set"]
     fn connect_logon_and_referral_match_the_python_rpc_frames() {
         let path = std::env::var_os("ORPHEUS_BNET_DESCRIPTORS")
             .map(std::path::PathBuf::from)

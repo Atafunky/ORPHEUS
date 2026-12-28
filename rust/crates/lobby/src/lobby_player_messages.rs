@@ -480,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 lobby schemas"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 lobby schemas"]
     fn prepared_player_message_wire_bytes_match_python() {
         let root = std::env::var_os("ORPHEUS_RUNTIME_DIR")
             .map(std::path::PathBuf::from)

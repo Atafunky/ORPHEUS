@@ -257,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires separately prepared 104319 runtime"]
+    #[ignore = "tier:t3a-runtime: requires separately prepared 104319 runtime"]
     fn retail_104319_navigation_finds_paths_across_pvp_and_pve_maps() {
         let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         // Practice Range (0688), Adlersbrunn/Junkenstein (06C9), King's Row (00D4), Temple of Anubis (005B).

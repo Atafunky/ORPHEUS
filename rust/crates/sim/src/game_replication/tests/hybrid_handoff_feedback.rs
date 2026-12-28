@@ -3,7 +3,6 @@ use super::{
     *,
 };
 use crate::{
-    game_content::MapCatalog,
     pvp_mode::{PvpObjectiveRuntime, START_IMMEDIATELY, hud_clock_seconds, presentation},
     room_primitives::ActorSample,
     script_snapshot_wire::SnapshotEncoder,
@@ -62,7 +61,7 @@ fn join(scene: &PreparedScene, team: u8, now: Duration) -> WorldDelivery {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Hybrid map, mode and collision assets"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Hybrid map, mode and collision assets"]
 fn prepared_hybrid_handoff_delivers_authored_feedback_after_the_wait() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/hybrid-handoff-feedback-v1.json"
@@ -73,7 +72,7 @@ fn prepared_hybrid_handoff_delivers_authored_feedback_after_the_wait() {
     let guid =
         |value: &serde_json::Value| orpheus_core::parse_guid(value.as_str().unwrap()).unwrap();
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(&runtime).unwrap();
     let map = catalog
         .game_map(

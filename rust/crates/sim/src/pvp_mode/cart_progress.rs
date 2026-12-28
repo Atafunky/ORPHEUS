@@ -764,13 +764,13 @@ fn view(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{game_content::MapCatalog, pvp_mode::START_IMMEDIATELY, scene_assets::SceneAssets};
+    use crate::{pvp_mode::START_IMMEDIATELY, scene_assets::SceneAssets};
 
     #[test]
-    #[ignore = "requires a freshly derived 104319 runtime with payload placement bindings"]
+    #[ignore = "tier:t3a-runtime: requires a freshly derived 104319 runtime with payload placement bindings"]
     fn prepared_payload_tracks_only_while_its_authored_activation_is_present() {
         let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+        let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
         let assets = SceneAssets::load(&runtime).unwrap();
         let contract: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../../fixtures/behavior/payload-cart-progress-v1.json"
@@ -867,10 +867,10 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a freshly derived 104319 runtime with payload placement bindings"]
+    #[ignore = "tier:t3a-runtime: requires a freshly derived 104319 runtime with payload placement bindings"]
     fn prepared_payload_mounts_the_script_and_overrides_from_its_placement() {
         let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+        let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
         let assets = SceneAssets::load(&runtime).unwrap();
         let contract: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../../fixtures/behavior/payload-cart-progress-v1.json"

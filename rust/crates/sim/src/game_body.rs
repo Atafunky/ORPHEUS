@@ -318,7 +318,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 hero and graph catalogs"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 hero and graph catalogs"]
     fn all_heroes_match_python_owner_and_observer_create_bytes() {
         use crate::game_heroes::HeroCatalog;
         use crate::script_graph::GraphStore;

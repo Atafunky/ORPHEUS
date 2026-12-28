@@ -395,7 +395,6 @@ mod tests {
     use crate::{
         game_clock::FIRST_TICK,
         game_combat::PlayerBodyState,
-        game_content::MapCatalog,
         game_heroes::SOLDIER,
         game_replication::BodyId,
         pvp_mode::{MODE_ASSAULT, START_IMMEDIATELY},
@@ -403,7 +402,7 @@ mod tests {
     };
 
     #[test]
-    #[ignore = "requires a derived 104319 Paris placement and voice catalog"]
+    #[ignore = "tier:t3a-runtime: requires a derived 104319 Paris placement and voice catalog"]
     fn prepared_paris_assembly_withdrawal_starts_the_placed_voice_graph() {
         let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
@@ -411,7 +410,7 @@ mod tests {
         ))
         .unwrap();
         let assets = SceneAssets::load(&runtime).unwrap();
-        let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+        let maps = crate::test_support::runtime::shared_runtime_104319().maps();
         let map = maps
             .game_map(
                 0x0800_0000_0000_0891,

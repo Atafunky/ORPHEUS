@@ -434,7 +434,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the 104319 queue catalog in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires the 104319 queue catalog in ORPHEUS_RUNTIME_DIR"]
     fn loads_full_104319_queue_catalog_with_quickplay_ai_comp_arcade_and_variants() {
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let catalog = QueueCatalog::load(runtime.join("data/game_queues_174.json")).unwrap();

@@ -662,7 +662,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 lobby schemas"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 lobby schemas"]
     fn lobby_wire_vectors_match_python() {
         let schemas = shipped("schemas_174.json");
         let login = 0x3c7e3468;
@@ -700,7 +700,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 lobby and game schemas"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 lobby and game schemas"]
     fn all_shipped_lobby_and_game_schemas_round_trip_defaults() {
         for name in ["schemas_174.json", "game_schemas_174.json"] {
             let schemas = shipped(name);

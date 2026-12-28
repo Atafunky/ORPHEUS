@@ -599,7 +599,7 @@ fn ai_behavior_rejects_priority_resources_of_an_unrelated_type() {
 }
 
 #[test]
-#[ignore = "requires the external 104319 Junkenstein defender graph"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein defender graph"]
 fn authored_defender_binds_message_source_and_checks_facing() {
     const OWNER: u32 = 0xa000_0101;
     const SENDER: u32 = 0xc000_1000;
@@ -1996,7 +1996,7 @@ fn paired_target_tags_use_admitted_query_scope_at_any_placement() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Junkenstein spawner graph"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein spawner graph"]
 fn authored_spawner_filters_dead_and_removed_bodies_in_order() {
     struct Bodies(BTreeMap<u32, bool>);
     impl World for Bodies {

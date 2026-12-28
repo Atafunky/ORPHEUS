@@ -151,7 +151,7 @@ fn weapon_queries_preserve_openings_in_the_prepared_combat_geometry() {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 Practice Range expanded ray geometry"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 Practice Range expanded ray geometry"]
 fn prepared_map_selects_the_validated_combat_ray_side_cache() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(dir).unwrap();
@@ -166,7 +166,7 @@ fn prepared_map_selects_the_validated_combat_ray_side_cache() {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 Practice Range movement geometry"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 Practice Range movement geometry"]
 fn prepared_map_fallback_preserves_projectile_sweeps_without_mover_contacts() {
     let input: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../fixtures/behavior/map-combat-ray-geometry-v1.json"
@@ -488,7 +488,7 @@ fn owner_factory_selector_starts_the_validated_actor_definition() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein runtime"]
 fn normal_cassidy_primary_and_fan_damage_all_boss_bodies() {
     use crate::pve_encounter::navigation::{JUNKRAT, REAPER, ROADHOG, SUMMONER, WITCH};
     junkenstein::verify_normal_cassidy_damage_and_charge(
@@ -498,14 +498,14 @@ fn normal_cassidy_primary_and_fan_damage_all_boss_bodies() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Practice Range runtime"]
 fn prepared_practice_firing_lane_stops_at_the_front_bot() {
     use crate::{
         game_hitscan::direction_for_angles,
         static_ray::{along, norm},
     };
 
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
     let bots: Vec<_> = scene.bots().unwrap().collect();
     let (shooter, front, rear_position) = bots
@@ -659,7 +659,7 @@ fn check_practice_firing_lane(
 }
 
 #[test]
-#[ignore = "requires the local 104319 Practice Range runtime with authored mode rules"]
+#[ignore = "tier:t3a-runtime: requires the local 104319 Practice Range runtime with authored mode rules"]
 fn prepared_reaper_primary_projects_the_authored_pellet_count() {
     use crate::{
         commands::{Command, FIRE},
@@ -668,7 +668,7 @@ fn prepared_reaper_primary_projects_the_authored_pellet_count() {
         game_replication::BodyStep,
     };
 
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene.heroes().find_hero("Reaper").unwrap();
     let mover = scene.player_spawn_mover(hero.body, 0).unwrap();
@@ -721,7 +721,7 @@ fn prepared_reaper_primary_projects_the_authored_pellet_count() {
 }
 
 #[test]
-#[ignore = "requires the local 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the local 104319 Practice Range runtime"]
 fn prepared_cassidy_fan_uses_authored_cone_and_falloff() {
     use crate::{
         commands::{Command, SECONDARY},
@@ -731,7 +731,7 @@ fn prepared_cassidy_fan_uses_authored_cone_and_falloff() {
         game_replication::BodyStep,
     };
 
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene.heroes().find_hero("Cassidy").unwrap();
     let mover = Mover::new(
@@ -856,7 +856,7 @@ fn prepared_cassidy_fan_uses_authored_cone_and_falloff() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein runtime"]
 fn normal_cassidy_common_npc_damage_charge_and_retirement() {
     use crate::pve_encounter::navigation::{SHOCK_TIRE, ZOMBARDIER};
     const ZOMNIC: u64 = 0x02e0_0000_0000_0175;
@@ -889,7 +889,7 @@ fn unique_script_instance(
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn repeated_rooms_share_collision_indexes_and_keep_independent_bodies() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(runtime).unwrap();
@@ -913,7 +913,7 @@ fn repeated_rooms_share_collision_indexes_and_keep_independent_bodies() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_practice_debug_view_contains_real_collision_layers() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(runtime).unwrap();
@@ -939,7 +939,7 @@ fn prepared_practice_debug_view_contains_real_collision_layers() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack without bot VM graphs"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack without bot VM graphs"]
 fn stock_soldier_owner_session_idles_fires_reloads_and_sprints() {
     use crate::commands::Command;
     use crate::game_replication::BodyStep;
@@ -1299,7 +1299,7 @@ fn stock_soldier_owner_session_idles_fires_reloads_and_sprints() {
 }
 
 #[test]
-#[ignore = "requires a tagged 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a tagged 104319 Practice Range pack"]
 fn stock_soldier_casts_biotic_field() {
     use crate::{commands::Command, game_replication::BodyStep};
 
@@ -1344,7 +1344,7 @@ fn stock_soldier_casts_biotic_field() {
 }
 
 #[test]
-#[ignore = "requires a tagged 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a tagged 104319 Practice Range pack"]
 fn stock_soldier_quick_melee_runs_and_projects_on_owner_and_observer_streams() {
     use crate::{
         commands::Command,
@@ -1537,7 +1537,7 @@ fn stock_soldier_quick_melee_runs_and_projects_on_owner_and_observer_streams() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn elevated_practice_patrols_reach_their_hints_without_crossing_walls() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let mut assets = SceneAssets::load(runtime).unwrap();
@@ -1613,16 +1613,13 @@ fn elevated_practice_patrols_reach_their_hints_without_crossing_walls() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 runtime pack with 0688.col and 00D4.col"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 runtime pack with 0688.col and 00D4.col"]
 fn prepared_practice_range_and_kings_row_navigation_queries_route_around_walls_and_validate_spawns()
 {
-    use crate::{
-        game_content::MapCatalog,
-        navigation::{
-            ClearanceQuery, EdgeQuery, GroundQuery, PathOptions, PathQuery, SpawnQuery,
-            SpawnSearchRequest, capsule_clearance, find_path, snap_spawn_points, valid_spawns,
-            walk_edge, walkable_ground,
-        },
+    use crate::navigation::{
+        ClearanceQuery, EdgeQuery, GroundQuery, PathOptions, PathQuery, SpawnQuery,
+        SpawnSearchRequest, capsule_clearance, find_path, snap_spawn_points, valid_spawns,
+        walk_edge, walkable_ground,
     };
 
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
@@ -1783,7 +1780,7 @@ fn prepared_practice_range_and_kings_row_navigation_queries_route_around_walls_a
     );
 
     // 2. King's Row (00D4.col) + optional additional maps in the prepared pack (005B, 0165, 0CD3).
-    let map_catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let map_catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let kings_row_guid: u64 = 0x0800_0000_0000_00d4;
     let kings_row_mode: u64 = 0x0230_0000_0000_0010; // Skirmish
     let kings_row = map_catalog
@@ -1933,7 +1930,7 @@ fn prepared_practice_range_and_kings_row_navigation_queries_route_around_walls_a
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn practice_range_stock_bots_drive_overhead_nameplates_through_death_and_respawn() {
     use std::time::Duration;
 
@@ -2069,7 +2066,7 @@ fn practice_range_stock_bots_drive_overhead_nameplates_through_death_and_respawn
 }
 
 #[test]
-#[ignore = "requires prepared external 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires prepared external 104319 Practice Range runtime"]
 fn prepared_practice_railings_block_player_mover() {
     use crate::{
         collision_cache::read_movement_cache, commands::Command, game_clock::TICK_PERIOD,

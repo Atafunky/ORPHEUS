@@ -83,7 +83,7 @@ fn contact_damage_and_impulse_follow_room_team_wall_and_body_admission() {
 }
 
 #[test]
-#[ignore = "requires tagged 104319 Practice Range graphs and authored static ray profiles"]
+#[ignore = "tier:t3a-runtime: requires tagged 104319 Practice Range graphs and authored static ray profiles"]
 fn prepared_stock_quick_melee_reapplies_damage_and_knockback_each_swing() {
     use crate::{
         commands::Command,

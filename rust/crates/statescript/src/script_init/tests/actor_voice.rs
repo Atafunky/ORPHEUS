@@ -190,7 +190,7 @@ fn authored_voice_resolves_speaker_subject_and_listener_independently() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 runtime with crowd control graphs"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 runtime with crowd control graphs"]
 fn prepared_control_voice_keeps_the_speaker_named_by_the_retail_node() {
     let dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let graphs = GraphStore::load(dir.join("data/game_graphs_174.json.gz")).unwrap();
@@ -210,7 +210,7 @@ fn prepared_control_voice_keeps_the_speaker_named_by_the_retail_node() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 runtime with dynamite and shared body graphs"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 runtime with dynamite and shared body graphs"]
 fn prepared_damage_over_time_tag_selects_the_victims_authored_criterion() {
     let dir = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let stock = GraphStore::load(dir.join("data/game_graphs_174.json.gz")).unwrap();

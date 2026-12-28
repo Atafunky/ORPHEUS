@@ -381,7 +381,7 @@ fn native_received_damage_is_delivered_only_to_the_body_that_lost_health() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 game schemas"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 game schemas"]
 fn prepared_native_received_damage_uses_the_104319_schema() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let schemas = Schemas::load(runtime.join("data/game_schemas_174.json")).unwrap();
@@ -1018,7 +1018,7 @@ fn multikill_announcer_cues_emit_from_mode_entity_across_bot_eliminations() {
 }
 
 #[test]
-#[ignore = "requires a prepared combat voice catalog using the authored two-second interval"]
+#[ignore = "tier:t3a-runtime: requires a prepared combat voice catalog using the authored two-second interval"]
 fn prepared_multikill_announcer_restarts_the_two_second_interval() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let voice =

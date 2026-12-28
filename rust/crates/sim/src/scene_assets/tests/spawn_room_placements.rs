@@ -68,11 +68,11 @@ fn placed_spawn_tags_follow_mode_and_leave_area_queries_scoped() {
 }
 
 #[test]
-#[ignore = "requires a derived 104319 runtime with objective room assets"]
+#[ignore = "tier:t3a-runtime: requires a derived 104319 runtime with objective room assets"]
 fn prepared_objective_rooms_supply_tags_to_authored_respawn_selector() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     for (map, mode, starts) in [
         (0x0800_0000_0000_04B7, MODE_CONTROL, [2839, 1011]),
         (0x0800_0000_0000_02C3, MODE_ESCORT, [1124, 2486]),
@@ -137,11 +137,11 @@ fn prepared_objective_rooms_supply_tags_to_authored_respawn_selector() {
 }
 
 #[test]
-#[ignore = "requires a derived 104319 runtime with spawn-room AREA bindings"]
+#[ignore = "tier:t3a-runtime: requires a derived 104319 runtime with spawn-room AREA bindings"]
 fn prepared_rooms_load_authored_spawn_room_placements() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     for (map, mode) in [
         (PRACTICE_RANGE_MAP, PRACTICE_RANGE_MODE),
         (0x0800_0000_0000_04B7, MODE_CONTROL),

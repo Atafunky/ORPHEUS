@@ -778,7 +778,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a prepared 104319 Practice Range scene"]
+    #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene"]
     fn practice_capsule_hits_and_health_notices_match_reference_geometry() {
         use crate::{
             bits::BitReader,

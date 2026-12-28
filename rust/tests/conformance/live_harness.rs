@@ -2,7 +2,7 @@
 //! verification and pure-data Golden Trace export / offline CI replay.
 //!
 //! All live-client tests depend on a local retail `Overwatch.exe` install and
-//! MUST carry `#[ignore]` so GitHub Actions CI never launches a game client.
+//! MUST carry `#[ignore = "tier:t3a-runtime: requires prepared 104319 runtime"]` so GitHub Actions CI never launches a game client.
 //! Developers without a local client still get hard regression coverage through
 //! `fixtures/conformance/golden_traces/*.json` via `replay_golden_trace`.
 

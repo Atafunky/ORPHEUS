@@ -197,7 +197,7 @@ fn authored_rigid_sphere_contract_reaches_graph_store() {
 }
 
 #[test]
-#[ignore = "requires a freshly derived 104319 StateScript runtime pack"]
+#[ignore = "tier:t3a-runtime: requires a freshly derived 104319 StateScript runtime pack"]
 fn prepared_rigid_sphere_catalog_has_both_retail_definitions() {
     let root = std::path::PathBuf::from(
         std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("select a freshly derived 104319 pack"),

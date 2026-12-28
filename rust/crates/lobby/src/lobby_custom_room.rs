@@ -1080,7 +1080,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the local 104319 lobby schemas"]
+    #[ignore = "tier:t3a-runtime: requires the local 104319 lobby schemas"]
     fn custom_room_responses_match_the_reference_wire() {
         #[derive(Deserialize)]
         struct Input {

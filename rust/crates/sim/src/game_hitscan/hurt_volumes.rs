@@ -741,7 +741,7 @@ mod tests {
     };
 
     #[test]
-    #[ignore = "requires the generated 104319 mover and hurt-volume catalogs"]
+    #[ignore = "tier:t3a-runtime: requires the generated 104319 mover and hurt-volume catalogs"]
     fn prepared_tutorial_body_uses_the_model_hurt_capsules() {
         let fixture: Value = serde_json::from_str(include_str!(
             "../../../../../fixtures/behavior/alternate-body-mover-v1.json"
@@ -934,7 +934,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a calibrated 104319 Practice Range pack and private ray replay"]
+    #[ignore = "tier:t3a-runtime: requires a calibrated 104319 Practice Range pack and private ray replay"]
     fn prepared_live_rays_hit_the_calibrated_bot_regions() {
         use std::{path::PathBuf, time::Duration};
 

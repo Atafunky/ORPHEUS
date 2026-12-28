@@ -129,7 +129,7 @@ impl WorldPresentation for MercyHost<'_> {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn prepared_mercy_admission_delivers_local_bonus_with_explicit_policy() {
     const CAP: f64 = 11.0;
     let runtime =

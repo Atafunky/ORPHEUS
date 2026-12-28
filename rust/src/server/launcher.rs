@@ -199,7 +199,7 @@ mod tests {
     };
 
     #[test]
-    #[ignore = "requires the 104319 runtime in ORPHEUS_RUNTIME_DIR"]
+    #[ignore = "tier:t3a-runtime: requires the 104319 runtime in ORPHEUS_RUNTIME_DIR"]
     fn unified_queue_launcher_prepares_quickplay_ai_comp_arcade_and_junkenstein() {
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
         let data = runtime.join("data");

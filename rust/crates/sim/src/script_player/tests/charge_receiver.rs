@@ -124,7 +124,7 @@ fn graph_pack() -> PathBuf {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn prepared_stock_charge_compatibility_validates_its_nested_receiver() {
     const BODY: u64 = 0x0400_0000_0000_02a3;
     const PARENT: u32 = 0x004b;
@@ -167,7 +167,7 @@ fn prepared_stock_charge_compatibility_validates_its_nested_receiver() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn prepared_stock_14f2_sets_absolute_charge_fraction_and_respects_gates() {
     let graphs = Arc::new(GraphStore::load(graph_pack()).unwrap());
     let fraction_binding = Variable {
@@ -213,7 +213,7 @@ fn prepared_stock_14f2_sets_absolute_charge_fraction_and_respects_gates() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn prepared_stock_14f2_entity_sender_reaches_the_receiver_on_its_next_frame() {
     const STOCK_SENDER_GRAPH: u32 = 0x0b49;
     const STOCK_SEND_POSITION: u16 = 30;

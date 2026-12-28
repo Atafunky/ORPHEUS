@@ -45,11 +45,11 @@ fn deliver(world: &mut WorldDelivery, scene: &PreparedScene, team: u8, at: u64) 
 }
 
 #[test]
-#[ignore = "requires 104319 timed capture and tagged placement bindings"]
+#[ignore = "tier:t3a-runtime: requires 104319 timed capture and tagged placement bindings"]
 fn prepared_capture_outline_lock_follows_the_setup_provider_and_retries() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/statescript-tagged-placement-radius-v1.json"
     ))
@@ -180,11 +180,11 @@ fn prepared_capture_outline_lock_follows_the_setup_provider_and_retries() {
 }
 
 #[test]
-#[ignore = "requires 104319 timed capture and tagged placement bindings"]
+#[ignore = "tier:t3a-runtime: requires 104319 timed capture and tagged placement bindings"]
 fn prepared_setup_resamples_only_the_current_points_outline_until_withdrawal() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/statescript-tagged-placement-radius-v1.json"
     ))
@@ -223,7 +223,7 @@ fn prepared_setup_resamples_only_the_current_points_outline_until_withdrawal() {
 }
 
 #[test]
-#[ignore = "requires a freshly derived 104319 runtime with capture placement bindings"]
+#[ignore = "tier:t3a-runtime: requires a freshly derived 104319 runtime with capture placement bindings"]
 fn prepared_timed_capture_rooms_keep_authored_point_bindings() {
     use crate::pvp_mode::MODE_HYBRID;
 
@@ -363,7 +363,7 @@ fn prepared_timed_capture_rooms_keep_authored_point_bindings() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Hybrid maps, scripts and collision"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Hybrid maps, scripts and collision"]
 fn prepared_hybrid_retires_capture_before_switching_to_the_payload() {
     use crate::pvp_mode::MODE_HYBRID;
     use crate::room_primitives::BarrierKind;
@@ -1025,7 +1025,7 @@ fn room_shapes_at(scene: &mut PreparedScene, at: u64) -> usize {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Assault maps, scripts and collision"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Assault maps, scripts and collision"]
 fn prepared_capture_course_acknowledges_point_switch_and_late_join() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();

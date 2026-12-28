@@ -1248,7 +1248,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a prepared 104319 Practice Range movement cache"]
+    #[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range movement cache"]
     fn practice_range_ground_probes_match_face_projected_reference() {
         let path = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap())
             .join("collision/0688.col");

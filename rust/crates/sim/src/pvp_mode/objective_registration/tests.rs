@@ -4,12 +4,12 @@ use crate::game_content::CaptureCourse;
 use serde_json::{Value as Json, json};
 
 #[test]
-#[ignore = "requires the 104319 timed point placements and mode graphs"]
+#[ignore = "tier:t3a-runtime: requires the 104319 timed point placements and mode graphs"]
 fn prepared_timed_points_initialize_from_the_authored_mode_reset() {
-    use crate::{game_content::MapCatalog, pvp_mode::START_IMMEDIATELY, scene_assets::SceneAssets};
+    use crate::{pvp_mode::START_IMMEDIATELY, scene_assets::SceneAssets};
 
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(runtime).unwrap();
     let contract: Json = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/timed-objective-registration-v1.json"

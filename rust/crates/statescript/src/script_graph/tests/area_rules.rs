@@ -63,7 +63,7 @@ fn mode_seed_preserves_scope_precedence_and_unknown_sources() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 graph bundle"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 graph bundle"]
 fn prepared_area_rules_match_declared_mode_and_preset_inputs() {
     use ScriptValue::{Asset, Bool, Integer};
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());

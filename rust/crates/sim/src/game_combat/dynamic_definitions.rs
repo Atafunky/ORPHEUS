@@ -418,12 +418,11 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the prepared 104319 rigid definitions and graph"]
+    #[ignore = "tier:t3a-runtime: requires the prepared 104319 rigid definitions and graph"]
     fn prepared_rigid_control_begin_parks_both_authored_definitions() {
         use crate::script_init::{Component as Vm, MAX_INIT_WORK, Root};
-        let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let graphs =
-            Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+        let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
         let mut room = RoomSimulation::new(Vec::new()).unwrap();
         room.world
             .insert_resource(ScriptEnvResource::new(Arc::clone(&graphs), 0));

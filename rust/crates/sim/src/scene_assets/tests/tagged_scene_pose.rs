@@ -1,7 +1,7 @@
 use super::*;
 use crate::script_init::{WorldEntities as _, WorldMovement as _, WorldSpatial as _};
 use crate::{
-    game_content::{MapCatalog, TaggedPlacementPosition},
+    game_content::TaggedPlacementPosition,
     pvp_mode::START_IMMEDIATELY,
     room_primitives::MAP_ENTITY_BIT,
     room_script_world::{
@@ -75,7 +75,7 @@ fn for_each_arena(
     .unwrap();
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     for case in contract["prepared_cases"].as_array().unwrap() {
         let mode = asset_guid(&case["mode"]).unwrap();
         let tag = asset_guid(&case["tag"]).unwrap();
@@ -128,7 +128,7 @@ fn for_each_arena(
 }
 
 #[test]
-#[ignore = "requires 104319 area mode graphs, rules and arena placements"]
+#[ignore = "tier:t3a-runtime: requires 104319 area mode graphs, rules and arena placements"]
 fn prepared_area_entry_retires_preplaced_body_and_collects_anchors() {
     use crate::{
         pvp_rules::{CustomModeRules, SettingRow},
@@ -147,7 +147,7 @@ fn prepared_area_entry_retires_preplaced_body_and_collects_anchors() {
     let mode = asset_guid(&input["mode"]).unwrap();
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let graph = assets
         .graphs
         .graph(assets.graphs.mode_scripts(mode).unwrap().graph.unwrap())
@@ -345,7 +345,7 @@ fn prepared_area_entry_retires_preplaced_body_and_collects_anchors() {
 }
 
 #[test]
-#[ignore = "requires 104319 arena mode graphs, rules and rigid placements"]
+#[ignore = "tier:t3a-runtime: requires 104319 arena mode graphs, rules and rigid placements"]
 fn prepared_area_entries_create_once_after_wait_and_recheck_the_live_count() {
     use crate::{
         room_script_world::components::AreaModeRules,
@@ -565,7 +565,7 @@ fn prepared_area_entries_create_once_after_wait_and_recheck_the_live_count() {
 }
 
 #[test]
-#[ignore = "requires 104319 mode graphs and tagged anchors"]
+#[ignore = "tier:t3a-runtime: requires 104319 mode graphs and tagged anchors"]
 fn prepared_mode_collects_static_anchors_with_authored_facing() {
     for_each_arena(
         |assets, graph, collect, output, anchors, case, world, subject| {
@@ -611,7 +611,7 @@ fn prepared_mode_collects_static_anchors_with_authored_facing() {
 }
 
 #[test]
-#[ignore = "requires prepared 104319 arena mode defaults and placements"]
+#[ignore = "tier:t3a-runtime: requires prepared 104319 arena mode defaults and placements"]
 fn prepared_area_rules_drive_the_authored_opening_assignments() {
     use crate::room_script_world::components::{AreaModeRules, RoomPublicationRules};
     for_each_arena(|assets, graph, _, _, _, case, world, subject| {
@@ -722,7 +722,7 @@ fn prepared_area_rules_drive_the_authored_opening_assignments() {
 }
 
 #[test]
-#[ignore = "requires 104319 arena placements and rigid definitions"]
+#[ignore = "tier:t3a-runtime: requires 104319 arena placements and rigid definitions"]
 fn prepared_mode_selects_creates_and_retires_at_a_collected_anchor() {
     use crate::{
         script_expr::{dynamic, target_tag_config, to_int},
@@ -959,7 +959,7 @@ fn prepared_mode_selects_creates_and_retires_at_a_collected_anchor() {
 }
 
 #[test]
-#[ignore = "requires 104319 arena placements and definition message graphs"]
+#[ignore = "tier:t3a-runtime: requires 104319 arena placements and definition message graphs"]
 fn prepared_weighted_creation_delivers_only_to_its_live_definition() {
     use crate::{
         game_combat::definition_messages,
@@ -1228,7 +1228,7 @@ fn prepared_weighted_creation_delivers_only_to_its_live_definition() {
 }
 
 #[test]
-#[ignore = "requires 104319 arena graphs and remix rules"]
+#[ignore = "tier:t3a-runtime: requires 104319 arena graphs and remix rules"]
 fn prepared_supply_message_spends_one_credit_after_ordinary_quota() {
     use crate::{
         game_combat::definition_messages,

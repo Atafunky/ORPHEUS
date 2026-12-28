@@ -118,7 +118,7 @@ fn mode_record(
 }
 
 #[test]
-#[ignore = "requires 104319 timed modes and native body graphs"]
+#[ignore = "tier:t3a-runtime: requires 104319 timed modes and native body graphs"]
 fn prepared_timed_body_phase_follows_authored_publication() {
     let contract = fixture();
     let topic = guid(&contract["topic"]);
@@ -357,7 +357,7 @@ fn prepared_timed_body_phase_follows_authored_publication() {
 }
 
 #[test]
-#[ignore = "requires 104319 Assault and authored objective graphs"]
+#[ignore = "tier:t3a-runtime: requires 104319 Assault and authored objective graphs"]
 fn prepared_timed_body_phase_runs_the_authored_setup_guard() {
     let contract = fixture();
     let case = &contract["rooms"][0];

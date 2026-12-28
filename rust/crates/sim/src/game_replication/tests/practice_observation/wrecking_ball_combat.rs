@@ -45,9 +45,9 @@ fn roll_fireball_tier(body: &PlayerBodyState) -> (i64, bool, bool) {
 }
 
 #[test]
-#[ignore = "requires stock 104319 Practice Range, Wrecking Ball graphs and movers"]
+#[ignore = "tier:t3a-runtime: requires stock 104319 Practice Range, Wrecking Ball graphs and movers"]
 fn prepared_wrecking_ball_quad_cannons_and_roll_auto_reload() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene
         .heroes()
@@ -179,9 +179,9 @@ fn prepared_wrecking_ball_quad_cannons_and_roll_auto_reload() {
 }
 
 #[test]
-#[ignore = "requires stock 104319 Practice Range, Wrecking Ball and Doomfist graphs"]
+#[ignore = "tier:t3a-runtime: requires stock 104319 Practice Range, Wrecking Ball and Doomfist graphs"]
 fn prepared_wrecking_ball_adaptive_shield_blocks_ability_ult_charge() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let ball_hero = scene
         .heroes()
@@ -355,9 +355,9 @@ fn prepared_wrecking_ball_adaptive_shield_blocks_ability_ult_charge() {
 }
 
 #[test]
-#[ignore = "requires stock 104319 Practice Range, Wrecking Ball graphs and collision"]
+#[ignore = "tier:t3a-runtime: requires stock 104319 Practice Range, Wrecking Ball graphs and collision"]
 fn prepared_wrecking_ball_fireball_swings_into_enemy_for_damage_and_knockback() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene
         .heroes()
@@ -556,9 +556,9 @@ fn prepared_wrecking_ball_fireball_swings_into_enemy_for_damage_and_knockback() 
 }
 
 #[test]
-#[ignore = "requires stock 104319 Practice Range, Wrecking Ball graphs and collision"]
+#[ignore = "tier:t3a-runtime: requires stock 104319 Practice Range, Wrecking Ball graphs and collision"]
 fn prepared_wrecking_ball_grapple_detaches_on_jump_and_regrapples_after_cooldown() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene
         .heroes()
@@ -682,9 +682,9 @@ fn prepared_wrecking_ball_grapple_detaches_on_jump_and_regrapples_after_cooldown
 }
 
 #[test]
-#[ignore = "requires stock 104319 Practice Range, Wrecking Ball graphs and collision"]
+#[ignore = "tier:t3a-runtime: requires stock 104319 Practice Range, Wrecking Ball graphs and collision"]
 fn prepared_wrecking_ball_adaptive_shield_count_stays_stable_in_crab_and_ball_forms() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene
         .heroes()

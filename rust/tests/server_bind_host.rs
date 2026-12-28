@@ -81,7 +81,7 @@ fn startup_rejects_non_concrete_hosts_before_touching_state() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 runtime and an alternate loopback address"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 runtime and an alternate loopback address"]
 fn concrete_bind_drives_server_listeners() {
     let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     start_bind_matrix(&runtime, None);

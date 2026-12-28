@@ -32,7 +32,7 @@ fn receive_until(
 }
 
 #[test]
-#[ignore = "requires candidate 104319 presets, encounter graphs, and collision"]
+#[ignore = "tier:t3a-runtime: requires candidate 104319 presets, encounter graphs, and collision"]
 fn custom_encounter_uses_authored_rules_and_one_room_clock() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../fixtures/behavior/custom-encounter-start-v1.json"

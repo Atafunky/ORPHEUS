@@ -93,7 +93,7 @@ fn ordinary_room_doors_merge_placement_overrides_once() {
 }
 
 #[test]
-#[ignore = "requires a freshly derived 104319 ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires a freshly derived 104319 ORPHEUS_RUNTIME_DIR"]
 fn prepared_assembly_doors_have_a_unique_authored_reset_receiver() {
     use orpheus_statescript::script_graph::GraphStore;
     let contract = door_contract();

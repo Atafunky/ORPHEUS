@@ -18,7 +18,7 @@ const MAX_COMMAND_BURST: u32 = 32;
 const TARGET: u32 = BOT_ENTITY + 1;
 
 #[test]
-#[ignore = "opt-in timing workload with an authorized base 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: opt-in timing workload with an authorized base 104319 Practice Range runtime"]
 fn prepared_worker_timing_two_solo_rooms() {
     let Some(runtime) = std::env::var_os("ORPHEUS_TIMING_BENCH_RUNTIME") else {
         // Keep the normal prepared regression run separate from a benchmark.

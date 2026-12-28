@@ -976,7 +976,7 @@ fn failed_release_does_not_publish_an_unapplied_input() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 AI spawner and mover tables"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 AI spawner and mover tables"]
 fn fifteen_practice_bots_match_python_roster_and_patrol_frames() {
     use std::path::PathBuf;
 

@@ -494,7 +494,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the prepared 104319 retail templates and catalogs"]
+    #[ignore = "tier:t3a-runtime: requires the prepared 104319 retail templates and catalogs"]
     fn mode_rules_matches_three_python_104319_message_bodies() {
         let data = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).join("data");
         let templates = RetailTemplates::load(data.join("retail_templates.json")).unwrap();

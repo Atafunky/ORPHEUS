@@ -552,7 +552,7 @@ fn stock_bot_weapon_placement_uses_map_graphs_and_body_slot_bindings() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack with friendly bot graphs"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack with friendly bot graphs"]
 fn prepared_friendly_bot_nameplate_uses_settled_damage_and_healing() {
     use crate::{
         game_combat::{HealingPulse, health::HealthEffect},
@@ -649,7 +649,7 @@ fn prepared_friendly_bot_nameplate_uses_settled_damage_and_healing() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_bot_respawn_projects_its_authored_animation_in_the_first_frame() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let data = runtime.join("data");
@@ -714,7 +714,7 @@ fn prepared_bot_respawn_projects_its_authored_animation_in_the_first_frame() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_stock_death_delivers_critical_and_normal_kills_with_the_pulse() {
     use std::time::Duration;
 
@@ -878,7 +878,7 @@ fn prepared_stock_death_delivers_critical_and_normal_kills_with_the_pulse() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack with firing graph state metadata"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack with firing graph state metadata"]
 fn prepared_firing_placement_drives_the_stock_weapon_graph() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let data = runtime.join("data");
@@ -1055,7 +1055,7 @@ fn check_stock_bot_firing(catalog: &StockBotCatalog, bot: &Bot) {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack with firing graph state metadata"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack with firing graph state metadata"]
 fn prepared_stock_firing_bot_walks_back_after_displacement() {
     use crate::{
         contact_world::ContactWorld,
@@ -1145,7 +1145,7 @@ fn prepared_stock_firing_bot_walks_back_after_displacement() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack with authored bot return"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack with authored bot return"]
 fn prepared_stock_firing_bot_returns_after_room_knockback() {
     use crate::{
         game_clock::{FIRST_TICK, SEND_EVERY, TICK_PERIOD},
@@ -1234,7 +1234,7 @@ fn prepared_stock_firing_bot_returns_after_room_knockback() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack with firing graph state metadata"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack with firing graph state metadata"]
 fn prepared_stock_bot_projectiles_damage_live_room_bodies() {
     use std::time::Duration;
 
@@ -1455,7 +1455,7 @@ fn unsupported_public_stock_bot_script_does_not_remove_room_bot_or_peer_projecti
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_stock_bot_hello_drives_wave_animation_and_voice() {
     use std::{path::PathBuf, time::Duration};
 
@@ -1563,7 +1563,7 @@ fn prepared_stock_bot_hello_drives_wave_animation_and_voice() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_stock_bot_nano_boost_heal_and_mercy_resurrect() {
     use std::{path::PathBuf, time::Duration};
 

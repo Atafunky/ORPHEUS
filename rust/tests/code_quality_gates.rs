@@ -1924,3 +1924,239 @@ fn zero_production_eprintln_in_sim_and_game_service() {
         violations.join("\n")
     );
 }
+
+#[test]
+fn all_ignored_tests_use_standard_tier_tags() {
+    let root = repo_root();
+    let allowed_prefixes = ["tier:t3a-runtime: ", "tier:t3b-casc: ", "tier:t4-live-l3: "];
+    let forbidden_generator_prefixes = ["mine_and_save_", "generate_p3_", "generate_s3_"];
+    let mut files = Vec::new();
+    collect_files_with_ext(&root.join("rust"), "rs", &mut files);
+    let mut violations = Vec::new();
+    for path in files {
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel == "rust/tests/code_quality_gates.rs" {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let lines: Vec<&str> = content.lines().collect();
+        for (idx, line) in lines.iter().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("//") {
+                continue;
+            }
+            if trimmed.starts_with("#[ignore") {
+                let valid = allowed_prefixes.iter().any(|prefix| {
+                    let needle = format!("#[ignore = \"{prefix}");
+                    trimmed.starts_with(&needle)
+                });
+                if !valid {
+                    violations.push(format!(
+                        "{rel}:{}: #[ignore] must use standard tier tag (tier:t3a-runtime / tier:t3b-casc / tier:t4-live-l3): {trimmed}",
+                        idx + 1
+                    ));
+                }
+            }
+            if rel.starts_with("rust/tests/") && trimmed.starts_with("fn ") {
+                let after_fn = trimmed.trim_start_matches("fn ");
+                let fn_name = after_fn
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .next()
+                    .unwrap_or("");
+                if forbidden_generator_prefixes
+                    .iter()
+                    .any(|p| fn_name.starts_with(p))
+                {
+                    let is_test = lines[idx.saturating_sub(5)..idx]
+                        .iter()
+                        .any(|prev| prev.trim().starts_with("#[test]"));
+                    if is_test {
+                        violations.push(format!(
+                            "{rel}:{}: offline generator `{fn_name}` must not be a #[test]; move to cargo xtask gen-*",
+                            idx + 1
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    violations.sort();
+    assert!(
+        violations.is_empty(),
+        "Gate 20 violations (non-standard #[ignore] tags or generator #[test]s):\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn no_fake_green_or_json_only_conformance_tests() {
+    let root = repo_root();
+    let mut files = vec![root.join("rust/tests/conformance.rs")];
+    collect_files_with_ext(
+        &root.join("rust/tests/conformance/suites"),
+        "rs",
+        &mut files,
+    );
+    let mut violations = Vec::new();
+    for path in files {
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let lines: Vec<&str> = content.lines().collect();
+        let mut i = 0usize;
+        while i < lines.len() {
+            let trimmed = lines[i].trim();
+            if let Some(rest) = trimmed
+                .strip_prefix("fn ")
+                .or_else(|| trimmed.strip_prefix("pub fn "))
+            {
+                let fn_name = rest
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .next()
+                    .unwrap_or("");
+                let mut brace_start = None;
+                let mut j = i;
+                while j < lines.len() && j < i + 6 {
+                    if let Some(pos) = lines[j].find('{') {
+                        brace_start = Some((j, pos));
+                        break;
+                    }
+                    j += 1;
+                }
+                if let Some((start_line, start_col)) = brace_start {
+                    let mut depth = 0i32;
+                    let mut end_line = start_line;
+                    let mut body = String::new();
+                    for (k, line) in lines.iter().enumerate().skip(start_line) {
+                        let slice = if k == start_line {
+                            &line[start_col..]
+                        } else {
+                            line
+                        };
+                        for ch in slice.chars() {
+                            if ch == '{' {
+                                depth += 1;
+                            } else if ch == '}' {
+                                depth -= 1;
+                            }
+                        }
+                        body.push_str(slice);
+                        body.push('\n');
+                        end_line = k;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    if fn_name.starts_with("live_") {
+                        let has_assertion = body.contains("assert!")
+                            || body.contains("assert_eq!")
+                            || body.contains("assert_ne!")
+                            || body.contains(".expect(")
+                            || body.contains(".unwrap(");
+                        if !has_assertion {
+                            violations.push(format!(
+                                "{rel}:{}: `{fn_name}` has no assertion/expect/unwrap",
+                                i + 1
+                            ));
+                        }
+                    }
+                    let only_json_object = body.contains("serde_json::from_str")
+                        && body.contains(".is_object()")
+                        && !body.contains("assert_eq!")
+                        && !body.contains("assert_ne!")
+                        && !body.contains("eval_")
+                        && !body.contains("compare_");
+                    if only_json_object {
+                        violations.push(format!(
+                            "{rel}:{}: `{fn_name}` looks like a JSON-only is_object() shell contract",
+                            i + 1
+                        ));
+                    }
+                    i = end_line + 1;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+    }
+
+    let mut conf_files = Vec::new();
+    collect_files_with_ext(&root.join("rust/tests/conformance"), "rs", &mut conf_files);
+    for path in conf_files {
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        for needle in [
+            ".probe_ability_trace(",
+            ".probe_ability_trace_zero_pause(",
+            ".probe_ability_trace_zero_pause_export(",
+        ] {
+            let mut offset = 0usize;
+            while let Some(pos) = content[offset..].find(needle) {
+                let call_start = offset + pos + needle.len();
+                let mut depth = 1usize;
+                let mut arg_start = call_start;
+                let mut args = Vec::new();
+                let bytes = content.as_bytes();
+                let mut k = call_start;
+                while k < bytes.len() && depth > 0 {
+                    match bytes[k] {
+                        b'(' | b'[' | b'{' => depth += 1,
+                        b')' | b']' | b'}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                args.push(content[arg_start..k].trim());
+                                break;
+                            }
+                        }
+                        b',' if depth == 1 => {
+                            args.push(content[arg_start..k].trim());
+                            arg_start = k + 1;
+                        }
+                        _ => {}
+                    }
+                    k += 1;
+                }
+                if args.len() >= 5 {
+                    let arg4_clean = args[4].lines().next().unwrap_or("").trim().replace('_', "");
+                    if let Ok(min_xz) = arg4_clean.parse::<f64>() {
+                        let has_rationale = args[4].contains("non-xz-probe:")
+                            || args
+                                .get(5)
+                                .is_some_and(|a| a.trim_start().starts_with("// non-xz-probe:"));
+                        if min_xz == 0.0 && !has_rationale {
+                            let line_no = content[..offset + pos].matches('\n').count() + 1;
+                            violations.push(format!(
+                                "{rel}:{line_no}: probe_ability_trace min_srv_xz=0.0 without `// non-xz-probe:` rationale"
+                            ));
+                        }
+                    }
+                }
+                offset = call_start;
+            }
+        }
+    }
+
+    violations.sort();
+    assert!(
+        violations.is_empty(),
+        "Gate 21 violations (fake-green, assertion-less live_*, or JSON-only shell contracts):\n{}",
+        violations.join("\n")
+    );
+}

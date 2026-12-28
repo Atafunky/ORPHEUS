@@ -11,17 +11,16 @@ fn send_for(world: &mut WorldDelivery, entity: u32) -> Option<Arc<Record>> {
 }
 
 #[test]
-#[ignore = "requires a 104319 runtime with derived scene placement poses"]
+#[ignore = "tier:t3a-runtime: requires a 104319 runtime with derived scene placement poses"]
 fn authored_scene_pose_follows_creation_and_retries_for_each_viewer() {
     use crate::{
-        game_content::MapCatalog,
         pvp_mode::{MODE_ASSAULT, MODE_ESCORT, MODE_HYBRID},
         room_primitives::MAP_ENTITY_BIT,
     };
 
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = PlayerCard::default();
     let cases = [
         (0x0800_0000_0000_00D4, MODE_HYBRID, 556, 410),

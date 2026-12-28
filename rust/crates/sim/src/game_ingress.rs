@@ -476,7 +476,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared 104319 game schema"]
+    #[ignore = "tier:t3a-runtime: requires the separately prepared 104319 game schema"]
     fn matches_a_python_mixed_frame_and_pong_with_the_runtime_schema() {
         use std::path::{Path, PathBuf};
 

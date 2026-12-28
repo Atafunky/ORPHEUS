@@ -1338,13 +1338,12 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a local 1.74 graph pack"]
+    #[ignore = "tier:t3a-runtime: requires a local 1.74 graph pack"]
     fn authored_helix_uses_its_six_second_cooldown_before_the_next_volley() {
-        let runtime = PathBuf::from(
+        let _runtime = PathBuf::from(
             std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("set ORPHEUS_RUNTIME_DIR"),
         );
-        let graphs =
-            Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+        let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
         let body = &graphs.bodies()[&0x0400_0000_0000_03cf];
         let mut world = RifleWorld(Arc::clone(&graphs));
         let mut component = Component::start(
@@ -1458,13 +1457,12 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a local 1.74 graph pack"]
+    #[ignore = "tier:t3a-runtime: requires a local 1.74 graph pack"]
     fn authored_soldier_rifle_holds_releases_and_reloads_on_the_reference_clock() {
-        let runtime = PathBuf::from(
+        let _runtime = PathBuf::from(
             std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("set ORPHEUS_RUNTIME_DIR"),
         );
-        let graphs =
-            Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+        let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
         let body = &graphs.bodies()[&0x0400_0000_0000_03cf];
         let mut world = RifleWorld(Arc::clone(&graphs));
         let mut component = Component::start(
@@ -1589,7 +1587,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the prepared 104319 Junkenstein Boss intro graph"]
+    #[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein Boss intro graph"]
     fn authored_boss_body_voice_waits_and_cancels_with_the_instance() {
         #[derive(Default)]
         struct Voice(Vec<(Site, IntroCue)>);
@@ -1626,8 +1624,7 @@ mod tests {
             }
         }
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let graphs =
-            Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+        let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
         let mut world = Voice::default();
         let mut component = Component::start(
             graphs,
@@ -1681,7 +1678,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the prepared 104319 Junkenstein wave health graph"]
+    #[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein wave health graph"]
     fn authored_boss_wave_health_scales_with_difficulty_and_retires() {
         struct Health {
             vitals: Vitals,
@@ -1773,9 +1770,8 @@ mod tests {
                 None
             }
         }
-        let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let graphs =
-            Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+        let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
         let tables: [(u16, [f64; 4]); 6] = [
             (0, [750.0, 1000.0, 1350.0, 1750.0]),
             (1, [3200.0, 3600.0, 3800.0, 4000.0]),
@@ -1837,7 +1833,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the external 104319 Junkenstein mode graphs"]
+    #[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein mode graphs"]
     fn authored_victory_voice_releases_the_client_outcome_action() {
         #[derive(Default)]
         struct VictoryWorld {
@@ -1905,9 +1901,8 @@ mod tests {
             }
         }
 
-        let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let graphs =
-            Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+        let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
         let raw = graphs
             .graph(0x0c8c)
             .unwrap()
@@ -1945,7 +1940,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the external 104319 Junkenstein mode graphs"]
+    #[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein mode graphs"]
     fn authored_victory_view_child_finishes_the_mode_phase() {
         #[derive(Default)]
         struct EndWorld(Vec<DefenderMessage>);
@@ -2004,9 +1999,8 @@ mod tests {
                 false
             }
         }
-        let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let graphs =
-            Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+        let _runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+        let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
         let raw = graphs
             .graph(0x0c8c)
             .unwrap()
@@ -2178,7 +2172,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the prepared 104319 Junkenstein Boss intro graphs"]
+    #[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein Boss intro graphs"]
     fn authored_boss_pause_keeps_the_receiver_until_the_last_sender_retires() {
         #[derive(Default)]
         struct Aim(Vec<(Site, bool)>);
@@ -2272,8 +2266,7 @@ mod tests {
             }
         }
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let graphs =
-            Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+        let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
         let mut world = Aim::default();
         let mut component = Component::start(
             graphs,
@@ -2326,7 +2319,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the prepared 104319 Junkenstein boss intro graphs"]
+    #[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein boss intro graphs"]
     fn authored_boss_control_links_active_instances_and_releases_the_model() {
         struct Model(Vec<bool>);
         impl World for Model {
@@ -2380,8 +2373,7 @@ mod tests {
             }
         }
         let runtime = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-        let graphs =
-            Arc::new(GraphStore::load(runtime.join("data/game_graphs_174.json.gz")).unwrap());
+        let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
         let mut world = Model(Vec::new());
         let mut component = Component::start(
             Arc::clone(&graphs),

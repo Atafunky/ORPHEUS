@@ -1999,19 +1999,17 @@ fn npc_health_updates_keep_cleared_pool_slots_in_later_snapshots() {
 }
 
 #[test]
-#[ignore = "requires the external 104319 Junkenstein NPC catalog and graph bundle"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein NPC catalog and graph bundle"]
 fn authored_zomnic_starts_both_components_before_room_publication() {
     use crate::{
         npc_catalog::NpcCatalog,
-        script_codecs::CodecTable,
         script_enemy::EnemySpawn,
-        script_graph::GraphStore,
         script_init::{CreationKind, EntityCreation},
         script_wire::{Value, Variables},
     };
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
-    let codecs = Arc::new(CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
+    let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let catalog = NpcCatalog::load(root.join("data/junkenstein/junkenstein-npcs.json")).unwrap();
     let definition = catalog.get(0x02e0_0000_0000_0175).unwrap();
     let request = EntityCreation {
@@ -2077,20 +2075,18 @@ fn authored_zomnic_starts_both_components_before_room_publication() {
 }
 
 #[test]
-#[ignore = "requires external 104319 encounter body definitions"]
+#[ignore = "tier:t3a-runtime: requires external 104319 encounter body definitions"]
 fn boss_controller_mismatch_is_rejected_before_room_allocation() {
     use crate::{
         game_heroes::HeroCatalog,
         npc_catalog::encounter_definition,
-        script_codecs::CodecTable,
         script_enemy::EnemySpawn,
-        script_graph::GraphStore,
         script_init::{CreationKind, EntityCreation},
         script_wire::{Value, Variables},
     };
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
-    let codecs = Arc::new(CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
+    let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let heroes = HeroCatalog::load(root.join("data/game_heroes_174.json")).unwrap();
     for index in [2, 4, 0x16, 0x40, 0x65] {
         let hero = 0x02e0_0000_0000_0000 | index;
@@ -2146,15 +2142,13 @@ pub(super) fn fixture_impact(entity: u32, damage: f64) -> Impact {
 }
 
 #[test]
-#[ignore = "requires the external 104319 Junkenstein NPC, graph and collision pack"]
+#[ignore = "tier:t3a-runtime: requires the external 104319 Junkenstein NPC, graph and collision pack"]
 fn authored_zomnic_attack_updates_gate_damage_and_retires_the_pair() {
     use crate::{
-        game_content::{JUNKENSTEIN_MAP, JunkensteinCard, MapCatalog},
+        game_content::{JUNKENSTEIN_MAP, JunkensteinCard},
         npc_catalog::NpcCatalog,
-        script_codecs::CodecTable,
         script_enemy::{EnemyGate, EnemySpawn, SceneMessage},
         script_expr::to_float,
-        script_graph::GraphStore,
         script_init::{CreationKind, EntityCreation},
         script_snapshot_wire::View,
         script_stream::{BodyStream, DeltaKind},
@@ -2162,7 +2156,7 @@ fn authored_zomnic_attack_updates_gate_damage_and_retires_the_pair() {
     };
     let root = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&root).unwrap();
-    let maps = MapCatalog::load(root.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let card = JunkensteinCard::from_index(0x3c).unwrap();
     let map = maps
         .game_map(
@@ -2200,8 +2194,8 @@ fn authored_zomnic_attack_updates_gate_damage_and_retires_the_pair() {
         entity: gate.entity,
         position: gate.position,
     };
-    let graphs = Arc::new(GraphStore::load(root.join("data/game_graphs_174.json.gz")).unwrap());
-    let codecs = Arc::new(CodecTable::load(root.join("data/statescript_codecs_174.json")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
+    let codecs = crate::test_support::runtime::shared_runtime_104319().codecs();
     let catalog = NpcCatalog::load(root.join("data/junkenstein/junkenstein-npcs.json")).unwrap();
     let definition = catalog.get(0x02e0_0000_0000_0175).unwrap();
     let variables = Arc::new(scene.encounter_snapshot().unwrap().variables.clone());
@@ -4862,7 +4856,7 @@ fn biotic_field_ticks_are_bounded_and_capsule_scoped() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range scene"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene"]
 fn biotic_field_replicates_healing_only_for_live_allies_in_range() {
     let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
     let mut scene = SceneAssets::load(runtime)
@@ -4950,7 +4944,7 @@ fn respawn_encoding_failure_preserves_its_source_and_the_entire_batch() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range scene"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range scene"]
 fn repeated_rifle_hits_retire_and_respawn_only_the_hit_bot() {
     let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
     let mut scene = SceneAssets::load(runtime)
@@ -5111,13 +5105,13 @@ fn repeated_rifle_hits_retire_and_respawn_only_the_hit_bot() {
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein runtime"]
 fn normal_common_enemy_death_updates_authored_team_score() {
     junkenstein::normal_common_enemy_death_updates_authored_team_score();
 }
 
 #[test]
-#[ignore = "requires separately prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires separately prepared 104319 Junkenstein runtime"]
 fn normal_encounter_first_reaper_finishes_intro_and_pursues_live_defender() {
     junkenstein::normal_encounter_first_reaper_finishes_intro_and_pursues_live_defender();
 }
@@ -6896,14 +6890,13 @@ fn transfer_owner_syncs_embedded_world_for_pet_and_deployable() {
 }
 
 #[test]
-#[ignore = "requires local 104319 runtime via ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires local 104319 runtime via ORPHEUS_RUNTIME_DIR"]
 fn retail_104319_practice_range_barriers_health_packs_target_and_breakables() {
     let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR")
         .map(std::path::PathBuf::from)
         .expect("ORPHEUS_RUNTIME_DIR");
     let assets = crate::scene_assets::SceneAssets::load(&runtime).unwrap();
-    let maps =
-        crate::game_content::MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps
         .game_map(
             crate::game_content::PRACTICE_RANGE_MAP,
@@ -8363,7 +8356,7 @@ fn selectable_target_respawn_preserves_pools_seat_and_single_identity_on_reselec
 }
 
 #[test]
-#[ignore = "requires the private 104319 hero catalog and range"]
+#[ignore = "tier:t3a-runtime: requires the private 104319 hero catalog and range"]
 fn prepared_selectable_target_catalog_health_delivery() {
     use crate::game_combat::health::HealthEffect;
     use crate::game_content::{MapCatalog, PRACTICE_RANGE_MAP, PRACTICE_RANGE_MODE};

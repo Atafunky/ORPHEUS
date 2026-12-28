@@ -607,7 +607,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the separately prepared DataTool catalogs"]
+    #[ignore = "tier:t3b-casc: requires the separately prepared DataTool catalogs"]
     fn matches_the_local_retail_catalog_counts_and_order() {
         let data = std::env::var_os("ORPHEUS_CATALOG_DATA")
             .map(std::path::PathBuf::from)

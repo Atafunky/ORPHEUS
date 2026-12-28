@@ -551,7 +551,7 @@ impl<'a> MatchPeer<'a> {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime in ORPHEUS_RUNTIME_DIR"]
 fn prepared_custom_mode_referral_preserves_start_policy() {
     let contract: Contract = serde_json::from_str(include_str!(
         "../../../fixtures/behavior/custom-mode-referral-v1.json"

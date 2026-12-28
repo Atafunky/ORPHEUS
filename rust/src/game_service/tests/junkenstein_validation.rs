@@ -34,7 +34,7 @@ fn acknowledge_ready(world: &mut WorldDelivery, scene: &PreparedScene) {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Junkenstein runtime"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Junkenstein runtime"]
 fn configured_cassidy_immunity_routes_real_room_damage_and_death_notices() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../fixtures/behavior/junkenstein-validation-v1.json"

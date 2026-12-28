@@ -183,7 +183,7 @@ pub(super) fn assert_cart_refreshes(scene: &PreparedScene, expected: u64) {
 }
 
 #[test]
-#[ignore = "requires a freshly derived 104319 runtime with tracker sight masks"]
+#[ignore = "tier:t3a-runtime: requires a freshly derived 104319 runtime with tracker sight masks"]
 fn prepared_escort_and_hybrid_rooms_load_cart_sight_masks() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
@@ -216,7 +216,7 @@ fn prepared_escort_and_hybrid_rooms_load_cart_sight_masks() {
 }
 
 #[test]
-#[ignore = "requires a freshly derived 104319 runtime with ray receiver definitions"]
+#[ignore = "tier:t3a-runtime: requires a freshly derived 104319 runtime with ray receiver definitions"]
 fn prepared_escort_room_resolves_authored_ray_receivers() {
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let catalog = MapCatalog::load(dir.join("data/game_maps_174.json")).unwrap();
@@ -248,7 +248,7 @@ fn prepared_escort_room_resolves_authored_ray_receivers() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Dorado room"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Dorado room"]
 fn prepared_payload_samples_authored_wide_and_eligible_targets() {
     use crate::script_wire::Value as ScriptValue;
 
@@ -469,7 +469,7 @@ pub(super) fn cart_visible_feet(
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Dorado room"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Dorado room"]
 fn prepared_payload_heals_both_authored_attacker_lists() {
     use crate::{
         script_wire::Value as ScriptValue,
@@ -627,7 +627,7 @@ fn prepared_payload_heals_both_authored_attacker_lists() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 King's Row room"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 King's Row room"]
 fn prepared_hybrid_uses_player_rail_command_after_initial_auto_drive() {
     use crate::{mover_settings::SOLDIER_BODY, pvp_mode::PvpObjectiveRuntime};
 
@@ -746,7 +746,7 @@ fn prepared_hybrid_uses_player_rail_command_after_initial_auto_drive() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Dorado room"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Dorado room"]
 fn prepared_payload_defender_return_restarts_the_authored_release_wait() {
     use crate::{mover_settings::SOLDIER_BODY, script_wire::Value as ScriptValue};
 
@@ -921,7 +921,7 @@ fn prepared_payload_defender_return_restarts_the_authored_release_wait() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 runtime with authored rail waypoint bindings"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 runtime with authored rail waypoint bindings"]
 fn prepared_payload_dwell_uses_waypoint_vm_and_replicates_the_hold() {
     use crate::{mover_settings::SOLDIER_BODY, script_wire::Value as ScriptValue};
 
@@ -1136,7 +1136,7 @@ pub(super) fn assert_checkpoint_baselines(
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 Escort maps, scripts and collision"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 Escort maps, scripts and collision"]
 fn prepared_payload_uses_authored_routes_and_acknowledged_objective_frames() {
     use crate::script_wire::Value as ScriptValue;
     use std::collections::{BTreeMap, BTreeSet};
@@ -1718,7 +1718,7 @@ fn prepared_payload_uses_authored_routes_and_acknowledged_objective_frames() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 payload placement and native graph catalog"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 payload placement and native graph catalog"]
 fn prepared_payload_settlement_replicates_the_authored_animation() {
     use crate::script_wire::Value as ScriptValue;
 
@@ -1844,7 +1844,7 @@ fn prepared_payload_settlement_replicates_the_authored_animation() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 payload placement and native body graphs"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 payload placement and native body graphs"]
 fn prepared_payload_completion_delivers_credit_to_tracked_bodies() {
     use crate::{script_player::OwnerBodySpawn, script_wire::Value as ScriptValue};
 
@@ -2006,7 +2006,7 @@ fn start_payload_settlement_room(scene: &mut PreparedScene) -> (u32, Duration) {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 payload placement and native body graphs"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 payload placement and native body graphs"]
 fn prepared_payload_advance_notifies_only_eligible_attacker_bodies() {
     use crate::{script_player::OwnerBodySpawn, script_wire::Value as ScriptValue};
 

@@ -9,7 +9,7 @@ use crate::{
 };
 
 #[test]
-#[ignore = "requires 104319 Escort placement graphs"]
+#[ignore = "tier:t3a-runtime: requires 104319 Escort placement graphs"]
 fn prepared_cart_finish_warning_cancels_wait_and_replicates_authored_callout() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/payload-finish-warning-v1.json"

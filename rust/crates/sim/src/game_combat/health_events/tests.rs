@@ -280,7 +280,7 @@ fn authored_player_death_preserves_attribution_without_advancing_input() {
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 stock owner graph and codec catalog"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 stock owner graph and codec catalog"]
 fn prepared_npc_kill_projects_the_player_death_state() {
     use crate::{
         game_clock::FIRST_TICK, game_content::GameMap, game_instance::RETAIL_QUANTA,
@@ -866,7 +866,7 @@ fn multikill_window_is_unchanged_by_an_older_elimination() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 graph and combat voice tables"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 graph and combat voice tables"]
 fn prepared_multikill_filter_excludes_tagged_bodies_before_counting() {
     use crate::{
         combat_voice::CombatVoiceCatalog, game_bots::BotCatalog,

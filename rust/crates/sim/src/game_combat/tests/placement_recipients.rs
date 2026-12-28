@@ -8,21 +8,20 @@ use crate::{
         RoomScriptWorld,
         components::{RoomPublicationSample, RoomPublicationSubject, ScriptEnvResource},
     },
-    script_graph::GraphStore,
     script_init::{Component, MAX_INIT_WORK, Root},
     script_wire::{Value, Variables},
 };
 use serde_json::Value as Json;
 
 #[test]
-#[ignore = "requires derived 104319 placement bindings"]
+#[ignore = "tier:t3a-runtime: requires derived 104319 placement bindings"]
 fn prepared_placement_receivers_partition_controlled_bodies() {
     let contract: Json = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/statescript-placement-recipients-v1.json"
     ))
     .unwrap();
     let dir = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs = Arc::new(GraphStore::load(dir.join("data/game_graphs_174.json.gz")).unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let maps: Json =
         serde_json::from_slice(&std::fs::read(dir.join("data/game_maps_174.json")).unwrap())
             .unwrap();

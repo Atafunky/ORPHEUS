@@ -1,9 +1,9 @@
 use super::*;
 
 #[test]
-#[ignore = "requires build 104319 Practice Range and model attachment positions"]
+#[ignore = "tier:t3a-runtime: requires build 104319 Practice Range and model attachment positions"]
 fn prepared_grapple_latches_without_launching_an_idle_owner_and_releases() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     scene.clear_scripted_bots_for_test();
     let hero = scene
@@ -127,9 +127,9 @@ fn prepared_grapple_latches_without_launching_an_idle_owner_and_releases() {
 }
 
 #[test]
-#[ignore = "requires build 104319 Practice Range, collision and stock model data"]
+#[ignore = "tier:t3a-runtime: requires build 104319 Practice Range, collision and stock model data"]
 fn prepared_taut_cable_limits_owner_input_and_releases_to_the_mover() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     scene.clear_scripted_bots_for_test();
     let viewer = PlayerAppearance {

@@ -642,7 +642,7 @@ fn recent_faults_are_bounded_while_new_rooms_keep_opening() {
 }
 
 #[test]
-#[ignore = "requires an authorized base 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires an authorized base 104319 Practice Range runtime"]
 fn prepared_fault_keeps_other_room_input_world_and_patrol_alive() {
     use super::benchmark::{Driver, PeerCounts};
     use crate::{

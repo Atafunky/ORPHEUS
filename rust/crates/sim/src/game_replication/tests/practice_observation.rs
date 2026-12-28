@@ -132,7 +132,7 @@ fn select_practice_hero(
 }
 
 #[test]
-#[ignore = "requires a prepared 104319 Practice Range pack"]
+#[ignore = "tier:t3a-runtime: requires a prepared 104319 Practice Range pack"]
 fn prepared_owner_selects_the_authored_alternate_body_mover() {
     let fixture: Json = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -165,11 +165,11 @@ fn prepared_owner_selects_the_authored_alternate_body_mover() {
 }
 
 #[test]
-#[ignore = "requires the 104319 Practice Range with Wrecking Ball and training bots"]
+#[ignore = "tier:t3a-runtime: requires the 104319 Practice Range with Wrecking Ball and training bots"]
 fn prepared_piledriver_landing_lifts_a_room_bot() {
     use crate::{game_clock::TICK_PERIOD, patrol_script::PatrolScript};
 
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene
         .heroes()
@@ -266,10 +266,8 @@ fn prepared_piledriver_landing_lifts_a_room_bot() {
 }
 
 #[test]
-#[ignore = "requires the prepared 104319 King's Row runtime"]
+#[ignore = "tier:t3a-runtime: requires the prepared 104319 King's Row runtime"]
 fn prepared_pvp_nonlethal_hits_keep_both_owner_streams_running() {
-    use crate::game_content::MapCatalog;
-
     #[derive(serde::Deserialize)]
     struct Case {
         heroes: [String; 2],
@@ -281,7 +279,7 @@ fn prepared_pvp_nonlethal_hits_keep_both_owner_streams_running() {
     .unwrap();
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     for case in cases {
         let map = maps
             .game_map(
@@ -436,13 +434,13 @@ fn exercise_pvp_nonlethal_hits(scene: &mut PreparedScene, heroes: [u64; 2], dama
 }
 
 #[test]
-#[ignore = "requires the target-tagged 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the target-tagged 104319 Practice Range runtime"]
 fn prepared_final_blow_effect_survives_owner_egress_loss() {
     exercise_final_blow_effect(false);
 }
 
 #[test]
-#[ignore = "requires the target-tagged 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the target-tagged 104319 Practice Range runtime"]
 fn prepared_projectile_final_blow_effect_survives_owner_egress_loss() {
     exercise_final_blow_effect(true);
 }
@@ -731,7 +729,7 @@ fn exercise_final_blow_effect(projectile: bool) {
 }
 
 #[test]
-#[ignore = "requires the target-tagged 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the target-tagged 104319 Practice Range runtime"]
 fn stock_practice_owner_observes_processed_commands_and_rifle_state() {
     let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
     let assets = SceneAssets::load(runtime).unwrap();
@@ -791,7 +789,7 @@ fn stock_practice_owner_observes_processed_commands_and_rifle_state() {
 }
 
 #[test]
-#[ignore = "requires the target-tagged 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the target-tagged 104319 Practice Range runtime"]
 fn stock_practice_owner_rifle_batched_tap_delivers_terminal_ammo() {
     let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
     let assets = SceneAssets::load(runtime).unwrap();
@@ -947,7 +945,7 @@ fn stock_practice_owner_rifle_batched_tap_delivers_terminal_ammo() {
 }
 
 #[test]
-#[ignore = "requires the target-tagged 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the target-tagged 104319 Practice Range runtime"]
 fn stock_practice_owner_gap_does_not_charge_for_an_unposed_rifle_round() {
     let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
     let assets = SceneAssets::load(runtime).unwrap();
@@ -1187,7 +1185,7 @@ fn observe_prepared_actor_input(
 }
 
 #[test]
-#[ignore = "requires a prepared, tagged 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires a prepared, tagged 104319 Practice Range runtime"]
 fn prepared_practice_catalog_observes_input_survival_and_owner_egress() {
     let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
     let assets = SceneAssets::load(runtime).unwrap();
@@ -1232,7 +1230,7 @@ fn prepared_practice_catalog_observes_input_survival_and_owner_egress() {
 }
 
 #[test]
-#[ignore = "requires the local 104319 stock Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires the local 104319 stock Practice Range runtime"]
 fn prepared_stock_secondary_projectile_launches_from_a_fresh_body() {
     let runtime = std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap();
     let assets = SceneAssets::load(runtime).unwrap();
@@ -1280,7 +1278,7 @@ fn script_fault_record(fault: OwnerScriptFault, shapes: Option<&GraphStore>) -> 
 }
 
 #[test]
-#[ignore = "requires a prepared Practice Range pack and a private report path"]
+#[ignore = "tier:t3a-runtime: requires a prepared Practice Range pack and a private report path"]
 fn prepared_practice_actor_input_matrix() {
     use std::{env, fs::File, path::PathBuf};
 

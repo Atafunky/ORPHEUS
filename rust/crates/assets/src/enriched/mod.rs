@@ -1225,7 +1225,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires local 104319 Overwatch install in ORPHEUS_GAME_DIR"]
+    #[ignore = "tier:t3b-casc: requires local 104319 Overwatch install in ORPHEUS_GAME_DIR"]
     fn live_104319_enriched_invariants() {
         let dir = std::env::var_os("ORPHEUS_GAME_DIR").expect("set ORPHEUS_GAME_DIR");
         let install = Install::open_any_locale(Path::new(&dir)).expect("open install");

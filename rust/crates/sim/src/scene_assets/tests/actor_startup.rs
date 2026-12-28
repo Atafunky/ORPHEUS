@@ -457,7 +457,7 @@ fn startup_diagnostics_keep_distinct_operand_classes_and_omit_error_text() {
 }
 
 #[test]
-#[ignore = "requires a private prepared runtime and opt-in report destination"]
+#[ignore = "tier:t3a-runtime: requires a private prepared runtime and opt-in report destination"]
 fn prepared_practice_actor_startup_matrix() {
     let Some(path) = env::var_os("ORPHEUS_ACTOR_STARTUP_REPORT").map(PathBuf::from) else {
         return;

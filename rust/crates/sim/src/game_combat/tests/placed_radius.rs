@@ -3,7 +3,6 @@ use crate::script_init::WorldSpatial as _;
 use crate::{
     collision_cache::{CollisionCache, Mesh, Triangle},
     game_clock::FIRST_TICK,
-    game_content::MapCatalog,
     game_replication::BodyId,
     pvp_mode::{MODE_ASSAULT, START_IMMEDIATELY},
     room_primitives::MAP_ENTITY_BIT,
@@ -101,7 +100,7 @@ fn placed_radius_tracks_visible_actors_from_the_room_frame() {
 }
 
 #[test]
-#[ignore = "requires the 104319 route notification graph"]
+#[ignore = "tier:t3a-runtime: requires the 104319 route notification graph"]
 fn prepared_route_notification_tracker_applies_authored_actor_masks() {
     let contract: Json = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/statescript-placed-radius-v1.json"
@@ -113,9 +112,8 @@ fn prepared_route_notification_tracker_applies_authored_actor_masks() {
     let radius = binding["radius_variable"].as_u64().unwrap() as u32;
     let targets = binding["targets_variable"].as_u64().unwrap() as u32;
     let count = binding["count_variable"].as_u64().unwrap() as u32;
-    let directory = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let graphs =
-        Arc::new(GraphStore::load(directory.join("data/game_graphs_174.json.gz")).unwrap());
+    let _directory = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let graphs = crate::test_support::runtime::shared_runtime_104319().graphs();
     let graph = graphs.graph(graph_id).unwrap();
 
     let teams: [u8; 2] = serde_json::from_value(binding["actor_teams"].clone()).unwrap();
@@ -192,11 +190,11 @@ fn prepared_route_notification_tracker_applies_authored_actor_masks() {
 }
 
 #[test]
-#[ignore = "requires a derived 104319 Paris collision scene"]
+#[ignore = "tier:t3a-runtime: requires a derived 104319 Paris collision scene"]
 fn prepared_paris_placement_tracks_the_attacker_at_spawn() {
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let maps = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let maps = crate::test_support::runtime::shared_runtime_104319().maps();
     let map = maps
         .game_map(
             0x0800_0000_0000_0891,

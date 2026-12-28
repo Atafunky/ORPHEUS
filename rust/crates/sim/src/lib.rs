@@ -94,6 +94,8 @@ mod script_init_host_tests;
 pub mod script_player;
 pub mod script_snapshot_wire;
 pub mod script_stream;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub mod vitals;
 pub mod world;
 

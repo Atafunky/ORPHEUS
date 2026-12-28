@@ -24,7 +24,7 @@ struct Impact {
 }
 
 #[test]
-#[ignore = "requires the private 104319 Practice Range and stock Doomfist graphs"]
+#[ignore = "tier:t3a-runtime: requires the private 104319 Practice Range and stock Doomfist graphs"]
 fn prepared_doomfist_rocket_punch_hits_a_room_bot() {
     let impact = exercise(Trial {
         button: 29,
@@ -54,9 +54,9 @@ fn prepared_doomfist_rocket_punch_hits_a_room_bot() {
 }
 
 #[test]
-#[ignore = "requires the private 104319 Practice Range and stock Doomfist graphs"]
+#[ignore = "tier:t3a-runtime: requires the private 104319 Practice Range and stock Doomfist graphs"]
 fn prepared_doomfist_rocket_punch_holds_locked_direction_when_aim_turns_and_survives_miss() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene.heroes().get(0x02e0_0000_0000_012f).unwrap().clone();
     let viewer = PlayerAppearance {
@@ -147,7 +147,7 @@ fn prepared_doomfist_rocket_punch_holds_locked_direction_when_aim_turns_and_surv
 }
 
 #[test]
-#[ignore = "requires the private 104319 Practice Range and stock Doomfist graphs"]
+#[ignore = "tier:t3a-runtime: requires the private 104319 Practice Range and stock Doomfist graphs"]
 fn prepared_doomfist_seismic_slam_hits_a_room_bot() {
     let impact = exercise(Trial {
         button: 36,
@@ -177,7 +177,7 @@ fn prepared_doomfist_seismic_slam_hits_a_room_bot() {
 }
 
 #[test]
-#[ignore = "requires the private 104319 Practice Range and stock Doomfist graphs"]
+#[ignore = "tier:t3a-runtime: requires the private 104319 Practice Range and stock Doomfist graphs"]
 fn prepared_doomfist_rising_uppercut_applies_authored_target_velocity() {
     let impact = exercise(Trial {
         button: 35,
@@ -205,7 +205,7 @@ fn prepared_doomfist_rising_uppercut_applies_authored_target_velocity() {
 }
 
 #[test]
-#[ignore = "requires a local 104319 Practice Range runtime"]
+#[ignore = "tier:t3a-runtime: requires a local 104319 Practice Range runtime"]
 fn prepared_selectable_target_punch() {
     for distance in [1.5, 4.0] {
         let hit = exercise_target(
@@ -431,9 +431,9 @@ fn exercise_target(trial: Trial, selected: Option<&str>) -> Impact {
 }
 
 #[test]
-#[ignore = "requires the private 104319 Practice Range and stock Doomfist graphs"]
+#[ignore = "tier:t3a-runtime: requires the private 104319 Practice Range and stock Doomfist graphs"]
 fn prepared_practice_bots_and_empty_seismic_slam_keep_clean_scripts() {
-    let assets = SceneAssets::load(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap()).unwrap();
+    let assets = crate::test_support::runtime::shared_runtime_104319().scene_assets();
     let mut scene = assets.prepare(GameMap::practice_range()).unwrap();
     let hero = scene.heroes().get(0x02e0_0000_0000_012f).unwrap().clone();
     let viewer = PlayerAppearance {

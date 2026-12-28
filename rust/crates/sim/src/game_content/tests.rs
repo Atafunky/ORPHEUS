@@ -47,11 +47,11 @@ fn payload_rail_preserves_authored_waypoint_placement_and_rejects_conflicts() {
 }
 
 #[test]
-#[ignore = "requires a freshly derived 104319 runtime with payload waypoint bindings"]
+#[ignore = "tier:t3a-runtime: requires a freshly derived 104319 runtime with payload waypoint bindings"]
 fn prepared_payload_route_resolves_authored_waypoints_by_node() {
     let contract: serde_json::Value = serde_json::from_str(WAYPOINT_CONTRACT).unwrap();
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = crate::scene_assets::SceneAssets::load(&runtime).unwrap();
     for case in contract["prepared_cases"].as_array().unwrap() {
         let guid = |key: &str| parse_guid(case[key].as_str().unwrap()).unwrap();
@@ -351,7 +351,7 @@ fn malformed_guids_are_invalid_data() {
 }
 
 #[test]
-#[ignore = "requires the separately prepared 104319 map catalog"]
+#[ignore = "tier:t3a-runtime: requires the separately prepared 104319 map catalog"]
 fn map_catalog_and_mode_selections_match_the_python_corpus() {
     use sha2::{Digest, Sha256};
     use std::path::PathBuf;
@@ -365,10 +365,10 @@ fn map_catalog_and_mode_selections_match_the_python_corpus() {
         digest.update(value.as_bytes());
     }
 
-    let root = std::env::var_os("ORPHEUS_RUNTIME_DIR")
+    let _root = std::env::var_os("ORPHEUS_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../..")).to_owned());
-    let catalog = MapCatalog::load(root.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let listing = catalog.map_catalog();
     let mut digest = Sha256::new();
     count(&mut digest, listing.len());
@@ -472,11 +472,11 @@ fn tagged_placement_mode_scope_distinguishes_unrestricted_and_empty() {
 }
 
 #[test]
-#[ignore = "requires a freshly derived 104319 runtime with tagged placement rotations"]
+#[ignore = "tier:t3a-runtime: requires a freshly derived 104319 runtime with tagged placement rotations"]
 fn prepared_mirrored_anchors_keep_authored_orientation_without_network_spawns() {
     let contract: serde_json::Value = serde_json::from_str(TAGGED_POSE_CONTRACT).unwrap();
-    let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let _runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     for case in contract["prepared_cases"].as_array().unwrap() {
         let guid = |key: &str| parse_guid(case[key].as_str().unwrap()).unwrap();
         let map = catalog

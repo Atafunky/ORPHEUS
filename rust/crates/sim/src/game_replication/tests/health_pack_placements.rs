@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    game_content::{MapCatalog, PRACTICE_RANGE_MAP, PRACTICE_RANGE_MODE},
+    game_content::{PRACTICE_RANGE_MAP, PRACTICE_RANGE_MODE},
     pvp_mode::{MODE_HYBRID, START_IMMEDIATELY},
     room_primitives::MAP_ENTITY_BIT,
     script_init::StateKind,
@@ -38,7 +38,7 @@ fn step(scene: &mut PreparedScene, tick: u32, ms: u64) {
 }
 
 #[test]
-#[ignore = "requires a derived 104319 runtime with health-pack placement bindings"]
+#[ignore = "tier:t3a-runtime: requires a derived 104319 runtime with health-pack placement bindings"]
 fn prepared_rooms_pick_up_the_authored_placement() {
     let contract: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/health-pack-pickup-v1.json"
@@ -48,7 +48,7 @@ fn prepared_rooms_pick_up_the_authored_placement() {
     let step_ms = contract["input"]["step_ms"].as_u64().unwrap();
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let assets = SceneAssets::load(&runtime).unwrap();
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     for (map, mode, wanted, count, entry, hacked) in [
         (
             PRACTICE_RANGE_MAP,

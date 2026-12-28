@@ -382,7 +382,7 @@ mod tests {
     };
 
     #[test]
-    #[ignore = "requires 104319 route notification placement bindings"]
+    #[ignore = "tier:t3a-runtime: requires 104319 route notification placement bindings"]
     fn prepared_escort_checkpoint_routes_section_and_directed_tracking() {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../../fixtures/behavior/route-gate-tracking-receiver-v1.json"
@@ -525,7 +525,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires fresh 104319 route notification placement bindings"]
+    #[ignore = "tier:t3a-runtime: requires fresh 104319 route notification placement bindings"]
     fn prepared_effects_withdraw_and_reopen_from_directed_providers() {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../../fixtures/behavior/route-gate-effect-delivery-v1.json"

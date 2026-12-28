@@ -335,7 +335,7 @@ fn chain_world(hit: Option<SpatialRayHit>) -> ChainWorld {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_hook_unavailable_recast_does_not_reuse_a_hit() {
     let mut world = chain_world(Some(SpatialRayHit {
         point: [0.0, 1.55, 6.0],
@@ -383,7 +383,7 @@ fn prepared_hook_unavailable_recast_does_not_reuse_a_hit() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_hook_press_with_hit_launches_the_authored_move() {
     let mut world = chain_world(Some(SpatialRayHit {
         point: [0.0, 1.5, 6.0],
@@ -422,7 +422,7 @@ fn prepared_hook_press_with_hit_launches_the_authored_move() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_hook_press_without_hit_never_launches_the_move() {
     let mut world = chain_world(None);
     let mut component = hook_component(None, 0.0);
@@ -450,7 +450,7 @@ fn prepared_hook_press_without_hit_never_launches_the_move() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 runtime pack at ORPHEUS_RUNTIME_DIR"]
 fn prepared_hook_press_promotes_a_lip_only_the_doubled_capsule_step_reaches() {
     // The reference CoverageTests pattern ported onto the authored graph
     // with a synthetic 40 m rope (the pack's node length is patched, the

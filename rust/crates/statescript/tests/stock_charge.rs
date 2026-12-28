@@ -163,7 +163,7 @@ fn check_passive_credit(
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn prepared_stock_charge_uses_authored_passive_clock_and_bonus_entry() {
     let runtime =
         PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").expect("set ORPHEUS_RUNTIME_DIR"));
@@ -284,7 +284,7 @@ fn bonus_sender_probe(
 }
 
 #[test]
-#[ignore = "requires a private 104319 bundle with a directed 00EB declaration"]
+#[ignore = "tier:t3a-runtime: requires a private 104319 bundle with a directed 00EB declaration"]
 fn prepared_bonus_actions_preserve_local_and_directed_delivery() {
     const LOCAL: u32 = 61243;
     const FOREIGN: u32 = 61244;
@@ -390,7 +390,7 @@ fn prepared_bonus_actions_preserve_local_and_directed_delivery() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn prepared_stock_admission_controls_local_bonus_credit() {
     const STOCK_BODY: u64 = 0x0400_0000_0000_03cf;
     const CAP_GRAPH: u32 = 0x004b;
@@ -558,7 +558,7 @@ fn prepared_stock_admission_controls_local_bonus_credit() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn prepared_stock_damage_credit_consumes_typed_pool_records() {
     const DAMAGE: u64 = 0x0240_0000_0000_0012;
     const TARGET: u32 = 703;
@@ -701,7 +701,7 @@ fn prepared_stock_damage_credit_consumes_typed_pool_records() {
 }
 
 #[test]
-#[ignore = "requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
+#[ignore = "tier:t3a-runtime: requires an authorized 104319 graph pack in ORPHEUS_RUNTIME_DIR"]
 fn prepared_stock_0044_charge_applies_receiver_gates_and_scales() {
     const TOPIC: u64 = 0x0240_0000_0000_0044;
     const TARGET: u32 = 704;

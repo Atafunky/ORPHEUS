@@ -2,7 +2,7 @@
 //! global combat rules, summons, and 12-player network stress.
 //!
 //! Provides offline-runnable L1/L2 wire/oracle/vitals contracts AND
-//! `run_live_mobility_edge_ults_and_stress_suite` for the `#[ignore]` L3 entry point.
+//! `run_live_mobility_edge_ults_and_stress_suite` for the `#[ignore = "tier:t3a-runtime: requires prepared 104319 runtime"]` L3 entry point.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -287,7 +287,7 @@ pub fn verify_global_summons_and_lamps() {
     assert!(tp_inv.verdict.is_pass());
 }
 
-/// L3 live entry point (`#[ignore]`): launches a hidden `L3SoloSession` against retail
+/// L3 live entry point (`#[ignore = "tier:t3a-runtime: requires prepared 104319 runtime"]`): launches a hidden `L3SoloSession` against retail
 /// `Overwatch.exe` (104319) and probes Stage 2 heroes after verifying all offline contracts.
 pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String> {
     verify_lucio_kit();
@@ -346,7 +346,7 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             PR_DEFAULT_OPEN_SPOT,
             None,
             2_500,
-            0.0,
+            0.0, // non-xz-probe: crossfade/sonic/jump-jet/reconfigure/orb are non-XZ-dash Shift kits
             20.0,
             50.0,
             move |elapsed_ms, input| {

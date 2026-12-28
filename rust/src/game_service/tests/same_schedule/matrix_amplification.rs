@@ -158,7 +158,7 @@ fn run_trial(root: &Path, cast: bool) -> (f64, usize) {
 }
 
 #[test]
-#[ignore = "requires the local 104319 Practice Range and Baptiste graphs"]
+#[ignore = "tier:t3a-runtime: requires the local 104319 Practice Range and Baptiste graphs"]
 fn prepared_matrix_crossing_amplifies_a_real_owner_burst() {
     let root = PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
     let (control, control_creates) = run_trial(&root, false);

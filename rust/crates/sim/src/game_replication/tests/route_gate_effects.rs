@@ -4,7 +4,6 @@ use super::{
 };
 use crate::{
     game_combat::PlayerBodyState,
-    game_content::MapCatalog,
     mover_settings::SOLDIER_BODY,
     pvp_mode::{PvpObjectiveRuntime, START_IMMEDIATELY},
     room_primitives::MAP_ENTITY_BIT,
@@ -13,7 +12,7 @@ use crate::{
 };
 
 #[test]
-#[ignore = "requires fresh 104319 route notification placement bindings"]
+#[ignore = "tier:t3a-runtime: requires fresh 104319 route notification placement bindings"]
 fn prepared_hybrid_route_replicates_authored_placement_effects() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../../../fixtures/behavior/route-gate-effect-delivery-v1.json"
@@ -35,7 +34,7 @@ fn prepared_hybrid_route_replicates_authored_placement_effects() {
     let state = id(&persistent["state"]) as u16;
     let expected_effect = ScriptValue::Asset(guid(&persistent["effect"]));
     let runtime = std::path::PathBuf::from(std::env::var_os("ORPHEUS_RUNTIME_DIR").unwrap());
-    let catalog = MapCatalog::load(runtime.join("data/game_maps_174.json")).unwrap();
+    let catalog = crate::test_support::runtime::shared_runtime_104319().maps();
     let assets = SceneAssets::load(&runtime).unwrap();
     let map = catalog
         .game_map(
