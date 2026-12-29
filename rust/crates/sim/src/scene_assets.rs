@@ -626,11 +626,21 @@ impl SceneAssets {
             .into_iter()
             .flat_map(|graph| &graph.nodes)
             .find(|node| {
-                node.class == "STU_353AF1A9"
-                    && native_shape(&node.fields["m_target"], "STU_B5A0CAF0", None)
-                    && node.fields["m_DA4846A5"]["$"] == "STUConfigVoiceDefinition"
+                node.class == crate::schema::classes::SCENE_VOICE_STIMULUS_NODE
+                    && native_shape(
+                        &node.fields["m_target"],
+                        crate::schema::classes::TARGET_ARRAY_FILTER,
+                        None,
+                    )
+                    && node.fields[crate::schema::fields::SCENE_VOICE_DEF_BLOCK]["$"]
+                        == "STUConfigVoiceDefinition"
             })
-            .and_then(|node| asset_guid(&node.fields["m_DA4846A5"]["m_C6C61CB0"]))
+            .and_then(|node| {
+                asset_guid(
+                    &node.fields[crate::schema::fields::SCENE_VOICE_DEF_BLOCK]
+                        [crate::schema::fields::VOICE_DEFINITION_ASSET],
+                )
+            })
             .filter(|&guid| guid == crate::pve_encounter::voice::ENCOUNTER_VOICE_SET)
             .ok_or_else(|| invalid("Junkenstein narrator voice-set binding is unavailable"))?;
         let npcs = Some(npcs);
@@ -1291,7 +1301,7 @@ fn junkenstein_ready_binding(graphs: &GraphStore) -> io::Result<(u64, u32)> {
         .graph(0x0c90)
         .and_then(|graph| graph.node(11))
         .filter(|node| {
-            node.class == "STU_38EE1100"
+            node.class == crate::schema::classes::PRESENTER_BINDING_STATE
                 && node
                     .field("m_params[0].m_value.m_identifier")
                     .and_then(serde_json::Value::as_u64)
@@ -1303,7 +1313,10 @@ fn junkenstein_ready_binding(graphs: &GraphStore) -> io::Result<(u64, u32)> {
         .and_then(|graph| graph.node(3))
         .filter(|node| {
             node.class == "STUStatescriptStateGameMessageEntry"
-                && node.field("m_39B47960").and_then(serde_json::Value::as_u64) == Some(1)
+                && node
+                    .field(crate::schema::fields::SCENE_SUBSCRIBER_FLAG)
+                    .and_then(serde_json::Value::as_u64)
+                    == Some(1)
         })
         .ok_or_else(mismatch)?;
     let message = sender
@@ -1312,7 +1325,10 @@ fn junkenstein_ready_binding(graphs: &GraphStore) -> io::Result<(u64, u32)> {
         .filter(|message| message >> 48 == 0x0240)
         .ok_or_else(mismatch)?;
     let parameter = sender
-        .field("m_params[0].m_B5051BCE")
+        .field("m_params")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|rows| rows.first())
+        .and_then(|row| row.get(crate::schema::fields::MODE_PLACEMENT_BINDING))
         .and_then(asset_guid)
         .filter(|parameter| parameter >> 48 == 0x0a40)
         .ok_or_else(mismatch)?;
@@ -1321,7 +1337,10 @@ fn junkenstein_ready_binding(graphs: &GraphStore) -> io::Result<(u64, u32)> {
         .and_then(asset_guid)
         != Some(message)
         || receiver
-            .field("m_params[0].m_B5051BCE")
+            .field("m_params")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|rows| rows.first())
+            .and_then(|row| row.get(crate::schema::fields::MODE_PLACEMENT_BINDING))
             .and_then(asset_guid)
             != Some(parameter)
     {

@@ -53,7 +53,7 @@ impl CartPublisher {
     ) -> io::Result<Self> {
         let mut matches = graph.nodes.iter().filter(|node| {
             node.runs_on_server()
-                && node.class == "STU_38EE1100"
+                && node.class == crate::schema::classes::PRESENTER_BINDING_STATE
                 && node.literal_game_message_id() == Some(ACTIVATION)
                 && node.field("m_target.m_targets").and_then(instance_var) == Some(CART_REFERENCE)
         });
@@ -215,7 +215,12 @@ fn bind_receiver(graph: &Graph, receiver: &Node, tracking: u16) -> Option<CartAc
     {
         return None;
     }
-    let relay = linked(graph, receiver, "m_452862E6", "m_inPlug")?;
+    let relay = linked(
+        graph,
+        receiver,
+        crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+        "m_inPlug",
+    )?;
     let stack = linked(graph, relay, "m_outPlug", "m_beginPlug")?;
     if stack.class != "STUStatescriptStateStack"
         || !stack.is_networked()
@@ -244,7 +249,7 @@ fn bind_receiver(graph: &Graph, receiver: &Node, tracking: u16) -> Option<CartAc
             node.runs_on_server()
                 && node.is_networked()
                 && node.remote >= 0
-                && node.class == "STU_100EF8C2"
+                && node.class == crate::schema::classes::OBJECTIVE_HEADING_STATE
                 && node.literal_game_message_id() == Some(ACTIVATION_CALLOUT)
         });
     let callout = callouts.next().filter(|_| callouts.next().is_none())?;

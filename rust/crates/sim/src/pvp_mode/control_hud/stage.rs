@@ -66,10 +66,12 @@ impl StageHud {
             .next()
             .filter(|_| contexts.next().is_none())
             .ok_or_else(missing)?;
-        let rows = context
-            .field("m_value.m_92829780")
-            .and_then(Config::as_array)
-            .ok_or_else(missing)?;
+        let rows = crate::schema::node_field_chain(
+            context,
+            &["m_value", crate::schema::fields::CONTROL_STAGE_VALUE],
+        )
+        .and_then(Config::as_array)
+        .ok_or_else(missing)?;
         let member = |id| {
             let identifier = 0x0d80_0000_0000_0000 | u64::from(id);
             let mut matching = rows
@@ -81,7 +83,7 @@ impl StageHud {
                 .get("m_value")
         };
         let label = member(HUD_STAGE_LABEL)
-            .filter(|value| value["$"] == "STU_E0A69706")
+            .filter(|value| value["$"] == crate::schema::classes::CONTROL_STAGE_SELECTOR)
             .and_then(|value| value.get("m_displayText"))
             .ok_or_else(missing)?;
         nodes.insert(publisher.pos);

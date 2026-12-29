@@ -60,31 +60,46 @@ impl StageSelection {
             .filter(|_| entries.next().is_none())
             .ok_or_else(missing)?;
         let mut selectors = entry_children(graph, entry).filter_map(|node| {
-            let operand = node.field("m_262AE982")?;
-            if node.class != "STU_DEBD057B" || operand["$"] != "STU_3832D36C" {
+            let operand = node.field(crate::schema::fields::ASSEMBLY_EFFECT_ASSET)?;
+            if node.class != crate::schema::classes::SOUND_EFFECT_CALLOUT
+                || operand["$"] != crate::schema::classes::CONTROL_HUD_VAR_OPERAND
+            {
                 return None;
             }
-            let rule = variable(node, "m_262AE982.m_value")?;
+            let rule = crate::schema::node_field_chain(
+                node,
+                &[crate::schema::fields::ASSEMBLY_EFFECT_ASSET, "m_value"],
+            )
+            .and_then(|v| crate::script_expr::lvalue(v).ok().flatten())?;
             (rule.scope == Scope::Entity).then_some((node, rule.id))
         });
         let (selector, rule) = selectors
             .next()
             .filter(|_| selectors.next().is_none())
             .ok_or_else(missing)?;
-        let rotation = linked(graph, selector, "m_A5EF385D", "m_beginPlug")
-            .filter(|node| {
-                node.class == "STU_2F4E2E3F"
-                    && variable(node, "m_B7A3CF78") == Some(ROUND_NUMBER_INPUT)
-            })
-            .ok_or_else(missing)?;
+        let rotation = linked(
+            graph,
+            selector,
+            crate::schema::fields::CONTROL_HUD_ROTATION_PLUG,
+            "m_beginPlug",
+        )
+        .filter(|node| {
+            node.class == crate::schema::classes::RESPAWN_CANDIDATE_SELECTOR
+                && variable(node, crate::schema::fields::RESPAWN_CANDIDATE_PARAM_B)
+                    == Some(ROUND_NUMBER_INPUT)
+        })
+        .ok_or_else(missing)?;
         let rows = selector
-            .field("m_05706D1C")
+            .field(crate::schema::fields::OBJECTIVE_HEADING_ASSET)
             .and_then(serde_json::Value::as_array)
             .ok_or_else(missing)?;
         let mut choices = BTreeSet::new();
         for (index, row) in rows.iter().enumerate() {
             let operand = &row["m_value"];
-            let plug = format!("m_05706D1C[{index}]");
+            let plug = format!(
+                "{}[{index}]",
+                crate::schema::fields::OBJECTIVE_HEADING_ASSET
+            );
             if operand.is_null() && selector.links(&plug).next().is_none() {
                 continue;
             }
@@ -197,7 +212,14 @@ fn linked<'a>(graph: &'a Graph, node: &Node, path: &str, input: &str) -> Option<
 // branches and instance assignments. Do not mount unrelated watch lifecycle effects.
 fn rotation_actions(graph: &Graph, watch: &Node) -> Option<BTreeSet<u16>> {
     let entry = linked(graph, watch, "m_onBeginPlug", "m_inPlug")?;
-    if linked(graph, watch, "m_A70DB860", "m_inPlug")?.pos != entry.pos {
+    if linked(
+        graph,
+        watch,
+        crate::schema::fields::RESPAWN_CANDIDATE_PARAM_A,
+        "m_inPlug",
+    )?
+    .pos != entry.pos
+    {
         return None;
     }
     let mut pending = vec![entry];
@@ -208,7 +230,7 @@ fn rotation_actions(graph: &Graph, watch: &Node) -> Option<BTreeSet<u16>> {
             return None;
         }
         match node.class.as_str() {
-            "STU_3387AB5D" => {
+            crate::schema::classes::CONDITION_PREDICATE_WRAPPER => {
                 for output in ["m_truePlug", "m_falsePlug"] {
                     pending.push(linked(graph, node, output, "m_inPlug")?);
                 }

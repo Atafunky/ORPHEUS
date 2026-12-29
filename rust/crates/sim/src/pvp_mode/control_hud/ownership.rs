@@ -78,16 +78,17 @@ impl OwnerPublisher {
             }
             let owned_receiver = |node: &Node| {
                 (node.class == "STUStatescriptStateGameMessageEntry").then_some(())?;
-                let stack = children(graph, node, "m_452862E6").find(|child| {
-                    child.class == "STUStatescriptStateStack"
-                        && child.field("m_out_Var").and_then(variable) == Some(INPUT)
-                })?;
+                let stack = children(graph, node, crate::schema::fields::PRESENTER_BINDING_OUTPUT)
+                    .find(|child| {
+                        child.class == "STUStatescriptStateStack"
+                            && child.field("m_out_Var").and_then(variable) == Some(INPUT)
+                    })?;
                 let cue = linked(graph, stack, "m_onBeginPlug", "m_inPlug")?;
                 (cue.class == "STUStatescriptActionEffect" && cue.is_networked()).then_some(())?;
                 Some((node.literal_game_message_id()?, stack.pos, cue.pos))
             };
             let mut candidates = graph.nodes.iter().filter_map(|activation| {
-                if activation.class != "STU_38EE1100"
+                if activation.class != crate::schema::classes::PRESENTER_BINDING_STATE
                     || !activation.runs_on_server()
                     || activation.literal_game_message_id() != Some(POINT_ACTIVATION)
                 {
@@ -270,7 +271,12 @@ impl PointOwner {
             {
                 return None;
             }
-            let mut paths = children(graph, receiver, "m_452862E6").filter_map(|first| {
+            let mut paths = children(
+                graph,
+                receiver,
+                crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+            )
+            .filter_map(|first| {
                 let second = linked(graph, first, "m_falseSubgraphPlug", "m_beginPlug")?;
                 let a = linked(graph, first, "m_trueSubgraphPlug", "m_beginPlug")?;
                 let b = linked(graph, second, "m_trueSubgraphPlug", "m_beginPlug")?;
@@ -280,7 +286,7 @@ impl PointOwner {
                         .into_iter()
                         .zip(publishers.topics)
                         .all(|(node, topic)| {
-                            node.class == "STU_38EE1100"
+                            node.class == crate::schema::classes::PRESENTER_BINDING_STATE
                                 && node.literal_game_message_id() == Some(topic)
                         }))
                 .then_some([

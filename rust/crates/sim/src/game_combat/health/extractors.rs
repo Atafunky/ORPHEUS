@@ -18,12 +18,18 @@ pub(crate) fn extract_chill_stack_params(graph: &crate::script_graph::Graph) -> 
             if node.class != "STUStatescriptStateBooleanSwitch" {
                 return None;
             }
-            node.fields
-                .pointer("/m_condition/m_expression/m_D99EF254")
-                .and_then(serde_json::Value::as_array)
-                .and_then(|arr| arr.iter().find_map(serde_json::Value::as_f64))
-                .filter(|&v| v.is_finite() && v >= 1.0 && v <= f64::from(u8::MAX))
-                .map(|v| v.round() as u8)
+            crate::schema::json_field_chain(
+                &node.fields,
+                &[
+                    "m_condition",
+                    "m_expression",
+                    crate::schema::fields::PREDICATE_CONDITION_EXPR,
+                ],
+            )
+            .and_then(serde_json::Value::as_array)
+            .and_then(|arr| arr.iter().find_map(serde_json::Value::as_f64))
+            .filter(|&v| v.is_finite() && v >= 1.0 && v <= f64::from(u8::MAX))
+            .map(|v| v.round() as u8)
         })
         .or_else(|| {
             // Retail 104319 chill buildup graphs (e.g. G2935 pos=33) store `[step, max]`
@@ -31,8 +37,9 @@ pub(crate) fn extract_chill_stack_params(graph: &crate::script_graph::Graph) -> 
             fn find_step_max(val: &serde_json::Value) -> Option<u8> {
                 match val {
                     serde_json::Value::Object(map) => {
-                        if let Some(arr) =
-                            map.get("m_D99EF254").and_then(serde_json::Value::as_array)
+                        if let Some(arr) = map
+                            .get(crate::schema::fields::PREDICATE_CONDITION_EXPR)
+                            .and_then(serde_json::Value::as_array)
                         {
                             if arr.len() == 2 {
                                 if let (Some(step), Some(max)) = (arr[0].as_f64(), arr[1].as_f64())
@@ -75,7 +82,9 @@ pub(crate) fn extract_wrapper_stun_seconds(
     }
     impl crate::script_expr::Context for ModeVarContext<'_> {
         fn native(&mut self, config: &serde_json::Value) -> Option<crate::script_wire::Value> {
-            if config.get("$").and_then(serde_json::Value::as_str) == Some("STU_A3DEF368") {
+            if config.get("$").and_then(serde_json::Value::as_str)
+                == Some(crate::schema::classes::ENTITY_TAG_METADATA)
+            {
                 return Some(crate::script_wire::Value::Entity(
                     crate::script_runtime::GAME_MODE_ENTITY,
                 ));
@@ -101,14 +110,26 @@ pub(crate) fn extract_wrapper_stun_seconds(
         if node.class != "STUStatescriptActionPlayScript" {
             continue;
         }
-        let Some(spec) = node.field("m_69F4B52C.m_6525E98B") else {
+        let Some(spec) = crate::schema::node_field_chain(
+            node,
+            &[
+                crate::schema::fields::HEALTH_SPEC_WRAPPER,
+                crate::schema::fields::HEALTH_SPEC_INNER,
+            ],
+        ) else {
             continue;
         };
-        let Some(rows) = spec.get("m_1EB5A024").and_then(|v| v.as_array()) else {
+        let Some(rows) = spec
+            .get(crate::schema::fields::HEALTH_POOL_CAPACITY)
+            .and_then(|v| v.as_array())
+        else {
             continue;
         };
         for row in rows {
-            if crate::script_graph::asset_guid(row.get("m_0D09D2D9")?) == Some(DURATION_VAR_GUID) {
+            if crate::script_graph::asset_guid(
+                row.get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)?,
+            ) == Some(DURATION_VAR_GUID)
+            {
                 let value_cfg = row.get("m_value")?;
                 if let Ok(val) = crate::script_expr::evaluate(value_cfg, &mut ctx) {
                     let secs = match val {
@@ -133,8 +154,9 @@ pub(crate) fn extract_wrapper_stun_seconds(
                         .and_then(|e| e.as_array())
                     {
                         for entry in entries {
-                            if crate::script_graph::asset_guid(entry.get("m_0D09D2D9")?)
-                                == Some(DURATION_VAR_GUID)
+                            if crate::script_graph::asset_guid(
+                                entry.get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)?,
+                            ) == Some(DURATION_VAR_GUID)
                             {
                                 if let Ok(val) =
                                     crate::script_expr::evaluate(entry.get("m_value")?, &mut ctx)

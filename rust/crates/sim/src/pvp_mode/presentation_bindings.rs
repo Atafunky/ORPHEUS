@@ -127,7 +127,11 @@ fn state_pos(node: &Node) -> Option<u16> {
 }
 
 fn is_plain_observer_state(node: &Node) -> bool {
-    matches!(node.class.as_str(), "STU_38EE1100" | "STU_4BD2E886")
+    matches!(
+        node.class.as_str(),
+        crate::schema::classes::PRESENTER_BINDING_STATE
+            | crate::schema::classes::PRESENTATION_CLIP_STATE
+    )
 }
 
 fn collect_guids_with_prefix(value: &Json, prefix: u64, out: &mut BTreeSet<u64>) {
@@ -358,7 +362,7 @@ pub(super) fn door_bindings(graph: &Graph) -> io::Result<DoorBindings> {
                 && n.state != Some(close_clip)
                 && (n.class.contains("AnimAlias")
                     || n.class.contains("Anim")
-                    || n.class == "STU_B1FA9C2A"
+                    || n.class == crate::schema::classes::ROUTE_GATE_DOOR_STATE
                     || node_refs_var(n, DOOR_SETTLED_OPEN_VAR)
                     || node_refs_var(n, DOOR_SETTLED_CLOSED_VAR))
         })
@@ -399,7 +403,7 @@ pub(super) fn room_visual_state(graph: &Graph, is_sign: bool) -> io::Result<u16>
             graph.nodes.iter().find(|n| {
                 n.state.is_some()
                     && remote.contains(&n.pos)
-                    && (n.class == "STU_33A46033"
+                    && (n.class == crate::schema::classes::PRESENTER_MODEL_ATTACHMENT
                         || n.class.contains("Anim")
                         || n.class.contains("Effect")
                         || n.class.contains("Model"))
@@ -443,7 +447,7 @@ pub(super) fn cart_bindings(graph: &Graph) -> io::Result<CartBindings> {
                 n.state.is_some()
                     && remote.contains(&n.pos)
                     && n.state != Some(reverse)
-                    && n.class == "STU_BD02E168"
+                    && n.class == crate::schema::classes::OBJECTIVE_OVERLAY_STATE
             })
         })
         .or_else(|| {
@@ -506,14 +510,22 @@ fn capture_point_bindings_at(graph: &Graph, waypoint_index: usize) -> io::Result
         .ok_or_else(|| invalid("capture point graph missing local UI state"))?;
     let mut waypoint_enum = 0u64;
     for node in &graph.nodes {
-        if node.class == "STU_DEBD057B" && node_refs_var(node, WAYPOINT_ASSET_VAR) {
-            if let Some(items) = node.fields.get("m_05706D1C").and_then(Json::as_array) {
+        if node.class == crate::schema::classes::SOUND_EFFECT_CALLOUT
+            && node_refs_var(node, WAYPOINT_ASSET_VAR)
+        {
+            if let Some(items) = node
+                .fields
+                .get(crate::schema::fields::OBJECTIVE_HEADING_ASSET)
+                .and_then(Json::as_array)
+            {
                 let ordered = items.get(waypoint_index).into_iter().chain(items.iter());
                 for item in ordered {
                     let Some(val) = item.get("m_value") else {
                         continue;
                     };
-                    if val.get("$").and_then(Json::as_str) != Some("STU_BCD1C634") {
+                    if val.get("$").and_then(Json::as_str)
+                        != Some(crate::schema::classes::PRESENTATION_AUDIO_STATE)
+                    {
                         continue;
                     }
                     let id = val.get("m_id").and_then(asset_guid).unwrap_or(0);
@@ -579,7 +591,7 @@ pub(super) fn capture_bindings(
     if let Some(root) = root {
         let remote = root.remote_positions();
         if let Some(node) = root.nodes.iter().find(|n| {
-            n.class == "STU_38EE1100"
+            n.class == crate::schema::classes::PRESENTER_BINDING_STATE
                 && n.literal_game_message_id() == Some(TOPIC_SCOREBOARD_PERMISSION)
                 && n.state.is_some()
                 && remote.contains(&n.pos)
@@ -603,7 +615,7 @@ fn collect_progress_binding_states(root: &Graph) -> Vec<u16> {
         .filter(|n| {
             n.state.is_some()
                 && n.is_networked()
-                && n.class == "STU_6A926B21"
+                && n.class == crate::schema::classes::OBJECTIVE_GOAL_BINDING
                 && (node_refs_var(n, 0x349C) || node_refs_var(n, 0x34F3))
         })
         .filter_map(state_pos)
@@ -654,21 +666,26 @@ fn collect_overtime_states(root: &Graph) -> io::Result<(Vec<u16>, u16)> {
         .filter_map(state_pos)
         .collect();
     for n in &root.nodes {
-        if n.class == "STU_BD02E168" && remote.contains(&n.pos) {
+        if n.class == crate::schema::classes::OBJECTIVE_OVERLAY_STATE && remote.contains(&n.pos) {
             if let Some(pos) = state_pos(n) {
-                let wraps_overtime = n
-                    .field("m_5B10D01F.m_FF3DAF1E")
-                    .and_then(Json::as_array)
-                    .is_some_and(|items| {
-                        items.iter().any(|v| {
-                            v.as_u64()
-                                .and_then(|u| u16::try_from(u).ok())
-                                .is_some_and(|s| {
-                                    overtime_states_any.contains(&s)
-                                        || overtime_states_any.contains(&s.saturating_add(1))
-                                })
-                        })
-                    });
+                let wraps_overtime = crate::schema::node_field_chain(
+                    n,
+                    &[
+                        crate::schema::fields::SUBGRAPH_PLUG_WRAPPER,
+                        crate::schema::fields::SUBGRAPH_PLUG_GRAPH,
+                    ],
+                )
+                .and_then(Json::as_array)
+                .is_some_and(|items| {
+                    items.iter().any(|v| {
+                        v.as_u64()
+                            .and_then(|u| u16::try_from(u).ok())
+                            .is_some_and(|s| {
+                                overtime_states_any.contains(&s)
+                                    || overtime_states_any.contains(&s.saturating_add(1))
+                            })
+                    })
+                });
                 if wraps_overtime {
                     overtime.push(pos);
                 }
@@ -711,10 +728,7 @@ fn find_receiver_attachment<'a>(
         let Some(state) = node.state else {
             continue;
         };
-        let Some(_guid) = node
-            .field("m_36F7B64C.m_36F7B64C.m_C974E369.m_graph")
-            .and_then(asset_guid)
-        else {
+        let Some(_guid) = crate::schema::nested_subgraph_field(node).and_then(asset_guid) else {
             continue;
         };
         let Ok(attached) = child(graphs, root, state) else {
@@ -733,7 +747,7 @@ fn find_receiver_attachment<'a>(
             continue;
         }
         let has_announcer_child = attached.nodes.iter().any(|inner| {
-            if inner.class != "STU_37D754C8" {
+            if inner.class != crate::schema::classes::CHARGE_VOLLEY_STATE {
                 return false;
             }
             let Some(sub_guid) = inner.subscript_graph_asset() else {
@@ -963,7 +977,7 @@ fn find_headings_for_topic(graphs: &GraphStore, root: &Graph, topic: u64) -> (u6
         return direct;
     }
     for node in &root.nodes {
-        if node.class != "STU_37D754C8" {
+        if node.class != crate::schema::classes::CHARGE_VOLLEY_STATE {
             continue;
         }
         let Some(sub_guid) = node.subscript_graph_asset() else {
@@ -1009,13 +1023,22 @@ fn mode_bindings_inner(
     let cart_changed_action = root
         .nodes
         .iter()
-        .find(|n| n.is_action() && n.is_networked() && n.remote >= 0 && n.class == "STU_B49F8723")
+        .find(|n| {
+            n.is_action()
+                && n.is_networked()
+                && n.remote >= 0
+                && n.class == crate::schema::classes::PRESENTATION_SUMMARY_STATE
+        })
         .or_else(|| {
             root.nodes.iter().find(|n| {
                 n.is_action()
                     && n.is_networked()
                     && n.remote >= 0
-                    && matches!(n.class.as_str(), "STU_C43F9944" | "STU_100EF8C2")
+                    && matches!(
+                        n.class.as_str(),
+                        crate::schema::classes::CART_DWELL_FEEDBACK
+                            | crate::schema::classes::OBJECTIVE_HEADING_STATE
+                    )
                     && (node_refs_var(n, 0x088E) || node_refs_var(n, 0x4F21))
             })
         })
@@ -1114,8 +1137,11 @@ pub(super) fn control_bindings(graphs: &GraphStore, mode_guid: u64) -> io::Resul
         })
         .ok_or_else(|| invalid("control mode graph missing round summary attachment"))?;
     let intro_graph = result_intro_graph(graphs)?;
-    let result_intro_state = find_state_by_class(intro_graph, "STU_B9898052")
-        .ok_or_else(|| invalid("result intro graph missing networked STU_B9898052 state"))?;
+    let result_intro_state =
+        find_state_by_class(intro_graph, crate::schema::classes::OPENING_GUIDANCE_STATE)
+            .ok_or_else(|| {
+                invalid("result intro graph missing networked opening guidance state")
+            })?;
 
     const TOPIC_ROUND_ENDED: u64 = 0x0240_0000_0000_0713;
     const TOPIC_MATCH_COMPLETE: u64 = 0x0240_0000_0000_0717;
@@ -1183,8 +1209,10 @@ pub(super) fn control_bindings(graphs: &GraphStore, mode_guid: u64) -> io::Resul
                     .and_then(|e| e.get("m_configVars"))
                     .and_then(Json::as_array)
                     .is_some_and(|vars| {
-                        vars.iter()
-                            .any(|v| v.get("$").and_then(Json::as_str) == Some("STU_BD6CC023"))
+                        vars.iter().any(|v| {
+                            v.get("$").and_then(Json::as_str)
+                                == Some(crate::schema::classes::PRESENTATION_HUD_ATTACHMENT)
+                        })
                     })
         })
         .map(|n| n.pos)
@@ -1196,15 +1224,22 @@ pub(super) fn control_bindings(graphs: &GraphStore, mode_guid: u64) -> io::Resul
             n.is_action()
                 && n.is_networked()
                 && n.remote >= 0
-                && n.class == "STU_C43F9944"
+                && n.class == crate::schema::classes::CART_DWELL_FEEDBACK
                 && n.fields.get("m_condition").is_some_and(|v| !v.is_null())
-                && n.fields.get("m_8BF03679").is_some_and(|v| !v.is_null())
+                && n.fields
+                    .get(crate::schema::fields::PRESENTER_BINDING_VAR)
+                    .is_some_and(|v| !v.is_null())
         })
         .map(|n| n.pos);
     let sound_gate_actions: Vec<u16> = root
         .nodes
         .iter()
-        .filter(|n| n.is_action() && n.is_networked() && n.remote >= 0 && n.class == "STU_100EF8C2")
+        .filter(|n| {
+            n.is_action()
+                && n.is_networked()
+                && n.remote >= 0
+                && n.class == crate::schema::classes::OBJECTIVE_HEADING_STATE
+        })
         .map(|n| n.pos)
         .collect();
     let setup_music_from_graphs = std::cell::Cell::new(None);
@@ -1248,7 +1283,10 @@ pub(super) fn control_bindings(graphs: &GraphStore, mode_guid: u64) -> io::Resul
             root.nodes
                 .iter()
                 .find(|n| {
-                    n.is_action() && n.is_networked() && n.remote >= 0 && n.class == "STU_C43F9944"
+                    n.is_action()
+                        && n.is_networked()
+                        && n.remote >= 0
+                        && n.class == crate::schema::classes::CART_DWELL_FEEDBACK
                 })
                 .map(|n| n.pos)
         })

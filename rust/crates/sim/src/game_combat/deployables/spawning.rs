@@ -326,7 +326,7 @@ impl RoomSimulation {
             .and_then(|(g, _)| receivers::ReceiverShape::from_definition(&g, definition));
         let solid_wall = attach.is_none()
             && entity_body_components.as_ref().is_some_and(|c| {
-                c.contains("STU_FBBC6291")
+                c.contains(crate::schema::classes::DEPLOYABLE_SPAWN_MARKER)
                     && c.contains("STUHealthComponent")
                     && c.contains("STUPetComponent")
                     && !c.contains("STUWeaponComponent")

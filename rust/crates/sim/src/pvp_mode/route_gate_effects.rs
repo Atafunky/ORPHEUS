@@ -191,8 +191,8 @@ fn tracking_path<'a>(
                 | "STUStatescriptActionEffect"
                 | "STUStatescriptActionGameMessage"
                 | "STUStatescriptStateWait"
-                | "STU_3387AB5D"
-                | "STU_0F647E55"
+                | crate::schema::classes::CONDITION_PREDICATE_WRAPPER
+                | crate::schema::classes::ROUTE_GATE_EFFECT_STATE
         ) {
             nodes.insert(node.pos);
             pending.extend(
@@ -207,28 +207,31 @@ fn tracking_path<'a>(
 }
 
 fn is_effect_receiver(graph: &Graph) -> bool {
-    let has_effect_state = graph
-        .nodes
-        .iter()
-        .any(|node| node.runs_on_server() && node.is_networked() && node.class == "STU_691BFA55");
+    let has_effect_state = graph.nodes.iter().any(|node| {
+        node.runs_on_server()
+            && node.is_networked()
+            && node.class == crate::schema::classes::PRESENTER_EFFECT_STATE
+    });
     graph.nodes.iter().any(|receiver| {
         receiver.runs_on_server()
             && receiver.class == "STUStatescriptStateGameMessageEntry"
             && receiver
                 .literal_game_message_id()
                 .is_some_and(is_notification)
-            && receiver.links("m_452862E6").any(|(position, _)| {
-                position
-                    .and_then(|position| graph.node(position))
-                    .is_some_and(|target| {
-                        target.runs_on_server()
-                            && match target.class.as_str() {
-                                "STUStatescriptActionEffect" => target.is_networked(),
-                                "STUStatescriptStateStack" => has_effect_state,
-                                _ => false,
-                            }
-                    })
-            })
+            && receiver
+                .links(crate::schema::fields::PRESENTER_BINDING_OUTPUT)
+                .any(|(position, _)| {
+                    position
+                        .and_then(|position| graph.node(position))
+                        .is_some_and(|target| {
+                            target.runs_on_server()
+                                && match target.class.as_str() {
+                                    "STUStatescriptActionEffect" => target.is_networked(),
+                                    "STUStatescriptStateStack" => has_effect_state,
+                                    _ => false,
+                                }
+                        })
+                })
     })
 }
 

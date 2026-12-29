@@ -125,7 +125,9 @@ pub fn encounter_states_delta(
     for &(raw, active) in transitions {
         let node = graph
             .state(usize::from(raw))
-            .filter(|node| node.class == "STU_38EE1100" && node.is_networked())
+            .filter(|node| {
+                node.class == crate::schema::classes::PRESENTER_BINDING_STATE && node.is_networked()
+            })
             .ok_or(WireError::InvalidValue)?;
         let slot = graph
             .remote_nodes
@@ -219,7 +221,9 @@ pub fn binding_delta(
     for &state in &states {
         graph
             .state(state)
-            .filter(|node| node.is_networked() && node.class == "STU_6A926B21")
+            .filter(|node| {
+                node.is_networked() && node.class == crate::schema::classes::OBJECTIVE_GOAL_BINDING
+            })
             .ok_or(WireError::SlotOutOfRange)?;
     }
     let mut body = BitWriter::new();

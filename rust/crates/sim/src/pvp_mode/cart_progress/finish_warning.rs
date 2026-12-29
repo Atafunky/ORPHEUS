@@ -59,7 +59,7 @@ fn bind_branch(graph: &Graph, entry: &Node) -> Option<(u16, [u16; 9])> {
     let active = linked(graph, entry, "m_outPlug", "m_beginPlug")?;
     let range = linked(graph, active, "m_trueSubgraphPlug", "m_beginPlug")?;
     let publisher = linked(graph, range, "m_trueSubgraphPlug", "m_beginPlug")?;
-    if publisher.class != "STU_38EE1100"
+    if publisher.class != crate::schema::classes::PRESENTER_BINDING_STATE
         || !publisher.is_networked()
         || publisher.literal_game_message_id() != Some(MUSIC)
     {
@@ -72,8 +72,8 @@ fn bind_branch(graph: &Graph, entry: &Node) -> Option<(u16, [u16; 9])> {
     let callout = linked(graph, callout_guard, "m_onBeginPlug", "m_inPlug")?;
     if criterion.class != "STUStatescriptActionCriteria"
         || wait.class != "STUStatescriptStateWait"
-        || relay.class != "STU_57692020"
-        || callout.class != "STU_100EF8C2"
+        || relay.class != crate::schema::classes::MESSAGE_DISPATCH_STATE
+        || callout.class != crate::schema::classes::OBJECTIVE_HEADING_STATE
         || !callout.is_networked()
         || callout.literal_game_message_id() != Some(CALLOUT)
     {

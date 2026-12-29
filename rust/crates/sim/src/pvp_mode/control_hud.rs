@@ -696,7 +696,7 @@ fn point_registrations(
                 !matches!(
                     &diagnostic.issue,
                     Issue::Expression(script_expr::EvalError::UnsupportedConfig(class))
-                        if class == "STU_94E489DB"
+                        if class == crate::schema::classes::CONTROL_HUD_BRANCH_STATE
                 )
             })
         {
@@ -765,7 +765,7 @@ fn binding(graph: &Graph) -> Option<(u16, BTreeSet<u16>)> {
     let (publisher_entry, progress, goal) = entries.clone().find_map(|entry| {
         let publisher = |id| {
             entry_children(graph, entry).find(|node| {
-                node.class == "STU_6A926B21"
+                node.class == crate::schema::classes::OBJECTIVE_GOAL_BINDING
                     && node.field("m_values[0].m_identifier").and_then(asset_guid) == Some(id)
             })
         };
@@ -813,7 +813,7 @@ fn appearance_provider(graph: &Graph) -> Option<(u16, u16)> {
         .flat_map(|entry| {
             entry_children(graph, entry)
                 .filter(|node| {
-                    node.class == "STU_38EE1100"
+                    node.class == crate::schema::classes::PRESENTER_BINDING_STATE
                         && node.is_networked()
                         && node.remote >= 0
                         && node.literal_game_message_id() == Some(ROOM_APPEARANCE)
@@ -821,7 +821,7 @@ fn appearance_provider(graph: &Graph) -> Option<(u16, u16)> {
                             .field("m_target")
                             .and_then(|target| target.get("$"))
                             .and_then(serde_json::Value::as_str)
-                            == Some("STU_1D719351")
+                            == Some(crate::schema::classes::OBJECTIVE_BODY_PHASE)
                 })
                 .map(move |node| (entry.pos, node.pos))
         });
@@ -849,9 +849,9 @@ fn spawn_candidate_nodes(graph: &Graph, graphs: &GraphStore) -> io::Result<BTree
         .filter(|entry| entry.runs_on_server() && entry.class == "STUStatescriptEntry")
         .flat_map(|entry| entry_children(graph, entry).map(move |node| (entry, node)))
         .filter(|(_, node)| {
-            node.class == "STU_DEBD057B"
+            node.class == crate::schema::classes::SOUND_EFFECT_CALLOUT
                 && node
-                    .field("m_262AE982")
+                    .field(crate::schema::fields::ASSEMBLY_EFFECT_ASSET)
                     .and_then(|value| script_expr::dynamic(value).ok().flatten())
                     == Some(stage)
         })
@@ -878,11 +878,10 @@ fn spawn_candidate_nodes(graph: &Graph, graphs: &GraphStore) -> io::Result<BTree
     let mut nodes = BTreeSet::from([entry.pos, stage_switch.pos, attachment.pos]);
     // Include each authored case writer. The attachment's respawn rule
     // publication is outside this candidate-list slice.
-    for path in stage_switch
-        .plugs()
-        .keys()
-        .filter(|path| path.starts_with("m_05706D1C["))
-    {
+    for path in stage_switch.plugs().keys().filter(|path| {
+        path.starts_with(crate::schema::fields::OBJECTIVE_HEADING_ASSET)
+            && path[crate::schema::fields::OBJECTIVE_HEADING_ASSET.len()..].starts_with('[')
+    }) {
         for node in stage_switch
             .links(path)
             .filter_map(|(pos, _)| graph.node(pos?))

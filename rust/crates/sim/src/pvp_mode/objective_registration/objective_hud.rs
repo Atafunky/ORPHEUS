@@ -51,7 +51,7 @@ impl ObjectiveHud {
             };
             let publisher = children().find(|node| {
                 node.runs_on_server()
-                    && node.class == "STU_6A926B21"
+                    && node.class == crate::schema::classes::OBJECTIVE_GOAL_BINDING
                     && node.field("m_values[0].m_identifier").and_then(asset_guid)
                         == Some(HUD_PROGRESS_IDENTIFIER)
             })?;

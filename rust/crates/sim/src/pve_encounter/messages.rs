@@ -97,13 +97,13 @@ pub struct SightingSource {
 
 pub fn sighting_selector(config: &Json) -> bool {
     native_shape(
-        config.get("m_B2ABF4FF").unwrap_or(&Json::Null),
-        "STU_B5A0CAF0",
+        config.get(crate::schema::fields::EXPRESSION_VALUE_PARAM).unwrap_or(&Json::Null),
+        crate::schema::classes::TARGET_ARRAY_FILTER,
         None,
-    ) && config.get("$").and_then(Json::as_str) == Some("STU_ED45C5E8")
-        && config.pointer("/m_2BA6230F/$").and_then(Json::as_str) == Some("STUConfigVarFloat")
-        && config.pointer("/m_2BA6230F/m_value").and_then(Json::as_f64) == Some(0.0)
-        && ["m_5912C8DF", "m_5A72EEF5", "m_C9E6F46B"].iter().all(|key| {
+    ) && config.get("$").and_then(Json::as_str) == Some(crate::schema::classes::NATIVE_ACTOR_GROUNDED)
+        && crate::schema::json_field_chain(config, &[crate::schema::fields::NATIVE_OPERAND_A, "$"]).and_then(Json::as_str) == Some("STUConfigVarFloat")
+        && crate::schema::json_field_chain(config, &[crate::schema::fields::NATIVE_OPERAND_A, "m_value"]).and_then(Json::as_f64) == Some(0.0)
+        && [crate::schema::fields::NATIVE_OPERAND_B, crate::schema::fields::NATIVE_OPERAND_C, crate::schema::fields::NATIVE_OPERAND_D].iter().all(|key| {
             config.get(key).is_some_and(|flag| {
                 native_shape(flag, "STUConfigVarBool", Some("m_value"))
                     && matches!(flag.get("m_value"), Some(value) if value.as_u64() == Some(0) || value.as_bool() == Some(false))
@@ -112,10 +112,13 @@ pub fn sighting_selector(config: &Json) -> bool {
 }
 
 pub fn self_team_query(config: &Json) -> bool {
-    native_shape(config, "STU_65ABFCCC", Some("m_target"))
-        && config
-            .get("m_target")
-            .is_some_and(|owner| native_shape(owner, "STU_B5A0CAF0", None))
+    native_shape(
+        config,
+        crate::schema::classes::NATIVE_ACTOR_VELOCITY,
+        Some("m_target"),
+    ) && config
+        .get("m_target")
+        .is_some_and(|owner| native_shape(owner, crate::schema::classes::TARGET_ARRAY_FILTER, None))
 }
 
 pub fn recipients(ids: &[u32]) -> Value {

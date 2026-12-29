@@ -65,23 +65,28 @@ impl PreparedScene {
         let Some(graph) = scripts.graph.and_then(|id| graphs.graph(id)) else {
             return Ok(Vec::new());
         };
-        let assembly_case = format!("m_05706D1C[{}]", MatchPhase::Assemble as u8);
+        let assembly_case = format!(
+            "{}[{}]",
+            crate::schema::fields::OBJECTIVE_HEADING_ASSET,
+            MatchPhase::Assemble as u8
+        );
         let mut routes = graph.nodes.iter().filter_map(|switch| {
-            if switch.class != "STU_DEBD057B"
+            if switch.class != crate::schema::classes::SOUND_EFFECT_CALLOUT
                 || !switch.runs_on_server()
                 || switch
-                    .field("m_F0F0720B")
+                    .field(crate::schema::fields::MESSAGE_CONTROLLER_PARAM)
                     .and_then(serde_json::Value::as_u64)
                     != Some(1)
             {
                 return None;
             }
-            let phase = dynamic(switch.field("m_262AE982")?).ok()??;
+            let phase =
+                dynamic(switch.field(crate::schema::fields::ASSEMBLY_EFFECT_ASSET)?).ok()??;
             if phase.scope != Scope::Instance {
                 return None;
             }
             let (send, topic) = actions(graph, switch, &assembly_case).find_map(|send| {
-                if send.class != "STU_57692020" {
+                if send.class != crate::schema::classes::MESSAGE_DISPATCH_STATE {
                     return None;
                 }
                 let topic = send.literal_game_message_id()?;
@@ -107,7 +112,8 @@ impl PreparedScene {
         }
 
         let mut resets = actions(graph, send, "m_outPlug").filter(|action| {
-            action.class == "STU_57692020" && action.literal_game_message_id() == Some(RESET_DOOR)
+            action.class == crate::schema::classes::MESSAGE_DISPATCH_STATE
+                && action.literal_game_message_id() == Some(RESET_DOOR)
         });
         let reset = resets.next();
         if resets.next().is_some() {

@@ -100,7 +100,9 @@ pub(super) fn read_junkenstein_map(
     let script = placed
         .iter()
         .find(|row| row["class"] == "STUStatescriptComponentInstanceData")
-        .and_then(|row| guid(&row["fields"]["m_6D10093E"][0]["m_graph"]));
+        .and_then(|row| {
+            guid(&row["fields"][crate::schema::fields::SPAWN_ANCHOR_TAG][0]["m_graph"])
+        });
     let Some(graph) = script
         .filter(|raw| raw >> 48 == 0x0580)
         .and_then(|raw| u32::try_from(raw & 0xffff_ffff).ok())

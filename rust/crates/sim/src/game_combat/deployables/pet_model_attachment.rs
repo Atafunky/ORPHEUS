@@ -19,17 +19,23 @@ pub(super) fn evaluate_pet_script_controls(
                 continue;
             }
             let node = graph.state(usize::from(raw))?;
-            if node.class == "STU_33A46033" {
-                let config = node.field("m_7E42F868")?;
+            if node.class == crate::schema::classes::PRESENTER_MODEL_ATTACHMENT {
+                let config = node.field(crate::schema::fields::PET_ATTACH_PARAM_C)?;
                 let value = component
                     .evaluate_state_config(id, raw, config, host)
                     .ok()?;
                 hidden |= script_expr::truthy(&value);
             }
-            if node.class == "STU_72DDE005" {
-                let reference = node.field("m_3E3E203A").unwrap_or(&Json::Null);
-                let bone = node.field("m_888BCD8B").unwrap_or(&Json::Null);
-                let offset = node.field("m_4B679A9F").unwrap_or(&Json::Null);
+            if node.class == crate::schema::classes::PET_MODEL_ATTACHMENT {
+                let reference = node
+                    .field(crate::schema::fields::PET_ATTACH_PARAM_A)
+                    .unwrap_or(&Json::Null);
+                let bone = node
+                    .field(crate::schema::fields::PET_ATTACH_PARAM_D)
+                    .unwrap_or(&Json::Null);
+                let offset = node
+                    .field(crate::schema::fields::PET_ATTACH_PARAM_B)
+                    .unwrap_or(&Json::Null);
                 let offset = if offset.is_null() {
                     Some([0.0; 3])
                 } else {

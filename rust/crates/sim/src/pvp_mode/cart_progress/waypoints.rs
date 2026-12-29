@@ -246,7 +246,7 @@ fn arrival_nodes(graph: &Graph) -> io::Result<[u16; 6]> {
             .filter_map(|(pos, _)| graph.node(pos?))
             .filter(|node| {
                 node.runs_on_server()
-                    && node.class == "STU_57692020"
+                    && node.class == crate::schema::classes::MESSAGE_DISPATCH_STATE
                     && node.literal_game_message_id() == Some(WAYPOINT_REACHED)
             });
         let reached = outputs.next().filter(|_| outputs.next().is_none())?;
@@ -255,7 +255,10 @@ fn arrival_nodes(graph: &Graph) -> io::Result<[u16; 6]> {
             .links("m_onBeginPlug")
             .filter(|&(_, port)| port == "m_inPlug")
             .filter_map(|(pos, _)| graph.node(pos?))
-            .filter(|condition| condition.runs_on_server() && condition.class == "STU_3387AB5D")
+            .filter(|condition| {
+                condition.runs_on_server()
+                    && condition.class == crate::schema::classes::CONDITION_PREDICATE_WRAPPER
+            })
             .flat_map(|condition| {
                 condition
                     .links("m_truePlug")
@@ -263,7 +266,7 @@ fn arrival_nodes(graph: &Graph) -> io::Result<[u16; 6]> {
                     .filter_map(|(pos, _)| graph.node(pos?))
                     .filter(|notice| {
                         notice.runs_on_server()
-                            && notice.class == "STU_57692020"
+                            && notice.class == crate::schema::classes::MESSAGE_DISPATCH_STATE
                             && notice.literal_game_message_id() == Some(CHECKPOINT_SECTION)
                     })
                     .map(move |notice| (condition, notice))
@@ -301,8 +304,12 @@ pub(super) fn cart_gate_nodes(graph: &Graph) -> io::Result<BTreeSet<u16>> {
         .next()
         .filter(|_| receivers.next().is_none())
         .ok_or_else(|| io::Error::other("missing unique cart gate tag receiver"))?;
-    let (entry, publisher) = startup_pair(graph, "STU_38EE1100", CART_GATE_TARGETS)
-        .ok_or_else(|| io::Error::other("missing unique authored cart gate publisher"))?;
+    let (entry, publisher) = startup_pair(
+        graph,
+        crate::schema::classes::PRESENTER_BINDING_STATE,
+        CART_GATE_TARGETS,
+    )
+    .ok_or_else(|| io::Error::other("missing unique authored cart gate publisher"))?;
     let mut nodes = receiver_nodes(graph, receiver);
     nodes.extend([entry.pos, publisher.pos]);
     Ok(nodes)
@@ -317,8 +324,12 @@ fn spawn_subject(ecs: &mut EcsWorld, wire: u32, position: [f64; 3]) -> Entity {
 }
 
 pub(super) fn publisher_nodes(graph: &Graph) -> io::Result<[u16; 2]> {
-    let (entry, publisher) = startup_pair(graph, "STU_38EE1100", WAYPOINT_RANGE)
-        .ok_or_else(|| io::Error::other("missing unique authored waypoint range publisher"))?;
+    let (entry, publisher) = startup_pair(
+        graph,
+        crate::schema::classes::PRESENTER_BINDING_STATE,
+        WAYPOINT_RANGE,
+    )
+    .ok_or_else(|| io::Error::other("missing unique authored waypoint range publisher"))?;
     Ok([entry.pos, publisher.pos])
 }
 

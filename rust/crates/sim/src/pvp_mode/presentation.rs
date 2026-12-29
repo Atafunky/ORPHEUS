@@ -61,7 +61,7 @@ fn graph_ref(graphs: &GraphStore, guid: u64) -> io::Result<&Graph> {
 fn child<'a>(graphs: &'a GraphStore, parent: &Graph, attachment: u16) -> io::Result<&'a Graph> {
     let guid = parent
         .state(usize::from(attachment))
-        .and_then(|node| node.field("m_36F7B64C.m_36F7B64C.m_C974E369.m_graph"))
+        .and_then(crate::schema::nested_subgraph_field)
         .and_then(asset_guid)
         .ok_or_else(|| invalid("missing objective presentation attachment"))?;
     graph_ref(graphs, guid)
@@ -148,7 +148,10 @@ fn is_capture_outline_graph(graph: &Graph) -> bool {
 
 fn room_barrier_graph(graphs: &GraphStore) -> io::Result<&Graph> {
     resolve_graph(graphs, "room barrier", |g| {
-        has_sync(g, 0x06f1) && g.nodes.iter().any(|node| node.class == "STU_33A46033")
+        has_sync(g, 0x06f1)
+            && g.nodes
+                .iter()
+                .any(|node| node.class == crate::schema::classes::PRESENTER_MODEL_ATTACHMENT)
     })
 }
 

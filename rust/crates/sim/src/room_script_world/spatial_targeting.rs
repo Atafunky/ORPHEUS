@@ -27,7 +27,7 @@ impl RoomScriptWorld<'_> {
             .graphs()
             .graph(site.graph)
             .and_then(|g| site.node.and_then(|pos| g.node(pos)))
-            .and_then(|n| n.field("m_57DAE1B5"))
+            .and_then(|n| n.field(crate::schema::fields::ENTITY_FILTER_SOURCE))
             .is_some_and(|v| !v.is_null());
         Some(ai.summoner_rays[usize::from(wide)])
     }
@@ -61,8 +61,14 @@ impl RoomScriptWorld<'_> {
         let Some(len) = length.filter(|v| v.is_finite() && *v > 0.0) else {
             return Some(GenericBeamContact::default());
         };
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         let relation = match (team_mode, hostile_flag) {
             (1, _) => 1u64,
             (2, _) => 2u64,
@@ -190,8 +196,14 @@ impl RoomScriptWorld<'_> {
             base[1] + offset[1],
             base[2] + offset[2],
         ];
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         let relation = match (team_mode, hostile_flag) {
             (1, _) => 1u64,
             (2, _) => 2u64,
@@ -432,10 +444,18 @@ impl RoomScriptWorld<'_> {
             candidates
                 .into_iter()
                 .filter(|&entity| {
-                    let masks = ["m_84065FD1", "m_1E14CCA8", "m_4EA686DB"]
-                        .map(|name| filter[name].as_u64().unwrap_or(0));
-                    let relationships = ["m_27CF71D5", "m_66747E7D", "m_89831602"]
-                        .map(|name| filter[name].as_u64().unwrap_or(0));
+                    let masks = [
+                        crate::schema::fields::ENTITY_FILTER_ALIVE_MASK,
+                        crate::schema::fields::ENTITY_FILTER_INCLUDE_SELF,
+                        crate::schema::fields::ENTITY_FILTER_TYPE_MASK,
+                    ]
+                    .map(|name| filter[name].as_u64().unwrap_or(0));
+                    let relationships = [
+                        crate::schema::fields::ENTITY_FILTER_TAGS,
+                        crate::schema::fields::ENTITY_FILTER_RELATION,
+                        crate::schema::fields::ENTITY_FILTER_CATEGORY,
+                    ]
+                    .map(|name| filter[name].as_u64().unwrap_or(0));
                     if relationships.iter().any(|&mask| mask & !7 != 0) {
                         return false;
                     }
@@ -536,8 +556,14 @@ impl RoomScriptWorld<'_> {
             base[1] + start_offset[1],
             base[2] + start_offset[2],
         ];
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         let relation = match (team_mode, hostile_flag) {
             (1, _) => 1u64,
             (2, _) => 2u64,

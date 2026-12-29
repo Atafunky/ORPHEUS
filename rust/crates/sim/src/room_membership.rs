@@ -425,14 +425,16 @@ impl ObjectiveRoute {
         let collection = graph
             .nodes
             .iter()
-            .filter(|node| node.class == "STU_0A6BE10E")
+            .filter(|node| node.class == crate::schema::classes::CART_TRACKING_STATE)
             .find(|node| {
-                node.field("m_814F8EC3")
+                node.field(crate::schema::fields::CART_TRACKING_PARAM_B)
                     .and_then(|field| field.get("$"))
                     .and_then(serde_json::Value::as_str)
-                    == Some("STU_EB216A0B")
-                    && node.field("m_F2805C84") == attack_filter.field("m_814F8EC3")
-                    && node.field("m_F2805C84") == defend_filter.field("m_814F8EC3")
+                    == Some(crate::schema::classes::NATIVE_ON_FIRE_METRIC)
+                    && node.field(crate::schema::fields::CART_TRACKING_PARAM_C)
+                        == attack_filter.field(crate::schema::fields::CART_TRACKING_PARAM_B)
+                    && node.field(crate::schema::fields::CART_TRACKING_PARAM_C)
+                        == defend_filter.field(crate::schema::fields::CART_TRACKING_PARAM_B)
                     && children(graph, node, "m_subgraphPlug")
                         .any(|child| child.pos == attack_filter.pos)
                     && children(graph, node, "m_subgraphPlug")
@@ -515,14 +517,28 @@ impl ObjectiveRole {
             return None;
         }
         let filter = graph.nodes.iter().find(|node| {
-            node.class == "STU_0A6BE10E"
-                && node.field("m_F2805C84") == Some(target)
-                && node.field("m_filter.m_9C7BD8B8.m_expression.m_opcodes")
-                    == Some(&serde_json::json!([8, 0, 7, 1, 15, 0]))
+            node.class == crate::schema::classes::CART_TRACKING_STATE
+                && node.field(crate::schema::fields::CART_TRACKING_PARAM_C) == Some(target)
+                && crate::schema::node_field_chain(
+                    node,
+                    &[
+                        "m_filter",
+                        crate::schema::fields::ENTITY_FILTER_OWNER_MODE,
+                        "m_expression",
+                        "m_opcodes",
+                    ],
+                ) == Some(&serde_json::json!([8, 0, 7, 1, 15, 0]))
         })?;
-        let variables = filter
-            .field("m_filter.m_9C7BD8B8.m_expression.m_dynamicVars")?
-            .as_array()?;
+        let variables = crate::schema::node_field_chain(
+            filter,
+            &[
+                "m_filter",
+                crate::schema::fields::ENTITY_FILTER_OWNER_MODE,
+                "m_expression",
+                "m_dynamicVars",
+            ],
+        )?
+        .as_array()?;
         let [objective, field] = variables.as_slice() else {
             return None;
         };
@@ -564,19 +580,26 @@ impl BodyBinding {
         let remote = graph.remote_positions();
         let prompt_state = (0..graph.states.len()).find_map(|raw| {
             let node = graph.state(raw)?;
-            if node.class != "STU_BD02E168" || !remote.contains(&node.pos) {
+            if node.class != crate::schema::classes::OBJECTIVE_OVERLAY_STATE
+                || !remote.contains(&node.pos)
+            {
                 return None;
             }
-            let sends_prompt = node
-                .field("m_5B10D01F.m_FF3DAF1E")
-                .and_then(serde_json::Value::as_array)?
-                .iter()
-                .filter_map(serde_json::Value::as_u64)
-                .filter_map(|child| graph.state(child as usize))
-                .any(|child| {
-                    child.class == "STU_38EE1100"
-                        && child.literal_game_message_id() == Some(SPAWN_ROOM_PROMPT_MSG)
-                });
+            let sends_prompt = crate::schema::node_field_chain(
+                node,
+                &[
+                    crate::schema::fields::SUBGRAPH_PLUG_WRAPPER,
+                    crate::schema::fields::SUBGRAPH_PLUG_GRAPH,
+                ],
+            )
+            .and_then(serde_json::Value::as_array)?
+            .iter()
+            .filter_map(serde_json::Value::as_u64)
+            .filter_map(|child| graph.state(child as usize))
+            .any(|child| {
+                child.class == crate::schema::classes::PRESENTER_BINDING_STATE
+                    && child.literal_game_message_id() == Some(SPAWN_ROOM_PROMPT_MSG)
+            });
             sends_prompt.then(|| u16::try_from(raw).ok()).flatten()
         });
         graph
@@ -586,11 +609,16 @@ impl BodyBinding {
             .find_map(|receiver| {
                 let topic = receiver.literal_game_message_id()?;
                 let mut nodes = from_entry(graph, receiver.pos, &["m_outPlug"], |_| false)?;
-                let child_plugs = &["m_452862E6", "m_trueSubgraphPlug", "m_subgraphPlug"];
+                let child_plugs = &[
+                    crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                    "m_trueSubgraphPlug",
+                    "m_subgraphPlug",
+                ];
                 let allow = |node: &Node| {
                     matches!(
                         node.class.as_str(),
-                        "STUStatescriptStateBooleanSwitch" | "STU_9028E035"
+                        "STUStatescriptStateBooleanSwitch"
+                            | crate::schema::classes::PVE_WAVE_TRIGGER
                     )
                 };
                 let (qualification, stack_path) = graph
@@ -634,7 +662,10 @@ fn placement_path(graph: &Graph, topic: u64) -> Option<(u64, Nodes)> {
                 graph,
                 receiver.pos,
                 publisher.pos,
-                &["m_452862E6", "m_subgraphPlug"],
+                &[
+                    crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                    "m_subgraphPlug",
+                ],
                 |node| node.class == "STUStatescriptStateTrackTargets",
             )?);
             Some((receiver.literal_game_message_id()?, nodes))
@@ -648,13 +679,13 @@ fn startup_publication(graph: &Graph, topic: u64) -> Option<Nodes> {
                 .field("m_target")
                 .and_then(|field| field.get("$"))
                 .and_then(serde_json::Value::as_str)
-                == Some("STU_1D719351")
+                == Some(crate::schema::classes::OBJECTIVE_BODY_PHASE)
     })?;
     from_entry(
         graph,
         publisher.pos,
         &["m_outPlug", "m_subgraphPlug"],
-        |node| node.class == "STU_38EE1100",
+        |node| node.class == crate::schema::classes::PRESENTER_BINDING_STATE,
     )
 }
 
@@ -666,9 +697,11 @@ fn stage_publication(graph: &Graph, topic: u64) -> Option<(Nodes, Variable)> {
         publisher.pos,
         &["m_outPlug", "m_onBeginPlug"],
         |node| match node.class.as_str() {
-            "STUStatescriptActionSetVar" | "STU_2F4E2E3F" => true,
-            "STU_42578342" => {
-                node.field("m_4AEEE6A1")
+            "STUStatescriptActionSetVar" | crate::schema::classes::RESPAWN_CANDIDATE_SELECTOR => {
+                true
+            }
+            crate::schema::classes::MEMBERSHIP_TRANSITION_NODE => {
+                node.field(crate::schema::fields::MEMBERSHIP_TRANSITION_PARAM)
                     .and_then(|operand| script_expr::lvalue(operand).ok().flatten())
                     == Some(target)
             }
@@ -678,13 +711,14 @@ fn stage_publication(graph: &Graph, topic: u64) -> Option<(Nodes, Variable)> {
     let watch = nodes
         .iter()
         .filter_map(|&node| graph.node(node))
-        .find(|node| node.class == "STU_2F4E2E3F")?;
-    let input = script_expr::lvalue(watch.field("m_B7A3CF78")?).ok()??;
+        .find(|node| node.class == crate::schema::classes::RESPAWN_CANDIDATE_SELECTOR)?;
+    let input = script_expr::lvalue(watch.field(crate::schema::fields::RESPAWN_CANDIDATE_PARAM_B)?)
+        .ok()??;
     (input.scope == script_expr::Scope::Instance).then_some((nodes, input))
 }
 
 fn is_publisher(node: &Node, topic: u64) -> bool {
-    node.class == "STU_38EE1100"
+    node.class == crate::schema::classes::PRESENTER_BINDING_STATE
         && node.runs_on_server()
         && node.literal_game_message_id() == Some(topic)
 }

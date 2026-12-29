@@ -612,7 +612,11 @@ impl RoomSimulation {
             .script_graphs
             .as_ref()
             .and_then(|(graphs, _)| graphs.graph(graph))
-            .is_some_and(|g| g.nodes.iter().any(|n| n.class == "STU_BB4AC733"));
+            .is_some_and(|g| {
+                g.nodes
+                    .iter()
+                    .any(|n| n.class == crate::schema::classes::DEPLOYABLE_SERVER_GATE_STATE)
+            });
         let params = Variables::new();
         let operation = if uses_attach_target {
             StatusScriptOp::AttachTarget {
@@ -702,17 +706,17 @@ impl RoomSimulation {
             .and_then(|(graphs, _)| graphs.graph(graph))
             .is_some_and(|status| {
                 status.nodes.iter().any(|node| {
-                    node.class == "STU_691BFA55"
-                        && node.fields["m_89C93A57"]["m_configVars"]
+                    node.class == crate::schema::classes::PRESENTER_EFFECT_STATE
+                        && node.fields[crate::schema::fields::STATUS_CONFIG_VAR_LIST]["m_configVars"]
                             .as_array()
                             .is_some_and(|args| {
                                 args.iter().any(|arg| {
                                     let source = &arg["m_source"];
-                                    arg["$"] == "STU_A58C1E63"
-                                        && arg["m_target"]["$"] == "STU_1FF67CA6"
+                                    arg["$"] == crate::schema::classes::STATUS_ENTITY_ARG_WRAPPER
+                                        && arg["m_target"]["$"] == crate::schema::classes::NATIVE_ENTITY_STATE_QUERY
                                         && (source["$"] == "STUConfigVarDynamic"
-                                            || (source["$"] == "STU_2B2E2F6D"
-                                                && source["m_81A364DE"]["$"]
+                                            || (source["$"] == crate::schema::classes::STATUS_ATTACH_SOURCE_EXPR
+                                                && source[crate::schema::fields::STATUS_ATTACH_SOURCE_INNER]["$"]
                                                     == "STUConfigVarDynamic"))
                                 })
                             })
@@ -728,11 +732,11 @@ impl RoomSimulation {
                 .and_then(|(graphs, _)| graphs.graph(graph))
                 .and_then(|status| {
                     status.nodes.iter().find_map(|node| {
-                        let source = &node.fields["m_3E3E203A"];
-                        (node.class == "STU_72DDE005" && source["$"] == "STUConfigVarDynamic")
+                        let source = &node.fields[crate::schema::fields::PET_ATTACH_PARAM_A];
+                        (node.class == crate::schema::classes::PET_MODEL_ATTACHMENT && source["$"] == "STUConfigVarDynamic")
                             .then(|| {
                                 crate::script_graph::asset_guid(
-                                    &node.fields["m_888BCD8B"]["m_bone"],
+                                    &node.fields[crate::schema::fields::PET_ATTACH_PARAM_D]["m_bone"],
                                 )
                             })
                             .flatten()

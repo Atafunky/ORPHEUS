@@ -30,7 +30,7 @@ impl FinalMusic {
         let mut publishers = graph.nodes.iter().filter(|node| {
             node.runs_on_server()
                 && node.is_networked()
-                && node.class == "STU_38EE1100"
+                && node.class == crate::schema::classes::PRESENTER_BINDING_STATE
                 && node.literal_game_message_id() == Some(FINAL_MUSIC)
         });
         let Some(publisher) = publishers.next() else {
@@ -56,14 +56,14 @@ impl FinalMusic {
             }
             let countdown = linked(graph, stack, "m_subgraphPlug", "m_beginPlug")?;
             let window = linked(graph, countdown, "m_subgraphPlug", "m_beginPlug")?;
-            if countdown.class != "STU_DEBD057B"
+            if countdown.class != crate::schema::classes::SOUND_EFFECT_CALLOUT
                 || window.class != "STUStatescriptStateBooleanSwitch"
                 || linked(graph, window, "m_trueSubgraphPlug", "m_beginPlug")?.pos != publisher.pos
             {
                 return None;
             }
             let rounded = entity_var(stack, "m_out_Var")?;
-            if entity_var(countdown, "m_262AE982") != Some(rounded)
+            if entity_var(countdown, crate::schema::fields::ASSEMBLY_EFFECT_ASSET) != Some(rounded)
                 || entity_var(window, "m_condition.m_expression.m_dynamicVars[0]") != Some(rounded)
             {
                 return None;

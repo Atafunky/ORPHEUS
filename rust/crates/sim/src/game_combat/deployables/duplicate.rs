@@ -149,7 +149,16 @@ fn extract_ult_charge_scale(graphs: &GraphStore, graph: &Graph) -> Option<f64> {
         }
         let child_index = node
             .field("m_script.m_graph")
-            .or_else(|| node.field("m_69F4B52C.m_6525E98B.m_graph"))
+            .or_else(|| {
+                crate::schema::node_field_chain(
+                    node,
+                    &[
+                        crate::schema::fields::HEALTH_SPEC_WRAPPER,
+                        crate::schema::fields::HEALTH_SPEC_INNER,
+                        "m_graph",
+                    ],
+                )
+            })
             .and_then(asset_guid)
             .and_then(graph_asset_index);
         if let Some(child) = child_index.and_then(|idx| graphs.graph(idx)) {
@@ -179,12 +188,18 @@ fn graph_ult_charge_scale(graph: &Graph) -> Option<f64> {
                 .and_then(|v| v.as_u64())
                 == Some(ULT_CHARGE_RATE_VAR)
         {
-            if let Some(scale) = node
-                .field("m_value.m_expression.m_D99EF254")
-                .and_then(|v| v.as_array())
-                .and_then(|arr| arr.first())
-                .and_then(|v| v.as_f64())
-                .filter(|&f| f.is_finite() && f > 0.0)
+            if let Some(scale) = crate::schema::node_field_chain(
+                node,
+                &[
+                    "m_value",
+                    "m_expression",
+                    crate::schema::fields::PREDICATE_CONDITION_EXPR,
+                ],
+            )
+            .and_then(|v| v.as_array())
+            .and_then(|arr| arr.first())
+            .and_then(|v| v.as_f64())
+            .filter(|&f| f.is_finite() && f > 0.0)
             {
                 return Some(scale);
             }
@@ -204,19 +219,28 @@ fn extract_revert_hp_floor_ratio(graph: &Graph) -> Option<f64> {
         let Some(config_vars) = amount.get("m_configVars").and_then(|v| v.as_array()) else {
             continue;
         };
-        let has_max_hp = config_vars
-            .iter()
-            .any(|v| v.get("$").and_then(|s| s.as_str()) == Some("STU_7D7D2470"));
-        let has_cur_hp = config_vars
-            .iter()
-            .any(|v| v.get("$").and_then(|s| s.as_str()) == Some("STU_32E6E4D8"));
+        let has_max_hp = config_vars.iter().any(|v| {
+            v.get("$").and_then(|s| s.as_str())
+                == Some(crate::schema::classes::DUPLICATE_LIFECYCLE_STATE)
+        });
+        let has_cur_hp = config_vars.iter().any(|v| {
+            v.get("$").and_then(|s| s.as_str())
+                == Some(crate::schema::classes::DUPLICATE_TARGET_STATE)
+        });
         if !has_max_hp || !has_cur_hp {
             continue;
         }
-        if let Some(divisor) = amount
-            .pointer("/m_expression/m_D99EF254/0")
-            .and_then(|v| v.as_f64())
-            .filter(|&d| d.is_finite() && d > 0.0)
+        if let Some(divisor) = crate::schema::json_field_chain(
+            amount,
+            &[
+                "m_expression",
+                crate::schema::fields::PREDICATE_CONDITION_EXPR,
+            ],
+        )
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.first())
+        .and_then(|v| v.as_f64())
+        .filter(|&d| d.is_finite() && d > 0.0)
         {
             return Some((1.0 / divisor).clamp(0.0, 1.0));
         }

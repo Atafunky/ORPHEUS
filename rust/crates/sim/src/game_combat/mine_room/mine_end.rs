@@ -304,7 +304,7 @@ fn consumer_positions(node: &crate::script_graph::Node) -> Vec<u16> {
     let mut out = Vec::new();
     if let Some(pos) = node
         .fields
-        .get("m_ADEB6E05")
+        .get(crate::schema::fields::MINE_END_STATE_FIELD)
         .and_then(serde_json::Value::as_u64)
         .and_then(|pos| u16::try_from(pos).ok())
     {

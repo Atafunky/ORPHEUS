@@ -79,7 +79,7 @@ impl SceneAssets {
                         && node.fields["m_out_Var"]["m_identifier"] == DIFFICULTY_SETTING
                         && native_shape(
                             &node.fields["m_value"],
-                            "STU_7BD2CA19",
+                            crate::schema::classes::NATIVE_ENCOUNTER_QUERY,
                             Some("m_resourceKey"),
                         )
                         && node.fields["m_value"]["m_resourceKey"].is_null()

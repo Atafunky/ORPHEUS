@@ -1034,7 +1034,7 @@ pub(super) fn find_default_practice_target_hero(graphs: &GraphStore) -> Option<u
                     .get("$")
                     .or_else(|| m.get("class"))
                     .and_then(|c| c.as_str());
-                if cls == Some("STU_4867E869") {
+                if cls == Some(crate::schema::classes::SCENE_PREPARED_MARKER_CLASS) {
                     let s = m.get("m_hero")?.as_str()?;
                     return u64::from_str_radix(s.trim_start_matches("0x"), 16).ok();
                 }

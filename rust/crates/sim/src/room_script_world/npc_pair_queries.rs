@@ -797,8 +797,14 @@ impl RoomScriptWorld<'_> {
         if site.entity != sub.entity {
             return None;
         }
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         let hostile = team_mode == 2 && (hostile_flag == 0 || hostile_flag == 1);
         let friendly = team_mode == 1 && matches!(hostile_flag, 0 | 4);
         if !hostile && !friendly {
@@ -807,7 +813,11 @@ impl RoomScriptWorld<'_> {
         let predicate = filter
             .get("m_condition")
             .is_some_and(|value| !value.is_null());
-        for key in ["m_9C7BD8B8", "m_B486603E", "m_8B2A4DF3"] {
+        for key in [
+            crate::schema::fields::ENTITY_FILTER_OWNER_MODE,
+            crate::schema::fields::ENTITY_FILTER_SORT,
+            crate::schema::fields::ENTITY_FILTER_MAX_RANGE,
+        ] {
             if filter.get(key).is_some_and(|value| {
                 !value.is_null() && crate::script_expr::target_tag_config(value).is_none()
             }) {
@@ -859,17 +869,30 @@ impl RoomScriptWorld<'_> {
         if site.entity == sub.entity
             && crate::pve_encounter::navigation::is_contact_detonator(sub.hero)
             && is_junk
-            && native_shape(config, "STU_0340A42A", Some("m_entity"))
-            && native_shape(&config["m_entity"], "STU_B5A0CAF0", None)
+            && native_shape(
+                config,
+                crate::schema::classes::NATIVE_NPC_TARGET,
+                Some("m_entity"),
+            )
+            && native_shape(
+                &config["m_entity"],
+                crate::schema::classes::TARGET_ARRAY_FILTER,
+                None,
+            )
         {
             return true;
         }
         site.entity == sub.controller
             && is_junk
-            && crate::script_expr::native_fields(config, &["m_resourceKey", "m_00903303"])
+            && crate::script_expr::native_fields(
+                config,
+                &["m_resourceKey", crate::schema::fields::NPC_QUERY_PARAM_A],
+            )
             && config
-                .get("m_00903303")
-                .is_some_and(|owner| native_shape(owner, "STU_B5A0CAF0", None))
+                .get(crate::schema::fields::NPC_QUERY_PARAM_A)
+                .is_some_and(|owner| {
+                    native_shape(owner, crate::schema::classes::TARGET_ARRAY_FILTER, None)
+                })
     }
 
     pub(super) fn npc_selects_ai_behavior(&self, site: Site) -> Option<bool> {
@@ -910,10 +933,11 @@ impl RoomScriptWorld<'_> {
             let yaw = f64::from(pose.yaw) * std::f64::consts::TAU / 65_536.0;
             let (sin, cos) = yaw.sin_cos();
             let vector = match config.get("$").and_then(Json::as_str) {
-                Some("STU_021D01CD") | Some("STU_24087C9E") => Some([sin, 0.0, cos]),
-                Some("STU_66F3B89E") => Some([cos, 0.0, -sin]),
-                Some("STU_EE66D6C3") => Some([0.0, 1.0, 0.0]),
-                Some("STU_FC99C77E") => Some(pose.position),
+                Some(crate::schema::classes::NATIVE_ENTITY_POSITION)
+                | Some(crate::schema::classes::NATIVE_ENTITY_FACING) => Some([sin, 0.0, cos]),
+                Some(crate::schema::classes::NATIVE_ENTITY_DISTANCE) => Some([cos, 0.0, -sin]),
+                Some(crate::schema::classes::NATIVE_ACTOR_BOUNDS) => Some([0.0, 1.0, 0.0]),
+                Some(crate::schema::classes::NATIVE_ACTOR_ANGLES) => Some(pose.position),
                 _ => None,
             };
             if let Some(vector) = vector {
@@ -922,9 +946,9 @@ impl RoomScriptWorld<'_> {
         }
         if site.entity == sub.entity
             && crate::script_expr::native_fields(config, &["m_entity", "m_filter"])
-            && config["$"] == "STU_AC829876"
+            && config["$"] == crate::schema::classes::CONFIG_VAR_ASSET_TAG
             && config["m_filter"]
-                .get("m_84065FD1")
+                .get(crate::schema::fields::ENTITY_FILTER_ALIVE_MASK)
                 .and_then(Json::as_u64)
                 .is_some_and(|mask| mask & 0x40 != 0)
         {
@@ -932,12 +956,13 @@ impl RoomScriptWorld<'_> {
         }
         if site.entity == sub.entity
             && is_junk
-            && config["$"] == "STU_4049CF77"
-            && crate::script_expr::dynamic(&config["m_C5D0FA56"])
+            && config["$"] == crate::schema::classes::NATIVE_NPC_NAV_QUERY
+            && crate::script_expr::dynamic(&config[crate::schema::fields::NPC_QUERY_PARAM_B])
                 .ok()
                 .flatten()
                 .is_some_and(|source| source.id == 27)
-            && asset_guid(&config["m_F00C2F3D"]["m_identifier"]) == Some(0x0d80_0000_0000_2162)
+            && asset_guid(&config[crate::schema::fields::NPC_QUERY_PARAM_D]["m_identifier"])
+                == Some(0x0d80_0000_0000_2162)
         {
             let tier = match self.env().mode_variables.get(&6751)? {
                 Value::Asset(0x0d80_0000_0000_195e) => 1.0,
@@ -950,25 +975,44 @@ impl RoomScriptWorld<'_> {
         }
         if site.entity == sub.entity
             && is_junk
-            && config["$"] == "STU_967463AB"
-            && crate::script_expr::native_fields(config, &["m_92D12BE6", "m_C8655030"])
-            && native_shape(&config["m_92D12BE6"], "STU_DB742151", Some("m_entity"))
-            && native_shape(&config["m_92D12BE6"]["m_entity"], "STU_B5A0CAF0", None)
-            && asset_guid(&config["m_C8655030"]["m_entityDef"]).is_some()
+            && config["$"] == crate::schema::classes::NATIVE_HARDPOINT_QUERY
+            && crate::script_expr::native_fields(
+                config,
+                &[
+                    crate::schema::fields::ABILITY_TARGET_OPERAND,
+                    crate::schema::fields::NPC_QUERY_PARAM_C,
+                ],
+            )
+            && native_shape(
+                &config[crate::schema::fields::ABILITY_TARGET_OPERAND],
+                crate::schema::classes::NATIVE_ACTOR_HEALTH_RATIO,
+                Some("m_entity"),
+            )
+            && native_shape(
+                &config[crate::schema::fields::ABILITY_TARGET_OPERAND]["m_entity"],
+                crate::schema::classes::TARGET_ARRAY_FILTER,
+                None,
+            )
+            && asset_guid(&config[crate::schema::fields::NPC_QUERY_PARAM_C]["m_entityDef"])
+                .is_some()
         {
             return Some(Value::Integer(0));
         }
         if site.entity == sub.entity && is_junk {
-            if config.get("$").and_then(Json::as_str) == Some("STU_4049CF77")
-                && config.get("m_C5D0FA56").is_none_or(Json::is_null)
-                && config["m_F00C2F3D"]["$"] == "STUConfigVarIdentifier"
+            if config.get("$").and_then(Json::as_str)
+                == Some(crate::schema::classes::NATIVE_NPC_NAV_QUERY)
+                && config
+                    .get(crate::schema::fields::NPC_QUERY_PARAM_B)
+                    .is_none_or(Json::is_null)
+                && config[crate::schema::fields::NPC_QUERY_PARAM_D]["$"] == "STUConfigVarIdentifier"
                 && crate::script_expr::native_fields(
-                    &config["m_F00C2F3D"],
+                    &config[crate::schema::fields::NPC_QUERY_PARAM_D],
                     &["m_identifier", "m_resourceKey"],
                 )
-                && config["m_F00C2F3D"]["m_resourceKey"].is_null()
+                && config[crate::schema::fields::NPC_QUERY_PARAM_D]["m_resourceKey"].is_null()
             {
-                let identifier = asset_guid(&config["m_F00C2F3D"]["m_identifier"])?;
+                let identifier =
+                    asset_guid(&config[crate::schema::fields::NPC_QUERY_PARAM_D]["m_identifier"])?;
                 let Value::Asset(difficulty) = *self.env().mode_variables.get(&6751)? else {
                     return None;
                 };
@@ -1002,17 +1046,28 @@ impl RoomScriptWorld<'_> {
             }
         }
         match config.get("$").and_then(Json::as_str)? {
-            "STU_A3DEF368" if native_shape(config, "STU_A3DEF368", None) => {
+            crate::schema::classes::ENTITY_TAG_METADATA
+                if native_shape(config, crate::schema::classes::ENTITY_TAG_METADATA, None) =>
+            {
                 Some(Value::Entity(GAME_MODE_ENTITY))
             }
-            "STU_9622CAD6" if native_shape(config, "STU_9622CAD6", None) => Some(Value::Entity(0)),
-            "STU_37F20D24"
-                if native_shape(config, "STU_37F20D24", Some("m_resourceKey"))
-                    && config.get("m_resourceKey").is_none_or(Json::is_null) =>
+            crate::schema::classes::NATIVE_MODE_ENTITY
+                if native_shape(config, crate::schema::classes::NATIVE_MODE_ENTITY, None) =>
+            {
+                Some(Value::Entity(0))
+            }
+            crate::schema::classes::NATIVE_ENTITY_TEAM
+                if native_shape(
+                    config,
+                    crate::schema::classes::NATIVE_ENTITY_TEAM,
+                    Some("m_resourceKey"),
+                ) && config.get("m_resourceKey").is_none_or(Json::is_null) =>
             {
                 Some(Value::Asset(self.mode()))
             }
-            "STU_A77AC2AC" if native_shape(config, "STU_A77AC2AC", None) => {
+            crate::schema::classes::NATIVE_ANCHOR_QUERY
+                if native_shape(config, crate::schema::classes::NATIVE_ANCHOR_QUERY, None) =>
+            {
                 Some(Value::Bool(self.mode() == TUTORIAL_MODE))
             }
             _ => None,

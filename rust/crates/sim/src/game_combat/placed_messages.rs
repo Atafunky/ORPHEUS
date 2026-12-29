@@ -41,7 +41,7 @@ pub(crate) fn prepare(
     let broadcasts: BTreeSet<_> = mode
         .nodes
         .iter()
-        .filter(|n| n.runs_on_server() && n.class == "STU_57692020")
+        .filter(|n| n.runs_on_server() && n.class == crate::schema::classes::MESSAGE_DISPATCH_STATE)
         .filter_map(|n| n.literal_game_message_id())
         .collect();
     let mut seen = BTreeSet::new();

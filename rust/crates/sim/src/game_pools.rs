@@ -127,7 +127,10 @@ fn default_pools(graphs: &GraphStore) -> io::Result<Option<(u32, HealthPools)>> 
 
 fn apply_numbers(pools: &mut HealthPools, entries: &[Value]) {
     for entry in entries {
-        let Some(variable) = entry.get("m_0D09D2D9").and_then(asset_guid) else {
+        let Some(variable) = entry
+            .get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)
+            .and_then(asset_guid)
+        else {
             continue;
         };
         let Some(value) = entry

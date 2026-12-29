@@ -169,13 +169,19 @@ impl WorldSpawnsAi for RoomScriptWorld<'_> {
         let vectors = [point, facing];
         for (idx, listener_entry) in listener_params.iter().take(2).enumerate() {
             let param_guid = listener_entry
-                .get("m_B5051BCE")
+                .get(crate::schema::fields::MODE_PLACEMENT_BINDING)
                 .and_then(Json::as_str)
-                .or_else(|| listener_entry.get("m_0D09D2D9").and_then(Json::as_str));
+                .or_else(|| {
+                    listener_entry
+                        .get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)
+                        .and_then(Json::as_str)
+                });
             let key = sender_params
                 .iter()
                 .find(|entry| {
-                    let g = entry.get("m_B5051BCE").and_then(Json::as_str);
+                    let g = entry
+                        .get(crate::schema::fields::MODE_PLACEMENT_BINDING)
+                        .and_then(Json::as_str);
                     param_guid.is_some() && g == param_guid
                 })
                 .and_then(|entry| {

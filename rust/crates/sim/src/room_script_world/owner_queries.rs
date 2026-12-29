@@ -573,8 +573,14 @@ impl RoomScriptWorld<'_> {
             ..Command::default()
         });
         let relation = match (
-            filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0),
-            filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0),
+            filter
+                .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+                .and_then(Json::as_u64)
+                .unwrap_or(0),
+            filter
+                .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+                .and_then(Json::as_u64)
+                .unwrap_or(0),
         ) {
             (1, _) => 1,
             (2, _) => 2,
@@ -667,10 +673,21 @@ impl RoomScriptWorld<'_> {
         let start = to_world(start_offset);
         let end = end_offset.map(to_world);
         let own_team = crate::match_scene::team_from_spawn_filter(sub.body_filter);
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
-        let has_tag_filter = !filter.get("m_8B2A4DF3").is_none_or(Json::is_null);
-        let excludes_self = filter.get("m_27CF71D5").and_then(Json::as_u64) == Some(1);
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let has_tag_filter = !filter
+            .get(crate::schema::fields::ENTITY_FILTER_MAX_RANGE)
+            .is_none_or(Json::is_null);
+        let excludes_self = filter
+            .get(crate::schema::fields::ENTITY_FILTER_TAGS)
+            .and_then(Json::as_u64)
+            == Some(1);
         let relation = match (team_mode, hostile_flag) {
             (1, _) => 1u64,
             (2, _) => 2u64,
@@ -678,9 +695,18 @@ impl RoomScriptWorld<'_> {
             (_, f) if (f & 2) != 0 && (f & 1) == 0 => 1u64,
             _ => 0u64,
         };
-        let any_mask = filter.get("m_84065FD1").and_then(Json::as_u64).unwrap_or(0);
-        let all_mask = filter.get("m_1E14CCA8").and_then(Json::as_u64).unwrap_or(0);
-        let exclude_mask = filter.get("m_4EA686DB").and_then(Json::as_u64).unwrap_or(0);
+        let any_mask = filter
+            .get(crate::schema::fields::ENTITY_FILTER_ALIVE_MASK)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let all_mask = filter
+            .get(crate::schema::fields::ENTITY_FILTER_INCLUDE_SELF)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let exclude_mask = filter
+            .get(crate::schema::fields::ENTITY_FILTER_TYPE_MASK)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         let mut matches = Vec::new();
         for candidate in frame
             .candidates()
@@ -763,9 +789,18 @@ impl RoomScriptWorld<'_> {
             0.0
         };
         let own_team = crate::match_scene::team_from_spawn_filter(sub.body_filter);
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
-        let filter_mask = filter.get("m_4EA686DB").and_then(Json::as_u64).unwrap_or(0);
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let filter_mask = filter
+            .get(crate::schema::fields::ENTITY_FILTER_TYPE_MASK)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         let candidates: Vec<u32> = frame
             .candidates()
             .iter()
@@ -1208,8 +1243,14 @@ impl RoomScriptWorld<'_> {
         };
         let sub = self.subject_comp()?;
         let own_team = crate::match_scene::team_from_spawn_filter(sub.body_filter);
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         let relation = match (team_mode, hostile_flag) {
             (1, _) => 1u64,
             (2, _) => 2u64,
@@ -1217,9 +1258,18 @@ impl RoomScriptWorld<'_> {
             (_, f) if (f & 2) != 0 && (f & 1) == 0 => 1u64,
             _ => 0u64,
         };
-        let any_mask = filter.get("m_84065FD1").and_then(Json::as_u64).unwrap_or(0);
-        let all_mask = filter.get("m_1E14CCA8").and_then(Json::as_u64).unwrap_or(0);
-        let exclude_mask = filter.get("m_4EA686DB").and_then(Json::as_u64).unwrap_or(0);
+        let any_mask = filter
+            .get(crate::schema::fields::ENTITY_FILTER_ALIVE_MASK)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let all_mask = filter
+            .get(crate::schema::fields::ENTITY_FILTER_INCLUDE_SELF)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let exclude_mask = filter
+            .get(crate::schema::fields::ENTITY_FILTER_TYPE_MASK)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         let extract_tags = |field: Option<&Json>| -> Vec<u64> {
             let Some(value) = field else {
                 return Vec::new();
@@ -1227,7 +1277,9 @@ impl RoomScriptWorld<'_> {
             if value.is_null() {
                 return Vec::new();
             }
-            let items = if value.get("$").and_then(Json::as_str) == Some("STU_06610EBC") {
+            let items = if value.get("$").and_then(Json::as_str)
+                == Some(crate::schema::classes::CONFIG_VAR_ENTITY_REF)
+            {
                 value
                     .get("m_configVars")
                     .and_then(Json::as_array)
@@ -1239,16 +1291,16 @@ impl RoomScriptWorld<'_> {
             items
                 .iter()
                 .filter_map(|item| {
-                    item.get("m_7D7C86A1")
+                    item.get(crate::schema::fields::PLAYER_PROJECTILE_REF)
                         .and_then(Json::as_str)
                         .and_then(orpheus_core::parse_guid)
                         .filter(|&tag| tag != 0)
                 })
                 .collect()
         };
-        let any_tags = extract_tags(filter.get("m_9C7BD8B8"));
-        let all_tags = extract_tags(filter.get("m_B486603E"));
-        let exclude_tags = extract_tags(filter.get("m_8B2A4DF3"));
+        let any_tags = extract_tags(filter.get(crate::schema::fields::ENTITY_FILTER_OWNER_MODE));
+        let all_tags = extract_tags(filter.get(crate::schema::fields::ENTITY_FILTER_SORT));
+        let exclude_tags = extract_tags(filter.get(crate::schema::fields::ENTITY_FILTER_MAX_RANGE));
         let mut matches = Vec::new();
         for candidate in frame.candidates() {
             let team_ok = match relation {

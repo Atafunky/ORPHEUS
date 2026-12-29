@@ -50,18 +50,22 @@ impl ObjectiveGoal {
                 .filter_map(|(pos, _)| graph.node(pos?))
                 .find(|node| {
                     node.runs_on_server()
-                        && node.class == "STU_6A926B21"
+                        && node.class == crate::schema::classes::OBJECTIVE_GOAL_BINDING
                         && node.field("m_values[0].m_identifier").and_then(asset_guid)
                             == Some(IDENTIFIER)
                 })?;
             let output = variable(publisher.field("m_values[0].m_value")?)
                 .filter(|variable| variable.scope == Scope::Instance)?;
             let mut candidates = graph.nodes.iter().filter_map(|node| {
-                if !node.runs_on_server() || node.class != "STU_DEBD057B" {
+                if !node.runs_on_server()
+                    || node.class != crate::schema::classes::SOUND_EFFECT_CALLOUT
+                {
                     return None;
                 }
-                let kind = node.field("m_262AE982")?;
-                let cases = node.field("m_05706D1C")?.as_array()?;
+                let kind = node.field(crate::schema::fields::ASSEMBLY_EFFECT_ASSET)?;
+                let cases = node
+                    .field(crate::schema::fields::OBJECTIVE_HEADING_ASSET)?
+                    .as_array()?;
                 let branches = cases
                     .iter()
                     .enumerate()
@@ -137,7 +141,10 @@ fn goal_branch(
     index: usize,
     output: Variable,
 ) -> Option<GoalBranch> {
-    let path = format!("m_05706D1C[{index}]");
+    let path = format!(
+        "{}[{index}]",
+        crate::schema::fields::OBJECTIVE_HEADING_ASSET
+    );
     let kind = script_expr::evaluate(
         selector.field(&format!("{path}.m_value"))?,
         &mut script_expr::EmptyContext,

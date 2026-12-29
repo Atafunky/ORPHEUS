@@ -120,20 +120,35 @@ fn extract_modifiers(
         {
             continue;
         }
-        if ["m_5E6F1B8B", "m_6AA5D70F", "m_893AABFC", "m_E9517777"]
-            .into_iter()
-            .any(|field| node.field(field).is_some_and(|value| !value.is_null()))
+        if [
+            crate::schema::fields::AMP_MATRIX_PARAM_C,
+            crate::schema::fields::AMP_MATRIX_PARAM_D,
+            crate::schema::fields::AMP_MATRIX_PARAM_E,
+            crate::schema::fields::AMP_MATRIX_PARAM_F,
+        ]
+        .into_iter()
+        .any(|field| node.field(field).is_some_and(|value| !value.is_null()))
         {
             continue;
         }
-        let Some((required, excluded, added)) = identifier_array(node, "m_F60AA143")
-            .zip(identifier_array(node, "m_5CFFCBAE"))
-            .zip(identifier_array(node, "m_029060AC"))
-            .map(|((required, excluded), added)| (required, excluded, added))
+        let Some((required, excluded, added)) =
+            identifier_array(node, crate::schema::fields::AMP_MATRIX_PARAM_G)
+                .zip(identifier_array(
+                    node,
+                    crate::schema::fields::AMP_MATRIX_PARAM_B,
+                ))
+                .zip(identifier_array(
+                    node,
+                    crate::schema::fields::AMP_MATRIX_PARAM_A,
+                ))
+                .map(|((required, excluded), added)| (required, excluded, added))
         else {
             continue;
         };
-        let source_config = node.field("m_F7872851").cloned().unwrap_or(Json::Null);
+        let source_config = node
+            .field(crate::schema::fields::AMP_MATRIX_PARAM_H)
+            .cloned()
+            .unwrap_or(Json::Null);
         let source = if source_config.is_null() {
             None
         } else {

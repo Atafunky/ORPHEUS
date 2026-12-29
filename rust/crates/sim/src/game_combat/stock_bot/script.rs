@@ -845,9 +845,11 @@ impl StockBotScript {
             let presentation = pattern
                 .definition_and_lifetime()
                 .filter(|_| {
-                    node.field("m_49CBA3BC").is_none_or(|value| {
-                        value.is_null() || value.as_array().is_some_and(Vec::is_empty)
-                    }) && predicted_sync(node, &mut evaluate).unwrap_or(false)
+                    node.field(crate::schema::fields::VOLLEY_IMPACT_SPAWN)
+                        .is_none_or(|value| {
+                            value.is_null() || value.as_array().is_some_and(Vec::is_empty)
+                        })
+                        && predicted_sync(node, &mut evaluate).unwrap_or(false)
                 })
                 .and_then(|(definition, lifetime)| {
                     let snapshot = projected

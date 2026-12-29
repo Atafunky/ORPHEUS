@@ -13,6 +13,7 @@ use crate::{
     game_content::TUTORIAL_MODE,
     game_hitscan::direction_for_angles,
     pve_encounter::messages::{DefenderSighting, SIGHTING, SIGHTING_TAGS, SightingSource},
+    schema::{classes, fields},
     script_expr::{EntityRelation, native_shape, valid_entity},
     script_init::{
         CapsulePlacement, HookPullGeometry, LandingSelection, MAX_INIT_WORK, PetSpawn, PlayScript,
@@ -31,11 +32,11 @@ enum EntityVectorQuery {
 }
 
 const ENTITY_VECTOR_QUERIES: &[(&str, EntityVectorQuery)] = &[
-    ("STU_021D01CD", EntityVectorQuery::Forward),
-    ("STU_24087C9E", EntityVectorQuery::Forward),
-    ("STU_66F3B89E", EntityVectorQuery::Right),
-    ("STU_EE66D6C3", EntityVectorQuery::Up),
-    ("STU_FC99C77E", EntityVectorQuery::EyePosition),
+    (classes::NATIVE_ENTITY_POSITION, EntityVectorQuery::Forward),
+    (classes::NATIVE_ENTITY_FACING, EntityVectorQuery::Forward),
+    (classes::NATIVE_ENTITY_DISTANCE, EntityVectorQuery::Right),
+    (classes::NATIVE_ACTOR_BOUNDS, EntityVectorQuery::Up),
+    (classes::NATIVE_ACTOR_ANGLES, EntityVectorQuery::EyePosition),
 ];
 
 impl EntityVectorQuery {
@@ -88,8 +89,8 @@ impl RoomScriptWorld<'_> {
         for node in &graph.nodes {
             if let Some(entries) = node
                 .fields
-                .get("m_143D4C5B")
-                .or_else(|| node.fields.get("m_4E87690F"))
+                .get(fields::SNAPSHOT_ARMING_VAR)
+                .or_else(|| node.fields.get(fields::OWNER_ABILITY_PARAM_B))
                 .and_then(Json::as_array)
             {
                 for entry in entries {
@@ -189,7 +190,9 @@ impl RoomScriptWorld<'_> {
                 n.field("m_range.m_value")
                     .or_else(|| n.field("m_distance.m_value"))
                     .or_else(|| n.field("m_radius.m_value"))
-                    .or_else(|| n.field("m_6386E7B4.m_value"))
+                    .or_else(|| {
+                        crate::schema::node_field_chain(n, &[fields::OWNER_SCALAR_A, "m_value"])
+                    })
                     .and_then(Json::as_f64)
             })
             .filter(|&r| r.is_finite() && r > 0.0)
@@ -197,9 +200,13 @@ impl RoomScriptWorld<'_> {
             return LandingSelection::Invalid;
         };
         let is_surface_wall_selector = node_opt.is_some_and(|n| {
-            n.class == "STU_4C96470A"
-                && n.field("m_60B6AF94.m_value").and_then(Json::as_f64) == Some(0.0)
-                && n.field("m_33C8E790.m_value").and_then(Json::as_f64) == Some(0.0)
+            n.class == classes::NATIVE_ABILITY_SLOT
+                && crate::schema::node_field_chain(n, &[fields::OWNER_SCALAR_B, "m_value"])
+                    .and_then(Json::as_f64)
+                    == Some(0.0)
+                && crate::schema::node_field_chain(n, &[fields::OWNER_SCALAR_C, "m_value"])
+                    .and_then(Json::as_f64)
+                    == Some(0.0)
         });
         let vm_frame = pose.movement.frame.unwrap_or(0);
         let max_slope_cos = pose
@@ -669,7 +676,12 @@ impl RoomScriptWorld<'_> {
                     let hack_range = node
                         .and_then(|n| {
                             n.field("m_radius.m_value")
-                                .or_else(|| n.field("m_FEC435C6.m_value"))
+                                .or_else(|| {
+                                    crate::schema::node_field_chain(
+                                        n,
+                                        &[fields::WEAPON_REACH, "m_value"],
+                                    )
+                                })
                                 .and_then(Json::as_f64)
                         })
                         .filter(|&r| r.is_finite() && r > 0.0)?;
@@ -1017,9 +1029,17 @@ impl RoomScriptWorld<'_> {
         let is_owner = self.is_owner_site(site);
         // The evaluator has already validated the definition and owner operands.
         if is_owner
-            && config["$"] == "STU_967463AB"
-            && native_shape(&config["m_92D12BE6"], "STU_DB742151", Some("m_entity"))
-            && native_shape(&config["m_92D12BE6"]["m_entity"], "STU_B5A0CAF0", None)
+            && config["$"] == classes::NATIVE_HARDPOINT_QUERY
+            && native_shape(
+                &config[fields::ABILITY_TARGET_OPERAND],
+                classes::NATIVE_ACTOR_HEALTH_RATIO,
+                Some("m_entity"),
+            )
+            && native_shape(
+                &config[fields::ABILITY_TARGET_OPERAND]["m_entity"],
+                classes::TARGET_ARRAY_FILTER,
+                None,
+            )
         {
             return Some(Value::Integer(0));
         }
@@ -1027,7 +1047,7 @@ impl RoomScriptWorld<'_> {
             && config.get("m_hardPoint").is_none_or(Json::is_null)
             && config
                 .get("m_entity")
-                .is_some_and(|entity| native_shape(entity, "STU_B5A0CAF0", None))
+                .is_some_and(|entity| native_shape(entity, classes::TARGET_ARRAY_FILTER, None))
         {
             if let Some(kind) = config
                 .get("$")
@@ -1076,80 +1096,93 @@ impl RoomScriptWorld<'_> {
             }
         }
         match config.get("$")?.as_str()? {
-            "STU_1FF67CA6" => Some(Value::Entity(sub.entity)),
-            "STU_310D6529" => {
+            classes::NATIVE_ENTITY_STATE_QUERY => Some(Value::Entity(sub.entity)),
+            classes::NATIVE_ABILITY_STATE => {
                 const THROTTLE_UNIT: f32 = 1.0 / 127.0;
                 let [right, forward] = pose
                     .throttles
                     .map(|byte| f64::from(f32::from(byte) * THROTTLE_UNIT));
                 Some(Value::Vector([right, forward, 0.0]))
             }
-            "STU_F4C77F4A"
+            classes::NATIVE_ABILITY_RESOURCE
                 if is_owner
                     && self.mode() != 0
                     && self
                         .owner_related_entity(site, EntityRelation::OwningController, sub.entity)
                         .is_some()
-                    && crate::script_expr::native_fields(config, &["m_4BA4C058", "m_value"])
-                    && config["m_4BA4C058"].as_u64() == Some(1) =>
+                    && crate::script_expr::native_fields(
+                        config,
+                        &[fields::OWNER_ABILITY_PARAM_A, "m_value"],
+                    )
+                    && config[fields::OWNER_ABILITY_PARAM_A].as_u64() == Some(1) =>
             {
                 let inner = config.get("m_value")?;
-                if !native_shape(inner, "STU_37F20D24", Some("m_resourceKey"))
+                if !native_shape(inner, classes::NATIVE_ENTITY_TEAM, Some("m_resourceKey"))
                     || inner.get("m_resourceKey") != Some(&Json::Null)
                 {
                     return None;
                 }
                 self.owner_native(site, inner)
             }
-            "STU_37F20D24" => Some(Value::Asset(self.mode())),
-            "STU_ED807E07" if is_owner => Some(Value::Float(
+            classes::NATIVE_ENTITY_TEAM => Some(Value::Asset(self.mode())),
+            classes::NATIVE_ABILITY_TARGET if is_owner => Some(Value::Float(
                 crate::mover_settings::MoverSettings::default().run_forward,
             )),
-            "STU_A3DEF368"
+            classes::ENTITY_TAG_METADATA
                 if is_owner
-                    && native_shape(config, "STU_A3DEF368", None)
+                    && native_shape(config, classes::ENTITY_TAG_METADATA, None)
                     && self.ecs_entity_exists(GAME_MODE_ENTITY) == Some(true) =>
             {
                 Some(Value::Entity(GAME_MODE_ENTITY))
             }
-            "STU_E72F6348"
+            classes::NATIVE_EQUIPPED_COSMETIC
                 if is_owner
                     && self.ecs_entity_exists(GAME_MODE_ENTITY) == Some(false)
-                    && native_shape(config, "STU_E72F6348", Some("m_entity"))
-                    && config
-                        .get("m_entity")
-                        .is_some_and(|mode| native_shape(mode, "STU_A3DEF368", None)) =>
+                    && native_shape(
+                        config,
+                        classes::NATIVE_EQUIPPED_COSMETIC,
+                        Some("m_entity"),
+                    )
+                    && config.get("m_entity").is_some_and(|mode| {
+                        native_shape(mode, classes::ENTITY_TAG_METADATA, None)
+                    }) =>
             {
                 Some(Value::Bool(false))
             }
-            "STU_4A101787" => Some(Value::Bool(false)),
-            "STU_D3685C04" if is_owner && native_shape(config, "STU_D3685C04", None) => {
+            classes::NATIVE_ACTOR_STATUS => Some(Value::Bool(false)),
+            classes::NATIVE_ABILITY_LANDING
+                if is_owner && native_shape(config, classes::NATIVE_ABILITY_LANDING, None) =>
+            {
                 Some(Value::Bool(false))
             }
-            "STU_ED45C5E8"
+            classes::NATIVE_ACTOR_GROUNDED
                 if is_owner
                     && config
-                        .get("m_B2ABF4FF")
-                        .is_some_and(|owner| native_shape(owner, "STU_B5A0CAF0", None)) =>
+                        .get(fields::EXPRESSION_VALUE_PARAM)
+                        .is_some_and(|owner| {
+                            native_shape(owner, classes::TARGET_ARRAY_FILTER, None)
+                        }) =>
             {
                 let bits = (sub.body_filter >> 23) & 31;
                 let own_team = (bits != 0).then(|| bits.trailing_zeros() as u8);
                 Some(self.ally_entities(config, sub.entity, own_team, pose.position))
             }
-            "STU_65ABFCCC"
+            classes::NATIVE_ACTOR_VELOCITY
                 if is_owner
-                    && config
-                        .get("m_target")
-                        .is_some_and(|owner| native_shape(owner, "STU_B5A0CAF0", None)) =>
+                    && config.get("m_target").is_some_and(|owner| {
+                        native_shape(owner, classes::TARGET_ARRAY_FILTER, None)
+                    }) =>
             {
                 Some(Value::Null)
             }
-            "STU_A77AC2AC"
-                if is_owner && self.mode() != 0 && native_shape(config, "STU_A77AC2AC", None) =>
+            classes::NATIVE_ANCHOR_QUERY
+                if is_owner
+                    && self.mode() != 0
+                    && native_shape(config, classes::NATIVE_ANCHOR_QUERY, None) =>
             {
                 Some(Value::Bool(self.mode() == TUTORIAL_MODE))
             }
-            "STU_ED45C5E8"
+            classes::NATIVE_ACTOR_GROUNDED
                 if is_owner
                     && self.mode() != 0
                     && crate::script_expr::is_zeroed_owner_selector(config) =>
@@ -1168,10 +1201,10 @@ impl RoomScriptWorld<'_> {
         team: Option<u8>,
         position: [f64; 3],
     ) -> Value {
-        let max_range = config
-            .pointer("/m_2BA6230F/m_value")
-            .and_then(Json::as_f64)
-            .unwrap_or(0.0);
+        let max_range =
+            crate::schema::json_field_chain(config, &[fields::NATIVE_OPERAND_A, "m_value"])
+                .and_then(Json::as_f64)
+                .unwrap_or(0.0);
         let Some((frame, team)) = self.spatial_frame().zip(team) else {
             return Value::Array(Vec::new());
         };

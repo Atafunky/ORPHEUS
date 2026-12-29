@@ -45,11 +45,15 @@ struct AssemblyPublication {
 
 impl AssemblyPublication {
     fn find(graph: &Graph, topics: &BTreeSet<u64>) -> Option<Self> {
-        let case = format!("m_05706D1C[{}]", MatchPhase::Assemble as u8);
+        let case = format!(
+            "{}[{}]",
+            crate::schema::fields::OBJECTIVE_HEADING_ASSET,
+            MatchPhase::Assemble as u8
+        );
         for switch in &graph.nodes {
-            if switch.class != "STU_DEBD057B"
+            if switch.class != crate::schema::classes::SOUND_EFFECT_CALLOUT
                 || switch
-                    .field("m_F0F0720B")
+                    .field(crate::schema::fields::MESSAGE_CONTROLLER_PARAM)
                     .and_then(serde_json::Value::as_u64)
                     != Some(1)
             {
@@ -62,16 +66,18 @@ impl AssemblyPublication {
                 else {
                     continue;
                 };
-                if publisher.class != "STU_38EE1100"
+                if publisher.class != crate::schema::classes::PRESENTER_BINDING_STATE
                     || !publisher.runs_on_server()
                     || !publisher.is_state()
                     || publisher
-                        .field("m_67FD6A60")
+                        .field(crate::schema::fields::PHASE_VOICE_PARAM)
                         .and_then(serde_json::Value::as_u64)
                         != Some(1)
-                    || publisher
-                        .field("m_target.m_1199BFE0")
-                        .and_then(serde_json::Value::as_u64)
+                    || crate::schema::node_field_chain(
+                        publisher,
+                        &["m_target", crate::schema::fields::TARGET_INNER_REF],
+                    )
+                    .and_then(serde_json::Value::as_u64)
                         != Some(1)
                 {
                     continue;
@@ -90,10 +96,10 @@ impl AssemblyPublication {
                     |node| {
                         matches!(
                             node.class.as_str(),
-                            "STU_3387AB5D"
+                            crate::schema::classes::CONDITION_PREDICATE_WRAPPER
                                 | "STUStatescriptActionSetVar"
-                                | "STU_38EE1100"
-                                | "STU_57692020"
+                                | crate::schema::classes::PRESENTER_BINDING_STATE
+                                | crate::schema::classes::MESSAGE_DISPATCH_STATE
                         )
                     },
                 )

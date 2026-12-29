@@ -549,9 +549,10 @@ impl EnemyScripts {
                 if node.class != "STUStatescriptStateWeaponVolley" {
                     continue;
                 }
-                let (Some(speed_cfg), Some(range_cfg)) =
-                    (node.field("m_projectileSpeed"), node.field("m_FEC435C6"))
-                else {
+                let (Some(speed_cfg), Some(range_cfg)) = (
+                    node.field("m_projectileSpeed"),
+                    node.field(crate::schema::fields::WEAPON_REACH),
+                ) else {
                     continue;
                 };
                 if speed_cfg.is_null() || range_cfg.is_null() {
@@ -662,8 +663,8 @@ impl EnemyScripts {
                         let mut projectiles =
                             pattern.launch(binding.body, binding.team, origin, frame);
                         if let Some(transition) = node
-                            .field("m_747ECB51")
-                            .filter(|v| v["$"] == "STU_DB5FDC79")
+                            .field(crate::schema::fields::VOLLEY_EXPIRY_TRANSITION)
+                            .filter(|v| v["$"] == crate::schema::classes::VOLLEY_EXPIRY_TRANSITION)
                         {
                             let Some(mut projectile) = projectiles.next() else {
                                 continue;
@@ -679,9 +680,12 @@ impl EnemyScripts {
                         } else {
                             weapons.projectiles.extend(projectiles);
                         }
-                    } else if let Some(direct) = node.field("m_6396149F").filter(|v| !v.is_null()) {
+                    } else if let Some(direct) = node
+                        .field(crate::schema::fields::VOLLEY_DIRECT_HIT)
+                        .filter(|v| !v.is_null())
+                    {
                         let Some(reach) = node
-                            .field("m_FEC435C6")
+                            .field(crate::schema::fields::WEAPON_REACH)
                             .and_then(|v| evaluate(v).ok())
                             .map(|v| crate::script_expr::to_float(&v))
                             .filter(|v| v.is_finite() && *v > 0.0)
@@ -831,7 +835,8 @@ impl EnemyScripts {
                     return None;
                 }
                 let node = graph.state(usize::from(raw))?;
-                (node.class == "STU_D3CDCF04").then_some((raw, state.activation))
+                (node.class == crate::schema::classes::ENEMY_ABILITY_ACTIVATION_STATE)
+                    .then_some((raw, state.activation))
             })
         });
         if let Some(request) = activation {
@@ -856,7 +861,8 @@ impl EnemyScripts {
                     let matches_weapon = if healing {
                         g.nodes.iter().any(|n| {
                             n.class == "STUStatescriptStateTrackTargets"
-                                && n.field("m_05BE62DD").is_some_and(|v| !v.is_null())
+                                && n.field(crate::schema::fields::ENEMY_RANGE_OVERRIDE)
+                                    .is_some_and(|v| !v.is_null())
                         })
                     } else {
                         g.nodes
@@ -1324,7 +1330,9 @@ impl EnemyScripts {
                 if let Some(g) = graphs.graph(weapon_graph) {
                     for node in &g.nodes {
                         if node.class == "STUStatescriptStateTrackTargets"
-                            && node.field("m_05BE62DD").is_some_and(|v| !v.is_null())
+                            && node
+                                .field(crate::schema::fields::ENEMY_RANGE_OVERRIDE)
+                                .is_some_and(|v| !v.is_null())
                         {
                             has_ally_heal_beam = true;
                         }
@@ -1345,7 +1353,9 @@ impl EnemyScripts {
                         if node
                             .field("m_projectileSpeed")
                             .is_some_and(|v| !v.is_null())
-                            && node.field("m_FEC435C6").is_some_and(|v| !v.is_null())
+                            && node
+                                .field(crate::schema::fields::WEAPON_REACH)
+                                .is_some_and(|v| !v.is_null())
                         {
                             has_grenade_volley = true;
                         }

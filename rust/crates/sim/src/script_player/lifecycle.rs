@@ -329,7 +329,7 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
                 else {
                     continue;
                 };
-                if node.class == "STU_CA861E44" {
+                if node.class == crate::schema::classes::PLAYER_ABILITY_TRIGGER_STATE {
                     candidates.push((
                         crate::script_init::MoveToKey {
                             instance,
@@ -337,7 +337,7 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
                             activation: state.activation,
                             start_ms: state.start_ms,
                         },
-                        node.field("m_C98661CF")
+                        node.field(crate::schema::fields::PLAYER_LIFECYCLE_PARAM)
                             .cloned()
                             .unwrap_or(serde_json::Value::Null),
                     ));
@@ -374,7 +374,7 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
         shot: &crate::script_init::ShotEvent,
     ) -> Option<crate::script_expr::Variable> {
         let node = self.component.shot_node(shot)?;
-        crate::script_expr::lvalue(node.field("m_505472EF")?)
+        crate::script_expr::lvalue(node.field(crate::schema::fields::PLAYER_LIFECYCLE_OUT_VAR)?)
             .ok()
             .flatten()
     }
@@ -882,10 +882,11 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
     fn is_emoting(&self) -> bool {
         self.component.snapshot().is_some_and(|snapshot| {
             snapshot.instances.values().any(|inst| {
-                self.env()
-                    .graphs
-                    .graph(inst.graph)
-                    .is_some_and(|g| g.nodes.iter().any(|n| n.class == "STU_28839E23"))
+                self.env().graphs.graph(inst.graph).is_some_and(|g| {
+                    g.nodes
+                        .iter()
+                        .any(|n| n.class == crate::schema::classes::PLAYER_LIFECYCLE_STATE_MARKER)
+                })
             })
         })
     }

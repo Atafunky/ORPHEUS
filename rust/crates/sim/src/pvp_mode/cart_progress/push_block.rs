@@ -91,7 +91,7 @@ fn bind(graph: &Graph, switch: &Node) -> Option<PushBlock> {
                 .iter()
                 .any(|field| instance_var(field) == Some(output))
         }) && linked(graph, node, "m_trueSubgraphPlug", "m_beginPlug")
-            .is_some_and(|next| next.class == "STU_49FE0019")
+            .is_some_and(|next| next.class == crate::schema::classes::CART_DRIVE_STATE)
     })?;
     let mut initial = Variables::from([(defenders.id, Value::Array(Vec::new()))]);
     if let Some(timeout) = instance_var(wait.field("m_timeout")?) {

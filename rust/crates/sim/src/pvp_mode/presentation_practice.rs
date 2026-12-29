@@ -58,14 +58,14 @@ pub(crate) fn target_console_states(
             continue;
         }
         match node.class.as_str() {
-            "STU_550D0C5C" if track_sub.is_none() => {
+            crate::schema::classes::PRACTICE_CONSOLE_STATE if track_sub.is_none() => {
                 if node
-                    .field("m_8BF03679")
+                    .field(crate::schema::fields::PRESENTER_BINDING_VAR)
                     .and_then(serde_json::Value::as_array)
                     .is_some_and(|list| {
                         list.iter().any(|entry| {
                             entry
-                                .get("m_0D09D2D9")
+                                .get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)
                                 .and_then(serde_json::Value::as_str)
                                 .and_then(orpheus_core::parse_guid)
                                 .is_some_and(|guid| (guid & 0xFFFF_FFFF) == 375)
@@ -75,13 +75,21 @@ pub(crate) fn target_console_states(
                     track_sub = Some(index);
                 }
             }
-            "STU_691BFA55" if effect.is_none() => effect = Some(index),
-            "STU_9D7BF987" if sync_vars.is_none() => sync_vars = Some(index),
-            "STU_BD02E168" => {
-                let Some(children) = node
-                    .field("m_5B10D01F.m_FF3DAF1E")
-                    .and_then(serde_json::Value::as_array)
-                else {
+            crate::schema::classes::PRESENTER_EFFECT_STATE if effect.is_none() => {
+                effect = Some(index)
+            }
+            crate::schema::classes::MODE_ASSET_DESCRIPTOR if sync_vars.is_none() => {
+                sync_vars = Some(index)
+            }
+            crate::schema::classes::OBJECTIVE_OVERLAY_STATE => {
+                let Some(children) = crate::schema::node_field_chain(
+                    node,
+                    &[
+                        crate::schema::fields::SUBGRAPH_PLUG_WRAPPER,
+                        crate::schema::fields::SUBGRAPH_PLUG_GRAPH,
+                    ],
+                )
+                .and_then(serde_json::Value::as_array) else {
                     continue;
                 };
                 let child_nodes: Vec<_> = children
@@ -91,7 +99,7 @@ pub(crate) fn target_console_states(
                     .collect();
                 let sends_msg = |msg: u64| {
                     child_nodes.iter().any(|child| {
-                        child.class == "STU_38EE1100"
+                        child.class == crate::schema::classes::PRESENTER_BINDING_STATE
                             && child.literal_game_message_id() == Some(msg)
                     })
                 };
@@ -105,15 +113,21 @@ pub(crate) fn target_console_states(
                 {
                     let has_controller_guard = child_nodes.iter().any(|child| {
                         child.class == "STUStatescriptStateBooleanSwitch"
-                            && child
-                                .field("m_condition")
-                                .is_some_and(|cond| config_mentions_class(cond, "STU_8985E00A"))
+                            && child.field("m_condition").is_some_and(|cond| {
+                                config_mentions_class(
+                                    cond,
+                                    crate::schema::classes::PRACTICE_PICKER_STATE,
+                                )
+                            })
                     });
                     let has_body_guard = child_nodes.iter().any(|child| {
                         child.class == "STUStatescriptStateBooleanSwitch"
-                            && child
-                                .field("m_condition")
-                                .is_some_and(|cond| config_mentions_class(cond, "STU_1FF67CA6"))
+                            && child.field("m_condition").is_some_and(|cond| {
+                                config_mentions_class(
+                                    cond,
+                                    crate::schema::classes::NATIVE_ENTITY_STATE_QUERY,
+                                )
+                            })
                     });
                     if has_controller_guard {
                         picker_ux = Some(index);

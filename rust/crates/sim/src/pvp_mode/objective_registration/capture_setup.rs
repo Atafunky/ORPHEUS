@@ -89,7 +89,7 @@ impl CaptureSetup {
                 .ok_or_else(|| io::Error::other("missing point preparation presenter"))?;
         let point_receiver = subscription(point_graph, POINT_SETUP)?;
         let mut trackers = point_receiver
-            .links("m_452862E6")
+            .links(crate::schema::fields::PRESENTER_BINDING_OUTPUT)
             .filter(|&(_, port)| port == "m_beginPlug")
             .filter_map(|(pos, _)| point_graph.node(pos?))
             .filter_map(|tracker| {
@@ -97,7 +97,7 @@ impl CaptureSetup {
                     return None;
                 }
                 let publisher = linked(point_graph, tracker, "m_transitionPlug[0]", "m_beginPlug")?;
-                let output = dynamic(tracker, "m_8A2905A0")?;
+                let output = dynamic(tracker, crate::schema::fields::TRACK_TARGETS_DETONATE_VAR)?;
                 (is_publication(publisher, OUTLINE_PROVIDER)
                     && dynamic(publisher, "m_target.m_targets") == Some(output))
                 .then_some((tracker, publisher))
@@ -123,7 +123,7 @@ impl CaptureSetup {
             )
             .ok_or_else(|| io::Error::other("missing outline preparation presenter"))?;
             let receiver = subscription(graph, OUTLINE_PROVIDER)?;
-            let source = dynamic(receiver, "m_B60ABDA4")
+            let source = dynamic(receiver, crate::schema::fields::CAPTURE_SETUP_PARAM)
                 .filter(|variable| variable.scope == Scope::Instance)
                 .ok_or_else(|| io::Error::other("missing outline provider source output"))?;
             let locked = receiver
@@ -131,7 +131,10 @@ impl CaptureSetup {
                 .and_then(|params| params.as_array())
                 .and_then(|params| {
                     params.iter().find(|parameter| {
-                        parameter.get("m_B5051BCE").and_then(asset_guid) == Some(LOCK_PARAMETER)
+                        parameter
+                            .get(crate::schema::fields::MODE_PLACEMENT_BINDING)
+                            .and_then(asset_guid)
+                            == Some(LOCK_PARAMETER)
                     })
                 })
                 .and_then(|parameter| parameter.get("m_out_Var"))
@@ -326,7 +329,8 @@ fn subscription(graph: &Graph, topic: u64) -> io::Result<&Node> {
 }
 
 fn is_publication(node: &Node, topic: u64) -> bool {
-    node.class == "STU_38EE1100" && node.literal_game_message_id() == Some(topic)
+    node.class == crate::schema::classes::PRESENTER_BINDING_STATE
+        && node.literal_game_message_id() == Some(topic)
 }
 
 fn dynamic(node: &Node, path: &str) -> Option<Variable> {

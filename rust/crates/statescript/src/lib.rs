@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::let_underscore_must_use)]
 
+pub mod schema;
 pub mod script_codecs;
 pub mod script_destination;
 pub mod script_entity_state;

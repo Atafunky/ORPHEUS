@@ -130,8 +130,8 @@ pub fn for_each_authored_hitscan_direction(
     mut evaluate: impl FnMut(&Json) -> Result<Value, EvalError>,
     mut emit: impl FnMut(Vec3),
 ) {
-    let launch = node.field("m_5EC1EB38");
-    if launch.is_some_and(|launch| launch["$"] == "STU_613BDDB0") {
+    let launch = node.field(crate::schema::fields::VOLLEY_LAUNCH_PATTERN);
+    if launch.is_some_and(|launch| launch["$"] == crate::schema::classes::LAUNCH_RING_PATTERN) {
         if let Some(directions) =
             authored_ring_directions(&node.fields, forward, &shot.event, node.pos, &mut evaluate)
         {
@@ -139,7 +139,9 @@ pub fn for_each_authored_hitscan_direction(
         }
         return;
     }
-    if let Some(fan) = launch.filter(|launch| launch["$"] == "STU_1145C42E") {
+    if let Some(fan) =
+        launch.filter(|launch| launch["$"] == crate::schema::classes::LAUNCH_FAN_SPREAD)
+    {
         let count = node
             .field("m_numProjectilesPerShot")
             .filter(|value| !value.is_null())
@@ -152,7 +154,7 @@ pub fn for_each_authored_hitscan_direction(
             .and_then(|value| evaluate(value).ok())
             .map_or(0.0, |value| to_float(&value));
         let roll_deg = fan
-            .get("m_A2A9890A")
+            .get(crate::schema::fields::SPREAD_RING_PARAM_C)
             .filter(|value| !value.is_null())
             .and_then(|value| evaluate(value).ok())
             .map_or(90.0, |value| to_float(&value));
@@ -190,8 +192,8 @@ pub fn for_each_authored_hitscan_direction(
         return;
     }
     if let Some(axis_cfg) = launch
-        .filter(|launch| launch["$"] == "STU_239B571E")
-        .and_then(|launch| launch.get("m_E2FD6F04"))
+        .filter(|launch| launch["$"] == crate::schema::classes::LAUNCH_DIRECT_PROJECTILE)
+        .and_then(|launch| launch.get(crate::schema::fields::SPREAD_RING_PARAM_E))
         .filter(|value| !value.is_null())
     {
         if let Ok(Value::Vector(axis)) = evaluate(axis_cfg) {
@@ -203,17 +205,23 @@ pub fn for_each_authored_hitscan_direction(
         }
     }
     let count = launch
-        .filter(|launch| launch["$"] == "STU_239B571E" && launch["m_E2FD6F04"].is_null())
+        .filter(|launch| {
+            launch["$"] == crate::schema::classes::LAUNCH_DIRECT_PROJECTILE
+                && launch[crate::schema::fields::SPREAD_RING_PARAM_E].is_null()
+        })
         .and_then(|_| node.field("m_numProjectilesPerShot"))
         .filter(|value| !value.is_null())
         .map_or(1, |value| {
             evaluate(value).map_or(0, |value| to_int(&value, 0))
         });
-    let mut degrees = |key: &str| {
-        node.field(key)
-            .filter(|value| !value.is_null())
-            .map(|value| evaluate(value).map(|value| to_float(&value) as f32))
-            .unwrap_or(Ok(0.0))
+    let mut degrees = |field: &str| {
+        crate::schema::node_field_chain(
+            node,
+            &[crate::schema::fields::VOLLEY_LAUNCH_PATTERN, field],
+        )
+        .filter(|value| !value.is_null())
+        .map(|value| evaluate(value).map(|value| to_float(&value) as f32))
+        .unwrap_or(Ok(0.0))
     };
     let emit_forward_count = |emit: &mut dyn FnMut(Vec3)| {
         let n = if (1..=32).contains(&count) {
@@ -226,8 +234,8 @@ pub fn for_each_authored_hitscan_direction(
         }
     };
     let (Ok(low), Ok(high)) = (
-        degrees("m_5EC1EB38.m_7F0FED02"),
-        degrees("m_5EC1EB38.m_429A6C85"),
+        degrees(crate::schema::fields::SPREAD_AXIS_A_DEGREES),
+        degrees(crate::schema::fields::SPREAD_AXIS_B_DEGREES),
     ) else {
         emit_forward_count(&mut emit);
         return;
@@ -258,8 +266,8 @@ pub fn authored_ring_directions(
     position: u16,
     evaluate: &mut impl FnMut(&Json) -> Result<Value, EvalError>,
 ) -> Option<Vec<[f64; 3]>> {
-    let launch = &fields["m_5EC1EB38"];
-    if launch["$"] != "STU_613BDDB0" {
+    let launch = &fields[crate::schema::fields::VOLLEY_LAUNCH_PATTERN];
+    if launch["$"] != crate::schema::classes::LAUNCH_RING_PATTERN {
         return None;
     }
     let cone = to_float(&evaluate(&launch["m_spread"]).ok()?);
@@ -267,12 +275,16 @@ pub fn authored_ring_directions(
     if !(0.0..90.0).contains(&cone) || !(1..=32).contains(&count) {
         return None;
     }
-    let rings: Vec<_> = launch["m_0D30E40C"]
+    let rings: Vec<_> = launch[crate::schema::fields::SPREAD_RING_PARAM_A]
         .as_array()?
         .iter()
         .map(|row| {
-            let radius = to_float(&evaluate(&row["m_6425FFB9"]).ok()?);
-            let size = to_int(&evaluate(&row["m_B19BD35D"]).ok()?, 0);
+            let radius =
+                to_float(&evaluate(&row[crate::schema::fields::SPREAD_RING_PARAM_B]).ok()?);
+            let size = to_int(
+                &evaluate(&row[crate::schema::fields::SPREAD_RING_PARAM_D]).ok()?,
+                0,
+            );
             ((0.0..=1.0).contains(&radius) && (1..=count).contains(&size))
                 .then_some((radius, size as usize))
         })

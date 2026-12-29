@@ -413,17 +413,18 @@ impl RoomSimulation {
                 }
                 if node
                     .fields
-                    .get("m_8B707686")
+                    .get(crate::schema::fields::SPATIAL_QUERY_RADIUS)
                     .and_then(serde_json::Value::as_u64)
                     != Some(1)
                 {
                     continue;
                 }
-                let kind = node
-                    .fields
-                    .pointer("/m_modifyHealth/m_93CDFD2F")
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(0);
+                let kind = crate::schema::json_field_chain(
+                    &node.fields,
+                    &["m_modifyHealth", crate::schema::fields::MODIFY_HEALTH_TYPE],
+                )
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
                 if kind == 1 {
                     has_dmg = true;
                 } else {

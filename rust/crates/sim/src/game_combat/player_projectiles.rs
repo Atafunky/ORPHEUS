@@ -1078,18 +1078,28 @@ impl RoomSimulation {
                                 let status_graph = effect_guid
                                     .or_else(|| {
                                         let caller = hit_effect?;
-                                        let (store, _) =
-                                            self.config().script_graphs.as_ref()?;
-                                        let node = store
-                                            .graph(caller.graph)?
-                                            .node(caller.node?)?;
-                                        let v = node
-                                            .field("m_D2D11CE9.m_modifyHealth.m_277A4ECA.m_A76A8CF6")
-                                            .or_else(|| {
-                                                node.field(
-                                                    "m_6396149F.m_modifyHealth.m_277A4ECA.m_A76A8CF6",
-                                                )
-                                            })?;
+                                        let (store, _) = self.config().script_graphs.as_ref()?;
+                                        let node = store.graph(caller.graph)?.node(caller.node?)?;
+                                        let v = crate::schema::node_field_chain(
+                                            node,
+                                            &[
+                                                crate::schema::fields::VOLLEY_BLAST_HIT,
+                                                "m_modifyHealth",
+                                                crate::schema::fields::DAMAGE_MODIFIER_BLOCK,
+                                                crate::schema::fields::PROXIMITY_PARAM_B,
+                                            ],
+                                        )
+                                        .or_else(|| {
+                                            crate::schema::node_field_chain(
+                                                node,
+                                                &[
+                                                    crate::schema::fields::VOLLEY_DIRECT_HIT,
+                                                    "m_modifyHealth",
+                                                    crate::schema::fields::DAMAGE_MODIFIER_BLOCK,
+                                                    crate::schema::fields::PROXIMITY_PARAM_B,
+                                                ],
+                                            )
+                                        })?;
                                         crate::script_graph::asset_guid(v)
                                     })
                                     .and_then(|g| self.config().status_scripts.graph_for(g));
@@ -1251,10 +1261,16 @@ fn status_graph_excluded_target_tags(
         };
         for node in &graph.nodes {
             if node.class == "STUStatescriptActionPlayScript" {
-                let target_guid = node
-                    .field("m_69F4B52C.m_6525E98B.m_graph")
-                    .or_else(|| node.field("m_script.m_graph"))
-                    .and_then(crate::script_graph::asset_guid);
+                let target_guid = crate::schema::node_field_chain(
+                    node,
+                    &[
+                        crate::schema::fields::HEALTH_SPEC_WRAPPER,
+                        crate::schema::fields::HEALTH_SPEC_INNER,
+                        "m_graph",
+                    ],
+                )
+                .or_else(|| node.field("m_script.m_graph"))
+                .and_then(crate::script_graph::asset_guid);
                 if let Some(target_guid) = target_guid {
                     let next_id = (target_guid & 0xFFFF) as u32;
                     if !visited.contains(&next_id) {
@@ -1265,16 +1281,23 @@ fn status_graph_excluded_target_tags(
             let Some(condition) = node.field("m_condition") else {
                 continue;
             };
-            if condition.get("$").and_then(serde_json::Value::as_str) != Some("STU_AC829876") {
+            if condition.get("$").and_then(serde_json::Value::as_str)
+                != Some(crate::schema::classes::CONFIG_VAR_ASSET_TAG)
+            {
                 continue;
             }
-            let Some(excluded) = condition.pointer("/m_filter/m_8B2A4DF3") else {
+            let Some(excluded) = crate::schema::json_field_chain(
+                condition,
+                &["m_filter", crate::schema::fields::ENTITY_FILTER_MAX_RANGE],
+            ) else {
                 continue;
             };
             let push_tag = |value: &serde_json::Value, out: &mut Vec<u64>| {
-                if value.get("$").and_then(serde_json::Value::as_str) == Some("STU_357DABBB") {
+                if value.get("$").and_then(serde_json::Value::as_str)
+                    == Some(crate::schema::classes::PLAYER_PROJECTILE_CHECK)
+                {
                     if let Some(tag) = value
-                        .get("m_7D7C86A1")
+                        .get(crate::schema::fields::PLAYER_PROJECTILE_REF)
                         .and_then(crate::script_graph::asset_guid)
                     {
                         if !out.contains(&tag) {
@@ -1283,7 +1306,9 @@ fn status_graph_excluded_target_tags(
                     }
                 }
             };
-            if excluded.get("$").and_then(serde_json::Value::as_str) == Some("STU_06610EBC") {
+            if excluded.get("$").and_then(serde_json::Value::as_str)
+                == Some(crate::schema::classes::CONFIG_VAR_ENTITY_REF)
+            {
                 if let Some(items) = excluded
                     .get("m_configVars")
                     .and_then(serde_json::Value::as_array)

@@ -219,10 +219,12 @@ impl Controller {
             .enumerate()
             .find_map(|(state, &pos)| {
                 let node = root.node(pos?)?;
-                (node.class == "STU_0E913A0B"
-                    && node
-                        .field("m_0FC04765.m_identifier")
-                        .and_then(serde_json::Value::as_u64)
+                (node.class == crate::schema::classes::GAME_CONTROLLER_MODE_CONFIG
+                    && crate::schema::node_field_chain(
+                        node,
+                        &[crate::schema::fields::IDENTIFIER_WRAPPER, "m_identifier"],
+                    )
+                    .and_then(serde_json::Value::as_u64)
                         == Some(u64::from(ALLOW_SELECT)))
                 .then_some(state)
             })
@@ -271,7 +273,9 @@ impl Controller {
                 }
                 let shared_vars_state =
                     hud_graph.states.iter().enumerate().find_map(|(s, &pos)| {
-                        (hud_graph.node(pos?)?.class == "STU_9D7BF987").then_some(s)
+                        (hud_graph.node(pos?)?.class
+                            == crate::schema::classes::MODE_ASSET_DESCRIPTOR)
+                            .then_some(s)
                     })?;
                 Some((hud_state, hud_graph, shared_vars_state))
             })
@@ -690,11 +694,10 @@ fn subscript_children<'a>(
         .enumerate()
         .filter_map(move |(state, &pos)| {
             let node = parent.node(pos?)?;
-            if node.class != "STU_37D754C8" {
+            if node.class != crate::schema::classes::CHARGE_VOLLEY_STATE {
                 return None;
             }
-            let child_index = node
-                .field("m_36F7B64C.m_36F7B64C.m_C974E369.m_graph")
+            let child_index = crate::schema::nested_subgraph_field(node)
                 .and_then(asset_guid)
                 .and_then(graph_asset_index)?;
             let child = graphs.graph(child_index)?;
@@ -729,10 +732,14 @@ fn select_lock(screen: &Graph) -> Option<SelectLock> {
         if node.class != "STUStatescriptStateBooleanSwitch" || !node.is_networked() {
             continue;
         }
-        let Some(branch) = node
-            .field("m_trueSubgraphPlug.m_FF3DAF1E")
-            .and_then(serde_json::Value::as_array)
-        else {
+        let Some(branch) = crate::schema::node_field_chain(
+            node,
+            &[
+                "m_trueSubgraphPlug",
+                crate::schema::fields::SUBGRAPH_PLUG_GRAPH,
+            ],
+        )
+        .and_then(serde_json::Value::as_array) else {
             continue;
         };
         for stack_raw in branch.iter().filter_map(as_index) {
@@ -752,17 +759,19 @@ fn select_lock(screen: &Graph) -> Option<SelectLock> {
             if !holds_closed {
                 continue;
             }
-            let host = stack
-                .field("m_subgraphPlug.m_FF3DAF1E")
-                .and_then(serde_json::Value::as_array)
-                .and_then(|list| list.first())
-                .and_then(as_index)
-                .filter(|&raw| {
-                    screen
-                        .state(usize::from(raw))
-                        .is_some_and(|node| node.is_networked())
-                })
-                .and_then(|raw| owner_slot(screen, raw).ok());
+            let host = crate::schema::node_field_chain(
+                stack,
+                &["m_subgraphPlug", crate::schema::fields::SUBGRAPH_PLUG_GRAPH],
+            )
+            .and_then(serde_json::Value::as_array)
+            .and_then(|list| list.first())
+            .and_then(as_index)
+            .filter(|&raw| {
+                screen
+                    .state(usize::from(raw))
+                    .is_some_and(|node| node.is_networked())
+            })
+            .and_then(|raw| owner_slot(screen, raw).ok());
             let prio = stack
                 .field("m_priority")
                 .and_then(|v| crate::script_expr::stack_priority(v).ok())

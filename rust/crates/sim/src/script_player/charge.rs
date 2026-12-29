@@ -71,9 +71,8 @@ impl ChargeRoute {
                 root.graph == charge_graph
                     || graphs.graph(root.graph).is_some_and(|graph| {
                         graph.nodes.iter().any(|node| {
-                            node.class == "STU_37D754C8"
-                                && node
-                                    .field("m_36F7B64C.m_36F7B64C.m_C974E369.m_graph")
+                            node.class == crate::schema::classes::CHARGE_VOLLEY_STATE
+                                && crate::schema::nested_subgraph_field(node)
                                     .and_then(asset_guid)
                                     .and_then(graph_asset_index)
                                     == Some(charge_graph)

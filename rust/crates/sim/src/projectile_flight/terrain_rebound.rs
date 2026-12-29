@@ -27,51 +27,74 @@ impl TerrainRebound {
         config: Option<&Json>,
         evaluate: &mut impl FnMut(&Json) -> Result<Value, EvalError>,
     ) -> Result<Option<Self>, EvalError> {
-        let Some(config) = config.filter(|config| config["$"] == "STU_3FE1A93B") else {
+        let Some(config) = config else {
             return Ok(None);
         };
-        let rebound_wall = config
-            .get("m_D9EFD182")
-            .filter(|config| !config.is_null())
-            .map(|v| evaluate(v).map(|val| crate::script_expr::truthy(&val)))
-            .transpose()?
-            .unwrap_or(false);
-        let rebound_floor = match config.get("m_8BCA0BAF") {
-            None => rebound_wall,
-            Some(v) if v.is_null() => false,
-            Some(v) => crate::script_expr::truthy(&evaluate(v)?),
+        let Some(flags) = crate::schema::weapons::RawTerrainReboundFlags::decode(config, evaluate)?
+        else {
+            return Ok(None);
         };
-        let rebound_ceiling = match config.get("m_E94D94BA") {
-            None => rebound_wall,
-            Some(v) if v.is_null() => false,
-            Some(v) => crate::script_expr::truthy(&evaluate(v)?),
-        };
-        let rebound_actor = match config.get("m_DF0FE3D5").filter(|v| !v.is_null()) {
-            None => false,
-            Some(v) => crate::script_expr::truthy(&evaluate(v)?),
-        };
-        if !rebound_wall && !rebound_floor && !rebound_ceiling && !rebound_actor {
+        if !flags.any_enabled() {
             return Ok(None);
         }
+        let crate::schema::weapons::RawTerrainReboundFlags {
+            rebound_wall,
+            rebound_floor,
+            rebound_ceiling,
+            rebound_actor,
+        } = flags;
         // Storm Arrows leave the count unset: an enabled rebound then happens once.
-        let limit = match config.get("m_360294F0").filter(|v| !v.is_null()) {
-            None => 1,
-            Some(v) => {
-                let Value::Integer(limit) = evaluate(v)? else {
-                    return Err(EvalError::MalformedConfig("projectile rebound count"));
-                };
-                u32::try_from(limit)
-                    .map_err(|_| EvalError::MalformedConfig("projectile rebound count"))?
-            }
-        };
-        let normal_retention = authored_number(config.get("m_0D20DAFD"), 1.0, evaluate)?;
-        let tangent_retention = authored_number(config.get("m_C29D35E8"), 1.0, evaluate)?;
-        let sideways_retention = authored_number(config.get("m_2F054D7D"), 1.0, evaluate)?;
-        let uphill_retention = authored_number(config.get("m_A28234C2"), 1.0, evaluate)?;
-        let tangent_loss = authored_number(config.get("m_CE33458D"), 0.0, evaluate)? * 0.016;
-        let sideways_loss = authored_number(config.get("m_F28BB504"), 0.0, evaluate)? * 0.016;
-        let uphill_loss = authored_number(config.get("m_7D58A06F"), 0.0, evaluate)? * 0.016;
-        let downhill_loss = authored_number(config.get("m_446C07E6"), 0.0, evaluate)? * 0.016;
+        let limit =
+            match crate::schema::non_null_field(config, crate::schema::fields::REBOUND_LIMIT) {
+                None => 1,
+                Some(v) => {
+                    let Value::Integer(limit) = evaluate(v)? else {
+                        return Err(EvalError::MalformedConfig("projectile rebound count"));
+                    };
+                    u32::try_from(limit)
+                        .map_err(|_| EvalError::MalformedConfig("projectile rebound count"))?
+                }
+            };
+        let normal_retention = authored_number(
+            config.get(crate::schema::fields::REBOUND_NORMAL_RETENTION),
+            1.0,
+            evaluate,
+        )?;
+        let tangent_retention = authored_number(
+            config.get(crate::schema::fields::REBOUND_TANGENT_RETENTION),
+            1.0,
+            evaluate,
+        )?;
+        let sideways_retention = authored_number(
+            config.get(crate::schema::fields::REBOUND_SIDEWAYS_RETENTION),
+            1.0,
+            evaluate,
+        )?;
+        let uphill_retention = authored_number(
+            config.get(crate::schema::fields::REBOUND_UPHILL_RETENTION),
+            1.0,
+            evaluate,
+        )?;
+        let tangent_loss = authored_number(
+            config.get(crate::schema::fields::REBOUND_TANGENT_LOSS),
+            0.0,
+            evaluate,
+        )? * 0.016;
+        let sideways_loss = authored_number(
+            config.get(crate::schema::fields::REBOUND_SIDEWAYS_LOSS),
+            0.0,
+            evaluate,
+        )? * 0.016;
+        let uphill_loss = authored_number(
+            config.get(crate::schema::fields::REBOUND_UPHILL_LOSS),
+            0.0,
+            evaluate,
+        )? * 0.016;
+        let downhill_loss = authored_number(
+            config.get(crate::schema::fields::REBOUND_DOWNHILL_LOSS),
+            0.0,
+            evaluate,
+        )? * 0.016;
         if [
             normal_retention,
             tangent_retention,

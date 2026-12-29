@@ -129,8 +129,14 @@ impl EntityScriptHost {
         filter: &Json,
         has_spatial_frame: bool,
     ) -> Option<SceneFilterPolicy> {
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         let relation = if hostile_flag & 1 != 0 || team_mode == 2 {
             FilterRelation::Hostile
         } else if hostile_flag & 4 != 0 {
@@ -159,8 +165,12 @@ impl EntityScriptHost {
     }
     /// Unified `STU_A3DEF368` (game-mode entity) native expression resolver.
     pub fn resolve_mode_entity_native(config: &Json, game_mode_entity: u32) -> Option<Value> {
-        orpheus_statescript::script_expr::native_shape(config, "STU_A3DEF368", None)
-            .then_some(Value::Entity(game_mode_entity))
+        orpheus_statescript::script_expr::native_shape(
+            config,
+            crate::schema::classes::ENTITY_TAG_METADATA,
+            None,
+        )
+        .then_some(Value::Entity(game_mode_entity))
     }
 
     /// Unified game-mode entity variable lookup shared across mode/objective/encounter hosts.
@@ -201,8 +211,14 @@ impl EntityScriptHost {
         filter: &Json,
         default_hostile: bool,
     ) -> bool {
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         match (team_mode, hostile_flag) {
             (1, _) => candidate_team == own_team,
             (2, _) => candidate_team != own_team,
@@ -223,8 +239,14 @@ impl EntityScriptHost {
         filter: &Json,
         flags: Option<u64>,
     ) -> bool {
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         let relation = match (team_mode, hostile_flag) {
             (1, _) => 1u64,
             (2, _) => 2u64,
@@ -240,9 +262,18 @@ impl EntityScriptHost {
         if !team_ok {
             return false;
         }
-        let any_mask = filter.get("m_84065FD1").and_then(Json::as_u64).unwrap_or(0);
-        let all_mask = filter.get("m_1E14CCA8").and_then(Json::as_u64).unwrap_or(0);
-        let exclude_mask = filter.get("m_4EA686DB").and_then(Json::as_u64).unwrap_or(0);
+        let any_mask = filter
+            .get(crate::schema::fields::ENTITY_FILTER_ALIVE_MASK)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let all_mask = filter
+            .get(crate::schema::fields::ENTITY_FILTER_INCLUDE_SELF)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let exclude_mask = filter
+            .get(crate::schema::fields::ENTITY_FILTER_TYPE_MASK)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
         if (any_mask | all_mask | exclude_mask) == 0 {
             return true;
         }

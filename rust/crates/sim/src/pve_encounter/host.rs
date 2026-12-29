@@ -85,7 +85,10 @@ fn graph_authors_corpse_retirement(graphs: &GraphStore, graph_id: u32) -> bool {
     let has_retire_node = graph.nodes.iter().any(|node| {
         matches!(
             node.class.as_str(),
-            "STU_5D1A2B26" | "STU_EE3B5B63" | "STUStatescriptActionDestroyEntity" | "STU_9028E035"
+            crate::schema::classes::PVE_ENCOUNTER_STATE
+                | crate::schema::classes::PVE_CLEANUP_STATE
+                | "STUStatescriptActionDestroyEntity"
+                | crate::schema::classes::PVE_WAVE_TRIGGER
         )
     });
     has_death_handler && has_retire_node

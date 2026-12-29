@@ -230,7 +230,7 @@ impl RoomScriptWorld<'_> {
             .graphs()
             .graph(site.graph)
             .and_then(|g| site.node.and_then(|pos| g.node(pos)))
-            .and_then(|n| n.field("m_57DAE1B5"))
+            .and_then(|n| n.field(crate::schema::fields::ENTITY_FILTER_SOURCE))
             .is_some_and(|v| !v.is_null());
         Some(self.npc_pair()?.control_records.summoner_rays[usize::from(wide)])
     }
@@ -491,9 +491,15 @@ impl RoomScriptWorld<'_> {
             return None;
         }
         if origin == 0 {
-            let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
+            let hostile_flag = filter
+                .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+                .and_then(Json::as_u64)
+                .unwrap_or(0);
             let is_hostile_filter = ((hostile_flag & 1) != 0 && (hostile_flag & 2) == 0)
-                || filter.get("m_66747E7D").and_then(Json::as_u64) == Some(2);
+                || filter
+                    .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+                    .and_then(Json::as_u64)
+                    == Some(2);
             if !is_hostile_filter {
                 return self.npc_witch_staff_targets(site, radius);
             }
@@ -502,7 +508,11 @@ impl RoomScriptWorld<'_> {
         if origin != sub.entity {
             return None;
         }
-        if filter.get("m_84065FD1").and_then(Json::as_u64) == Some(0x80) {
+        if filter
+            .get(crate::schema::fields::ENTITY_FILTER_ALIVE_MASK)
+            .and_then(Json::as_u64)
+            == Some(0x80)
+        {
             return Some(Vec::new());
         }
         let pos = self.pose()?.movement.position;
@@ -597,12 +607,12 @@ impl RoomScriptWorld<'_> {
         if site.entity != sub.entity || self.npc_pair().is_none() {
             return None;
         }
-        let primary = &config["m_9C7BD8B8"];
+        let primary = &config[crate::schema::fields::ENTITY_FILTER_OWNER_MODE];
         let tag_filter = crate::script_expr::target_tag_config(primary).is_some()
-            && config["m_filter"]["m_9C7BD8B8"].is_null();
+            && config["m_filter"][crate::schema::fields::ENTITY_FILTER_OWNER_MODE].is_null();
         let team_filter = primary.is_null()
-            && config["m_filter"]["m_66747E7D"] == 1
-            && config["m_filter"]["m_89831602"] == 4;
+            && config["m_filter"][crate::schema::fields::ENTITY_FILTER_RELATION] == 1
+            && config["m_filter"][crate::schema::fields::ENTITY_FILTER_CATEGORY] == 4;
         if !tag_filter && !team_filter {
             return None;
         }
@@ -1004,7 +1014,7 @@ impl RoomScriptWorld<'_> {
                 .graphs()
                 .graph(site.graph)
                 .and_then(|graph| site.node.and_then(|pos| graph.node(pos)))
-                .and_then(|node| node.field("m_5CFFCBAE"))
+                .and_then(|node| node.field(crate::schema::fields::AMP_MATRIX_PARAM_B))
             {
                 Some(Json::Array(tags)) => {
                     let Some(parsed) = tags

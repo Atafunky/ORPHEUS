@@ -199,7 +199,8 @@ impl WorldMovement for RoomScriptWorld<'_> {
         let active = self.ecs_set_wall_contact_state(site, contact)?;
         let contact_var = self.graphs().graph(site.graph).and_then(|graph| {
             graph.nodes.iter().find_map(|node| {
-                if node.class != "STU_3387AB5D" && node.class != "STUStatescriptStateBooleanSwitch"
+                if node.class != crate::schema::classes::CONDITION_PREDICATE_WRAPPER
+                    && node.class != "STUStatescriptStateBooleanSwitch"
                 {
                     return None;
                 }
@@ -207,7 +208,11 @@ impl WorldMovement for RoomScriptWorld<'_> {
                 if cond.get("$").and_then(Json::as_str) != Some("STUConfigVarDynamic") {
                     return None;
                 }
-                if cond.get("m_60DB8F99").and_then(Json::as_u64) != Some(1) {
+                if cond
+                    .get(crate::schema::fields::MODIFIER_VALUE_EXPR)
+                    .and_then(Json::as_u64)
+                    != Some(1)
+                {
                     return None;
                 }
                 cond.get("m_identifier")

@@ -174,7 +174,7 @@ impl RespawnCandidates {
             })
             .filter(|(_, _, objective)| {
                 objective
-                    .field("m_B7A3CF78")
+                    .field(crate::schema::fields::RESPAWN_CANDIDATE_PARAM_B)
                     .and_then(|field| dynamic(field).ok().flatten())
                     == Some(CURRENT_OBJECTIVE)
             });
@@ -188,7 +188,7 @@ impl RespawnCandidates {
         }
         // The enclosing round's watch also invokes the tag branch on a new attack.
         let round_change = round
-            .links("m_A70DB860")
+            .links(crate::schema::fields::RESPAWN_CANDIDATE_PARAM_A)
             .filter_map(|(pos, _)| graph.node(pos?));
         scope.extend([entry.pos, round.pos, selector.pos]);
         scope.extend(tag_branch);
@@ -259,5 +259,8 @@ fn linked_watches<'a>(
     from.links(plug)
         .filter(|(_, input)| *input == "m_beginPlug")
         .filter_map(|(pos, _)| graph.node(pos?))
-        .filter(|node| node.runs_on_server() && node.class == "STU_2F4E2E3F")
+        .filter(|node| {
+            node.runs_on_server()
+                && node.class == crate::schema::classes::RESPAWN_CANDIDATE_SELECTOR
+        })
 }

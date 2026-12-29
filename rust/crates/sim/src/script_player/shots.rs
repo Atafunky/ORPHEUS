@@ -176,14 +176,19 @@ impl PlayerBodyRuntime {
                     ballistics.terrain_rebound = None;
                 }
                 let direct_policy = node
-                    .field("m_6396149F")
+                    .field(crate::schema::fields::VOLLEY_DIRECT_HIT)
                     .map(crate::game_hitscan::HitTargetPolicy::from_authored);
                 let blast_policy = node
-                    .field("m_D2D11CE9")
+                    .field(crate::schema::fields::VOLLEY_BLAST_HIT)
                     .map(crate::game_hitscan::HitTargetPolicy::from_authored);
-                let has_direct_status = node
-                    .field("m_6396149F.m_277A4ECA")
-                    .is_some_and(|v| !v.is_null());
+                let has_direct_status = crate::schema::node_field_chain(
+                    node,
+                    &[
+                        crate::schema::fields::VOLLEY_DIRECT_HIT,
+                        crate::schema::fields::DAMAGE_MODIFIER_BLOCK,
+                    ],
+                )
+                .is_some_and(|v| !v.is_null());
                 let target_policy = match (
                     direct_policy.filter(|_| {
                         ballistics.direct.is_some_and(|h| h.amount > 0.0) || has_direct_status
@@ -200,66 +205,106 @@ impl PlayerBodyRuntime {
                     (None, Some(b)) => b,
                     (None, None) => crate::game_hitscan::HitTargetPolicy::default(),
                 };
-                let piercing = node
-                    .field("m_6396149F.m_0A5ED456")
-                    .filter(|v| !v.is_null())
-                    .and_then(|v| evaluate(v).ok())
-                    .is_some_and(|v| crate::script_expr::truthy(&v))
+                let piercing = crate::schema::node_field_chain(
+                    node,
+                    &[
+                        crate::schema::fields::VOLLEY_DIRECT_HIT,
+                        crate::schema::fields::DIRECT_HIT_SECONDARY,
+                    ],
+                )
+                .filter(|v| !v.is_null())
+                .and_then(|v| evaluate(v).ok())
+                .is_some_and(|v| crate::script_expr::truthy(&v))
                     && ballistics
                         .blast
                         .as_ref()
                         .is_none_or(|b| b.hit.amount <= 0.0 && b.knockback.is_none());
                 let post_bounce_fuse = node
-                    .field("m_B752FBAE")
+                    .field(crate::schema::fields::VOLLEY_POST_BOUNCE_FUSE)
                     .filter(|v| !v.is_null())
                     .and_then(|v| evaluate(v).ok())
                     .map(|v| to_float(&v))
                     .filter(|v| v.is_finite() && *v > 0.0);
-                let sticky_delay = if node
-                    .field("m_55E8761C.m_12654E6E")
-                    .filter(|v| !v.is_null())
-                    .and_then(|v| evaluate(v).ok())
-                    .is_some_and(|v| crate::script_expr::truthy(&v))
+                let sticky_delay = if crate::schema::node_field_chain(
+                    node,
+                    &[
+                        crate::schema::fields::VOLLEY_SECONDARY_CONFIG,
+                        crate::schema::fields::VOLLEY_SECONDARY_PARAM_A,
+                    ],
+                )
+                .filter(|v| !v.is_null())
+                .and_then(|v| evaluate(v).ok())
+                .is_some_and(|v| crate::script_expr::truthy(&v))
                 {
                     Some(1.0)
-                } else if node
-                    .field("m_55E8761C.m_1A15C84F")
+                } else if crate::schema::node_field_chain(
+                    node,
+                    &[
+                        crate::schema::fields::VOLLEY_SECONDARY_CONFIG,
+                        crate::schema::fields::VOLLEY_SECONDARY_PARAM_B,
+                    ],
+                )
+                .filter(|v| !v.is_null())
+                .and_then(|v| evaluate(v).ok())
+                .is_some_and(|v| crate::script_expr::truthy(&v))
+                {
+                    crate::schema::node_field_chain(
+                        node,
+                        &[
+                            crate::schema::fields::VOLLEY_BLAST_HIT,
+                            crate::schema::fields::BLAST_HIT_PARAM,
+                        ],
+                    )
                     .filter(|v| !v.is_null())
                     .and_then(|v| evaluate(v).ok())
-                    .is_some_and(|v| crate::script_expr::truthy(&v))
-                {
-                    node.field("m_D2D11CE9.m_2FE97560")
-                        .filter(|v| !v.is_null())
-                        .and_then(|v| evaluate(v).ok())
-                        .map(|v| to_float(&v))
-                        .filter(|v| v.is_finite() && *v > 0.0)
+                    .map(|v| to_float(&v))
+                    .filter(|v| v.is_finite() && *v > 0.0)
                 } else {
                     None
                 };
-                let persist_entity = node
-                    .field("m_55E8761C.m_147777B3")
-                    .filter(|v| !v.is_null())
-                    .and_then(|v| evaluate(v).ok())
-                    .is_some_and(|v| crate::script_expr::truthy(&v));
-                let direct_effect = node
-                    .field("m_6396149F.m_modifyHealth.m_277A4ECA")
-                    .filter(|v| !v.is_null())
-                    .and_then(|v| evaluate(v).ok())
-                    .and_then(|v| match v {
-                        Value::Asset(guid) if guid != 0 => Some(guid),
-                        _ => None,
-                    });
-                let blast_effect = node
-                    .field("m_D2D11CE9.m_modifyHealth.m_277A4ECA")
-                    .filter(|v| !v.is_null())
-                    .and_then(|v| evaluate(v).ok())
-                    .and_then(|v| match v {
-                        Value::Asset(guid) if guid != 0 => Some(guid),
-                        _ => None,
-                    });
-                let direct_knockback = node
-                    .field("m_6396149F.m_modifyHealth")
-                    .and_then(|mh| crate::script_init::Knockback::from_authored(mh, &mut evaluate));
+                let persist_entity = crate::schema::node_field_chain(
+                    node,
+                    &[
+                        crate::schema::fields::VOLLEY_SECONDARY_CONFIG,
+                        crate::schema::fields::VOLLEY_SECONDARY_PARAM_C,
+                    ],
+                )
+                .filter(|v| !v.is_null())
+                .and_then(|v| evaluate(v).ok())
+                .is_some_and(|v| crate::script_expr::truthy(&v));
+                let direct_effect = crate::schema::node_field_chain(
+                    node,
+                    &[
+                        crate::schema::fields::VOLLEY_DIRECT_HIT,
+                        "m_modifyHealth",
+                        crate::schema::fields::DAMAGE_MODIFIER_BLOCK,
+                    ],
+                )
+                .filter(|v| !v.is_null())
+                .and_then(|v| evaluate(v).ok())
+                .and_then(|v| match v {
+                    Value::Asset(guid) if guid != 0 => Some(guid),
+                    _ => None,
+                });
+                let blast_effect = crate::schema::node_field_chain(
+                    node,
+                    &[
+                        crate::schema::fields::VOLLEY_BLAST_HIT,
+                        "m_modifyHealth",
+                        crate::schema::fields::DAMAGE_MODIFIER_BLOCK,
+                    ],
+                )
+                .filter(|v| !v.is_null())
+                .and_then(|v| evaluate(v).ok())
+                .and_then(|v| match v {
+                    Value::Asset(guid) if guid != 0 => Some(guid),
+                    _ => None,
+                });
+                let direct_knockback = crate::schema::node_field_chain(
+                    node,
+                    &[crate::schema::fields::VOLLEY_DIRECT_HIT, "m_modifyHealth"],
+                )
+                .and_then(|mh| crate::script_init::Knockback::from_authored(mh, &mut evaluate));
                 // If the volley specifies a persistent projectile entity (`m_147777B3 = true`)
                 // without an explicit `m_49CBA3BC` impact spawn (e.g. Concussion Mine,
                 // Dynamite, Translocator, Sentry Turret, Pulse Bomb), promote its authored
@@ -336,16 +381,18 @@ impl PlayerBodyRuntime {
                     let direction =
                         posed_projectile_direction(node, aim_direction(&command), &mut evaluate)?;
                     let default_critical = ballistics.direct.map_or(1.0, |hit| hit.critical);
-                    let expiry_volley = node.field("m_747ECB51").and_then(|transition| {
-                        crate::script_enemy::projectile_expiry_pattern(
-                            transition,
-                            direction,
-                            &shot,
-                            node.pos,
-                            default_critical,
-                            &mut evaluate,
-                        )
-                    });
+                    let expiry_volley = node
+                        .field(crate::schema::fields::VOLLEY_EXPIRY_TRANSITION)
+                        .and_then(|transition| {
+                            crate::script_enemy::projectile_expiry_pattern(
+                                transition,
+                                direction,
+                                &shot,
+                                node.pos,
+                                default_critical,
+                                &mut evaluate,
+                            )
+                        });
                     let presentation = if can_present_volley {
                         self.observer_projectile(
                             &mut projected_observer,
@@ -386,7 +433,10 @@ impl PlayerBodyRuntime {
                         presentation,
                     })));
                 } else {
-                    if !node.field("m_5EC1EB38").is_some_and(Json::is_object) {
+                    if !node
+                        .field(crate::schema::fields::VOLLEY_LAUNCH_PATTERN)
+                        .is_some_and(Json::is_object)
+                    {
                         return None;
                     }
                     let base_dir =
@@ -404,16 +454,18 @@ impl PlayerBodyRuntime {
                     let directions: Vec<_> = directions
                         .into_iter()
                         .map(|direction| {
-                            let expiry_volley = node.field("m_747ECB51").and_then(|transition| {
-                                crate::script_enemy::projectile_expiry_pattern(
-                                    transition,
-                                    direction,
-                                    &shot,
-                                    node.pos,
-                                    default_critical,
-                                    &mut evaluate,
-                                )
-                            });
+                            let expiry_volley = node
+                                .field(crate::schema::fields::VOLLEY_EXPIRY_TRANSITION)
+                                .and_then(|transition| {
+                                    crate::script_enemy::projectile_expiry_pattern(
+                                        transition,
+                                        direction,
+                                        &shot,
+                                        node.pos,
+                                        default_critical,
+                                        &mut evaluate,
+                                    )
+                                });
                             (direction, expiry_volley)
                         })
                         .collect();
@@ -461,7 +513,7 @@ impl PlayerBodyRuntime {
                 }
                 return Some(());
             }
-            let hit_config = node.field("m_6396149F")?;
+            let hit_config = node.field(crate::schema::fields::VOLLEY_DIRECT_HIT)?;
             let hit = HitDefinition::from_authored_with_critical(
                 hit_config,
                 default_critical,
@@ -475,7 +527,9 @@ impl PlayerBodyRuntime {
             let knockback = hit_config
                 .get("m_modifyHealth")
                 .and_then(|mh| crate::script_init::Knockback::from_authored(mh, &mut evaluate));
-            let reach = node.field("m_FEC435C6").unwrap_or(&Json::Null);
+            let reach = node
+                .field(crate::schema::fields::WEAPON_REACH)
+                .unwrap_or(&Json::Null);
             let reach = if reach.is_null() {
                 0.0
             } else {
@@ -501,7 +555,15 @@ impl PlayerBodyRuntime {
                     posed.push(PosedShot::Hitscan(shot_box));
                 }
             };
-            if let Some(axis_cfg) = node.field("m_5EC1EB38.m_E2FD6F04").filter(|v| !v.is_null()) {
+            if let Some(axis_cfg) = crate::schema::node_field_chain(
+                node,
+                &[
+                    crate::schema::fields::VOLLEY_LAUNCH_PATTERN,
+                    crate::schema::fields::SPREAD_RING_PARAM_E,
+                ],
+            )
+            .filter(|v| !v.is_null())
+            {
                 match evaluate(axis_cfg) {
                     Ok(Value::Vector(axis)) if axis.iter().all(|c| c.is_finite()) => {
                         let len = crate::static_ray::norm(axis);

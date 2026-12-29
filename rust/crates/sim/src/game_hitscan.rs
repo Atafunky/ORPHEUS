@@ -56,18 +56,37 @@ impl HitTargetPolicy {
             return Self::default();
         }
         let modify = &config["m_modifyHealth"];
-        let healing =
-            modify.is_object() && modify.get("m_93CDFD2F").and_then(Json::as_u64) == Some(0);
-        let ally_flag = config.get("m_09528B11").and_then(Json::as_u64) == Some(1);
-        let ally_heal_flag = config.get("m_50C84E9E").and_then(Json::as_u64).unwrap_or(1) == 1;
+        let healing = modify.is_object()
+            && modify
+                .get(crate::schema::fields::MODIFY_HEALTH_TYPE)
+                .and_then(Json::as_u64)
+                == Some(0);
+        let ally_flag = config
+            .get(crate::schema::fields::HITSCAN_AFFECTS_ALLY_FLAG)
+            .and_then(Json::as_u64)
+            == Some(1);
+        let ally_heal_flag = config
+            .get(crate::schema::fields::HITSCAN_ALLY_HEAL_FLAG)
+            .and_then(Json::as_u64)
+            .unwrap_or(1)
+            == 1;
         let affects_allies = healing || (ally_flag && ally_heal_flag);
-        let affects_enemies =
-            !healing && config.get("m_3E7A533D").and_then(Json::as_u64).unwrap_or(1) != 0;
-        let status_effect = modify
-            .pointer("/m_277A4ECA/m_A76A8CF6")
-            .and_then(Json::as_str)
-            .and_then(orpheus_core::parse_guid)
-            .filter(|&g| g != 0);
+        let affects_enemies = !healing
+            && config
+                .get(crate::schema::fields::HITSCAN_AFFECTS_ENEMY_FLAG)
+                .and_then(Json::as_u64)
+                .unwrap_or(1)
+                != 0;
+        let status_effect = crate::schema::json_field_chain(
+            modify,
+            &[
+                crate::schema::fields::DAMAGE_MODIFIER_BLOCK,
+                crate::schema::fields::PROXIMITY_PARAM_B,
+            ],
+        )
+        .and_then(Json::as_str)
+        .and_then(orpheus_core::parse_guid)
+        .filter(|&g| g != 0);
         Self {
             healing,
             affects_allies,
@@ -136,15 +155,22 @@ impl HitDefinition {
             _ => None,
         };
         let mut tags = DamageTags::EMPTY;
-        if let Some(rows) = config
-            .pointer("/m_modifyHealth/m_148F3152")
-            .filter(|value| !value.is_null())
+        if let Some(rows) = crate::schema::json_field_chain(
+            config,
+            &[
+                "m_modifyHealth",
+                crate::schema::fields::MODIFY_HEALTH_DAMAGE_TAGS,
+            ],
+        )
+        .filter(|value| !value.is_null())
         {
             let Some(rows) = rows.as_array() else {
                 return Ok(None);
             };
             for row in rows.iter().filter(|row| row.is_object()) {
-                if let Some(Value::Asset(guid)) = field(row, "m_EE3055BD")? {
+                if let Some(Value::Asset(guid)) =
+                    field(row, crate::schema::fields::DAMAGE_TAG_ASSET)?
+                {
                     if !tags.push(guid) {
                         return Ok(None);
                     }
@@ -152,9 +178,9 @@ impl HitDefinition {
             }
         }
         let falloff = match (
-            number(field(config, "m_EAD7F104")?),
-            number(field(config, "m_157E5BC5")?),
-            number(field(config, "m_72A81154")?),
+            number(field(config, crate::schema::fields::HITSCAN_FALLOFF_START)?),
+            number(field(config, crate::schema::fields::HITSCAN_FALLOFF_END)?),
+            number(field(config, crate::schema::fields::HITSCAN_FALLOFF_FLOOR)?),
         ) {
             (Some(start), Some(end), Some(floor))
                 if start >= 0.0 && start < end && (0.0..=1.0).contains(&floor) =>
@@ -163,11 +189,14 @@ impl HitDefinition {
             }
             _ => None,
         };
-        let extra_crit = number(field(config, "m_BC54C84B")?)
-            .filter(|v| *v > 0.0)
-            .unwrap_or(1.0);
-        let critical =
-            number(field(config, "m_A872C70E")?).unwrap_or(default_critical * extra_crit);
+        let extra_crit = number(field(
+            config,
+            crate::schema::fields::HITSCAN_EXTRA_CRIT_MULT,
+        )?)
+        .filter(|v| *v > 0.0)
+        .unwrap_or(1.0);
+        let critical = number(field(config, crate::schema::fields::HITSCAN_CRIT_MULT)?)
+            .unwrap_or(default_critical * extra_crit);
         Ok(Some(Self {
             tags,
             amount,

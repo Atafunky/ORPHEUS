@@ -8,13 +8,15 @@ pub(super) fn damage_tags<'a>(
     direct: &'a Json,
     evaluate: &'a mut impl FnMut(&Json) -> Result<Value, ShotConfigError>,
 ) -> impl Iterator<Item = u64> + 'a {
-    direct["m_modifyHealth"]["m_148F3152"]
+    direct["m_modifyHealth"][crate::schema::fields::MODIFY_HEALTH_DAMAGE_TAGS]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|entry| match evaluate(&entry["m_EE3055BD"]).ok()? {
-            Value::Asset(tag) => Some(tag),
-            _ => None,
+        .filter_map(|entry| {
+            match evaluate(&entry[crate::schema::fields::DAMAGE_TAG_ASSET]).ok()? {
+                Value::Asset(tag) => Some(tag),
+                _ => None,
+            }
         })
 }
 
@@ -39,7 +41,7 @@ pub(crate) fn projectile_expiry_pattern(
     default_critical: f64,
     evaluate: &mut impl FnMut(&Json) -> Result<Value, ShotConfigError>,
 ) -> Option<ProjectilePattern> {
-    if !known_projectile_expiry_profile_104319(transition) {
+    if !crate::schema::weapons::is_known_projectile_expiry_profile_104319(transition) {
         return None;
     }
     projectile_pattern_with_critical(
@@ -50,47 +52,6 @@ pub(crate) fn projectile_expiry_pattern(
         default_critical,
         evaluate,
     )
-}
-
-fn known_projectile_expiry_profile_104319(transition: &Json) -> bool {
-    let Some(fields) = transition.as_object() else {
-        return false;
-    };
-    if transition["$"] != "STU_DB5FDC79" {
-        return false;
-    }
-    let flag_literal = &transition["m_756187FA"];
-    if flag_literal["$"] != "STUConfigVarBool"
-        || !(flag_literal["m_value"].as_bool() == Some(true)
-            || flag_literal["m_value"].as_i64() == Some(1))
-    {
-        return false;
-    }
-    for name in ["m_0E10C877", "m_774BACB7"] {
-        let literal = &transition[name];
-        if literal["$"] != "STUConfigVarInt" || literal["m_value"].as_i64() != Some(180) {
-            return false;
-        }
-    }
-    for name in ["m_756187FA", "m_0E10C877", "m_774BACB7"] {
-        let literal = &transition[name];
-        if !literal["m_EE729DCB"].is_null() && literal["m_EE729DCB"].as_i64() != Some(0) {
-            return false;
-        }
-        if !literal.as_object().is_some_and(|members| {
-            members.iter().all(|(key, value)| {
-                matches!(key.as_str(), "$" | "m_value" | "m_EE729DCB") || value.is_null()
-            })
-        }) {
-            return false;
-        }
-    }
-    fields.iter().all(|(key, value)| {
-        matches!(
-            key.as_str(),
-            "$" | "m_volley" | "m_756187FA" | "m_0E10C877" | "m_774BACB7"
-        ) || value.is_null()
-    })
 }
 
 pub(crate) fn projectile_pattern_with_critical(
@@ -104,24 +65,31 @@ pub(crate) fn projectile_pattern_with_critical(
     let ballistics =
         ProjectileBallistics::from_fields_with_critical(fields, default_critical, &mut *evaluate)
             .ok()??;
-    let launch = &fields["m_5EC1EB38"];
-    let directions = match launch["$"].as_str()? {
-        "STU_613BDDB0" => crate::weapon_spread::authored_ring_directions(
-            fields, forward, shot, position, evaluate,
-        )?,
-        "STU_239B571E" => vec![crate::projectile_flight::direct_projectile_direction(
-            launch,
-            forward,
-            &mut *evaluate,
-        )?],
-        _ => return None,
+    let directions = match crate::schema::weapons::LaunchPatternKind::from_json(
+        &fields[crate::schema::fields::VOLLEY_LAUNCH_PATTERN],
+    )? {
+        crate::schema::weapons::LaunchPatternKind::Ring(_) => {
+            crate::weapon_spread::authored_ring_directions(
+                fields, forward, shot, position, evaluate,
+            )?
+        }
+        crate::schema::weapons::LaunchPatternKind::Direct(launch) => {
+            vec![crate::projectile_flight::direct_projectile_direction(
+                launch,
+                forward,
+                &mut *evaluate,
+            )?]
+        }
+        crate::schema::weapons::LaunchPatternKind::FanSpread(_)
+        | crate::schema::weapons::LaunchPatternKind::Other(_) => return None,
     };
     Some(ProjectilePattern {
         forward,
         ballistics,
         gravity: authored_gravity(fields, &mut *evaluate).ok()?,
         directions,
-        damage_tags: damage_tags(&fields["m_6396149F"], evaluate).collect(),
+        damage_tags: damage_tags(&fields[crate::schema::fields::VOLLEY_DIRECT_HIT], evaluate)
+            .collect(),
     })
 }
 

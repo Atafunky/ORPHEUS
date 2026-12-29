@@ -108,14 +108,18 @@ impl ProjectileBallistics {
         if lifetime == 0.0 {
             lifetime = DEFAULT_LIFETIME;
         }
-        let reach = authored_number(field("m_FEC435C6"), 0.0, &mut evaluate)?;
+        let reach = authored_number(
+            field(crate::schema::fields::WEAPON_REACH),
+            0.0,
+            &mut evaluate,
+        )?;
         if !lifetime.is_finite() || lifetime <= 0.0 || !reach.is_finite() || reach < 0.0 {
             return Ok(None);
         }
         let definition = match field("m_projectileEntity.m_entityDef") {
             Some(config) => match evaluate(config)? {
                 Value::Asset(0)
-                    if config["$"] == "STU_8556841E"
+                    if config["$"] == crate::schema::classes::VOLLEY_ENTITY_DEF_WRAPPER
                         && config.get("m_entityDef") == Some(&Json::Null)
                         && config.get("m_resourceKey") == Some(&Json::Null)
                         && crate::script_expr::native_fields(
@@ -133,8 +137,18 @@ impl ProjectileBallistics {
             },
             None => None,
         };
-        let radius = authored_number(field("m_6396149F.m_57DAE1B5"), 0.0, &mut evaluate)?;
-        let ally_radius = authored_number(field("m_6396149F.m_71A4B759"), 0.0, &mut evaluate)?;
+        let radius = authored_number(
+            field(crate::schema::fields::VOLLEY_DIRECT_HIT)
+                .and_then(|v| v.get(crate::schema::fields::ENTITY_FILTER_SOURCE)),
+            0.0,
+            &mut evaluate,
+        )?;
+        let ally_radius = authored_number(
+            field(crate::schema::fields::VOLLEY_DIRECT_HIT)
+                .and_then(|v| v.get(crate::schema::fields::DIRECT_HIT_ALLY_RADIUS)),
+            0.0,
+            &mut evaluate,
+        )?;
         let radius = if radius.is_finite() && radius > 0.0 {
             radius
         } else if ally_radius.is_finite() && ally_radius > 0.0 {
@@ -142,32 +156,39 @@ impl ProjectileBallistics {
         } else {
             0.0
         };
-        let terrain_radius = field("m_8236947A")
-            .filter(|config| config["$"] == "STU_20C861FB")
-            .and_then(|config| config.get("m_9655ED90"));
+        let terrain_radius = field(crate::schema::fields::PROJECTILE_TERRAIN_CONFIG)
+            .filter(|config| config["$"] == crate::schema::classes::PROJECTILE_TERRAIN_RADIUS_CFG)
+            .and_then(|config| config.get(crate::schema::fields::PROJECTILE_TERRAIN_RADIUS));
         let terrain_radius = authored_number(terrain_radius, 0.0, &mut evaluate)? as f32;
         if !terrain_radius.is_finite() || terrain_radius < 0.0 {
             return Err(EvalError::MalformedConfig("projectile terrain radius"));
         }
         let direct = HitDefinition::from_authored_with_critical(
-            field("m_6396149F").unwrap_or(&Json::Null),
+            field(crate::schema::fields::VOLLEY_DIRECT_HIT).unwrap_or(&Json::Null),
             default_critical,
             &mut evaluate,
         )?;
-        let config = field("m_D2D11CE9").unwrap_or(&Json::Null);
+        let config = field(crate::schema::fields::VOLLEY_BLAST_HIT).unwrap_or(&Json::Null);
         let blast = if let Some(hit) = HitDefinition::from_authored(config, &mut evaluate)? {
             let mut rings = Vec::new();
-            if let Some(rows) = config.get("m_0D30E40C").and_then(Json::as_array) {
+            if let Some(rows) = config
+                .get(crate::schema::fields::SPREAD_RING_PARAM_A)
+                .and_then(Json::as_array)
+            {
                 for row in rows.iter().filter(|row| row.is_object()) {
                     let radius = authored_number(row.get("m_radius"), 0.0, &mut evaluate)?;
-                    let scalar = authored_number(row.get("m_B399CACB"), 0.0, &mut evaluate)?;
+                    let scalar = authored_number(
+                        row.get(crate::schema::fields::BLAST_RING_SCALAR),
+                        0.0,
+                        &mut evaluate,
+                    )?;
                     if radius.is_finite() && scalar.is_finite() {
                         rings.push((radius, scalar));
                     }
                 }
             }
             rings.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
-            let raw_owner = &config["m_49F60FB8"];
+            let raw_owner = &config[crate::schema::fields::BLAST_OWNER_PARAM];
             let affects_owner = if raw_owner.is_null() {
                 None
             } else if let Some(b) = raw_owner.as_bool() {
@@ -183,13 +204,25 @@ impl ProjectileBallistics {
             };
             let (scale, self_knockback_scale) = match affects_owner {
                 Some(true) => (
-                    authored_number(config.get("m_8A3E3883"), 1.0, &mut evaluate)?,
-                    authored_number(config.get("m_2FE97560"), 1.0, &mut evaluate).unwrap_or(1.0)
-                        as f32,
+                    authored_number(
+                        config.get(crate::schema::fields::BLAST_FALLOFF_SCALAR),
+                        1.0,
+                        &mut evaluate,
+                    )?,
+                    authored_number(
+                        config.get(crate::schema::fields::BLAST_HIT_PARAM),
+                        1.0,
+                        &mut evaluate,
+                    )
+                    .unwrap_or(1.0) as f32,
                 ),
                 Some(false) => (0.0, 0.0),
                 None => (
-                    authored_number(config.get("m_8A3E3883"), 0.0, &mut evaluate)?,
+                    authored_number(
+                        config.get(crate::schema::fields::BLAST_FALLOFF_SCALAR),
+                        0.0,
+                        &mut evaluate,
+                    )?,
                     0.0,
                 ),
             };
@@ -212,7 +245,7 @@ impl ProjectileBallistics {
                     &mut evaluate,
                 ),
                 detonate_on_expiry: config
-                    .get("m_EEB99E41")
+                    .get(crate::schema::fields::PROJECTILE_EXPIRY_FIELD)
                     .filter(|value| !value.is_null())
                     .and_then(|value| evaluate(value).ok())
                     .is_some_and(|value| crate::script_expr::truthy(&value)),
@@ -221,11 +254,13 @@ impl ProjectileBallistics {
             None
         };
         let sticks_on_impact = {
-            let persist = field("m_55E8761C.m_147777B3")
+            let persist = field(crate::schema::fields::VOLLEY_SECONDARY_CONFIG)
+                .and_then(|v| v.get(crate::schema::fields::VOLLEY_SECONDARY_PARAM_C))
                 .filter(|v| !v.is_null())
                 .and_then(|v| evaluate(v).ok())
                 .is_some_and(|v| crate::script_expr::truthy(&v));
-            let stick_flag = field("m_55E8761C.m_5A05F629")
+            let stick_flag = field(crate::schema::fields::VOLLEY_SECONDARY_CONFIG)
+                .and_then(|v| v.get(crate::schema::fields::PROJECTILE_STICK_FLAG))
                 .filter(|v| !v.is_null())
                 .and_then(|v| match v {
                     Json::Bool(b) => Some(*b),
@@ -245,7 +280,10 @@ impl ProjectileBallistics {
             direct,
             blast,
             sticks_on_impact,
-            terrain_rebound: TerrainRebound::from_authored(field("m_E365DB20"), &mut evaluate)?,
+            terrain_rebound: TerrainRebound::from_authored(
+                field(crate::schema::fields::PROJECTILE_REBOUND_CONFIG),
+                &mut evaluate,
+            )?,
         }))
     }
 }
@@ -1222,13 +1260,18 @@ pub(crate) fn posed_projectile_origin(
     fallback: Vec3,
     mut evaluate: impl FnMut(&Json) -> Result<Value, EvalError>,
 ) -> Vec3 {
-    let offset = node
-        .field("m_5EC1EB38.m_1C78B91C")
-        .filter(|config| !config.is_null())
-        .and_then(|config| match evaluate(config).ok()? {
-            Value::Vector(offset) if offset.iter().all(|value| value.is_finite()) => Some(offset),
-            _ => None,
-        });
+    let offset = crate::schema::node_field_chain(
+        node,
+        &[
+            crate::schema::fields::VOLLEY_LAUNCH_PATTERN,
+            crate::schema::fields::LAUNCH_PATTERN_PARAM,
+        ],
+    )
+    .filter(|config| !config.is_null())
+    .and_then(|config| match evaluate(config).ok()? {
+        Value::Vector(offset) if offset.iter().all(|value| value.is_finite()) => Some(offset),
+        _ => None,
+    });
     let angle = f64::from(body_yaw) * std::f64::consts::TAU / 65_536.0;
     let forward = [angle.sin(), 0.0, angle.cos()];
     offset
@@ -1242,9 +1285,20 @@ pub(crate) fn posed_projectile_direction(
     direction: Vec3,
     mut evaluate: impl FnMut(&Json) -> Result<Value, EvalError>,
 ) -> Option<Vec3> {
-    let launch = node.field("m_5EC1EB38").filter(|config| !config.is_null());
+    let launch = node
+        .field(crate::schema::fields::VOLLEY_LAUNCH_PATTERN)
+        .filter(|config| !config.is_null());
     let kind = launch.and_then(|config| config["$"].as_str());
-    if launch.is_some() && !matches!(kind, Some("STU_239B571E" | "STU_613BDDB0" | "STU_1145C42E")) {
+    if launch.is_some()
+        && !matches!(
+            kind,
+            Some(
+                crate::schema::classes::LAUNCH_DIRECT_PROJECTILE
+                    | crate::schema::classes::LAUNCH_RING_PATTERN
+                    | crate::schema::classes::LAUNCH_FAN_SPREAD
+            )
+        )
+    {
         return None;
     }
     if let Some(aim) = node.field("m_aimID").filter(|config| !config.is_null()) {
@@ -1261,7 +1315,10 @@ pub(crate) fn direct_projectile_direction(
     direction: Vec3,
     mut evaluate: impl FnMut(&Json) -> Result<Value, EvalError>,
 ) -> Option<Vec3> {
-    let base = if let Some(axis_cfg) = launch.get("m_E2FD6F04").filter(|v| !v.is_null()) {
+    let base = if let Some(axis_cfg) = launch
+        .get(crate::schema::fields::SPREAD_RING_PARAM_E)
+        .filter(|v| !v.is_null())
+    {
         match evaluate(axis_cfg).ok()? {
             Value::Vector(axis)
                 if axis.iter().all(|c| c.is_finite()) && crate::static_ray::norm(axis) > 1e-6 =>
@@ -1273,7 +1330,7 @@ pub(crate) fn direct_projectile_direction(
     } else {
         direction
     };
-    let lift = &launch["m_22CE7F30"];
+    let lift = &launch[crate::schema::fields::LAUNCH_LIFT_VECTOR];
     if lift.is_null() {
         return Some(base);
     }
@@ -1320,20 +1377,21 @@ pub(crate) fn authored_gravity(
         .ok_or(EvalError::MalformedConfig("projectile motion list"))?;
     let mut gravity = 0.0f32;
     for motion in motions {
-        if motion["$"] == "STU_7A5DFFF8" {
+        if motion["$"] == crate::schema::classes::PROJECTILE_MOTION_CONSTANT {
             // Non-gravity speed/acceleration curve; gravity remains unaffected.
             continue;
         }
-        if motion["$"] != "STU_E1A5B579" {
+        if motion["$"] != crate::schema::classes::PROJECTILE_MOTION_GRAVITY {
             return Err(EvalError::UnsupportedConfig(
                 "projectile motion class".into(),
             ));
         }
-        let disable = &motion["m_D0C4CF49"];
+        let disable = &motion[crate::schema::fields::PROJECTILE_GRAVITY_DISABLE];
         if !disable.is_null() && crate::script_expr::truthy(&evaluate(disable)?) {
             continue;
         }
-        let acceleration = match evaluate(&motion["m_599AB8D7"])? {
+        let acceleration = match evaluate(&motion[crate::schema::fields::PROJECTILE_GRAVITY_ACCEL])?
+        {
             Value::Float(value) => value as f32,
             Value::Integer(value) => value as f32,
             _ => {

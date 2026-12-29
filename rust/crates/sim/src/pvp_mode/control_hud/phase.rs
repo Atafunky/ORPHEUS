@@ -163,10 +163,10 @@ impl PhaseHud {
                     linked_states(graph, wait, "m_subgraphPlug").map(move |node| (wait, node))
                 })
                 .filter(|(_, node)| {
-                    node.class == "STU_2F07848F"
+                    node.class == crate::schema::classes::CONTROL_HUD_PHASE
                         && node.is_networked()
                         && node
-                            .field("m_E75DF5AC")
+                            .field(crate::schema::fields::CONTROL_HUD_PHASE_PARAM)
                             .and_then(|value| dynamic(value).ok().flatten())
                             == Some(ROUND_END_SCALE)
                 }),
@@ -176,11 +176,14 @@ impl PhaseHud {
         let mut publishers = [PhasePublisher::default(); PROVIDERS.len()];
         for (binding, (topic, child_topic)) in publishers.iter_mut().zip(PROVIDERS) {
             let publisher = unique(graph.nodes.iter().filter(|node| {
-                node.class == "STU_38EE1100"
+                node.class == crate::schema::classes::PRESENTER_BINDING_STATE
                     && node.runs_on_server()
                     && node.is_networked()
                     && node.literal_game_message_id() == Some(topic)
-                    && node.field("m_67FD6A60").and_then(serde_json::Value::as_u64) == Some(1)
+                    && node
+                        .field(crate::schema::fields::PHASE_VOICE_PARAM)
+                        .and_then(serde_json::Value::as_u64)
+                        == Some(1)
                     && child_topic.is_none_or(|topic| body_publisher(graph, node, topic).is_some())
             }))
             .ok_or_else(missing)?;
@@ -491,7 +494,9 @@ fn body_publisher<'a>(
 }
 
 fn is_networked_publication(node: &Node) -> bool {
-    node.class == "STU_38EE1100" && node.is_networked() && node.remote >= 0
+    node.class == crate::schema::classes::PRESENTER_BINDING_STATE
+        && node.is_networked()
+        && node.remote >= 0
 }
 
 type PhaseReceivers = [(u16, u16); FLAGS.len()];
@@ -507,9 +512,18 @@ fn receiver_scope(graph: &Graph) -> Option<(PhaseReceivers, BTreeSet<u16>)> {
                 && node.is_networked()
                 && node.literal_game_message_id() == Some(topic)
         }))?;
-        let children =
-            || linked_states(graph, listener, "m_452862E6").filter(|node| node.is_networked());
-        let registration = unique(children().filter(|node| node.class == "STU_CD46AF93"))?;
+        let children = || {
+            linked_states(
+                graph,
+                listener,
+                crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+            )
+            .filter(|node| node.is_networked())
+        };
+        let registration = unique(
+            children()
+                .filter(|node| node.class == crate::schema::classes::CONTROL_APPEARANCE_PROVIDER),
+        )?;
         let stack = unique(children().filter(|node| {
             node.class == "STUStatescriptStateStack"
                 && node

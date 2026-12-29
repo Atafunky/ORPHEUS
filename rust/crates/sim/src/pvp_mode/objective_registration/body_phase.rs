@@ -61,7 +61,8 @@ impl BodyPhase {
         // Objective registration can run on a graph with no body publication.
         // A graph that declares the topic must provide the full authored chain.
         if !graph.nodes.iter().any(|node| {
-            node.class == "STU_38EE1100" && node.literal_game_message_id() == Some(BODY_PHASE_TOPIC)
+            node.class == crate::schema::classes::PRESENTER_BINDING_STATE
+                && node.literal_game_message_id() == Some(BODY_PHASE_TOPIC)
         }) {
             return Ok(None);
         }
@@ -83,7 +84,9 @@ impl BodyPhase {
         let (setup, setup_body) = setup?;
         let (active, active_body) = active?;
         let (guard, setup_root) = unique(graph.nodes.iter().filter_map(|guard| {
-            if !guard.runs_on_server() || guard.class != "STU_3387AB5D" {
+            if !guard.runs_on_server()
+                || guard.class != crate::schema::classes::CONDITION_PREDICATE_WRAPPER
+            {
                 return None;
             }
             let input = dynamic(guard.field("m_condition.m_expression.m_dynamicVars[0]")?)
@@ -326,7 +329,7 @@ impl BodyPhase {
 impl MatchResult {
     fn bind(graph: &Graph, scope: &mut BTreeSet<u16>) -> io::Result<Option<Self>> {
         if !graph.nodes.iter().any(|node| {
-            node.class == "STU_38EE1100"
+            node.class == crate::schema::classes::PRESENTER_BINDING_STATE
                 && node.literal_game_message_id() == Some(BODY_ROUND_ENDED_TOPIC)
         }) {
             return Ok(None);
@@ -338,7 +341,7 @@ impl MatchResult {
             }
             let door = unique(linked_states(graph, root, "m_subgraphPlug").filter(|door| {
                 door.runs_on_server()
-                    && door.class == "STU_38EE1100"
+                    && door.class == crate::schema::classes::PRESENTER_BINDING_STATE
                     && door.is_networked()
                     && door.literal_game_message_id() == Some(GATE_REQUEST)
                     && door
@@ -373,7 +376,7 @@ impl MatchResult {
 }
 
 fn publisher(node: &Node, topic: u64) -> bool {
-    node.class == "STU_38EE1100"
+    node.class == crate::schema::classes::PRESENTER_BINDING_STATE
         && node.runs_on_server()
         && node.is_networked()
         && node.literal_game_message_id() == Some(topic)
@@ -381,10 +384,12 @@ fn publisher(node: &Node, topic: u64) -> bool {
             .field("m_target")
             .and_then(|target| target.get("$"))
             .and_then(serde_json::Value::as_str)
-            == Some("STU_1D719351")
-        && node
-            .field("m_target.m_1199BFE0")
-            .and_then(serde_json::Value::as_u64)
+            == Some(crate::schema::classes::OBJECTIVE_BODY_PHASE)
+        && crate::schema::node_field_chain(
+            node,
+            &["m_target", crate::schema::fields::TARGET_INNER_REF],
+        )
+        .and_then(serde_json::Value::as_u64)
             == Some(1)
 }
 

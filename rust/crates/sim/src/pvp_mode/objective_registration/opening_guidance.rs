@@ -77,7 +77,9 @@ impl OpeningGuidance {
         let pulses = receiver_scope
             .iter()
             .filter_map(|&pos| receiver.node(pos))
-            .filter(|node| node.class == "STU_B9898052" && node.is_networked())
+            .filter(|node| {
+                node.class == crate::schema::classes::OPENING_GUIDANCE_STATE && node.is_networked()
+            })
             .map(state_number)
             .collect::<io::Result<Vec<_>>>()?;
         if pulses.is_empty() {
@@ -190,7 +192,7 @@ fn bind_battle_opening(
         let child = mode.node(pos?)?;
         (input == "m_beginPlug"
             && child.runs_on_server()
-            && child.class == "STU_38EE1100"
+            && child.class == crate::schema::classes::PRESENTER_BINDING_STATE
             && child
                 .links("m_onBeginPlug")
                 .any(|(pos, input)| pos == Some(sender.pos) && input == "m_inPlug"))
@@ -216,9 +218,10 @@ fn bind_point_guidance(
         unique(mode.nodes.iter().filter(|node| is_send(node, GUIDANCE))).ok_or_else(invalid)?;
     let switch = unique(mode.nodes.iter().filter(|node| {
         node.runs_on_server()
-            && node.class == "STU_DEBD057B"
+            && node.class == crate::schema::classes::SOUND_EFFECT_CALLOUT
             && node.plugs().keys().any(|plug| {
-                plug.starts_with("m_05706D1C[")
+                plug.starts_with(crate::schema::fields::OBJECTIVE_HEADING_ASSET)
+                    && plug[crate::schema::fields::OBJECTIVE_HEADING_ASSET.len()..].starts_with('[')
                     && node.links(plug).any(|(pos, _)| pos == Some(sender.pos))
             })
     }))
@@ -239,7 +242,7 @@ fn bind_point_guidance(
 
 fn is_send(node: &Node, topic: u64) -> bool {
     node.runs_on_server()
-        && node.class == "STU_57692020"
+        && node.class == crate::schema::classes::MESSAGE_DISPATCH_STATE
         && node.literal_game_message_id() == Some(topic)
 }
 
@@ -257,7 +260,7 @@ fn unique<T>(mut candidates: impl Iterator<Item = T>) -> Option<T> {
 }
 
 fn attached_graph<'a>(graphs: &'a GraphStore, node: &Node) -> Option<&'a Graph> {
-    if node.class != "STU_37D754C8" || !node.runs_on_server() {
+    if node.class != crate::schema::classes::CHARGE_VOLLEY_STATE || !node.runs_on_server() {
         return None;
     }
     graphs.graph(graph_asset_index(node.subscript_graph_asset()?)?)

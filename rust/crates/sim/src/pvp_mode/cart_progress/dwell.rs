@@ -46,7 +46,7 @@ impl CartDwell {
                 return None;
             }
             let mut candidates = children(graph, entry, "m_outPlug", "m_inPlug")
-                .filter(|node| node.class == "STU_3387AB5D")
+                .filter(|node| node.class == crate::schema::classes::CONDITION_PREDICATE_WRAPPER)
                 .flat_map(|condition| {
                     children(graph, condition, "m_truePlug", "m_beginPlug")
                         .filter(|wait| {
@@ -143,18 +143,18 @@ impl CartDwell {
 }
 
 fn checkpoint_feedback(graph: &Graph, branch: &Node) -> Option<[u16; 4]> {
-    if branch.class != "STU_3387AB5D" {
+    if branch.class != crate::schema::classes::CONDITION_PREDICATE_WRAPPER {
         return None;
     }
     let criterion = linked(graph, branch, "m_truePlug", "m_inPlug")?;
     let effect = linked(graph, criterion, "m_outPlug", "m_inPlug")?;
     let callout = linked(graph, effect, "m_outPlug", "m_inPlug")?;
     (criterion.class == "STUStatescriptActionCriteria"
-        && effect.class == "STU_C43F9944"
+        && effect.class == crate::schema::classes::CART_DWELL_FEEDBACK
         && effect.is_networked()
         && effect.remote >= 0
         && effect.literal_game_message_id() == Some(CHECKPOINT_EFFECT)
-        && callout.class == "STU_100EF8C2"
+        && callout.class == crate::schema::classes::OBJECTIVE_HEADING_STATE
         && callout.is_networked()
         && callout.remote >= 0
         && callout.literal_game_message_id() == Some(CHECKPOINT_CALLOUT))

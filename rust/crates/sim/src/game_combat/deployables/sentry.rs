@@ -45,7 +45,7 @@ pub(super) fn is_sentry(graphs: &GraphStore, definition: u64) -> bool {
         let has = |name: &str| body.components.contains(name);
         has("STUPetComponent")
             && has("STUWeaponComponent")
-            && has("STU_CDB8DEF3")
+            && has(crate::schema::classes::SENTRY_TURRET_STATE)
             && !has("STUCharacterMoverComponent")
             && !has("STUProjectileVisualComponent")
     })
@@ -99,8 +99,13 @@ fn weapon_shot(
     let event = report.event;
     let node = component.shot_node(&event)?;
     let mut eval = |config: &Json| component.evaluate_shot_config(&event, config, host);
-    let hit = HitDefinition::from_authored(node.field("m_6396149F")?, &mut eval).ok()??;
-    let reach = script_expr::to_float(&eval(node.field("m_FEC435C6")?).ok()?);
+    let hit = HitDefinition::from_authored(
+        node.field(crate::schema::fields::VOLLEY_DIRECT_HIT)?,
+        &mut eval,
+    )
+    .ok()??;
+    let reach =
+        script_expr::to_float(&eval(node.field(crate::schema::fields::WEAPON_REACH)?).ok()?);
     if !(hit.amount > 0.0 && reach.is_finite() && reach > 0.0) {
         return None;
     }

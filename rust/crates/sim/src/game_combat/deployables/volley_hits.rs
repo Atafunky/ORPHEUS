@@ -61,7 +61,7 @@ pub(super) fn queue_deployable_volley_hits(
             })
             .unwrap_or(default_origin);
         let amount = node
-            .field("m_6396149F")
+            .field(crate::schema::fields::VOLLEY_DIRECT_HIT)
             .and_then(|v| v.get("m_modifyHealth"))
             .and_then(|v| v.get("m_amount"))
             .or_else(|| node.field("m_modifyHealth").and_then(|v| v.get("m_amount")))
@@ -77,7 +77,7 @@ pub(super) fn queue_deployable_volley_hits(
         }
         let Some(max_range) = node
             .field("m_range")
-            .or_else(|| node.field("m_244723D6"))
+            .or_else(|| node.field(crate::schema::fields::VOLLEY_HIT_FILTER))
             .and_then(|expr| component.evaluate_shot_config(&shot, expr, host).ok())
             .and_then(|v| match v {
                 Value::Float(n) if n.is_finite() && n > 0.0 => Some(n),
@@ -89,11 +89,11 @@ pub(super) fn queue_deployable_volley_hits(
         };
         let filter = node.field("m_filter");
         let team_mode = filter
-            .and_then(|f| f.get("m_66747E7D"))
+            .and_then(|f| f.get(crate::schema::fields::ENTITY_FILTER_RELATION))
             .and_then(Json::as_u64)
             .unwrap_or(0);
         let hostile_flag = filter
-            .and_then(|f| f.get("m_89831602"))
+            .and_then(|f| f.get(crate::schema::fields::ENTITY_FILTER_CATEGORY))
             .and_then(Json::as_u64)
             .unwrap_or(0);
         let site = Site {

@@ -101,9 +101,11 @@ pub fn extract_play_script_stun_ticks(graphs: &GraphStore, request: &PlayScript)
         .get("m_publicSchema")?
         .get("m_entries")?
         .as_array()?;
-    let schema_row = entries
-        .iter()
-        .find(|row| row.get("m_0D09D2D9").and_then(asset_guid) == Some(STUN_DURATION_VAR))?;
+    let schema_row = entries.iter().find(|row| {
+        row.get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)
+            .and_then(asset_guid)
+            == Some(STUN_DURATION_VAR)
+    })?;
     let override_seconds = request
         .overrides
         .iter()
@@ -379,8 +381,10 @@ impl RoomSimulation {
         let extra_is_play_entry = extra_idx.is_some_and(|gid| {
             graphs.graph(gid).is_some_and(|g| {
                 g.entries.iter().flatten().any(|&pos| {
-                    g.node(pos)
-                        .is_some_and(|n| n.runs_on_server() && n.class == "STU_BB4AC733")
+                    g.node(pos).is_some_and(|n| {
+                        n.runs_on_server()
+                            && n.class == crate::schema::classes::DEPLOYABLE_SERVER_GATE_STATE
+                    })
                 })
             })
         });

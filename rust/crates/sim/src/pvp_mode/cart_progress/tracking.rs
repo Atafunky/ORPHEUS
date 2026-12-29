@@ -72,13 +72,16 @@ fn bind(graph: &Graph, selector: &Node, defenders: Variable, block: u16) -> Opti
         branch(graph, selector, "m_trueSubgraphPlug")?,
         branch(graph, selector, "m_falseSubgraphPlug")?,
     ];
-    let attackers = instance_var(attack.field("m_8A2905A0")?)?;
+    let attackers = instance_var(attack.field(crate::schema::fields::TRACK_TARGETS_DETONATE_VAR)?)?;
     let attacker_radius = instance_var(attack.field("m_radius")?)?;
     let defender_radius = instance_var(defend.field("m_radius")?)?;
     if attackers == defenders
-        || instance_var(defend.field("m_8A2905A0")?)? != defenders
-        || instance_var(other_attack.field("m_8A2905A0")?)? != attackers
-        || instance_var(other_defend.field("m_8A2905A0")?)? != defenders
+        || instance_var(defend.field(crate::schema::fields::TRACK_TARGETS_DETONATE_VAR)?)?
+            != defenders
+        || instance_var(other_attack.field(crate::schema::fields::TRACK_TARGETS_DETONATE_VAR)?)?
+            != attackers
+        || instance_var(other_defend.field(crate::schema::fields::TRACK_TARGETS_DETONATE_VAR)?)?
+            != defenders
         || instance_var(other_attack.field("m_radius")?)? != attacker_radius
         || instance_var(other_defend.field("m_radius")?)? != defender_radius
     {
@@ -91,14 +94,28 @@ fn bind(graph: &Graph, selector: &Node, defenders: Variable, block: u16) -> Opti
     }
     let healing = linked(graph, attack_filter, "m_subgraphPlug", "m_beginPlug")?;
     if healing.class != "STUStatescriptStateModifyHealth"
-        || healing.field("m_7B2B3F5C")?.as_u64() != Some(1)
-        || healing.field("m_modifyHealth.m_93CDFD2F")?.as_u64() != Some(0)
+        || healing
+            .field(crate::schema::fields::CART_TRACKING_PARAM_A)?
+            .as_u64()
+            != Some(1)
+        || crate::schema::node_field_chain(
+            healing,
+            &["m_modifyHealth", crate::schema::fields::MODIFY_HEALTH_TYPE],
+        )?
+        .as_u64()
+            != Some(0)
     {
         return None;
     }
-    let healing_targets = healing
-        .field("m_FA3ECC43.m_expression.m_dynamicVars")?
-        .as_array()?;
+    let healing_targets = crate::schema::node_field_chain(
+        healing,
+        &[
+            crate::schema::fields::PROXIMITY_PARAM_C,
+            "m_expression",
+            "m_dynamicVars",
+        ],
+    )?
+    .as_array()?;
     let [nearby, additional] = healing_targets.as_slice() else {
         return None;
     };
@@ -167,7 +184,10 @@ fn healing_tracker<'a>(
     let node = linked(graph, support, "m_subgraphPlug", "m_beginPlug")?;
     (support.radius_sight_profile().is_some()
         && node.radius_sight_profile().is_some()
-        && node.field("m_8A2905A0").and_then(instance_var) == Some(targets)
+        && node
+            .field(crate::schema::fields::TRACK_TARGETS_DETONATE_VAR)
+            .and_then(instance_var)
+            == Some(targets)
         && node.field("m_radius").and_then(instance_var) == Some(radius))
     .then_some((support, node))
 }
@@ -186,9 +206,15 @@ fn filter<'a>(graph: &'a Graph, parent: &Node, input: Variable) -> Option<(&'a N
         let node = graph.node(pos?)?;
         (plug == "m_beginPlug"
             && node.runs_on_server()
-            && node.class == "STU_0A6BE10E"
-            && node.field("m_814F8EC3").and_then(instance_var) == Some(input))
-        .then_some((node, instance_var(node.field("m_F2805C84")?)?))
+            && node.class == crate::schema::classes::CART_TRACKING_STATE
+            && node
+                .field(crate::schema::fields::CART_TRACKING_PARAM_B)
+                .and_then(instance_var)
+                == Some(input))
+        .then_some((
+            node,
+            instance_var(node.field(crate::schema::fields::CART_TRACKING_PARAM_C)?)?,
+        ))
     });
     filters.next().filter(|_| filters.next().is_none())
 }

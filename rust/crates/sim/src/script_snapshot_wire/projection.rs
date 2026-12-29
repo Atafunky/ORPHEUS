@@ -74,7 +74,8 @@ impl<'a> SnapshotEncoder<'a> {
         let visual = graph.nodes.iter().any(|n| {
             matches!(
                 n.class.as_str(),
-                "STUStatescriptStateCosmeticEntity" | "STU_691BFA55"
+                "STUStatescriptStateCosmeticEntity"
+                    | crate::schema::classes::PRESENTER_EFFECT_STATE
             )
         }) && !graph
             .nodes
@@ -825,8 +826,14 @@ impl<'a> SnapshotEncoder<'a> {
     }
 
     pub(crate) fn is_post_match_screen_manager(graph: &Graph) -> bool {
-        graph.nodes.iter().any(|n| n.class == "STU_1470EF32")
-            && graph.nodes.iter().any(|n| n.class == "STU_CBE8BDAA")
+        graph
+            .nodes
+            .iter()
+            .any(|n| n.class == crate::schema::classes::SNAPSHOT_PROJECTION_STATE)
+            && graph
+                .nodes
+                .iter()
+                .any(|n| n.class == crate::schema::classes::SNAPSHOT_PROJECTION_HELPER)
     }
 
     fn seeds_post_match_winner(graph: &Graph) -> bool {
@@ -974,7 +981,7 @@ impl<'a> SnapshotEncoder<'a> {
                         "STUStatescriptActionSetVar"
                             | "STUStatescriptStateChaseVar"
                             | "STUStatescriptStateStack"
-                            | "STU_77E13026"
+                            | crate::schema::classes::SNAPSHOT_VAR_GROUP
                     ) {
                         if let Some(var) = node
                             .fields
@@ -985,12 +992,12 @@ impl<'a> SnapshotEncoder<'a> {
                         }
                         if let Some(vars) = node
                             .fields
-                            .get("m_8BF03679")
+                            .get(crate::schema::fields::PRESENTER_BINDING_VAR)
                             .and_then(serde_json::Value::as_array)
                         {
                             for sv in vars {
                                 if let Some(guid) = sv
-                                    .get("m_0D09D2D9")
+                                    .get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)
                                     .and_then(crate::script_graph::asset_guid)
                                 {
                                     referenced.insert((guid & 0xFFFF_FFFF) as u32);
@@ -1131,7 +1138,11 @@ fn server_only_instance(snapshot: &Snapshot, id: u16) -> bool {
 }
 
 fn presenter(node: &Node) -> bool {
-    node.class == "STUStatescriptStateUXPresenter" || node.fields.get("m_45216F79").is_some()
+    node.class == "STUStatescriptStateUXPresenter"
+        || node
+            .fields
+            .get(crate::schema::fields::SNAPSHOT_PROJECTION_VAR)
+            .is_some()
 }
 
 /// A polled switch whose condition read a native the owner client may answer
@@ -1142,7 +1153,7 @@ pub(crate) fn uncertain_polled_switch(node: &Node, state: &State) -> bool {
     state.reads_untrusted_native()
         && matches!(
             node.class.as_str(),
-            "STUStatescriptStateBooleanSwitch" | "STU_DEBD057B"
+            "STUStatescriptStateBooleanSwitch" | crate::schema::classes::SOUND_EFFECT_CALLOUT
         )
 }
 

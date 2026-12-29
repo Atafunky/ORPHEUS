@@ -115,19 +115,33 @@ struct Score {
 
 impl Score {
     fn parse(row: &Json) -> Option<Self> {
-        if row["$"] != "STU_2399BBA2"
-            || !row
-                .as_object()?
-                .keys()
-                .all(|field| matches!(field.as_str(), "$" | "m_84E5DE4E" | "m_weight"))
+        if row["$"] != crate::schema::classes::VIEW_TARGET_FILTER
+            || !row.as_object()?.keys().all(|field| {
+                matches!(
+                    field.as_str(),
+                    "$" | crate::schema::fields::VIEW_TARGET_PRIORITY | "m_weight"
+                )
+            })
         {
             return None;
         }
-        let config = &row["m_84E5DE4E"];
+        let config = &row[crate::schema::fields::VIEW_TARGET_PRIORITY];
         let (metric, minimum_field, maximum_field) = match config["$"].as_str()? {
-            "STU_2FD4C482" => (Metric::Screen, "m_ABC68B33", "m_2AFC083F"),
-            "STU_AD7331B0" => (Metric::Distance, "m_ABC68B33", "m_2AFC083F"),
-            "STU_153DF0E5" => (Metric::MissingHealth, "m_9EAAA93E", "m_66B151A2"),
+            crate::schema::classes::VIEW_TARGET_WEIGHT => (
+                Metric::Screen,
+                crate::schema::fields::VIEW_TARGET_RELATION,
+                crate::schema::fields::VIEW_TARGET_RADIUS,
+            ),
+            crate::schema::classes::VIEW_TARGET_RULE => (
+                Metric::Distance,
+                crate::schema::fields::VIEW_TARGET_RELATION,
+                crate::schema::fields::VIEW_TARGET_RADIUS,
+            ),
+            crate::schema::classes::VIEW_TARGET_QUERY => (
+                Metric::MissingHealth,
+                crate::schema::fields::VIEW_TARGET_WIDTH,
+                crate::schema::fields::VIEW_TARGET_LOS,
+            ),
             _ => return None,
         };
         if !config
@@ -138,11 +152,13 @@ impl Score {
             return None;
         }
         let number = |config: &Json| {
-            if !config
-                .as_object()?
-                .keys()
-                .all(|field| matches!(field.as_str(), "$" | "m_value" | "m_EE729DCB"))
-                || !(config["m_EE729DCB"].is_null() || config["m_EE729DCB"] == 0)
+            if !config.as_object()?.keys().all(|field| {
+                matches!(
+                    field.as_str(),
+                    "$" | "m_value" | crate::schema::fields::CONFIG_VAR_MODIFIER
+                )
+            }) || !(config[crate::schema::fields::CONFIG_VAR_MODIFIER].is_null()
+                || config[crate::schema::fields::CONFIG_VAR_MODIFIER] == 0)
             {
                 return None;
             }
@@ -211,7 +227,7 @@ impl RoomSpatialFrame {
         let scoring: Vec<_> = if query.ranking.is_null() {
             Vec::new()
         } else {
-            let rows = query.ranking["m_503F0304"].as_array()?;
+            let rows = query.ranking[crate::schema::fields::VIEW_TARGET_ANGLE].as_array()?;
             if rows.len() > 8 {
                 return None;
             }

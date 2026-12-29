@@ -53,7 +53,7 @@ pub(super) fn publish(
                     .ok_or_else(|| io::Error::other("missing objective mode graph"))?;
                 let mut publishers = graph.nodes.iter().filter(|n| {
                     n.runs_on_server()
-                        && n.class == "STU_38EE1100"
+                        && n.class == crate::schema::classes::PRESENTER_BINDING_STATE
                         && n.literal_game_message_id() == Some(ASSEMBLY_MESSAGE)
                 });
                 let publisher = publishers
@@ -150,7 +150,10 @@ impl PreparedScene {
                     match node.class.as_str() {
                         "STUStatescriptStateGameMessageEntry" => {
                             nodes.insert(node.pos);
-                            for plug in ["m_452862E6", "m_33DA5163"] {
+                            for plug in [
+                                crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                                crate::schema::fields::ASSEMBLY_PICKER_OPTION,
+                            ] {
                                 pending.extend(
                                     node.links(plug).filter_map(|(pos, _)| graph.node(pos?)),
                                 );

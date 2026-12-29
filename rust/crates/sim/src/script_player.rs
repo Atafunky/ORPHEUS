@@ -122,7 +122,7 @@ fn authored_unpossess_messages(
         let possess_nodes: BTreeSet<u16> = graph
             .nodes
             .iter()
-            .filter(|node| node.class == "STU_CA861E44")
+            .filter(|node| node.class == crate::schema::classes::PLAYER_ABILITY_TRIGGER_STATE)
             .map(|node| node.pos)
             .collect();
         if possess_nodes.is_empty() {
@@ -169,7 +169,8 @@ fn authored_unpossess_messages(
                 continue;
             };
             let aborts_possess = links.iter().any(|link| {
-                link.get(1).and_then(serde_json::Value::as_str) == Some("m_F198FD3A")
+                link.get(1).and_then(serde_json::Value::as_str)
+                    == Some(crate::schema::fields::PROJECTILE_CONTROLLER_LINK)
                     && link
                         .get(0)
                         .and_then(serde_json::Value::as_u64)
@@ -205,15 +206,15 @@ fn authored_unpossess_messages(
 /// variants of these classes keep the owner eligible.
 fn mount_movement_blockers(graphs: &GraphStore, roots: &[Root]) -> BTreeSet<(u32, u16)> {
     const BLOCKER_CLASSES: [&str; 9] = [
-        "STU_FF3471E9",
+        crate::schema::classes::SPECIAL_HEALTH_MODIFIER_STATE,
         "STUStatescriptStateMoveTo",
-        "STU_6154B909",
-        "STU_1E356736",
-        "STU_54A1A6B6",
-        "STU_EF4C12FB",
-        "STU_FBFF5DE7",
-        "STU_4773DA56",
-        "STU_746F8777",
+        crate::schema::classes::PLAYER_MODIFIER_STATE_D,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_A,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_C,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_F,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_G,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_B,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_E,
     ];
     let mut blockers = BTreeSet::new();
     for root in roots {
@@ -222,15 +223,15 @@ fn mount_movement_blockers(graphs: &GraphStore, roots: &[Root]) -> BTreeSet<(u32
         };
         for node in &graph.nodes {
             let conflict = BLOCKER_CLASSES.contains(&node.class.as_str())
-                || (node.class == "STU_316CFEF2"
+                || (node.class == crate::schema::classes::MOVEMENT_MODIFIER_STATE
                     && node
                         .fields
-                        .get("m_BC5E91CF")
+                        .get(crate::schema::fields::DEPLOYABLE_STEP_PARAM_B)
                         .and_then(serde_json::Value::as_array)
                         .is_some_and(|rows| {
                             rows.iter().any(|row| {
                                 row.get("$").and_then(serde_json::Value::as_str)
-                                    == Some("STU_ED2B22BD")
+                                    == Some(crate::schema::classes::MODIFY_KNOCKBACK_STATE)
                             })
                         }));
             // Only real states can conflict with movement; action nodes of
@@ -338,7 +339,7 @@ fn mode_body_listener(graph: &Graph) -> Option<Root> {
                 Some(crate::pvp_mode::BODY_PHASE_TOPIC) => {
                     nodes.extend([entry.pos, listener.pos]);
                     nodes.extend(
-                        children(listener, "m_452862E6")
+                        children(listener, crate::schema::fields::PRESENTER_BINDING_OUTPUT)
                             .into_iter()
                             .map(|node| node.pos),
                     );
@@ -346,7 +347,11 @@ fn mode_body_listener(graph: &Graph) -> Option<Root> {
                 Some(crate::pvp_mode::BODY_ROUND_ENDED_TOPIC)
                     if entry.server_only && listener.server_only =>
                 {
-                    let actions = ["m_452862E6", "m_33DA5163"].map(|plug| {
+                    let actions = [
+                        crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                        crate::schema::fields::ASSEMBLY_PICKER_OPTION,
+                    ]
+                    .map(|plug| {
                         linked(listener, plug, "m_inPlug")
                             .filter(|node| node.class == "STUStatescriptActionSetVar")
                     });
@@ -395,13 +400,22 @@ impl PlayerBodyFactory {
                     graphs
                         .find_graph(|graph| {
                             graph.nodes.iter().any(|node| {
-                                node.class == "STU_33A46033"
-                                    && node.field("m_7E42F868.m_value").and_then(|v| {
-                                        v.as_u64().or_else(|| v.as_bool().map(u64::from))
-                                    }) == Some(0)
-                                    && node.field("m_D82DB14B.m_value").and_then(|v| {
-                                        v.as_u64().or_else(|| v.as_bool().map(u64::from))
-                                    }) == Some(0)
+                                node.class == crate::schema::classes::PRESENTER_MODEL_ATTACHMENT
+                                    && crate::schema::node_field_chain(
+                                        node,
+                                        &[crate::schema::fields::PET_ATTACH_PARAM_C, "m_value"],
+                                    )
+                                    .and_then(|v| v.as_u64().or_else(|| v.as_bool().map(u64::from)))
+                                        == Some(0)
+                                    && crate::schema::node_field_chain(
+                                        node,
+                                        &[
+                                            crate::schema::fields::PLAYER_ABILITY_SCALAR_B,
+                                            "m_value",
+                                        ],
+                                    )
+                                    .and_then(|v| v.as_u64().or_else(|| v.as_bool().map(u64::from)))
+                                        == Some(0)
                             })
                         })
                         .map(|graph| graph.index)
@@ -608,8 +622,10 @@ impl PlayerBodyFactory {
             self.graphs.graph(root.graph).is_some_and(|graph| {
                 graph.nodes.iter().any(|node| {
                     !node.server_only
-                        && node.class == "STU_431F3FCC"
-                        && node.field("m_3273B2AB").is_some_and(|v| !v.is_null())
+                        && node.class == crate::schema::classes::PROXIMITY_TRIGGER_STATE
+                        && node
+                            .field(crate::schema::fields::PLAYER_ABILITY_EXTRA_CFG)
+                            .is_some_and(|v| !v.is_null())
                 })
             })
         });

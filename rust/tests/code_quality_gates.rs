@@ -2304,3 +2304,110 @@ fn no_fake_green_or_json_only_conformance_tests() {
         violations.join("\n")
     );
 }
+
+#[test]
+fn zero_raw_stu_hash_literals_outside_statescript_and_assets() {
+    fn contains_raw_stu_hash_literal(code: &str) -> bool {
+        let bytes = code.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'"' {
+                let start = i + 1;
+                i += 1;
+                while i < bytes.len() {
+                    if bytes[i] == b'\\' {
+                        i += 2;
+                        continue;
+                    }
+                    if bytes[i] == b'"' {
+                        let lit = &code[start..i];
+                        if contains_stu_or_field_hash(lit) {
+                            return true;
+                        }
+                        i += 1;
+                        break;
+                    }
+                    i += 1;
+                }
+            } else {
+                i += 1;
+            }
+        }
+        false
+    }
+
+    fn contains_stu_or_field_hash(lit: &str) -> bool {
+        let bytes = lit.as_bytes();
+        for (prefix, plen) in [(&b"STU_"[..], 4usize), (&b"m_"[..], 2usize)] {
+            let mut pos = 0;
+            while pos + plen + 8 <= bytes.len() {
+                let Some(rel) = bytes[pos..].windows(plen).position(|w| w == prefix) else {
+                    break;
+                };
+                let idx = pos + rel;
+                let prev_ok =
+                    idx == 0 || !(bytes[idx - 1].is_ascii_alphanumeric() || bytes[idx - 1] == b'_');
+                let hex_end = idx + plen + 8;
+                let hex_ok = hex_end <= bytes.len()
+                    && bytes[idx + plen..hex_end]
+                        .iter()
+                        .all(|b| b.is_ascii_hexdigit());
+                let next_ok = hex_end <= bytes.len()
+                    && bytes
+                        .get(hex_end)
+                        .is_none_or(|b| !(b.is_ascii_alphanumeric() || *b == b'_'));
+                if prev_ok && hex_ok && next_ok {
+                    return true;
+                }
+                pos = idx + 1;
+            }
+        }
+        false
+    }
+
+    let root = repo_root();
+    let crates = [
+        "sim",
+        "physics",
+        "collision",
+        "wire",
+        "lobby",
+        "bnet",
+        "core",
+    ];
+    let mut violations = Vec::new();
+    for crate_name in crates {
+        let src_dir = root.join("rust/crates").join(crate_name).join("src");
+        let mut files = Vec::new();
+        collect_files_with_ext(&src_dir, "rs", &mut files);
+        for path in files {
+            let Ok(content) = fs::read_to_string(&path) else {
+                continue;
+            };
+            if is_test_source(&path, &content) {
+                continue;
+            }
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            if rel.contains("/script_init_host_tests/") {
+                continue;
+            }
+            for (line_no, trimmed, code) in production_code_lines(&content) {
+                if contains_raw_stu_hash_literal(&code) {
+                    violations.push(format!(
+                        "{rel}:{line_no}: forbidden raw STU/m hash literal (use orpheus_statescript::schema::*) -> {trimmed}"
+                    ));
+                }
+            }
+        }
+    }
+    violations.sort();
+    assert!(
+        violations.is_empty(),
+        "Gate 25 violations (raw STU_XXXXXXXX / m_XXXXXXXX literals outside statescript::schema & assets):\n{}",
+        violations.join("\n")
+    );
+}

@@ -105,7 +105,7 @@ impl Values<'_> {
             .nodes
             .iter()
             .filter(|node| {
-                node.class == "STU_3387AB5D"
+                node.class == crate::schema::classes::CONDITION_PREDICATE_WRAPPER
                     && crate::script_snapshot_wire::runs_at_creation(self.graph, node.pos)
             })
             .flat_map(|node| {
@@ -166,7 +166,7 @@ fn after_first_target(trigger: &Node, branch: &Node) -> bool {
         return condition["m_value"] == true;
     }
     let Some(count) = trigger
-        .field("m_1B89EA79")
+        .field(crate::schema::fields::TRACK_TARGETS_TRIGGER_VAR)
         .and_then(|v| script_expr::lvalue(v).ok().flatten())
     else {
         return false;
@@ -174,7 +174,7 @@ fn after_first_target(trigger: &Node, branch: &Node) -> bool {
     let program = &condition["m_expression"];
     // LOAD_VAR 0, LOAD_NUMBER 0, GREATER_THAN, END. Both operands belong to the graph.
     program["m_opcodes"] == serde_json::json!([8, 0, 6, 0, 36, 0])
-        && program["m_D99EF254"]
+        && program[crate::schema::fields::PREDICATE_CONDITION_EXPR]
             .as_array()
             .is_some_and(|a| a.len() == 1 && a[0].as_f64() == Some(0.0))
         && program["m_dynamicVars"].as_array().is_some_and(|a| {
@@ -227,7 +227,12 @@ impl Proximity {
                     ) else {
                         continue;
                     };
-                    let condition = child(graph, trigger, "m_transitionPlug[0]", "STU_3387AB5D")?;
+                    let condition = child(
+                        graph,
+                        trigger,
+                        "m_transitionPlug[0]",
+                        crate::schema::classes::CONDITION_PREDICATE_WRAPPER,
+                    )?;
                     if !after_first_target(trigger, condition)
                         || condition.links("m_falsePlug").next().is_some()
                     {
@@ -247,8 +252,9 @@ impl Proximity {
                     )?;
                     let mut pools = graph.nodes.iter().filter(|n| {
                         n.class == "STUStatescriptStateHealthPool"
-                            && n.field("m_FA3ECC43").and_then(|v| v["$"].as_str())
-                                == Some("STU_B5A0CAF0")
+                            && n.field(crate::schema::fields::PROXIMITY_PARAM_C)
+                                .and_then(|v| v["$"].as_str())
+                                == Some(crate::schema::classes::TARGET_ARRAY_FILTER)
                     });
                     let pool = pools.next()?;
                     if profile.is_some() || pools.next().is_some() {
@@ -284,10 +290,12 @@ impl Proximity {
                         if input != "m_beginPlug" {
                             return None;
                         }
-                        let aura = graph.node(pos?).filter(|n| n.class == "STU_431F3FCC")?;
+                        let aura = graph.node(pos?).filter(|n| {
+                            n.class == crate::schema::classes::PROXIMITY_TRIGGER_STATE
+                        })?;
                         let effect = aura
-                            .field("m_A76A8CF6")
-                            .and_then(|f| f.get("m_A76A8CF6"))
+                            .field(crate::schema::fields::PROXIMITY_PARAM_B)
+                            .and_then(|f| f.get(crate::schema::fields::PROXIMITY_PARAM_B))
                             .and_then(asset_guid)?;
                         let secs = aura
                             .links("m_subgraphPlug")
@@ -296,7 +304,8 @@ impl Proximity {
                                     return None;
                                 }
                                 let sub = graph.node(sp?)?;
-                                sub.field("m_3B671E99").and_then(|v| values.number(v))
+                                sub.field(crate::schema::fields::PROXIMITY_PARAM_A)
+                                    .and_then(|v| values.number(v))
                             })
                             .filter(|&s| s.is_finite() && s > 0.0)?;
                         Some((effect, seconds_to_ticks(secs)?))

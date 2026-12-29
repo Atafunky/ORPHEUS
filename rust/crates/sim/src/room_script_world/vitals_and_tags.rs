@@ -872,10 +872,15 @@ impl RoomScriptWorld<'_> {
         if (self.placement_sample(site).is_some()
             || dynamic_definitions::subject_matches(self.world, site.entity, self.subject))
             && filter["$"] == "STUConfigVarFilter"
-            && filter["m_84065FD1"].as_u64() == Some(CONTROLLED_BODY_MASK)
-            && ["m_27CF71D5", "m_66747E7D", "m_89831602"]
-                .iter()
-                .all(|&key| filter[key].is_null() || filter[key].as_u64() == Some(0))
+            && filter[crate::schema::fields::ENTITY_FILTER_ALIVE_MASK].as_u64()
+                == Some(CONTROLLED_BODY_MASK)
+            && [
+                crate::schema::fields::ENTITY_FILTER_TAGS,
+                crate::schema::fields::ENTITY_FILTER_RELATION,
+                crate::schema::fields::ENTITY_FILTER_CATEGORY,
+            ]
+            .iter()
+            .all(|&key| filter[key].is_null() || filter[key].as_u64() == Some(0))
             && !filter["m_condition"].is_null()
         {
             return EntityScriptHost::decode_scene_filter_policy(filter, true);
@@ -908,9 +913,9 @@ impl RoomScriptWorld<'_> {
         if self.owner_input().is_some() {
             use crate::script_expr::{FilterPredicate, FilterRelation};
             return (self.is_owner_site(site)
-                && filter["m_66747E7D"] == 2
+                && filter[crate::schema::fields::ENTITY_FILTER_RELATION] == 2
                 && filter
-                    .get("m_89831602")
+                    .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
                     .is_none_or(|v| v.is_null() || v == 0)
                 && filter.get("m_condition").is_none_or(Json::is_null))
             .then_some(SceneFilterPolicy {
@@ -1215,12 +1220,15 @@ impl RoomScriptWorld<'_> {
                     return false;
                 };
                 let Some(stat) = node
-                    .field("m_60703B1E")
+                    .field(crate::schema::fields::VITALS_TAG_PARAM_B)
                     .and_then(crate::script_graph::asset_guid)
                 else {
                     return false;
                 };
-                let multiplicative = node.field("m_41B10FF2").and_then(Json::as_u64) == Some(1);
+                let multiplicative = node
+                    .field(crate::schema::fields::VITALS_TAG_PARAM_A)
+                    .and_then(Json::as_u64)
+                    == Some(1);
                 Some(CombatModEntry {
                     stat,
                     value,

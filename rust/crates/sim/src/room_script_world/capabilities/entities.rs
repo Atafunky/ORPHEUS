@@ -114,7 +114,11 @@ impl WorldEntities for RoomScriptWorld<'_> {
 
     fn native(&mut self, site: Site, config: &Json) -> Option<Value> {
         if self.has_rail_speed(site)
-            && crate::script_expr::native_shape(config, "STU_B182C5C9", None)
+            && crate::script_expr::native_shape(
+                config,
+                crate::schema::classes::NATIVE_ENTITY_CAPABILITY,
+                None,
+            )
         {
             // Retail's native query returns the midpoint without a match balance record.
             return Some(Value::Float(0.5));

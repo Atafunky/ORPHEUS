@@ -34,7 +34,7 @@ impl CaptureReset {
     pub(super) fn bind(graph: &Graph, nodes: &mut BTreeSet<u16>) -> io::Result<Self> {
         let mut senders = graph.nodes.iter().filter(|node| {
             node.runs_on_server()
-                && node.class == "STU_57692020"
+                && node.class == crate::schema::classes::MESSAGE_DISPATCH_STATE
                 && node.literal_game_message_id() == Some(POINT_RESET)
         });
         let sender = senders

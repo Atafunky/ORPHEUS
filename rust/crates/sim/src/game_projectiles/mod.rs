@@ -64,10 +64,13 @@ impl ImpactSpawn {
         node: &Node,
         mut evaluate: impl FnMut(&Json) -> Result<Value, EvalError>,
     ) -> Result<Option<Self>, EvalError> {
-        let Some(config) = node.field("m_49CBA3BC").filter(|value| !value.is_null()) else {
+        let Some(config) = node
+            .field(crate::schema::fields::VOLLEY_IMPACT_SPAWN)
+            .filter(|value| !value.is_null())
+        else {
             return Ok(None);
         };
-        if config["$"] != "STU_78BF9026" {
+        if config["$"] != crate::schema::classes::VOLLEY_IMPACT_SPAWN {
             return Err(EvalError::UnsupportedConfig(
                 "projectile impact spawn class".into(),
             ));
@@ -84,7 +87,7 @@ impl ImpactSpawn {
             "projectile impact entity",
         )?;
         let on_spawn_graph = config
-            .get("m_410BF8BD")
+            .get(crate::schema::fields::IMPACT_SPAWN_GRAPH)
             .filter(|value| !value.is_null() && !names_no_script(value))
             .map(|graph| resource(evaluate(graph)?, 0x0580, "projectile impact script"))
             .transpose()?;
@@ -98,7 +101,7 @@ impl ImpactSpawn {
 /// A literal script reference with nothing in it: the landed actor brings its
 /// own graphs (Torbjörn's turret).
 fn names_no_script(config: &Json) -> bool {
-    config["$"] == "STU_105E1BCC"
+    config["$"] == crate::schema::classes::IMPACT_SPAWN_DESCRIPTOR
         && config["m_graph"].is_null()
         && config["m_resourceKey"].is_null()
 }
@@ -227,11 +230,12 @@ impl ProjectileLeases {
 }
 
 pub fn local_prediction(node: &Node) -> bool {
-    node.field("m_45271E8C").is_some_and(|value| {
-        value
-            .as_bool()
-            .unwrap_or_else(|| value.as_i64().is_some_and(|value| value != 0))
-    })
+    node.field(crate::schema::fields::IMPACT_SPAWN_OPTIONS)
+        .is_some_and(|value| {
+            value
+                .as_bool()
+                .unwrap_or_else(|| value.as_i64().is_some_and(|value| value != 0))
+        })
 }
 
 pub fn predicted_sync(
@@ -239,11 +243,13 @@ pub fn predicted_sync(
     mut evaluate: impl FnMut(&Json) -> Result<Value, EvalError>,
 ) -> Result<bool, EvalError> {
     let mut field = |name, default| authored_number(node.field(name), default, &mut evaluate);
-    let explicit = field("m_5E4A4E85", 0.0)? as i64;
+    let explicit = field(crate::schema::fields::VOLLEY_EXPLICIT_BURST_FLAG, 0.0)? as i64;
     if explicit != 0 {
         return Ok(explicit == 1);
     }
-    if field("m_A17BE89B", 1.0)? >= 2.0 && field("m_numShotsPerSecond", 0.0)? >= 5.5 {
+    if field(crate::schema::fields::VOLLEY_BURST_COUNT, 1.0)? >= 2.0
+        && field("m_numShotsPerSecond", 0.0)? >= 5.5
+    {
         return Ok(false);
     }
     Ok(field("m_projectileLifetime", 0.0)? >= 1.19e-5
@@ -287,7 +293,9 @@ fn collect_subgraph_indices(
 fn projectile_definitions(value: &Json, out: &mut Vec<u64>) {
     match value {
         Json::Object(fields) => {
-            if fields.get("$").and_then(Json::as_str) == Some("STU_8556841E") {
+            if fields.get("$").and_then(Json::as_str)
+                == Some(crate::schema::classes::VOLLEY_ENTITY_DEF_WRAPPER)
+            {
                 if let Some(definition) = fields.get("m_entityDef").and_then(asset_guid) {
                     if !out.contains(&definition) {
                         out.push(definition);

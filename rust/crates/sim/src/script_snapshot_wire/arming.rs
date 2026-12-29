@@ -40,7 +40,9 @@ pub(crate) fn runs_at_creation(graph: &Graph, assignment: u16) -> bool {
         }
         if matches!(
             node.class.as_str(),
-            "STUStatescriptEntry" | "STUStatescriptActionSetVar" | "STU_12F5D52D"
+            "STUStatescriptEntry"
+                | "STUStatescriptActionSetVar"
+                | crate::schema::classes::SNAPSHOT_ARMING_STATE
         ) {
             todo.extend(
                 node.links("m_outPlug")
@@ -59,9 +61,9 @@ pub(crate) fn initial_operand<'a>(graph: &'a Graph, operand: &'a Json) -> Option
     let mut writes = graph
         .nodes
         .iter()
-        .filter(|n| n.class == "STU_12F5D52D")
+        .filter(|n| n.class == crate::schema::classes::SNAPSHOT_ARMING_STATE)
         .flat_map(|node| {
-            node.field("m_143D4C5B")
+            node.field(crate::schema::fields::SNAPSHOT_ARMING_VAR)
                 .and_then(Json::as_array)
                 .into_iter()
                 .flatten()
@@ -93,7 +95,7 @@ fn effect_states(graph: &Graph, branch: &[&Node]) -> Option<Vec<u16>> {
     let mut stack = branch.to_vec();
     let mut states = BTreeSet::new();
     while let Some(node) = stack.pop() {
-        if node.class != "STU_691BFA55" {
+        if node.class != crate::schema::classes::PRESENTER_EFFECT_STATE {
             continue;
         }
         let effect = asset_guid(node.field("m_effect.m_effect")?)?;

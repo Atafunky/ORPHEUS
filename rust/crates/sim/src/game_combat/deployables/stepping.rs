@@ -218,12 +218,12 @@ impl RoomSimulation {
                             .is_some_and(|(gid, (graphs, _))| {
                                 graphs.graph(gid).is_some_and(|g| {
                                     g.nodes.iter().any(|n| {
-                                        n.class == "STU_316CFEF2"
-                                            && n.field("m_BC5E91CF")
+                                        n.class == crate::schema::classes::MOVEMENT_MODIFIER_STATE
+                                            && n.field(crate::schema::fields::DEPLOYABLE_STEP_PARAM_B)
                                                 .and_then(Json::as_array)
                                                 .is_some_and(|arr| {
                                                     arr.iter().any(|entry| {
-                                                        entry["m_A9561CA0"].as_u64() == Some(32)
+                                                        entry[crate::schema::fields::DEPLOYABLE_STEP_PARAM_A].as_u64() == Some(32)
                                                     })
                                                 })
                                     })

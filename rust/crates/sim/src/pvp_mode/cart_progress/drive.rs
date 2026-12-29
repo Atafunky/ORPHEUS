@@ -123,7 +123,12 @@ fn sends_arrival(node: &Node) -> bool {
 pub(super) fn player_arrival_nodes(graph: &Graph, drive: u16) -> io::Result<[u16; 3]> {
     let bind = || {
         let drive = graph.node(drive)?;
-        let test = linked(graph, drive, "m_625C2727", "m_beginPlug")?;
+        let test = linked(
+            graph,
+            drive,
+            crate::schema::fields::CART_DRIVE_PARAM,
+            "m_beginPlug",
+        )?;
         let mut sends = test
             .links("m_onFalsePlug")
             .filter(|&(_, port)| port == "m_inPlug")
@@ -141,7 +146,14 @@ pub(super) fn player_arrival_nodes(graph: &Graph, drive: u16) -> io::Result<[u16
 pub(super) fn automatic_arrival_node(graph: &Graph, drive: u16) -> io::Result<u16> {
     graph
         .node(drive)
-        .and_then(|node| linked(graph, node, "m_625C2727", "m_inPlug"))
+        .and_then(|node| {
+            linked(
+                graph,
+                node,
+                crate::schema::fields::CART_DRIVE_PARAM,
+                "m_inPlug",
+            )
+        })
         .filter(|node| sends_arrival(node))
         .map(|node| node.pos)
         .ok_or_else(|| io::Error::other("missing authored automatic rail arrival branch"))
@@ -165,8 +177,9 @@ impl CartDrive {
                 return None;
             }
             let drive = linked(graph, eligible, "m_trueSubgraphPlug", "m_beginPlug")?;
-            (drive.class == "STU_49FE0019" && drive.field("m_speed").is_some())
-                .then_some([parent, wide, eligible, drive])
+            (drive.class == crate::schema::classes::CART_DRIVE_STATE
+                && drive.field("m_speed").is_some())
+            .then_some([parent, wide, eligible, drive])
         });
         let [parent, wide, eligible, drive] = branches
             .next()

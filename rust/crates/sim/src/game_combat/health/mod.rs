@@ -1047,18 +1047,21 @@ impl RoomSimulation {
         let node_has_in_heal_mod = |n: &crate::script_graph::Node| {
             let has_action_mod = n
                 .fields
-                .get("m_BC5E91CF")
+                .get(crate::schema::fields::DEPLOYABLE_STEP_PARAM_B)
                 .and_then(serde_json::Value::as_array)
                 .is_some_and(|arr| {
                     arr.iter().any(|item| {
                         matches!(
                             item.get("$").and_then(serde_json::Value::as_str),
-                            Some("STU_9AF0FA80" | "STU_D8CC6B10")
+                            Some(
+                                crate::schema::classes::HEALTH_MODIFIER_COND_A
+                                    | crate::schema::classes::HEALTH_MODIFIER_COND_B
+                            )
                         )
                     })
                 });
             let has_combat_mod_in_heal = n.class == "STUStatescriptStateCombatModFilter"
-                && n.field("m_60703B1E")
+                && n.field(crate::schema::fields::VITALS_TAG_PARAM_B)
                     .and_then(crate::script_graph::asset_guid)
                     == Some(0x0d80_0000_0000_031a);
             has_action_mod || has_combat_mod_in_heal
@@ -1124,7 +1127,10 @@ impl RoomSimulation {
 
         // Generic CASC 0x053 status graph: attach directly onto the recipient VM
         // when the graph does not contain unsupported combat-modifier action nodes.
-        let has_unsupported_modifier = graph.nodes.iter().any(|n| n.class == "STU_FF3471E9");
+        let has_unsupported_modifier = graph
+            .nodes
+            .iter()
+            .any(|n| n.class == crate::schema::classes::SPECIAL_HEALTH_MODIFIER_STATE);
         if !has_unsupported_modifier {
             self.run_status_script(
                 target_wire,

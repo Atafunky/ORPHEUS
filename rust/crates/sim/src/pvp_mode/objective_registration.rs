@@ -989,7 +989,7 @@ fn hud_publisher<'a>(graph: &'a Graph, cart: &'a Node) -> io::Result<&'a Node> {
     let mut publishers = stack_children(graph, cart).filter(|node| {
         !node.client_only
             && node.is_networked()
-            && node.class == "STU_CD46AF93"
+            && node.class == crate::schema::classes::CONTROL_APPEARANCE_PROVIDER
             && node
                 .field("m_values")
                 .and_then(|value| value.as_array())
@@ -1017,7 +1017,7 @@ fn hud_refresh<'a>(graph: &'a Graph, cart: &'a Node) -> io::Result<(&'a Node, &'
                 .field("m_condition")
                 .and_then(|condition| condition.get("$"))
                 .and_then(serde_json::Value::as_str)
-                == Some("STU_E72F6348")
+                == Some(crate::schema::classes::NATIVE_EQUIPPED_COSMETIC)
             && node
                 .field("m_condition.m_entity")
                 .and_then(|entity| script_expr::dynamic(entity).ok().flatten())
@@ -1032,7 +1032,7 @@ fn hud_refresh<'a>(graph: &'a Graph, cart: &'a Node) -> io::Result<(&'a Node, &'
         .filter(|&(_, input)| input == "m_inPlug")
         .filter_map(|(pos, _)| graph.node(pos?))
         .filter(|node| {
-            node.class == "STU_B49F8723"
+            node.class == crate::schema::classes::PRESENTATION_SUMMARY_STATE
                 && node.is_action()
                 && node.is_networked()
                 && usize::try_from(node.remote)

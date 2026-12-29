@@ -85,7 +85,9 @@ impl FlightPull {
                     }
                     entry
                         .links("m_outPlug")
-                        .filter(|(_, plug)| *plug == "m_F198FD3A")
+                        .filter(|(_, plug)| {
+                            *plug == crate::schema::fields::PROJECTILE_CONTROLLER_LINK
+                        })
                         .filter_map(|(pos, _)| graph.node(pos?))
                         .find(|n| n.class == "STUStatescriptStateTrackTargets")
                         .map(|n| (entry, n))
@@ -807,17 +809,18 @@ impl RoomSimulation {
                         if node.remote < 0 {
                             return false;
                         }
-                        if node.class == "STU_96DB5529" {
+                        if node.class == crate::schema::classes::PROJECTILE_CTRL_MODIFIER_STATE {
                             return true;
                         }
-                        node.class == "STU_316CFEF2"
+                        node.class == crate::schema::classes::MOVEMENT_MODIFIER_STATE
                             && node
                                 .fields
-                                .get("m_BC5E91CF")
+                                .get(crate::schema::fields::DEPLOYABLE_STEP_PARAM_B)
                                 .and_then(serde_json::Value::as_array)
                                 .is_some_and(|rows| {
                                     rows.iter().any(|row| {
-                                        row.get("m_A9561CA0").and_then(serde_json::Value::as_u64)
+                                        row.get(crate::schema::fields::DEPLOYABLE_STEP_PARAM_A)
+                                            .and_then(serde_json::Value::as_u64)
                                             == Some(23)
                                     })
                                 })

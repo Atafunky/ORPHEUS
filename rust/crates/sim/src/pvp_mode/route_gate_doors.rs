@@ -44,7 +44,7 @@ impl DoorPoseBinding {
             .iter()
             .find_map(|param| {
                 let id = param
-                    .get("m_B5051BCE")?
+                    .get(crate::schema::fields::MODE_PLACEMENT_BINDING)?
                     .as_str()
                     .and_then(orpheus_core::parse_guid)?;
                 if id != OPEN_PARAMETER {
@@ -62,14 +62,20 @@ impl DoorPoseBinding {
         });
         let switch = switches.next().filter(|_| switches.next().is_none())?;
         let finished_pose = |branch: &str| {
-            let path = format!("{branch}.m_FF3DAF1E");
-            let mut poses = switch.field(&path)?.as_array()?.iter().filter_map(|index| {
+            let mut poses = crate::schema::node_field_chain(
+                switch,
+                &[branch, crate::schema::fields::SUBGRAPH_PLUG_GRAPH],
+            )?
+            .as_array()?
+            .iter()
+            .filter_map(|index| {
                 let wait = graph.state(usize::try_from(index.as_u64()?).ok()?)?;
                 if wait.class != "STUStatescriptStateWait" || !wait.runs_on_server() {
                     return None;
                 }
                 let pose = linked(graph, wait, "m_onFinishedPlug", "m_beginPlug")?;
-                (pose.class == "STU_B1FA9C2A" && pose.is_networked()).then_some(pose.state?)
+                (pose.class == crate::schema::classes::ROUTE_GATE_DOOR_STATE && pose.is_networked())
+                    .then_some(pose.state?)
             });
             poses.next().filter(|_| poses.next().is_none())
         };

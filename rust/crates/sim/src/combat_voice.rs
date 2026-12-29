@@ -262,17 +262,24 @@ fn multikill_exclusions(
     cues: &BTreeMap<u32, VoiceCueEntry>,
 ) -> Option<(BTreeSet<u64>, Option<u32>)> {
     let condition = node.field("m_condition")?;
-    if node.class != "STU_3387AB5D"
-        || condition["$"] != "STU_AC829876"
+    if node.class != crate::schema::classes::CONDITION_PREDICATE_WRAPPER
+        || condition["$"] != crate::schema::classes::CONFIG_VAR_ASSET_TAG
         || condition["m_filter"]["$"] != "STUConfigVarFilter"
     {
         return None;
     }
-    let tags = node.field("m_condition.m_filter.m_8B2A4DF3")?;
+    let tags = crate::schema::node_field_chain(
+        node,
+        &[
+            "m_condition",
+            "m_filter",
+            crate::schema::fields::ENTITY_FILTER_MAX_RANGE,
+        ],
+    )?;
     if tags.is_null() {
         return None;
     }
-    let tags = if tags["$"] == "STU_06610EBC" {
+    let tags = if tags["$"] == crate::schema::classes::CONFIG_VAR_ENTITY_REF {
         tags["m_configVars"].as_array()?.as_slice()
     } else {
         std::slice::from_ref(tags)
@@ -295,13 +302,16 @@ fn multikill_exclusions(
         };
         let paths: &[&str] = match branch.class.as_str() {
             "STUStatescriptActionSetVar" => &["m_outPlug"],
-            "STU_3387AB5D" => &["m_truePlug", "m_falsePlug"],
+            crate::schema::classes::CONDITION_PREDICATE_WRAPPER => &["m_truePlug", "m_falsePlug"],
             "STUStatescriptActionSwitch" if matches_cues(graph, branch, cues) => {
                 matched_switch = true;
                 continue;
             }
             "STUStatescriptStateWait"
-                if branch.field("m_0DBAFD7F").and_then(|v| v.as_u64()) == Some(1) =>
+                if branch
+                    .field(crate::schema::fields::VOICE_STIMULUS_PARAM)
+                    .and_then(|v| v.as_u64())
+                    == Some(1) =>
             {
                 if window_ticks.is_none() {
                     window_ticks = resolve_wait_ticks(graph, branch);
@@ -349,7 +359,10 @@ fn resolve_wait_ticks(graph: &Graph, wait: &Node) -> Option<u32> {
 }
 
 fn matches_cues(graph: &Graph, node: &Node, cues: &BTreeMap<u32, VoiceCueEntry>) -> bool {
-    let Some(cases) = node.field("m_FDD34C25").and_then(|value| value.as_array()) else {
+    let Some(cases) = node
+        .field(crate::schema::fields::VOICE_FILTER_PARAM)
+        .and_then(|value| value.as_array())
+    else {
         return false;
     };
     cues.iter().all(|(&count, cue)| {

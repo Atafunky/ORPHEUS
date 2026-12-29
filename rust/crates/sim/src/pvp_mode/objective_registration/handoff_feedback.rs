@@ -28,10 +28,10 @@ impl HandoffFeedback {
             let guard = linked(graph, wait, "m_onFinishedPlug", "m_inPlug")?;
             let effect = linked(graph, guard, "m_truePlug", "m_inPlug")?;
             let callout = linked(graph, effect, "m_outPlug", "m_inPlug")?;
-            if guard.class != "STU_3387AB5D"
-                || effect.class != "STU_C43F9944"
+            if guard.class != crate::schema::classes::CONDITION_PREDICATE_WRAPPER
+                || effect.class != crate::schema::classes::CART_DWELL_FEEDBACK
                 || effect.literal_game_message_id() != Some(CAPTURE_EFFECT)
-                || callout.class != "STU_100EF8C2"
+                || callout.class != crate::schema::classes::OBJECTIVE_HEADING_STATE
                 || callout.literal_game_message_id() != Some(CAPTURE_CALLOUT)
                 || [effect, callout].iter().any(|action| {
                     !action.is_networked()

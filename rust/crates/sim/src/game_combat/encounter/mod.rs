@@ -608,7 +608,7 @@ impl RoomSimulation {
         let remote_positions = graph.remote_positions();
         let is_eligible_node = |raw: u16| -> Option<&crate::script_graph::Node> {
             let node = graph.state(usize::from(raw))?;
-            if node.class != "STU_38EE1100"
+            if node.class != crate::schema::classes::PRESENTER_BINDING_STATE
                 || !node.is_networked()
                 || !remote_positions.contains(&node.pos)
                 || !codecs
@@ -634,19 +634,21 @@ impl RoomSimulation {
                     transitions.push((raw, true));
                     next_delivered.insert(raw, state.activation);
                     for sync in node
-                        .field("m_8BF03679")
-                        .or_else(|| node.field("m_BF5B22B7"))
+                        .field(crate::schema::fields::PRESENTER_BINDING_VAR)
+                        .or_else(|| node.field(crate::schema::fields::ENCOUNTER_BINDING_FALLBACK))
                         .and_then(|v| v.as_array())
                         .into_iter()
                         .flatten()
                     {
                         if let Some(guid) = sync
-                            .get("m_0D09D2D9")
+                            .get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)
                             .and_then(crate::script_graph::asset_guid)
                         {
                             let var_id = (guid & 0xffff) as u32;
-                            let is_instance =
-                                sync.get("m_56341592").and_then(|v| v.as_u64()) == Some(1);
+                            let is_instance = sync
+                                .get(crate::schema::fields::ENCOUNTER_SYNC_ENABLED)
+                                .and_then(|v| v.as_u64())
+                                == Some(1);
                             if is_instance {
                                 if let Some(val) = instance.variables.get(&var_id) {
                                     instance_vars.insert(var_id, val.clone());
@@ -821,7 +823,7 @@ impl RoomSimulation {
         };
         let is_early_summary = graph.states.iter().enumerate().find_map(|(slot, &pos)| {
             let node = graph.node(pos?)?;
-            (node.class == "STU_38EE1100"
+            (node.class == crate::schema::classes::PRESENTER_BINDING_STATE
                 && node
                     .field("m_gameMessage.m_gameMessage")
                     .and_then(crate::script_graph::asset_guid)

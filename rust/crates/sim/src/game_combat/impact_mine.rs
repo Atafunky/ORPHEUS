@@ -305,7 +305,7 @@ fn setvar_literals(graph: &Graph) -> BTreeMap<(u8, u32), f64> {
         if value.is_finite() {
             if let Ok(id) = u32::try_from(id) {
                 let scope = target
-                    .get("m_60DB8F99")
+                    .get(crate::schema::fields::MODIFIER_VALUE_EXPR)
                     .and_then(Json::as_u64)
                     .unwrap_or(0)
                     .min(1) as u8;
@@ -333,7 +333,7 @@ fn first_wait_timeout(
         .first()
         .ok_or(MineContractError::MissingNode("arming wait"))?;
     let timeout = number(timeout, literals).ok_or(MineContractError::Unresolved(
-        if timeout["$"] == "STU_919FD47C" {
+        if timeout["$"] == crate::schema::classes::DEPLOYABLE_HEALTH_DESC {
             "arming wait timeout is an expression outside the accepted literal stack"
         } else {
             "arming wait timeout is not a positive literal"
@@ -398,18 +398,24 @@ fn scan_filter(node: &Node, trigger: bool) -> bool {
     };
     let get = |name| filter.get(name).unwrap_or(&Json::Null);
     get("$") == "STUConfigVarFilter"
-        && get("m_84065FD1") == 64
-        && get("m_1E14CCA8") == 1
-        && get("m_4EA686DB") == 20
-        && get("m_66747E7D") == 2
+        && get(crate::schema::fields::ENTITY_FILTER_ALIVE_MASK) == 64
+        && get(crate::schema::fields::ENTITY_FILTER_INCLUDE_SELF) == 1
+        && get(crate::schema::fields::ENTITY_FILTER_TYPE_MASK) == 20
+        && get(crate::schema::fields::ENTITY_FILTER_RELATION) == 2
         && filter.iter().all(|(key, value)| match key.as_str() {
-            "$" | "m_84065FD1" | "m_1E14CCA8" | "m_4EA686DB" | "m_66747E7D" => true,
-            "m_27CF71D5" | "m_89831602" | "m_EE729DCB" => value.is_null() || value == 0,
+            "$"
+            | crate::schema::fields::ENTITY_FILTER_ALIVE_MASK
+            | crate::schema::fields::ENTITY_FILTER_INCLUDE_SELF
+            | crate::schema::fields::ENTITY_FILTER_TYPE_MASK
+            | crate::schema::fields::ENTITY_FILTER_RELATION => true,
+            crate::schema::fields::ENTITY_FILTER_TAGS
+            | crate::schema::fields::ENTITY_FILTER_CATEGORY
+            | crate::schema::fields::CONFIG_VAR_MODIFIER => value.is_null() || value == 0,
             "m_condition" if trigger && !value.is_null() => {
                 let expr = &value["m_expression"];
-                value["$"] == "STU_919FD47C"
+                value["$"] == crate::schema::classes::DEPLOYABLE_HEALTH_DESC
                     && value["m_configVars"].is_null()
-                    && expr["m_D99EF254"].is_null()
+                    && expr[crate::schema::fields::PREDICATE_CONDITION_EXPR].is_null()
                     && expr["m_fragments"].is_null()
                     && expr["m_opcodes"] == serde_json::json!([13, 0, 7, 1, 15, 30, 0])
                     && expr["m_dynamicVars"].as_array().is_some_and(|vars| {
@@ -439,7 +445,9 @@ fn trigger_track(
         if node.class != "STUStatescriptStateTrackTargets" {
             continue;
         }
-        let Some(result) = scan_variable(node.field("m_1B89EA79")) else {
+        let Some(result) =
+            scan_variable(node.field(crate::schema::fields::TRACK_TARGETS_TRIGGER_VAR))
+        else {
             continue;
         };
         let gated = graph.nodes.iter().any(|check| {
@@ -465,7 +473,7 @@ fn trigger_track(
 fn is_switch(node: &Node) -> bool {
     matches!(
         node.class.as_str(),
-        "STU_3387AB5D" | "STUStatescriptStateBooleanSwitch"
+        crate::schema::classes::CONDITION_PREDICATE_WRAPPER | "STUStatescriptStateBooleanSwitch"
     )
 }
 
@@ -476,13 +484,13 @@ fn gates_non_empty(condition: &Json, result: Variable) -> bool {
     if condition["$"] == "STUConfigVarDynamic" {
         return scan_variable(Some(condition)) == Some(result);
     }
-    if condition["$"] != "STU_919FD47C" {
+    if condition["$"] != crate::schema::classes::DEPLOYABLE_HEALTH_DESC {
         return false;
     }
     let expr = &condition["m_expression"];
     condition["m_configVars"].is_null()
         && expr["m_fragments"].is_null()
-        && expr["m_D99EF254"]
+        && expr[crate::schema::fields::PREDICATE_CONDITION_EXPR]
             .as_array()
             .is_some_and(|values| values.len() == 1 && values[0].as_f64() == Some(0.0))
         && expr["m_opcodes"] == serde_json::json!([8, 0, 6, 0, 36, 0])
@@ -507,7 +515,9 @@ fn detonation_scan(graph: &Graph) -> Result<Detonation, MineContractError> {
         if node.class != "STUStatescriptStateTrackTargets" {
             continue;
         }
-        let Some(result) = scan_variable(node.field("m_8A2905A0")) else {
+        let Some(result) =
+            scan_variable(node.field(crate::schema::fields::TRACK_TARGETS_DETONATE_VAR))
+        else {
             continue;
         };
         let mut scripts = Vec::new();
@@ -527,7 +537,7 @@ fn detonation_scan(graph: &Graph) -> Result<Detonation, MineContractError> {
                 .ok_or(MineContractError::Malformed(
                     "detonation play script resource",
                 ))?;
-            if script["$"] != "STU_105E1BCC"
+            if script["$"] != crate::schema::classes::IMPACT_SPAWN_DESCRIPTOR
                 || !script.get("m_resourceKey").is_none_or(|key| key.is_null())
             {
                 return Err(MineContractError::Malformed(
@@ -581,10 +591,13 @@ fn detonation_scan(graph: &Graph) -> Result<Detonation, MineContractError> {
 
 fn damage_identity(modify: &Json) -> Result<(DamageTags, Option<u64>), MineContractError> {
     let mut tags = DamageTags::EMPTY;
-    if let Some(rows) = modify.get("m_148F3152").and_then(Json::as_array) {
+    if let Some(rows) = modify
+        .get(crate::schema::fields::MODIFY_HEALTH_DAMAGE_TAGS)
+        .and_then(Json::as_array)
+    {
         for row in rows {
             let guid = row
-                .get("m_EE3055BD")
+                .get(crate::schema::fields::DAMAGE_TAG_ASSET)
                 .filter(|value| {
                     value["$"] == "STUConfigVarIdentifier"
                         && value.get("m_resourceKey").is_some_and(Json::is_null)
@@ -621,7 +634,9 @@ fn damage_amplification(
     literals: &BTreeMap<(u8, u32), f64>,
 ) -> Result<Option<u32>, MineContractError> {
     fn visit(value: &Json, out: &mut std::collections::BTreeSet<u32>) {
-        if value["$"] == "STUConfigVarDynamic" && value["m_60DB8F99"].as_u64() == Some(1) {
+        if value["$"] == "STUConfigVarDynamic"
+            && value[crate::schema::fields::MODIFIER_VALUE_EXPR].as_u64() == Some(1)
+        {
             if let Some(id) = dynamic_target(Some(value)) {
                 out.insert(id);
             }
@@ -696,11 +711,13 @@ fn presenter_end_states(
     let consumed = presenter_expression_variables(graph);
     let mut relayed = Vec::new();
     for node in &graph.nodes {
-        if node.class != "STU_9D7BF987" {
+        if node.class != crate::schema::classes::MODE_ASSET_DESCRIPTOR {
             continue;
         }
-        let (Some(variables), Some(slots)) = (node.field("m_6F0C0343"), node.field("m_8BF03679"))
-        else {
+        let (Some(variables), Some(slots)) = (
+            node.field(crate::schema::fields::IMPACT_MINE_CONFIG),
+            node.field(crate::schema::fields::PRESENTER_BINDING_VAR),
+        ) else {
             continue;
         };
         let (Some(variables), Some(slots)) = (variables.as_array(), slots.as_array()) else {

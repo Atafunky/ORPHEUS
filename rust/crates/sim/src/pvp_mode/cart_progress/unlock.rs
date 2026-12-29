@@ -236,9 +236,9 @@ fn bind_effect_sender(graph: &Graph, wait: &Node, nodes: &mut BTreeSet<u16>) -> 
     let sends_to_self = |node: &Node| {
         node.runs_on_server()
             && node.class == "STUStatescriptActionSendGameMessage"
-            && node
-                .field("m_targets")
-                .is_some_and(|target| script_expr::native_shape(target, "STU_B5A0CAF0", None))
+            && node.field("m_targets").is_some_and(|target| {
+                script_expr::native_shape(target, crate::schema::classes::TARGET_ARRAY_FILTER, None)
+            })
     };
     let mut branches = wait
         .links("m_onFinishedPlug")

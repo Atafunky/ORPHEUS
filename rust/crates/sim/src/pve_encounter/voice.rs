@@ -231,10 +231,14 @@ pub fn intro_cue(node: &Node) -> Option<IntroCue> {
         .and_then(|v| v.get("$"))
         .and_then(Value::as_str)?;
     let (narrator, delay_ms) = match target {
-        "STU_A3DEF368" if voice_table().narration.contains_key(&stimulus) => (true, 0),
-        "STU_B5A0CAF0" if stimulus == BOSS_CUE => {
+        crate::schema::classes::ENTITY_TAG_METADATA
+            if voice_table().narration.contains_key(&stimulus) =>
+        {
+            (true, 0)
+        }
+        crate::schema::classes::TARGET_ARRAY_FILTER if stimulus == BOSS_CUE => {
             let ms = node
-                .field("m_B0263D2D")
+                .field(crate::schema::fields::PVE_VOICE_DELAY)
                 .and_then(|v| v.get("m_value"))
                 .and_then(Value::as_f64)
                 .map(|secs| (secs * 1000.0).round() as u16)
@@ -253,7 +257,7 @@ pub fn intro_cue(node: &Node) -> Option<IntroCue> {
 pub fn victory_cue(node: &Node) -> bool {
     matches_voice(node, VICTORY_CUE, false, 0)
         && node
-            .field("m_8C8C5285")
+            .field(crate::schema::fields::PVE_VOICE_CONDITION)
             .and_then(|actor| crate::script_expr::lvalue(actor).ok().flatten())
             == Some(crate::script_expr::Variable {
                 scope: crate::script_expr::Scope::Entity,
@@ -282,13 +286,13 @@ pub fn gate_cue(node: &Node) -> Option<u64> {
 
 fn matches_voice(node: &Node, stimulus: u64, narrator: bool, delay_ms: u16) -> bool {
     let field = |name| node.fields.get(name).unwrap_or(&Value::Null);
-    let delay = field("m_B0263D2D");
-    let gap = field("m_E0E02BD4");
+    let delay = field(crate::schema::fields::PVE_VOICE_DELAY);
+    let gap = field(crate::schema::fields::PVE_VOICE_GAP);
     let config = field("m_stimulus");
     let target = if narrator {
-        "STU_A3DEF368"
+        crate::schema::classes::ENTITY_TAG_METADATA
     } else {
-        "STU_B5A0CAF0"
+        crate::schema::classes::TARGET_ARRAY_FILTER
     };
     let delay_matches = if delay_ms == 0 {
         delay.is_null()
@@ -307,7 +311,7 @@ fn matches_voice(node: &Node, stimulus: u64, narrator: bool, delay_ms: u16) -> b
         && config.get("$").and_then(Value::as_str) == Some("STUConfigVarVoiceStimulus")
         && config.get("m_resourceKey").is_none_or(Value::is_null)
         && config.get("m_voiceStimulus").and_then(asset_guid) == Some(stimulus)
-        && field("m_FC2F7AAA").is_null()
+        && field(crate::schema::fields::PVE_VOICE_FILTER).is_null()
         && field("m_onFinishedPlug")
             .get("links")
             .and_then(Value::as_array)

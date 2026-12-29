@@ -412,7 +412,7 @@ fn remote_message_slot(graph: &crate::script_graph::Graph, message: u64) -> Opti
         .enumerate()
         .find_map(|(slot, &pos)| {
             let node = graph.node(pos)?;
-            (node.class == "STU_38EE1100"
+            (node.class == crate::schema::classes::PRESENTER_BINDING_STATE
                 && node
                     .field("m_gameMessage.m_gameMessage")
                     .and_then(crate::script_graph::asset_guid)
@@ -437,10 +437,10 @@ fn enable_remote_message(
 }
 
 fn subscript_graph_guid(node: &crate::script_graph::Node) -> Option<u64> {
-    if node.class != "STU_37D754C8" {
+    if node.class != crate::schema::classes::CHARGE_VOLLEY_STATE {
         return None;
     }
-    node.field("m_36F7B64C.m_36F7B64C.m_C974E369.m_graph")
+    crate::schema::nested_subgraph_field(node)
         .and_then(serde_json::Value::as_str)
         .and_then(orpheus_core::parse_guid)
 }
@@ -449,13 +449,13 @@ fn find_mode_ui_graph(graphs: &GraphStore) -> Option<(&Graph, usize)> {
     let graph = graphs.find_graph(|g| {
         g.sync_vars.iter().any(|v| v.0 == Some(14206))
             && g.sync_vars.iter().any(|v| v.0 == Some(14463))
-            && g.nodes.iter().any(|n| n.class == "STU_9D7BF987")
+            && g.nodes
+                .iter()
+                .any(|n| n.class == crate::schema::classes::MODE_ASSET_DESCRIPTOR)
     })?;
-    let state = graph
-        .states
-        .iter()
-        .enumerate()
-        .find_map(|(s, &pos)| (graph.node(pos?)?.class == "STU_9D7BF987").then_some(s))?;
+    let state = graph.states.iter().enumerate().find_map(|(s, &pos)| {
+        (graph.node(pos?)?.class == crate::schema::classes::MODE_ASSET_DESCRIPTOR).then_some(s)
+    })?;
     Some((graph, state))
 }
 
@@ -679,7 +679,7 @@ pub fn custom_mode_presentation(
         let sender = |graph: &Graph| {
             graph.remote_positions().iter().find_map(|&pos| {
                 let node = graph.node(pos)?;
-                if node.class != "STU_38EE1100"
+                if node.class != crate::schema::classes::PRESENTER_BINDING_STATE
                     || node
                         .field("m_gameMessage.m_gameMessage")
                         .and_then(asset_guid)
@@ -756,9 +756,11 @@ fn activate_mode_state(
     let mut bits = BitWriter::new();
     bits.bits(3, 2).map_err(invalid)?; // X and A
     match node.class.as_str() {
-        "STU_38EE1100" => bits.bit(false), // No reply handle.
+        crate::schema::classes::PRESENTER_BINDING_STATE => bits.bit(false), // No reply handle.
         "STUStatescriptStateGameMessageEntry" => bits.bit(stacked),
-        "STUStatescriptStateUXPresenter" | "STU_CD46AF93" | "STUStatescriptStateStack" => {}
+        "STUStatescriptStateUXPresenter"
+        | crate::schema::classes::CONTROL_APPEARANCE_PROVIDER
+        | "STUStatescriptStateStack" => {}
         _ => return Err(invalid("unexpected mode phase state class")),
     }
     instance.states.insert(slot, bits);
@@ -944,7 +946,7 @@ fn mode_instances(graphs: &GraphStore, encounter: Option<u32>) -> io::Result<Vec
         .ok_or_else(|| invalid("missing game mode UI shared-variable graph"))?;
     let state = graph
         .state(ui_state)
-        .filter(|node| node.class == "STU_9D7BF987")
+        .filter(|node| node.class == crate::schema::classes::MODE_ASSET_DESCRIPTOR)
         .ok_or_else(|| invalid("missing verified mode UI shared-variable state"))?;
     let slot = graph
         .remote_positions()
