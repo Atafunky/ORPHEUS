@@ -831,7 +831,7 @@ fn collision_compare_route_returns_json_and_rejects_invalid_queries() {
     let ok = request(
         addr,
         &format!(
-            "GET /api/debug/v1/collision-compare?origin=0,1,0&direction=0,0,1&length=10&mask=0x18 HTTP/1.1\r\nHost: {addr}\r\n\r\n"
+            "GET /api/debug/v1/collision-compare?origin=0,1,0&direction=0,0,1&length=10&mask=0x18&radius=0.5&top=1.8 HTTP/1.1\r\nHost: {addr}\r\n\r\n"
         ),
     );
     assert!(ok.starts_with("HTTP/1.1 200 OK\r\n"), "{ok}");
