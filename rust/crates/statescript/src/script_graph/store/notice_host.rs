@@ -38,7 +38,7 @@ fn notice_host_evidence(body: &Body) -> bool {
         "STUPetComponent",
         "STUEffectComponent",
         "STUStatescriptComponent",
-        "STU_50BA775C",
+        crate::schema::classes::GRAPH_CLASS_50BA775C,
     ];
     const FORBIDDEN: [&str; 6] = [
         "STUModelComponent",

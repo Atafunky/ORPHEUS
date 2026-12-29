@@ -59,7 +59,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.register_tick(key, self.machine.now_ms);
                 } else if on_enter {
                     let applied = self.apply_generic_modify_health_on_enter(key, node)?;
-                    if field(&node.fields, "m_8B707686").as_u64() == Some(1)
+                    if field(&node.fields, crate::schema::fields::SPATIAL_QUERY_RADIUS).as_u64()
+                        == Some(1)
                         || (applied && node.links("m_onFinishedPlug").next().is_some())
                     {
                         self.post(id, Event::Finish(key.raw))?;
@@ -70,7 +71,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.apply_generic_modify_health(key, node, None)?;
                     // Discrete one-shot ModifyHealth states (e.g. Piledriver `160A:15` victim loop)
                     // finish once their hit is committed so `m_onFinishedPlug` advances the loop.
-                    if field(&node.fields, "m_8B707686").as_u64() == Some(1)
+                    if field(&node.fields, crate::schema::fields::SPATIAL_QUERY_RADIUS).as_u64()
+                        == Some(1)
                         || node.links("m_onFinishedPlug").next().is_some()
                     {
                         self.post(id, Event::Finish(key.raw))?;
@@ -179,7 +181,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             StateKind::GroundRay => self.refresh_ground_ray(key, node)?,
             StateKind::SummonerBeamRay => self.refresh_summoner_beam_ray(key, node)?,
             StateKind::SummonerBeamDamage => self.register_tick(key, self.machine.now_ms),
-            StateKind::Plain if node.class == "STU_066B4605" => {
+            StateKind::Plain if node.class == crate::schema::classes::STATE_CLASS_066B4605 => {
                 // The absent AI relation finishes through the current clock's event queue.
                 self.post(id, Event::Finish(key.raw))?;
             }
@@ -187,10 +189,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             StateKind::Plain if node.class == "STUStatescriptStateModifyHealth" => {
                 if self.contact_damage_tracker(key, node).is_some() {
                     self.begin_contact_damage(key, node)?;
-                } else if field(&node.fields, "m_7B2B3F5C").as_u64() == Some(0) {
-                    if let Some(Value::Entity(target)) =
-                        self.evaluate(id, node, field(&node.fields, "m_FA3ECC43"), None)
-                    {
+                } else if field(&node.fields, crate::schema::fields::CART_TRACKING_PARAM_A).as_u64()
+                    == Some(0)
+                {
+                    if let Some(Value::Entity(target)) = self.evaluate(
+                        id,
+                        node,
+                        field(&node.fields, crate::schema::fields::PROXIMITY_PARAM_C),
+                        None,
+                    ) {
                         if script_expr::valid_entity(target) {
                             let effect = field(&node.fields, "m_modifyHealth");
                             if let Some(amount) = self
@@ -198,7 +205,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                 .and_then(pool_number)
                                 .filter(|amount| amount.is_finite() && *amount > 0.0)
                             {
-                                let damage = field(effect, "m_93CDFD2F").as_u64() == Some(1);
+                                let damage =
+                                    field(effect, crate::schema::fields::MODIFY_HEALTH_TYPE)
+                                        .as_u64()
+                                        == Some(1);
                                 let delta = if damage { -amount } else { amount };
                                 if !{
                                     let __arg0 = self.site(id, node);
@@ -219,7 +229,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             StateKind::Plain if node.class == "STUStatescriptStateRayCast" => {
                 self.run_authored_raycast(id, node, Some(key))?;
             }
-            StateKind::Plain if node.class == "STU_160F2578" => {
+            StateKind::Plain if node.class == crate::schema::classes::STATE_CLASS_160F2578 => {
                 if !self.begin_static_target(key, node)? {
                     return Ok(());
                 }
@@ -240,8 +250,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
             StateKind::OutgoingDamageFilter { .. } => {
-                let Some(value) = self.evaluate(id, node, field(&node.fields, "m_50530EAB"), None)
-                else {
+                let Some(value) = self.evaluate(
+                    id,
+                    node,
+                    field(&node.fields, crate::schema::fields::EFFECT_FIELD_50530EAB),
+                    None,
+                ) else {
                     return Ok(());
                 };
                 let adjustment = match value {
@@ -299,7 +313,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.register_tick(key, self.machine.now_ms);
             }
             StateKind::MessageIdle | StateKind::BossPauseReceiver { .. } => {
-                self.follow(id, node, "m_33DA5163", Some(key), depth)?;
+                self.follow(
+                    id,
+                    node,
+                    crate::schema::fields::ASSEMBLY_PICKER_OPTION,
+                    Some(key),
+                    depth,
+                )?;
             }
             StateKind::Wait => self.arm_wait(key, node)?,
             StateKind::VoiceStimulus => {
@@ -325,16 +345,37 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.state_mut(key).expect("active AI candidate").kind =
                         StateKind::AiCandidate { selected };
                     if selected {
-                        self.follow(id, node, "m_6F92F4BD", Some(key), depth)?;
+                        self.follow(
+                            id,
+                            node,
+                            crate::schema::fields::STATE_FIELD_6F92F4BD,
+                            Some(key),
+                            depth,
+                        )?;
                     }
                 } else {
                     self.report(site, Issue::UnsupportedField("AI behavior selection"));
                 }
             }
             StateKind::AiWeaponFire(_) if !self.machine.owner_dead => {
-                let target = self.evaluate(id, node, field(&node.fields, "m_14EDDDA7"), None);
-                let enabled = self.evaluate(id, node, field(&node.fields, "m_20BCEE62"), None);
-                let slot = self.evaluate(id, node, field(&node.fields, "m_A60150E2"), None);
+                let target = self.evaluate(
+                    id,
+                    node,
+                    field(&node.fields, crate::schema::fields::EFFECT_FIELD_14EDDDA7),
+                    None,
+                );
+                let enabled = self.evaluate(
+                    id,
+                    node,
+                    field(&node.fields, crate::schema::fields::STATE_FIELD_20BCEE62),
+                    None,
+                );
+                let slot = self.evaluate(
+                    id,
+                    node,
+                    field(&node.fields, crate::schema::fields::EXPR_FIELD_A60150E2),
+                    None,
+                );
                 if let (
                     Some(Value::Entity(target)),
                     Some(Value::Bool(true)),
@@ -404,13 +445,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     )?;
                 }
                 self.refresh_movement_modifier(key, node)?;
-                let has_forced_velocity = array_field(&node.fields, "m_BC5E91CF")
-                    .iter()
-                    .any(|config| config.get("$").and_then(Json::as_str) == Some("STU_09F9B1FE"));
+                let has_forced_velocity =
+                    array_field(&node.fields, crate::schema::fields::DEPLOYABLE_STEP_PARAM_B)
+                        .iter()
+                        .any(|config| {
+                            config.get("$").and_then(Json::as_str)
+                                == Some(crate::schema::classes::EFFECT_CLASS_09F9B1FE)
+                        });
                 if movement_scale.is_none()
                     && (has_forced_velocity
                         || self
-                            .evaluate(id, node, field(&node.fields, "m_485109CB"), Some(key))
+                            .evaluate(
+                                id,
+                                node,
+                                field(&node.fields, crate::schema::fields::STATE_FIELD_485109CB),
+                                Some(key),
+                            )
                             .is_some_and(|value| script_expr::truthy(&value)))
                 {
                     self.register_tick(key, self.machine.now_ms);
@@ -496,11 +546,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.send_game_message(id, node)?;
             }
             StateKind::PersistentSend(message)
-                if field(&node.fields, "m_67FD6A60").as_u64() == Some(1)
+                if field(&node.fields, crate::schema::fields::PHASE_VOICE_PARAM).as_u64()
+                    == Some(1)
                     && field(&node.fields, "m_target")
                         .get("$")
                         .and_then(Json::as_str)
-                        == Some("STU_1D719351") =>
+                        == Some(crate::schema::classes::OBJECTIVE_BODY_PHASE) =>
             {
                 if let Some(parameters) = self.game_message_parameters(id, node)? {
                     self.machine.queue_entries_from(
@@ -520,13 +571,31 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             StateKind::Interval { next_frame, .. } => self.schedule_interval(key, next_frame)?,
             StateKind::Watch => {
-                let seen = self.evaluate(id, node, field(&node.fields, "m_B7A3CF78"), Some(key));
+                let seen = self.evaluate(
+                    id,
+                    node,
+                    field(
+                        &node.fields,
+                        crate::schema::fields::RESPAWN_CANDIDATE_PARAM_B,
+                    ),
+                    Some(key),
+                );
                 self.state_mut(key).expect("active Watch").watch_seen = seen;
-                if node.class == "STU_2F4E2E3F"
-                    && field(&node.fields, "m_B7A3CF78").is_null()
-                    && !field(&node.fields, "m_48A8CDEC").is_null()
+                if node.class == crate::schema::classes::RESPAWN_CANDIDATE_SELECTOR
+                    && field(
+                        &node.fields,
+                        crate::schema::fields::RESPAWN_CANDIDATE_PARAM_B,
+                    )
+                    .is_null()
+                    && !field(&node.fields, crate::schema::fields::STATE_FIELD_48A8CDEC).is_null()
                 {
-                    self.follow(id, node, "m_A70DB860", Some(key), depth)?;
+                    self.follow(
+                        id,
+                        node,
+                        crate::schema::fields::RESPAWN_CANDIDATE_PARAM_A,
+                        Some(key),
+                        depth,
+                    )?;
                 }
             }
             StateKind::SpawnSearch => self.begin_spawn_search(key, node)?,
@@ -544,7 +613,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             StateKind::WeaponVolley { .. } => self.begin_volley(key, node, depth)?,
             StateKind::ClientPulse { .. } => {
-                self.follow(id, node, "m_B6A27F9A", Some(key), depth)?;
+                self.follow(
+                    id,
+                    node,
+                    crate::schema::fields::SHAPE_FIELD_B6A27F9A,
+                    Some(key),
+                    depth,
+                )?;
             }
             StateKind::Plain
             | StateKind::ProjectedSelfSend
@@ -555,7 +630,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             | StateKind::RollMovementParameter
             | StateKind::AiWeaponFire(_) => (),
         }
-        if node.class == "STU_54FEB21C"
+        if node.class == crate::schema::classes::SHAPE_CLASS_54FEB21C
             && timed_graph_duration.is_none()
             && node.links("m_subgraphPlug").next().is_none()
             && ["m_onFinishedPlug", "m_onEndPlug"].into_iter().any(|out| {
@@ -569,11 +644,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             })
         {
             self.post(id, Event::Finish(key.raw))?;
-        } else if node.class == "STU_CA861E44" {
+        } else if node.class == crate::schema::classes::PLAYER_ABILITY_TRIGGER_STATE {
             let site = self.site(id, node);
-            if let Some(Value::Entity(target)) =
-                self.evaluate(id, node, field(&node.fields, "m_C98661CF"), Some(key))
-            {
+            if let Some(Value::Entity(target)) = self.evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::PLAYER_LIFECYCLE_PARAM),
+                Some(key),
+            ) {
                 if script_expr::valid_entity(target) {
                     if let Some(spawns_ai) = self.world.spawns_ai_mut() {
                         let _possessed = spawns_ai.request_possess_entity(site, target);
@@ -582,10 +660,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     }
                 }
             }
-        } else if node.class == "STU_BD02E168"
+        } else if node.class == crate::schema::classes::OBJECTIVE_OVERLAY_STATE
             && !is_client_subgraph_controller(self.graph(id), node)
         {
-            self.follow(id, node, "m_5B10D01F", Some(key), depth)?;
+            self.follow(
+                id,
+                node,
+                crate::schema::fields::SUBGRAPH_PLUG_WRAPPER,
+                Some(key),
+                depth,
+            )?;
         }
         self.follow(id, node, "m_onBeginPlug", Some(key), depth)?;
         if start_subgraph {
@@ -610,7 +694,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if transitions.is_empty() {
             return false;
         }
-        if field(&node.fields, "m_1C2A9945").as_u64() == Some(1) {
+        if field(&node.fields, crate::schema::fields::GRAPH_FIELD_1C2A9945).as_u64() == Some(1) {
             return true;
         }
         let mut saw_link = false;

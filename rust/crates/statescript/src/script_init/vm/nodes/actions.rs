@@ -8,71 +8,105 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
         caller: Option<StateKey>,
     ) -> bool {
-        let rows = array_field(&node.fields, "m_BC5E91CF");
-        let mut ops = Vec::with_capacity(rows.len());
-        for row in rows {
-            let class = row.get("$").and_then(Json::as_str);
-            let axis = match row.get("m_A9561CA0").and_then(Json::as_u64) {
-                Some(0) => VelocityAxis::All,
-                Some(1) => VelocityAxis::Horizontal,
-                Some(2) => VelocityAxis::Vertical,
-                Some(3) => VelocityAxis::VerticalUp,
-                _ => VelocityAxis::All,
+        use crate::compile::{CompiledVelocityAxis, CompiledVelocityOpKind};
+        let rows = array_field(&node.fields, crate::schema::fields::DEPLOYABLE_STEP_PARAM_B);
+        let compiled_ops = &node.compiled().velocity_ops;
+        let mut ops = Vec::with_capacity(compiled_ops.len());
+        for compiled in compiled_ops {
+            let Some(row) = rows.get(compiled.row_index) else {
+                continue;
             };
-            match class {
-                Some("STU_4635C5E2") => {
-                    if let Some(Value::Vector(v)) =
-                        self.evaluate(id, node, field(row, "m_9B7A63EA"), caller)
-                    {
+            let axis = match compiled.axis {
+                CompiledVelocityAxis::All => VelocityAxis::All,
+                CompiledVelocityAxis::Horizontal => VelocityAxis::Horizontal,
+                CompiledVelocityAxis::Vertical => VelocityAxis::Vertical,
+                CompiledVelocityAxis::VerticalUp => VelocityAxis::VerticalUp,
+            };
+            match compiled.kind {
+                CompiledVelocityOpKind::AddVector => {
+                    if let Some(Value::Vector(v)) = self.evaluate(
+                        id,
+                        node,
+                        field(row, crate::schema::fields::SHAPE_FIELD_9B7A63EA),
+                        caller,
+                    ) {
                         if v.iter().all(|a| (*a as f32).is_finite()) {
                             ops.push(VelocityOp::AddVector(v));
                         }
                     }
                 }
-                Some("STU_95A10547") => {
-                    if let Some(Value::Vector(v)) =
-                        self.evaluate(id, node, field(row, "m_9B7A63EA"), caller)
-                    {
+                CompiledVelocityOpKind::SetVector => {
+                    if let Some(Value::Vector(v)) = self.evaluate(
+                        id,
+                        node,
+                        field(row, crate::schema::fields::SHAPE_FIELD_9B7A63EA),
+                        caller,
+                    ) {
                         if v.iter().all(|a| (*a as f32).is_finite()) {
                             ops.push(VelocityOp::SetVector(v));
                         }
                     }
                 }
-                Some("STU_9AF0FA80") => {
+                CompiledVelocityOpKind::SetSpeed => {
                     if let Some(val) = self
-                        .evaluate(id, node, field(row, "m_9B7A63EA"), caller)
+                        .evaluate(
+                            id,
+                            node,
+                            field(row, crate::schema::fields::SHAPE_FIELD_9B7A63EA),
+                            caller,
+                        )
                         .and_then(pool_number)
                         .filter(|v| (*v as f32).is_finite())
                     {
                         ops.push(VelocityOp::SetSpeed { axis, value: val });
                     }
                 }
-                Some("STU_748FC65A") => {
+                CompiledVelocityOpKind::CapSpeed => {
                     if let Some(val) = self
-                        .evaluate(id, node, field(row, "m_9B7A63EA"), caller)
+                        .evaluate(
+                            id,
+                            node,
+                            field(row, crate::schema::fields::SHAPE_FIELD_9B7A63EA),
+                            caller,
+                        )
                         .and_then(pool_number)
                         .filter(|v| (*v as f32).is_finite() && *v >= 0.0)
                     {
                         ops.push(VelocityOp::CapSpeed { axis, max: val });
                     }
                 }
-                Some("STU_1308AA6A" | "STU_EC4841E7") => {
+                CompiledVelocityOpKind::ScaleSpeed => {
                     if let Some(val) = self
-                        .evaluate(id, node, field(row, "m_9B7A63EA"), caller)
+                        .evaluate(
+                            id,
+                            node,
+                            field(row, crate::schema::fields::SHAPE_FIELD_9B7A63EA),
+                            caller,
+                        )
                         .and_then(pool_number)
                         .filter(|v| (*v as f32).is_finite() && *v >= 0.0)
                     {
                         ops.push(VelocityOp::ScaleSpeed { axis, factor: val });
                     }
                 }
-                Some("STU_20E18047") => {
+                CompiledVelocityOpKind::ClampSpeed => {
                     let low = self
-                        .evaluate(id, node, field(row, "m_8AD739CE"), caller)
+                        .evaluate(
+                            id,
+                            node,
+                            field(row, crate::schema::fields::SHAPE_FIELD_8AD739CE),
+                            caller,
+                        )
                         .and_then(pool_number)
                         .filter(|v| (*v as f32).is_finite() && *v >= 0.0)
                         .unwrap_or(0.0);
                     if let Some(high) = self
-                        .evaluate(id, node, field(row, "m_8213EB22"), caller)
+                        .evaluate(
+                            id,
+                            node,
+                            field(row, crate::schema::fields::SHAPE_FIELD_8213EB22),
+                            caller,
+                        )
                         .and_then(pool_number)
                         .filter(|v| (*v as f32).is_finite() && *v >= low)
                     {
@@ -83,7 +117,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         });
                     }
                 }
-                _ => {}
+                CompiledVelocityOpKind::Unknown => {}
             }
         }
         {
@@ -115,7 +149,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         caller: Option<StateKey>,
         depth: usize,
     ) -> Result<bool, InitFault> {
-        let mode = field(&node.fields, "m_93CDFD2F")
+        let mode = field(&node.fields, crate::schema::fields::MODIFY_HEALTH_TYPE)
             .as_u64()
             .expect("validated movement reset mode") as u8;
         let site = self.site(id, node);
@@ -146,7 +180,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<bool, InitFault> {
         if !node.is_state() {
             match node.class.as_str() {
-                "STU_0BDBC7B2" => {
+                crate::schema::classes::NODE_CLASS_0BDBC7B2 => {
                     // RemoteSetVar: write `m_value` into `m_out_Var` on `m_entity` (or self).
                     let site = self.site(id, node);
                     let target_entity =
@@ -182,7 +216,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.follow(id, node, "m_outPlug", caller, depth)?;
                     return Ok(true);
                 }
-                "STU_1470EF32" => {
+                crate::schema::classes::SNAPSHOT_PROJECTION_STATE => {
                     // SendGameMessage: dispatch authored GameMessage + params.
                     let site = self.site(id, node);
                     if let Some(msg) = node.game_message_id() {
@@ -210,11 +244,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.follow(id, node, "m_outPlug", caller, depth)?;
                     return Ok(true);
                 }
-                "STU_E0687628" => {
+                crate::schema::classes::NODE_CLASS_E0687628 => {
                     // EffectTrigger: evaluate effect asset & emit contact effect if targets resolve.
                     let site = self.site(id, node);
                     let effect_guid = self
-                        .evaluate(id, node, field(&node.fields, "m_AC2333F7"), caller)
+                        .evaluate(
+                            id,
+                            node,
+                            field(&node.fields, crate::schema::fields::NODE_FIELD_AC2333F7),
+                            caller,
+                        )
                         .or_else(|| {
                             self.evaluate(id, node, field(&node.fields, "m_effect"), caller)
                         })
@@ -245,14 +284,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.follow(id, node, "m_outPlug", caller, depth)?;
                     return Ok(true);
                 }
-                "STU_100EF8C2" => {
+                crate::schema::classes::OBJECTIVE_HEADING_STATE => {
                     if !self.capture_frame_action(id, node) {
                         self.report(self.site(id, node), Issue::UnsupportedField("frame action"));
                     }
                     self.follow(id, node, "m_outPlug", caller, depth)?;
                     return Ok(true);
                 }
-                "STU_9F3FE778" => {
+                crate::schema::classes::NODE_CLASS_9F3FE778 => {
                     self.follow(id, node, "m_outPlug", None, depth)?;
                     return Ok(true);
                 }
@@ -261,13 +300,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 // - `STU_6643BD32`: empty pass-through continuation (Ana G2974[59]).
                 // - `STU_EACF8DFB`: dynamic-var presentation trigger (`m_D7DDEEAD`, Ana G2974[60]).
                 // - `STU_54414124`: UI/weapon cadence hint (`m_2CF22C22`, `m_8769922E`, `m_C19A378A`, Hog G576[15]).
-                "STU_C817414F" | "STU_6643BD32" | "STU_EACF8DFB" | "STU_54414124" => {
+                crate::schema::classes::NODE_CLASS_C817414F
+                | crate::schema::classes::NODE_CLASS_6643BD32
+                | crate::schema::classes::NODE_CLASS_EACF8DFB
+                | crate::schema::classes::NODE_CLASS_54414124 => {
                     self.follow(id, node, "m_outPlug", caller, depth)?;
                     return Ok(true);
                 }
-                "STU_A90C5991" | "STU_A1DF3B2D" | "STU_D6EB7F8D" | "STU_74B41EA0"
-                | "STU_3218BAEB" | "STU_5EAA04BB" | "STU_DC33334B" | "STU_9D4A25D1"
-                | "STU_7EBA8E5E" | "STU_6E18DEA0" => {
+                crate::schema::classes::NODE_CLASS_A90C5991
+                | crate::schema::classes::NODE_CLASS_A1DF3B2D
+                | crate::schema::classes::NODE_CLASS_D6EB7F8D
+                | crate::schema::classes::NODE_CLASS_74B41EA0
+                | crate::schema::classes::NODE_CLASS_3218BAEB
+                | crate::schema::classes::NODE_CLASS_5EAA04BB
+                | crate::schema::classes::NODE_CLASS_DC33334B
+                | crate::schema::classes::NODE_CLASS_9D4A25D1
+                | crate::schema::classes::NODE_CLASS_7EBA8E5E
+                | crate::schema::classes::NODE_CLASS_6E18DEA0 => {
                     if node.remote >= 0
                         && node.is_networked()
                         && !self.capture_frame_action(id, node)
@@ -303,7 +352,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         depth: usize,
     ) -> Result<bool, InitFault> {
         let site = self.site(id, node);
-        let destination = match script_expr::dynamic(field(&node.fields, "m_339A63DB")) {
+        let destination = match script_expr::dynamic(field(
+            &node.fields,
+            crate::schema::fields::NODE_FIELD_339A63DB,
+        )) {
             Ok(Some(variable)) => source_key(id, variable),
             Ok(None) => return self.follow(id, node, "m_outPlug", None, depth),
             Err(error) => {
@@ -311,14 +363,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return Ok(false);
             }
         };
-        let Some(count) = self.evaluate(id, node, field(&node.fields, "m_D10618D1"), None) else {
+        let Some(count) = self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::NODE_FIELD_D10618D1),
+            None,
+        ) else {
             return Ok(false);
         };
         let count = script_expr::to_int(&count, 0);
         let mut selected = None;
         if count > 0 {
-            let Some(backwards) = self.evaluate(id, node, field(&node.fields, "m_C78954CB"), None)
-            else {
+            let Some(backwards) = self.evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::NODE_FIELD_C78954CB),
+                None,
+            ) else {
                 return Ok(false);
             };
             let step = if truthy(&backwards) { -1 } else { 1 };
@@ -347,10 +408,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         }
         let index = match selected {
             Some(index) => index,
-            None if field(&node.fields, "m_A53FE9DA").is_null() => -1,
+            None if field(&node.fields, crate::schema::fields::NODE_FIELD_A53FE9DA).is_null() => -1,
             None => {
-                let Some(failed) = self.evaluate(id, node, field(&node.fields, "m_A53FE9DA"), None)
-                else {
+                let Some(failed) = self.evaluate(
+                    id,
+                    node,
+                    field(&node.fields, crate::schema::fields::NODE_FIELD_A53FE9DA),
+                    None,
+                ) else {
                     return Ok(false);
                 };
                 script_expr::to_int(&failed, -1)

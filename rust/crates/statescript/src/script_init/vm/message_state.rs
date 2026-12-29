@@ -27,7 +27,7 @@ fn native_byte(value: &serde_json::Value, default: bool) -> Option<bool> {
     }
 }
 fn parameter_key(row: &serde_json::Value) -> Option<u32> {
-    let key = field(row, "m_B5051BCE");
+    let key = field(row, crate::schema::fields::MODE_PLACEMENT_BINDING);
     if key.is_null() {
         return Some(0);
     }
@@ -44,15 +44,22 @@ fn parameter_key(row: &serde_json::Value) -> Option<u32> {
 // generations; the scene's GameMode namespace currently keeps its legacy host.
 pub(super) fn sender_shape(node: &Node) -> bool {
     let target = field(&node.fields, "m_target");
-    !(script_expr::native_shape(target, "STU_9B213168", Some("m_targets"))
-        && script_expr::native_shape(field(target, "m_targets"), "STU_A3DEF368", None))
+    !(script_expr::native_shape(
+        target,
+        crate::schema::classes::SHAPE_CLASS_9B213168,
+        Some("m_targets"),
+    ) && script_expr::native_shape(
+        field(target, "m_targets"),
+        crate::schema::classes::ENTITY_TAG_METADATA,
+        None,
+    ))
 }
 
 pub(super) fn receiver_shape(node: &Node) -> bool {
-    let mode = field(&node.fields, "m_39B47960");
+    let mode = field(&node.fields, crate::schema::fields::SCENE_SUBSCRIBER_FLAG);
     if (!mode.is_null() && mode.as_u64() != Some(0))
         || !field(&node.fields, "m_filter").is_null()
-        || !field(&node.fields, "m_44D0D060").is_null()
+        || !field(&node.fields, crate::schema::fields::GRAPH_FIELD_44D0D060).is_null()
     {
         return false;
     }
@@ -219,8 +226,12 @@ impl Vm<'_, '_, '_> {
         let target = field(&node.fields, "m_target");
         let mut targets = Vec::new();
         match target.get("$").and_then(serde_json::Value::as_str) {
-            Some("STU_9B213168")
-                if script_expr::native_shape(target, "STU_9B213168", Some("m_targets")) =>
+            Some(crate::schema::classes::SHAPE_CLASS_9B213168)
+                if script_expr::native_shape(
+                    target,
+                    crate::schema::classes::SHAPE_CLASS_9B213168,
+                    Some("m_targets"),
+                ) =>
             {
                 let Some(values) =
                     self.evaluate(key.instance, node, field(target, "m_targets"), Some(key))
@@ -260,10 +271,13 @@ impl Vm<'_, '_, '_> {
                     }
                 }
             }
-            Some("STU_1D719351") => {
+            Some(crate::schema::classes::OBJECTIVE_BODY_PHASE) => {
                 // Dedicated server mode=false only registers the primary path.
                 // The other bytes refer to mode-specific notification channels.
-                let enabled = native_byte(field(target, "m_6A8DB059"), true);
+                let enabled = native_byte(
+                    field(target, crate::schema::fields::SHAPE_FIELD_6A8DB059),
+                    true,
+                );
                 let Some(enabled) = enabled else {
                     self.report(
                         site,
@@ -276,7 +290,7 @@ impl Vm<'_, '_, '_> {
                     targets.push((0, 0));
                 }
             }
-            Some("STU_F121C8C5") => (),
+            Some(crate::schema::classes::VM_CLASS_F121C8C5) => (),
             _ => {
                 self.report(
                     site,
@@ -411,7 +425,7 @@ impl Vm<'_, '_, '_> {
             );
             return Ok(());
         };
-        let mode = field(&node.fields, "m_39B47960");
+        let mode = field(&node.fields, crate::schema::fields::SCENE_SUBSCRIBER_FLAG);
         if !mode.is_null() && mode.as_u64() != Some(0) {
             self.report(
                 site,
@@ -426,7 +440,10 @@ impl Vm<'_, '_, '_> {
             );
             return Ok(());
         }
-        let Some(restart) = native_byte(field(&node.fields, "m_586B4905"), false) else {
+        let Some(restart) = native_byte(
+            field(&node.fields, crate::schema::fields::VM_FIELD_586B4905),
+            false,
+        ) else {
             self.report(
                 site,
                 Issue::UnsupportedField("persistent message source-change policy"),
@@ -533,13 +550,16 @@ impl Vm<'_, '_, '_> {
             }
         }
         if sender != previous {
-            writes.push((field(&node.fields, "m_B60ABDA4"), Value::Entity(sender)));
+            writes.push((
+                field(&node.fields, crate::schema::fields::CAPTURE_SETUP_PARAM),
+                Value::Entity(sender),
+            ));
         }
         writes.push((
-            field(&node.fields, "m_FF703F20"),
+            field(&node.fields, crate::schema::fields::GRAPH_FIELD_FF703F20),
             Value::Entity(selected.map_or(0, |sender| sender.source)),
         ));
-        if !field(&node.fields, "m_44D0D060").is_null() {
+        if !field(&node.fields, crate::schema::fields::GRAPH_FIELD_44D0D060).is_null() {
             let subject = if let Some(selected) = selected {
                 let Some(subject) = selected.subject else {
                     self.report(
@@ -552,10 +572,13 @@ impl Vm<'_, '_, '_> {
             } else {
                 0
             };
-            writes.push((field(&node.fields, "m_44D0D060"), Value::Entity(subject)));
+            writes.push((
+                field(&node.fields, crate::schema::fields::GRAPH_FIELD_44D0D060),
+                Value::Entity(subject),
+            ));
         }
         writes.push((
-            field(&node.fields, "m_82B03EC1"),
+            field(&node.fields, crate::schema::fields::VM_FIELD_82B03EC1),
             Value::Integer(candidates.len() as i64),
         ));
         let mut resolved = Vec::new();
@@ -581,7 +604,12 @@ impl Vm<'_, '_, '_> {
             if sender == 0 {
                 return Ok(());
             }
-            self.exit_subgraph(key.instance, node, "m_452862E6", depth + 1)?;
+            self.exit_subgraph(
+                key.instance,
+                node,
+                crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                depth + 1,
+            )?;
             self.restore_room_subscription(key)?;
         }
         for (target, value) in resolved {
@@ -594,9 +622,9 @@ impl Vm<'_, '_, '_> {
                 key.instance,
                 node,
                 if sender == 0 {
-                    "m_33DA5163"
+                    crate::schema::fields::ASSEMBLY_PICKER_OPTION
                 } else {
-                    "m_452862E6"
+                    crate::schema::fields::PRESENTER_BINDING_OUTPUT
                 },
                 Some(key),
                 depth,
@@ -607,16 +635,49 @@ impl Vm<'_, '_, '_> {
                 script_expr::valid_entity(sender),
             ) {
                 (false, true) => {
-                    self.exit_subgraph(key.instance, node, "m_33DA5163", depth + 1)?;
-                    self.follow(key.instance, node, "m_452862E6", Some(key), depth)?;
+                    self.exit_subgraph(
+                        key.instance,
+                        node,
+                        crate::schema::fields::ASSEMBLY_PICKER_OPTION,
+                        depth + 1,
+                    )?;
+                    self.follow(
+                        key.instance,
+                        node,
+                        crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                        Some(key),
+                        depth,
+                    )?;
                 }
                 (true, false) => {
-                    self.exit_subgraph(key.instance, node, "m_452862E6", depth + 1)?;
-                    self.follow(key.instance, node, "m_33DA5163", Some(key), depth)?;
+                    self.exit_subgraph(
+                        key.instance,
+                        node,
+                        crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                        depth + 1,
+                    )?;
+                    self.follow(
+                        key.instance,
+                        node,
+                        crate::schema::fields::ASSEMBLY_PICKER_OPTION,
+                        Some(key),
+                        depth,
+                    )?;
                 }
                 (true, true) if restart => {
-                    self.exit_subgraph(key.instance, node, "m_452862E6", depth + 1)?;
-                    self.follow(key.instance, node, "m_452862E6", Some(key), depth)?;
+                    self.exit_subgraph(
+                        key.instance,
+                        node,
+                        crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                        depth + 1,
+                    )?;
+                    self.follow(
+                        key.instance,
+                        node,
+                        crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                        Some(key),
+                        depth,
+                    )?;
                 }
                 _ => (),
             }

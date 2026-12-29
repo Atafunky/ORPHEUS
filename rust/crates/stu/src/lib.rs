@@ -12,6 +12,7 @@
 
 mod bounded;
 mod read;
+pub mod schema;
 pub mod types;
 
 use std::fmt;

@@ -75,10 +75,10 @@ pub(crate) fn begin<H: Host>(host: &mut H) -> Result<Option<State>, H::Error> {
     host.manager()?; // Begin validates the lookup even when no manager is present.
     let started_at = host.clock()?;
     let delay = f32_value(crate::script_expr::to_float(
-        &host.scalar("m_B0263D2D", Value::Float(0.0))?,
+        &host.scalar(crate::schema::fields::PVE_VOICE_DELAY, Value::Float(0.0))?,
     ));
     let cooldown = f32_value(crate::script_expr::to_float(
-        &host.scalar("m_E0E02BD4", Value::Float(0.0))?,
+        &host.scalar(crate::schema::fields::PVE_VOICE_GAP, Value::Float(0.0))?,
     ));
     Ok(Some(State {
         started_at,

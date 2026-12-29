@@ -143,7 +143,7 @@ impl GraphStore {
         }
         // The 104319 factory maps this class to the base state even in
         // version 1 bundles prepared before runtime annotations were available.
-        plain_classes.insert("STU_F08E1453".into());
+        plain_classes.insert(crate::schema::classes::GRAPH_CLASS_F08E1453.into());
         let mut client_states = BTreeMap::<u32, BTreeMap<u16, RuntimeClientState>>::new();
         for row in bundle.runtime_state_metadata.client_states {
             let RuntimeClientState { graph, state, .. } = row;
@@ -296,6 +296,9 @@ impl GraphStore {
             });
         }
         compile_directed_numeric_messages(directed_numeric_messages, &mut graphs)?;
+        for node in graphs.values().flat_map(|graph| &graph.nodes) {
+            let _ = node.compiled();
+        }
         let static_ray_profiles = keyed_by_guid(bundle.static_ray_profiles)?;
         let static_sight_masks = keyed_by_guid(bundle.static_sight_masks)?;
         if [&static_ray_profiles, &static_sight_masks]
@@ -341,7 +344,7 @@ impl GraphStore {
                 requirements.actor_rays |= view_track
                     .as_ref()
                     .is_some_and(|track| track.profile.is_some());
-                if node.class == "STU_4BBC5D09"
+                if node.class == crate::schema::classes::GRAPH_CLASS_4BBC5D09
                     || node.declares_health_change_action()
                     || node.declares_room_message_action()
                     || node.declares_room_cue_action()
@@ -349,7 +352,7 @@ impl GraphStore {
                     || node.tracks_room_actor_identity()
                     || node.contact_effect_resource().is_some()
                     || view_track.is_some()
-                    || node.class == "STU_861D9015"
+                    || node.class == crate::schema::classes::GRAPH_CLASS_861D9015
                 {
                     requirements.needs = requirements.needs.max(RoomSpatialNeeds::Queries);
                 }
@@ -573,9 +576,11 @@ impl GraphStore {
             ]
             .into_iter()
             .all(|expected| {
-                entries
-                    .iter()
-                    .any(|row| row.get("m_0D09D2D9").and_then(asset_guid) == Some(expected))
+                entries.iter().any(|row| {
+                    row.get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)
+                        .and_then(asset_guid)
+                        == Some(expected)
+                })
             })
         };
         self.graphs
@@ -744,8 +749,12 @@ impl GraphStore {
                     .filter(|node| {
                         node.runs_on_server()
                             && node.is_action()
-                            && node.class == "STU_3E5D9838"
-                            && native_shape(&node.fields["m_31714AFC"], "STU_B5A0CAF0", None)
+                            && node.class == crate::schema::classes::GRAPH_CLASS_3E5D9838
+                            && native_shape(
+                                &node.fields[crate::schema::fields::GRAPH_FIELD_31714AFC],
+                                crate::schema::classes::TARGET_ARRAY_FILTER,
+                                None,
+                            )
                     })
                     .filter_map(|node| {
                         crate::script_expr::target_tag_config(&node.fields["m_targetTags"])
@@ -827,7 +836,11 @@ impl GraphStore {
                 continue;
             };
             for entry in entries {
-                if entry.get("m_0D09D2D9").and_then(Value::as_str) != Some("0x0D800000000002A3") {
+                if entry
+                    .get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)
+                    .and_then(Value::as_str)
+                    != Some("0x0D800000000002A3")
+                {
                     continue;
                 }
                 let Some(val) = entry.get("m_value") else {
@@ -901,7 +914,8 @@ impl GraphStore {
             match value {
                 Value::Array(items) => pending.extend(items),
                 Value::Object(fields) => {
-                    queries_membership |= native_shape(value, "STU_BEDA850F", None);
+                    queries_membership |=
+                        native_shape(value, crate::schema::classes::EXPR_CLASS_BEDA850F, None);
                     if let Some(variable) = dynamic(value).ok()? {
                         if variable.scope == Scope::Entity {
                             if variable.id == 0 {
@@ -1009,7 +1023,7 @@ pub(in crate::script_graph) fn rule_value(value: RuleValue) -> crate::script_wir
 
 pub(crate) fn message_parameter_id(config: &Value) -> u32 {
     config
-        .get("m_B5051BCE")
+        .get(crate::schema::fields::MODE_PLACEMENT_BINDING)
         .and_then(asset_guid)
         .map_or(0, |guid| u32::from(guid as u16))
 }

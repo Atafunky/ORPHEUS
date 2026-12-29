@@ -1283,6 +1283,7 @@ dependencies = [
  "flate2",
  "indexmap",
  "orpheus-runtime",
+ "orpheus-stu",
  "orpheus-wire",
  "serde",
  "serde_json",

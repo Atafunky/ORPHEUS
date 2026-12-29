@@ -1,5 +1,6 @@
 //! StateScript watch/switch re-evaluation, state registration links, and teardown.
 
+use crate::schema::{classes, fields};
 use serde_json::Value as Json;
 
 use crate::{
@@ -34,7 +35,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .state(usize::from(key.raw))
             .expect("Watch state");
         if self
-            .evaluate(id, node, field(&node.fields, "m_B7A3CF78"), Some(key))
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, fields::RESPAWN_CANDIDATE_PARAM_B),
+                Some(key),
+            )
             .is_some_and(|value| !equal(&value, &seen))
         {
             self.post(id, Event::WatchChanged(key.raw))?;
@@ -55,7 +61,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .graph(id)
             .state(usize::from(key.raw))
             .expect("Watch state");
-        match script_expr::lvalue(field(&node.fields, "m_48A8CDEC")) {
+        match script_expr::lvalue(field(&node.fields, fields::STATE_FIELD_48A8CDEC)) {
             Ok(Some(target)) => self.write(source_key(id, target), seen)?,
             Ok(None) => (),
             Err(error) => {
@@ -63,8 +69,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return Ok(());
             }
         }
-        self.follow(id, node, "m_A70DB860", Some(key), 0)?;
-        let seen = self.evaluate(id, node, field(&node.fields, "m_B7A3CF78"), Some(key));
+        self.follow(id, node, fields::RESPAWN_CANDIDATE_PARAM_A, Some(key), 0)?;
+        let seen = self.evaluate(
+            id,
+            node,
+            field(&node.fields, fields::RESPAWN_CANDIDATE_PARAM_B),
+            Some(key),
+        );
         if let Some(state) = self.state_mut(key) {
             state.watch_seen = seen
         }
@@ -147,17 +158,21 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         depth: usize,
     ) -> Result<(), InitFault> {
         let id = key.instance;
-        let Some(undecided) = self.evaluate(id, node, field(&node.fields, "m_308B8A80"), None)
-        else {
+        let Some(undecided) = self.evaluate(
+            id,
+            node,
+            field(&node.fields, fields::VM_FIELD_308B8A80),
+            None,
+        ) else {
             return Ok(());
         };
         let undecided = truthy(&undecided);
         let current = if undecided {
             false
         } else {
-            let initial = field(&node.fields, "m_418D9D9D");
+            let initial = field(&node.fields, fields::EXPR_FIELD_418D9D9D);
             let config = if initial.is_null() {
-                field(&node.fields, "m_BD83C8E6")
+                field(&node.fields, fields::VM_FIELD_BD83C8E6)
             } else {
                 initial
             };
@@ -189,8 +204,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(());
         };
         let id = key.instance;
-        let condition = field(&node.fields, "m_BD83C8E6");
-        let false_override = field(&node.fields, "m_E8FC060D");
+        let condition = field(&node.fields, fields::VM_FIELD_BD83C8E6);
+        let false_override = field(&node.fields, fields::VM_FIELD_E8FC060D);
         let requested = if current {
             let Some(holds_false) =
                 self.delayed_false_condition(key, node, condition, false_override)
@@ -221,7 +236,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             return Ok(());
         };
-        let delay_field = if branch { "m_7130456B" } else { "m_ED60694A" };
+        let delay_field = if branch {
+            fields::VM_FIELD_7130456B
+        } else {
+            fields::VM_FIELD_ED60694A
+        };
         let Some(delay) = self.evaluate(id, node, field(&node.fields, delay_field), None) else {
             return Ok(());
         };
@@ -330,13 +349,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let value = self.evaluate(
             key.instance,
             node,
-            field(&node.fields, "m_262AE982"),
+            field(&node.fields, fields::ASSEMBLY_EFFECT_ASSET),
             Some(key),
         )?;
-        let cases = array_field(&node.fields, "m_05706D1C");
+        let cases = array_field(&node.fields, fields::OBJECTIVE_HEADING_ASSET);
         // Retail state switches can carry the indexed flag alongside
         // explicit case operands. Only empty-operand tables use positions.
-        if field(&node.fields, "m_F0F0720B").as_u64() == Some(1)
+        if field(&node.fields, fields::MESSAGE_CONTROLLER_PARAM).as_u64() == Some(1)
             && cases.iter().all(|case| field(case, "m_value").is_null())
         {
             let index = usize::try_from(script_expr::to_int(&value, -1)).ok();
@@ -383,7 +402,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(key.instance, node);
         let entry = registered_state(self.graph(key.instance), node).unwrap_or(
             super::super::machine::RegisteredState {
-                class: if node.class == "STU_9935FBC8" {
+                class: if node.class == classes::SHAPE_CLASS_9935FBC8 {
                     RegisteredClass::CinematicAim
                 } else {
                     RegisteredClass::EntityControl
@@ -402,20 +421,28 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(());
         }
         if entry.class == RegisteredClass::CinematicAim {
-            let is_cone_clamp = ["m_C33684DE", "m_8FA7FF85", "m_D6119DFB", "m_83221709"]
-                .iter()
-                .any(|name| {
-                    let cfg = field(&node.fields, name);
-                    !cfg.is_null() && field(cfg, "m_value").as_i64() != Some(0)
-                });
-            let locks_aim = field(&node.fields, "m_93CDFD2F").as_u64() == Some(1);
+            let is_cone_clamp = [
+                fields::SHAPE_FIELD_C33684DE,
+                fields::SHAPE_FIELD_8FA7FF85,
+                fields::SHAPE_FIELD_D6119DFB,
+                fields::SHAPE_FIELD_83221709,
+            ]
+            .iter()
+            .any(|name| {
+                let cfg = field(&node.fields, name);
+                !cfg.is_null() && field(cfg, "m_value").as_i64() != Some(0)
+            });
+            let locks_aim = field(&node.fields, fields::MODIFY_HEALTH_TYPE).as_u64() == Some(1);
             let pitch_only_lock = !locks_aim
                 && !is_cone_clamp
-                && field(&node.fields, "m_A53161C8").is_null()
-                && !field(&node.fields, "m_AB37A892").is_null();
+                && field(&node.fields, fields::SHAPE_FIELD_A53161C8).is_null()
+                && !field(&node.fields, fields::SHAPE_FIELD_AB37A892).is_null();
             let accepted = if captured_aim_lock_shape(node) {
                 let mut degrees = [0.0; 2];
-                for (out, name) in degrees.iter_mut().zip(["m_A53161C8", "m_AB37A892"]) {
+                for (out, name) in degrees
+                    .iter_mut()
+                    .zip([fields::SHAPE_FIELD_A53161C8, fields::SHAPE_FIELD_AB37A892])
+                {
                     let Some(value) = self.evaluate_at_with_initial(
                         site,
                         field(&node.fields, name),
@@ -439,7 +466,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             } else if pitch_only_lock {
                 let deg = match self.evaluate_at_with_initial(
                     site,
-                    field(&node.fields, "m_AB37A892"),
+                    field(&node.fields, fields::SHAPE_FIELD_AB37A892),
                     None,
                     Value::Float(0.0),
                 ) {
@@ -482,17 +509,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         if entry.class == RegisteredClass::CinematicAim {
             let site = self.site(key.instance, node);
-            let is_cone_clamp = ["m_C33684DE", "m_8FA7FF85", "m_D6119DFB", "m_83221709"]
-                .iter()
-                .any(|name| {
-                    let cfg = field(&node.fields, name);
-                    !cfg.is_null() && field(cfg, "m_value").as_i64() != Some(0)
-                });
-            let locks_aim = field(&node.fields, "m_93CDFD2F").as_u64() == Some(1);
+            let is_cone_clamp = [
+                fields::SHAPE_FIELD_C33684DE,
+                fields::SHAPE_FIELD_8FA7FF85,
+                fields::SHAPE_FIELD_D6119DFB,
+                fields::SHAPE_FIELD_83221709,
+            ]
+            .iter()
+            .any(|name| {
+                let cfg = field(&node.fields, name);
+                !cfg.is_null() && field(cfg, "m_value").as_i64() != Some(0)
+            });
+            let locks_aim = field(&node.fields, fields::MODIFY_HEALTH_TYPE).as_u64() == Some(1);
             let pitch_only_lock = !locks_aim
                 && !is_cone_clamp
-                && field(&node.fields, "m_A53161C8").is_null()
-                && !field(&node.fields, "m_AB37A892").is_null();
+                && field(&node.fields, fields::SHAPE_FIELD_A53161C8).is_null()
+                && !field(&node.fields, fields::SHAPE_FIELD_AB37A892).is_null();
             if captured_aim_lock_shape(node) {
                 if let Some(__w) = self.world.movement_mut() {
                     if !__w.set_captured_aim_lock(site, None) {
@@ -596,8 +628,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.report_volley(key)?;
         }
         self.exit_subgraph(id, node, "m_subgraphPlug", depth + 1)?;
-        if node.class == "STU_BD02E168" {
-            self.exit_subgraph(id, node, "m_5B10D01F", depth + 1)?;
+        if node.class == classes::OBJECTIVE_OVERLAY_STATE {
+            self.exit_subgraph(id, node, fields::SUBGRAPH_PLUG_WRAPPER, depth + 1)?;
         }
         match kind {
             StateKind::RailDrive => self.publish_rail_speed(key, node, None),
@@ -692,7 +724,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 if let Some(pending) = self.machine.deferred.get_mut(&id) {
                     pending.retain(|(_, raw)| *raw != key.raw);
                 }
-                self.exit_subgraph(id, node, "m_8E484B2E", depth + 1)?;
+                self.exit_subgraph(id, node, fields::VM_FIELD_8E484B2E, depth + 1)?;
             }
             StateKind::MovementMod => {
                 self.machine
@@ -780,9 +812,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.clear_target_aura(self.site(id, node), effect);
             }
             StateKind::WallClimb => {
-                if !(node.class == "STU_798B41F4"
-                    && configured(node, "m_BA4F8248")
-                    && configured(node, "m_24680BA9"))
+                if !(node.class == classes::STATE_CLASS_798B41F4
+                    && configured(node, fields::VM_FIELD_BA4F8248)
+                    && configured(node, fields::VM_FIELD_24680BA9))
                 {
                     self.clear_wall_climb(key, node)?;
                 }
@@ -856,17 +888,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             StateKind::MessageIdle
             | StateKind::PersistentReceive { .. }
             | StateKind::BossPauseReceiver { .. } => {
-                self.exit_subgraph(id, node, "m_33DA5163", depth + 1)?;
-                self.exit_subgraph(id, node, "m_452862E6", depth + 1)?;
+                self.exit_subgraph(id, node, fields::ASSEMBLY_PICKER_OPTION, depth + 1)?;
+                self.exit_subgraph(id, node, fields::PRESENTER_BINDING_OUTPUT, depth + 1)?;
                 self.restore_room_subscription(key)?;
             }
             StateKind::AiCandidate { selected: true } => {
-                self.exit_subgraph(id, node, "m_6F92F4BD", depth + 1)?;
+                self.exit_subgraph(id, node, fields::STATE_FIELD_6F92F4BD, depth + 1)?;
             }
             StateKind::ButtonBlock(Some(_)) => self.release_button_block(key, depth + 1)?,
             StateKind::LogicalButton { .. } => {
-                self.exit_subgraph(id, node, "m_80AF45FB", depth + 1)?;
-                self.exit_subgraph(id, node, "m_1C9EF058", depth + 1)?;
+                self.exit_subgraph(id, node, fields::GRAPH_FIELD_80AF45FB, depth + 1)?;
+                self.exit_subgraph(id, node, fields::GRAPH_FIELD_1C9EF058, depth + 1)?;
             }
             StateKind::Stack { .. } => {
                 self.exit_subgraph(id, node, "m_topSubgraphPlug", depth + 1)?;
@@ -1043,7 +1075,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .graph(instance)
             .state(usize::from(raw))
             .expect("active subscript");
-        if !configured(node, "m_24AB04BB") {
+        if !configured(node, fields::VM_FIELD_24AB04BB) {
             self.post(instance, Event::Finish(raw))?;
         }
         Ok(())

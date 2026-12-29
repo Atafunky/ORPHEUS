@@ -100,10 +100,30 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(key.instance, node);
         // End plugs also run when the query is unavailable. Invalidate the
         // prior attachment before any early Finish, without inventing a point.
-        self.trace_write(key, node, "m_9E1A7C58", Value::Bool(false))?;
-        self.trace_write(key, node, "m_1FFD7AC0", Value::Entity(0))?;
-        self.trace_write(key, node, "m_9169D109", Value::Bool(false))?;
-        self.trace_write(key, node, "m_86CF0002", Value::Asset(0))?;
+        self.trace_write(
+            key,
+            node,
+            crate::schema::fields::VM_FIELD_9E1A7C58,
+            Value::Bool(false),
+        )?;
+        self.trace_write(
+            key,
+            node,
+            crate::schema::fields::VM_FIELD_1FFD7AC0,
+            Value::Entity(0),
+        )?;
+        self.trace_write(
+            key,
+            node,
+            crate::schema::fields::VM_FIELD_9169D109,
+            Value::Bool(false),
+        )?;
+        self.trace_write(
+            key,
+            node,
+            crate::schema::fields::VM_FIELD_86CF0002,
+            Value::Asset(0),
+        )?;
         let Some(aim) = self
             .world
             .movement()
@@ -116,7 +136,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return self.post(key.instance, Event::Finish(key.raw));
         }
         let direction = aim.map(|axis| axis / magnitude);
-        let attachment = field(&node.fields, "m_F745334E");
+        let attachment = field(&node.fields, crate::schema::fields::VM_FIELD_F745334E);
         let origin = if attachment.is_null() {
             self.world
                 .spatial()
@@ -146,7 +166,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .evaluate(
                 key.instance,
                 node,
-                field(&node.fields, "m_2AFC083F"),
+                field(&node.fields, crate::schema::fields::VIEW_TARGET_RADIUS),
                 Some(key),
             )
             .map(|value| script_expr::to_float(&value))
@@ -172,7 +192,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         // ledge-assist cone (`m_3D5CAF44`, e.g. Widowmaker `0x005A:1` uses
         // `10 * sensitivity`, whereas Wrecking Ball `0x14E4:1` sets literal `0`)
         // can promote a wall hit to a standable roof lip.
-        let assist_field = field(&node.fields, "m_3D5CAF44");
+        let assist_field = field(&node.fields, crate::schema::fields::VM_FIELD_3D5CAF44);
         let assist_enabled = if assist_field.is_null() {
             true
         } else if script_expr::native_shape(assist_field, "STUConfigVarInt", Some("m_value"))
@@ -203,10 +223,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
         };
         let geometry = (assist_enabled
-            && lvalue(field(&node.fields, "m_58B4C4D7"))
-                .ok()
-                .flatten()
-                .is_some())
+            && lvalue(field(
+                &node.fields,
+                crate::schema::fields::VM_FIELD_58B4C4D7,
+            ))
+            .ok()
+            .flatten()
+            .is_some())
         .then(|| {
             self.world
                 .movement()
@@ -269,9 +292,24 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         // cable that starts while this still holds the launch point measures a
         // zero-length rope and snaps its owner to the minimum length.
         let destination = feet.or(anchor).unwrap_or(origin);
-        self.trace_write(key, node, "m_5ED803CF", Value::Vector(destination))?;
-        self.trace_write(key, node, "m_F2F8606D", Value::Vector(origin))?;
-        self.trace_write(key, node, "m_64801077", Value::Vector(direction))?;
+        self.trace_write(
+            key,
+            node,
+            crate::schema::fields::GRAPH_FIELD_5ED803CF,
+            Value::Vector(destination),
+        )?;
+        self.trace_write(
+            key,
+            node,
+            crate::schema::fields::EFFECT_FIELD_F2F8606D,
+            Value::Vector(origin),
+        )?;
+        self.trace_write(
+            key,
+            node,
+            crate::schema::fields::VM_FIELD_64801077,
+            Value::Vector(direction),
+        )?;
         self.register_tick(key, self.machine.now_ms);
         self.post_after(key.instance, duration as u64, Event::Timer(key.raw, 1))
     }
@@ -322,7 +360,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 _ => std::array::from_fn(|i| origin[i] + direction[i] * travel.min(distance)),
             };
-            self.trace_write(key, node, "m_F2F8606D", Value::Vector(endpoint))?;
+            self.trace_write(
+                key,
+                node,
+                crate::schema::fields::EFFECT_FIELD_F2F8606D,
+                Value::Vector(endpoint),
+            )?;
             // The subscription from begin drives one publish per pose of the
             // flight (grapple.py driver `tick`); the posted Timer event also
             // routes here on the authored arrival instant.
@@ -337,12 +380,42 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             // the last flight endpoint it reached.
             match (anchor, face, promoted, standing) {
                 (Some(anchor), Some(face), true, Some(feet)) => {
-                    self.trace_write(key, node, "m_5ED803CF", Value::Vector(feet))?;
-                    self.trace_write(key, node, "m_F2F8606D", Value::Vector(anchor))?;
-                    self.trace_write(key, node, "m_58B4C4D7", Value::Vector(anchor))?;
-                    self.trace_write(key, node, "m_D7A2A03B", Value::Vector(face))?;
-                    self.trace_write(key, node, "m_13BE2D3D", Value::Vector(face))?;
-                    self.trace_write(key, node, "m_9E1A7C58", Value::Bool(true))?;
+                    self.trace_write(
+                        key,
+                        node,
+                        crate::schema::fields::GRAPH_FIELD_5ED803CF,
+                        Value::Vector(feet),
+                    )?;
+                    self.trace_write(
+                        key,
+                        node,
+                        crate::schema::fields::EFFECT_FIELD_F2F8606D,
+                        Value::Vector(anchor),
+                    )?;
+                    self.trace_write(
+                        key,
+                        node,
+                        crate::schema::fields::VM_FIELD_58B4C4D7,
+                        Value::Vector(anchor),
+                    )?;
+                    self.trace_write(
+                        key,
+                        node,
+                        crate::schema::fields::VM_FIELD_D7A2A03B,
+                        Value::Vector(face),
+                    )?;
+                    self.trace_write(
+                        key,
+                        node,
+                        crate::schema::fields::VM_FIELD_13BE2D3D,
+                        Value::Vector(face),
+                    )?;
+                    self.trace_write(
+                        key,
+                        node,
+                        crate::schema::fields::VM_FIELD_9E1A7C58,
+                        Value::Bool(true),
+                    )?;
                 }
                 (Some(_), Some(_), false, _) => {
                     if let Some(hit) = self
@@ -359,19 +432,54 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         })
                         .flatten()
                     {
-                        self.trace_write(key, node, "m_5ED803CF", Value::Vector(hit.point))?;
-                        self.trace_write(key, node, "m_F2F8606D", Value::Vector(hit.point))?;
-                        self.trace_write(key, node, "m_58B4C4D7", Value::Vector(hit.point))?;
-                        self.trace_write(key, node, "m_D7A2A03B", Value::Vector(hit.normal))?;
-                        self.trace_write(key, node, "m_13BE2D3D", Value::Vector(hit.normal))?;
-                        self.trace_write(key, node, "m_9E1A7C58", Value::Bool(true))?;
+                        self.trace_write(
+                            key,
+                            node,
+                            crate::schema::fields::GRAPH_FIELD_5ED803CF,
+                            Value::Vector(hit.point),
+                        )?;
+                        self.trace_write(
+                            key,
+                            node,
+                            crate::schema::fields::EFFECT_FIELD_F2F8606D,
+                            Value::Vector(hit.point),
+                        )?;
+                        self.trace_write(
+                            key,
+                            node,
+                            crate::schema::fields::VM_FIELD_58B4C4D7,
+                            Value::Vector(hit.point),
+                        )?;
+                        self.trace_write(
+                            key,
+                            node,
+                            crate::schema::fields::VM_FIELD_D7A2A03B,
+                            Value::Vector(hit.normal),
+                        )?;
+                        self.trace_write(
+                            key,
+                            node,
+                            crate::schema::fields::VM_FIELD_13BE2D3D,
+                            Value::Vector(hit.normal),
+                        )?;
+                        self.trace_write(
+                            key,
+                            node,
+                            crate::schema::fields::VM_FIELD_9E1A7C58,
+                            Value::Bool(true),
+                        )?;
                     }
                 }
                 _ => {
                     let travel = elapsed as f64 * 0.001 * speed;
                     let endpoint =
                         std::array::from_fn(|i| origin[i] + direction[i] * travel.min(distance));
-                    self.trace_write(key, node, "m_F2F8606D", Value::Vector(endpoint))?;
+                    self.trace_write(
+                        key,
+                        node,
+                        crate::schema::fields::EFFECT_FIELD_F2F8606D,
+                        Value::Vector(endpoint),
+                    )?;
                 }
             }
         }

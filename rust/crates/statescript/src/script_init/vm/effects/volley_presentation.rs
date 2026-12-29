@@ -79,7 +79,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 push(variable);
             }
         }
-        for name in ["m_24E351A4", "m_17770E7E", "m_3FFC9EB9"] {
+        for name in [
+            crate::schema::fields::EFFECT_FIELD_24E351A4,
+            crate::schema::fields::EFFECT_FIELD_17770E7E,
+            crate::schema::fields::EFFECT_FIELD_3FFC9EB9,
+        ] {
             if let Ok(Some(variable)) = script_expr::lvalue(field(&volley_node.fields, name)) {
                 push(variable);
             }

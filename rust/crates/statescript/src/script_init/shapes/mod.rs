@@ -25,23 +25,38 @@ pub(super) fn equipped_voice_pulse_slot<'a>(graph: &'a Graph, pulse: &Node) -> O
         let target = graph.node(position?)?;
         (links.next().is_none() && target.client_only).then_some(target)
     };
-    let filter = single_link(pulse, "m_B6A27F9A")?;
+    let filter = single_link(pulse, crate::schema::fields::SHAPE_FIELD_B6A27F9A)?;
     let condition = filter.field("m_condition")?;
-    if filter.class != "STU_3387AB5D"
-        || !script_expr::native_shape(condition, "STU_7F6B4BDE", Some("m_entity"))
-        || !script_expr::native_shape(field(condition, "m_entity"), "STU_B5A0CAF0", None)
+    if filter.class != crate::schema::classes::CONDITION_PREDICATE_WRAPPER
+        || !script_expr::native_shape(
+            condition,
+            crate::schema::classes::SHAPE_CLASS_7F6B4BDE,
+            Some("m_entity"),
+        )
+        || !script_expr::native_shape(
+            field(condition, "m_entity"),
+            crate::schema::classes::TARGET_ARRAY_FILTER,
+            None,
+        )
     {
         return None;
     }
     let assignment = single_link(filter, "m_falsePlug")?;
     let effect = assignment.field("m_value")?;
     let own_controller = |target| {
-        script_expr::native_shape(target, "STU_F7262B36", Some("m_801B298F"))
-            && script_expr::native_shape(field(target, "m_801B298F"), "STU_B5A0CAF0", None)
+        script_expr::native_shape(
+            target,
+            crate::schema::classes::EXPR_CLASS_F7262B36,
+            Some(crate::schema::fields::EXPR_FIELD_801B298F),
+        ) && script_expr::native_shape(
+            field(target, crate::schema::fields::EXPR_FIELD_801B298F),
+            crate::schema::classes::TARGET_ARRAY_FILTER,
+            None,
+        )
     };
     if assignment.class != "STUStatescriptActionSetVar"
         || !script_expr::native_fields(effect, &["m_hero", "m_target", "m_slot", "m_resourceKey"])
-        || field(effect, "$").as_str() != Some("STU_2977339D")
+        || field(effect, "$").as_str() != Some(crate::schema::classes::SHAPE_CLASS_2977339D)
         || !field(effect, "m_resourceKey").is_null()
         || !own_controller(field(effect, "m_target"))
     {
@@ -49,7 +64,7 @@ pub(super) fn equipped_voice_pulse_slot<'a>(graph: &'a Graph, pulse: &Node) -> O
     }
     let hero = field(effect, "m_hero");
     if !script_expr::native_fields(hero, &["m_entity", "m_resourceKey"])
-        || field(hero, "$").as_str() != Some("STU_93DCDDFD")
+        || field(hero, "$").as_str() != Some(crate::schema::classes::EXPR_CLASS_93DCDDFD)
         || !field(hero, "m_resourceKey").is_null()
         || !own_controller(field(hero, "m_entity"))
     {
@@ -61,14 +76,23 @@ pub(super) fn equipped_voice_pulse_slot<'a>(graph: &'a Graph, pulse: &Node) -> O
 pub(super) fn participant_filter(node: &Node) -> Option<&Json> {
     let filter = field(&node.fields, "m_filter");
     (filter.get("$").and_then(Json::as_str) == Some("STUConfigVarFilter")
-        && ["m_9C7BD8B8", "m_B486603E", "m_8B2A4DF3"]
-            .iter()
-            .all(|name| field(&node.fields, name).is_null()))
+        && [
+            crate::schema::fields::ENTITY_FILTER_OWNER_MODE,
+            crate::schema::fields::ENTITY_FILTER_SORT,
+            crate::schema::fields::ENTITY_FILTER_MAX_RANGE,
+        ]
+        .iter()
+        .all(|name| field(&node.fields, name).is_null()))
     .then_some(filter)
 }
 
 pub(super) fn placement_collection_tag(node: &Node) -> Option<u64> {
-    if !field(&node.fields, "m_9C7BD8B8").is_null() {
+    if !field(
+        &node.fields,
+        crate::schema::fields::ENTITY_FILTER_OWNER_MODE,
+    )
+    .is_null()
+    {
         return None;
     }
     script_expr::target_tag_config(static_target_operand(node)?).filter(|&tag| tag != 0)
@@ -76,47 +100,60 @@ pub(super) fn placement_collection_tag(node: &Node) -> Option<u64> {
 
 pub(super) fn dynamic_placement_collection(node: &Node) -> Option<&Json> {
     let operand = static_target_operand(node)?;
-    (field(&node.fields, "m_B486603E").is_null()
-        && field(operand, "$").as_str() == Some("STU_919FD47C"))
+    (field(&node.fields, crate::schema::fields::ENTITY_FILTER_SORT).is_null()
+        && field(operand, "$").as_str() == Some(crate::schema::classes::DEPLOYABLE_HEALTH_DESC))
     .then_some(operand)
 }
 
 pub(super) fn scene_placement_collection(node: &Node) -> Option<&Json> {
     let operand = static_target_operand(node)?;
-    (field(&node.fields, "m_B486603E").is_null()
+    (field(&node.fields, crate::schema::fields::ENTITY_FILTER_SORT).is_null()
         && (script_expr::dynamic(operand).is_ok_and(|variable| variable.is_some())
             || script_expr::target_tag_config(operand).is_some_and(|tag| tag != 0)))
     .then_some(operand)
 }
 
 pub(super) fn excluded_target_tags(node: &Node) -> Option<(u64, u64)> {
-    if !field(&node.fields, "m_filter").is_null() || !field(&node.fields, "m_B486603E").is_null() {
+    if !field(&node.fields, "m_filter").is_null()
+        || !field(&node.fields, crate::schema::fields::ENTITY_FILTER_SORT).is_null()
+    {
         return None;
     }
-    let tag = script_expr::target_tag_config(field(&node.fields, "m_9C7BD8B8"))
-        .filter(|&tag| tag != 0)?;
-    let excluded = script_expr::target_tag_config(field(&node.fields, "m_8B2A4DF3"))
-        .filter(|&tag| tag != 0)?;
+    let tag = script_expr::target_tag_config(field(
+        &node.fields,
+        crate::schema::fields::ENTITY_FILTER_OWNER_MODE,
+    ))
+    .filter(|&tag| tag != 0)?;
+    let excluded = script_expr::target_tag_config(field(
+        &node.fields,
+        crate::schema::fields::ENTITY_FILTER_MAX_RANGE,
+    ))
+    .filter(|&tag| tag != 0)?;
     Some((tag, excluded))
 }
 
 pub(super) fn required_target_operands(node: &Node) -> Option<(&Json, &Json)> {
     let fields = &node.fields;
-    let primary = field(fields, "m_9C7BD8B8");
-    let required = field(fields, "m_B486603E");
+    let primary = field(fields, crate::schema::fields::ENTITY_FILTER_OWNER_MODE);
+    let required = field(fields, crate::schema::fields::ENTITY_FILTER_SORT);
     (!primary.is_null()
         && !required.is_null()
         && field(fields, "m_filter").is_null()
-        && field(fields, "m_8B2A4DF3").is_null())
+        && field(fields, crate::schema::fields::ENTITY_FILTER_MAX_RANGE).is_null())
     .then_some((primary, required))
 }
 
 pub(super) fn static_target_operand(node: &Node) -> Option<&Json> {
-    if !field(&node.fields, "m_filter").is_null() || !field(&node.fields, "m_8B2A4DF3").is_null() {
+    if !field(&node.fields, "m_filter").is_null()
+        || !field(&node.fields, crate::schema::fields::ENTITY_FILTER_MAX_RANGE).is_null()
+    {
         return None;
     }
-    let primary = field(&node.fields, "m_9C7BD8B8");
-    let required = field(&node.fields, "m_B486603E");
+    let primary = field(
+        &node.fields,
+        crate::schema::fields::ENTITY_FILTER_OWNER_MODE,
+    );
+    let required = field(&node.fields, crate::schema::fields::ENTITY_FILTER_SORT);
     match (primary.is_null(), required.is_null()) {
         (false, true) => Some(primary),
         (true, false) => Some(required),
@@ -125,7 +162,10 @@ pub(super) fn static_target_operand(node: &Node) -> Option<&Json> {
 }
 
 pub(super) fn is_entry(node: &Node) -> bool {
-    matches!(node.class.as_str(), "STUStatescriptEntry" | "STU_571CC72E")
+    matches!(
+        node.class.as_str(),
+        "STUStatescriptEntry" | crate::schema::classes::SHAPE_CLASS_571CC72E
+    )
 }
 
 pub(super) fn registered_state(graph: &Graph, node: &Node) -> Option<RegisteredState> {
@@ -137,7 +177,7 @@ pub(super) fn registered_state_for_subject(
     node: &Node,
     rigid: bool,
 ) -> Option<RegisteredState> {
-    let linked_state = node.class == "STU_9028E035";
+    let linked_state = node.class == crate::schema::classes::PVE_WAVE_TRIGGER;
     if !node.runs_on_server() || (!node.is_networked() && !linked_state) {
         return None;
     }
@@ -167,13 +207,14 @@ pub(super) fn registered_state_for_subject(
     // The static form has only the protected-entity rule. The phase-ability form
     // (`m_7E42F868=1, m_D82DB14B=1, m_DFD8E2EA=1`, e.g. Moira Fade) also suppresses
     // the actor model while active so it cannot be targeted or damaged.
-    let suppresses_model = node.class == "STU_33A46033"
+    let suppresses_model = node.class == crate::schema::classes::PRESENTER_MODEL_ATTACHMENT
         && has_remote_state_slot()
-        && flag("m_7E42F868", true)
-        && (registered_state_fields(node, "m_7E42F868")
-            || (flag("m_D82DB14B", true) && flag("m_DFD8E2EA", true)));
+        && flag(crate::schema::fields::PET_ATTACH_PARAM_C, true)
+        && (registered_state_fields(node, crate::schema::fields::PET_ATTACH_PARAM_C)
+            || (flag(crate::schema::fields::PLAYER_ABILITY_SCALAR_B, true)
+                && flag(crate::schema::fields::SHAPE_FIELD_DFD8E2EA, true)));
     let class = match node.class.as_str() {
-        "STU_9935FBC8"
+        crate::schema::classes::SHAPE_CLASS_9935FBC8
             if has_remote_state_slot()
                 && (captured_aim_lock_shape(node) || cinematic_aim_lock_shape(node)) =>
         {
@@ -181,7 +222,7 @@ pub(super) fn registered_state_for_subject(
         }
         // The native begin/end pair maintains one ordered list per class.
         // Both authored type values use the same registration and link codec.
-        "STU_9028E035"
+        crate::schema::classes::PVE_WAVE_TRIGGER
             if has_local_state_slot()
                 && matches!(field(&node.fields, "m_type").as_u64(), Some(0 | 1)) =>
         {
@@ -189,38 +230,48 @@ pub(super) fn registered_state_for_subject(
         }
         // CBAD60/CBADC0 use the shared linked-state registry. The client
         // resolves its authored blend tree and level from the active chain.
-        "STU_A875CA49" if has_remote_state_slot() => RegisteredClass::AnimationBlendTree,
-        "STU_43994F1B" | "STU_93B8758C" if has_local_state_slot() => {
+        crate::schema::classes::SHAPE_CLASS_A875CA49 if has_remote_state_slot() => {
+            RegisteredClass::AnimationBlendTree
+        }
+        crate::schema::classes::SHAPE_CLASS_43994F1B
+        | crate::schema::classes::SHAPE_CLASS_93B8758C
+            if has_local_state_slot() =>
+        {
             resource_free_linked_class(node)?
         }
-        "STU_33A46033" if suppresses_model => RegisteredClass::EntityControl,
-        "STU_33A46033" if has_remote_state_slot() && is_projected_model_control(node) => {
+        crate::schema::classes::PRESENTER_MODEL_ATTACHMENT if suppresses_model => {
             RegisteredClass::EntityControl
         }
-        "STU_33A46033"
+        crate::schema::classes::PRESENTER_MODEL_ATTACHMENT
+            if has_remote_state_slot() && is_projected_model_control(node) =>
+        {
+            RegisteredClass::EntityControl
+        }
+        crate::schema::classes::PRESENTER_MODEL_ATTACHMENT
             if !node.server_only
                 && has_remote_state_slot()
-                && (flag("m_381879C1", true) || flag("m_381879C1", false))
-                && flag("m_7E42F868", true)
-                && (field(fields, "m_069FD7A5").is_null()
+                && (flag(crate::schema::fields::SHAPE_FIELD_381879C1, true)
+                    || flag(crate::schema::fields::SHAPE_FIELD_381879C1, false))
+                && flag(crate::schema::fields::PET_ATTACH_PARAM_C, true)
+                && (field(fields, crate::schema::fields::SHAPE_FIELD_069FD7A5).is_null()
                     || script_expr::native_shape(
-                        field(fields, "m_069FD7A5"),
+                        field(fields, crate::schema::fields::SHAPE_FIELD_069FD7A5),
                         "STUConfigVarFloat",
                         Some("m_value"),
                     ))
                 && registered_state_fields_with(
                     node,
                     &[
-                        "m_069FD7A5",
-                        "m_381879C1",
-                        "m_3C443404",
-                        "m_72FD7742",
-                        "m_7E42F868",
-                        "m_8BF03679",
-                        "m_BF5B22B7",
-                        "m_C3E68133",
-                        "m_D82DB14B",
-                        "m_DFD8E2EA",
+                        crate::schema::fields::SHAPE_FIELD_069FD7A5,
+                        crate::schema::fields::SHAPE_FIELD_381879C1,
+                        crate::schema::fields::SHAPE_FIELD_3C443404,
+                        crate::schema::fields::SHAPE_FIELD_72FD7742,
+                        crate::schema::fields::PET_ATTACH_PARAM_C,
+                        crate::schema::fields::PRESENTER_BINDING_VAR,
+                        crate::schema::fields::ENCOUNTER_BINDING_FALLBACK,
+                        crate::schema::fields::SHAPE_FIELD_C3E68133,
+                        crate::schema::fields::PLAYER_ABILITY_SCALAR_B,
+                        crate::schema::fields::SHAPE_FIELD_DFD8E2EA,
                     ],
                 ) =>
         {
@@ -228,32 +279,37 @@ pub(super) fn registered_state_for_subject(
         }
         // The rigid variant registers a replicated control state. Its begin
         // plug supplies the motion action. It has no encounter-model claim.
-        "STU_33A46033"
+        crate::schema::classes::PRESENTER_MODEL_ATTACHMENT
             if rigid
                 && !node.server_only
                 && has_remote_state_slot()
-                && flag("m_381879C1", true)
-                && flag("m_7E42F868", true)
-                && flag("m_DFD8E2EA", false)
-                && flag("m_6771D268", true)
+                && flag(crate::schema::fields::SHAPE_FIELD_381879C1, true)
+                && flag(crate::schema::fields::PET_ATTACH_PARAM_C, true)
+                && flag(crate::schema::fields::SHAPE_FIELD_DFD8E2EA, false)
+                && flag(crate::schema::fields::SHAPE_FIELD_6771D268, true)
                 && registered_state_fields_with(
                     node,
-                    &["m_381879C1", "m_7E42F868", "m_DFD8E2EA", "m_6771D268"],
+                    &[
+                        crate::schema::fields::SHAPE_FIELD_381879C1,
+                        crate::schema::fields::PET_ATTACH_PARAM_C,
+                        crate::schema::fields::SHAPE_FIELD_DFD8E2EA,
+                        crate::schema::fields::SHAPE_FIELD_6771D268,
+                    ],
                 ) =>
         {
             RegisteredClass::EntityControl
         }
-        "STU_33A46033" if has_remote_state_slot() => {
-            if !flag("m_7E42F868", false)
-                || !flag("m_D82DB14B", false)
+        crate::schema::classes::PRESENTER_MODEL_ATTACHMENT if has_remote_state_slot() => {
+            if !flag(crate::schema::fields::PET_ATTACH_PARAM_C, false)
+                || !flag(crate::schema::fields::PLAYER_ABILITY_SCALAR_B, false)
                 || [
-                    "m_069FD7A5",
-                    "m_72FD7742",
-                    "m_381879C1",
-                    "m_C3E68133",
-                    "m_3C443404",
-                    "m_DFD8E2EA",
-                    "m_6771D268",
+                    crate::schema::fields::SHAPE_FIELD_069FD7A5,
+                    crate::schema::fields::SHAPE_FIELD_72FD7742,
+                    crate::schema::fields::SHAPE_FIELD_381879C1,
+                    crate::schema::fields::SHAPE_FIELD_C3E68133,
+                    crate::schema::fields::SHAPE_FIELD_3C443404,
+                    crate::schema::fields::SHAPE_FIELD_DFD8E2EA,
+                    crate::schema::fields::SHAPE_FIELD_6771D268,
                 ]
                 .iter()
                 .any(|name| !field(fields, name).is_null())
@@ -273,15 +329,20 @@ pub(super) fn registered_state_for_subject(
 
 fn resource_free_linked_class(node: &Node) -> Option<RegisteredClass> {
     let (resource, class) = match node.class.as_str() {
-        "STU_43994F1B" => ("m_contactSet", RegisteredClass::State43994F1B),
-        "STU_93B8758C" => ("m_A5B7A147", RegisteredClass::State93B8758C),
+        crate::schema::classes::SHAPE_CLASS_43994F1B => {
+            ("m_contactSet", RegisteredClass::State43994F1B)
+        }
+        crate::schema::classes::SHAPE_CLASS_93B8758C => (
+            crate::schema::fields::SHAPE_FIELD_A5B7A147,
+            RegisteredClass::State93B8758C,
+        ),
         _ => return None,
     };
     // Native records 1122/1121 share the registered-state lifecycle.
     // A configured contact or material resource requires a separate host effect.
-    (is_self_target(node, "m_4A5CA514")
+    (is_self_target(node, crate::schema::fields::SHAPE_FIELD_4A5CA514)
         && field(&node.fields, resource).is_null()
-        && registered_state_fields(node, "m_4A5CA514"))
+        && registered_state_fields(node, crate::schema::fields::SHAPE_FIELD_4A5CA514))
     .then_some(class)
 }
 
@@ -295,12 +356,20 @@ fn registered_state_fields_with(node: &Node, operands: &[&str]) -> bool {
             value.is_null()
                 || operands.contains(&name.as_str())
                 || match name.as_str() {
-                    "m_0B1AA8CA" | "m_beginPlug" | "m_F198FD3A" | "m_onBeginPlug"
-                    | "m_onEndPlug" | "m_subgraphPlug" => true,
-                    "m_A2287776" | "m_AED90719" | "m_ADEB6E05" => {
+                    crate::schema::fields::GRAPH_FIELD_0B1AA8CA
+                    | "m_beginPlug"
+                    | crate::schema::fields::PROJECTILE_CONTROLLER_LINK
+                    | "m_onBeginPlug"
+                    | "m_onEndPlug"
+                    | "m_subgraphPlug" => true,
+                    crate::schema::fields::GRAPH_FIELD_A2287776
+                    | crate::schema::fields::GRAPH_FIELD_AED90719
+                    | crate::schema::fields::MINE_END_STATE_FIELD => {
                         value.as_bool() == Some(false) || value.as_u64() == Some(0)
                     }
-                    "m_2BBEEAB8" => value.as_bool() == Some(true) || value.as_u64() == Some(1),
+                    crate::schema::fields::OWNER_WIRE_PARAM_B => {
+                        value.as_bool() == Some(true) || value.as_u64() == Some(1)
+                    }
                     _ => false,
                 }
         })
@@ -309,8 +378,8 @@ fn registered_state_fields_with(node: &Node, operands: &[&str]) -> bool {
 
 fn is_projected_model_control(node: &Node) -> bool {
     let fields = &node.fields;
-    let first = field(fields, "m_381879C1");
-    let second = field(fields, "m_7E42F868");
+    let first = field(fields, crate::schema::fields::SHAPE_FIELD_381879C1);
+    let second = field(fields, crate::schema::fields::PET_ATTACH_PARAM_C);
     let literal = |name, value| {
         let config = field(fields, name);
         script_expr::native_shape(config, "STUConfigVarBool", Some("m_value"))
@@ -321,47 +390,72 @@ fn is_projected_model_control(node: &Node) -> bool {
     }
     // The synchronized scene-model states carry their viewer condition in the
     // client graph and declare the instance variables needed to evaluate it.
-    (literal("m_381879C1", 1)
-        && literal("m_D82DB14B", 1)
-        && literal("m_DFD8E2EA", 0)
+    (literal(crate::schema::fields::SHAPE_FIELD_381879C1, 1)
+        && literal(crate::schema::fields::PLAYER_ABILITY_SCALAR_B, 1)
+        && literal(crate::schema::fields::SHAPE_FIELD_DFD8E2EA, 0)
         && registered_state_fields_with(
             node,
-            &["m_381879C1", "m_7E42F868", "m_D82DB14B", "m_DFD8E2EA"],
+            &[
+                crate::schema::fields::SHAPE_FIELD_381879C1,
+                crate::schema::fields::PET_ATTACH_PARAM_C,
+                crate::schema::fields::PLAYER_ABILITY_SCALAR_B,
+                crate::schema::fields::SHAPE_FIELD_DFD8E2EA,
+            ],
         ))
-        || (field(first, "$").as_str() == Some("STU_919FD47C")
+        || (field(first, "$").as_str() == Some(crate::schema::classes::DEPLOYABLE_HEALTH_DESC)
             && first
                 .get("m_configVars")
                 .and_then(serde_json::Value::as_array)
                 .is_some_and(|configs| {
-                    configs
-                        .iter()
-                        .any(|config| script_expr::native_shape(config, "STU_4E59CD2E", None))
+                    configs.iter().any(|config| {
+                        script_expr::native_shape(
+                            config,
+                            crate::schema::classes::SHAPE_CLASS_4E59CD2E,
+                            None,
+                        )
+                    })
                 })
-            && field(fields, "m_BF5B22B7")
+            && field(fields, crate::schema::fields::ENCOUNTER_BINDING_FALLBACK)
                 .as_array()
                 .is_some_and(|vars| !vars.is_empty())
-            && field(fields, "m_8BF03679") == field(fields, "m_BF5B22B7")
+            && field(fields, crate::schema::fields::PRESENTER_BINDING_VAR)
+                == field(fields, crate::schema::fields::ENCOUNTER_BINDING_FALLBACK)
             && registered_state_fields_with(
                 node,
-                &["m_381879C1", "m_7E42F868", "m_BF5B22B7", "m_8BF03679"],
+                &[
+                    crate::schema::fields::SHAPE_FIELD_381879C1,
+                    crate::schema::fields::PET_ATTACH_PARAM_C,
+                    crate::schema::fields::ENCOUNTER_BINDING_FALLBACK,
+                    crate::schema::fields::PRESENTER_BINDING_VAR,
+                ],
             ))
 }
 
 pub(super) fn captured_aim_lock_shape(node: &Node) -> bool {
     let fields = &node.fields;
-    field(fields, "m_93CDFD2F").as_u64() == Some(1)
-        && field(fields, "m_4BE66EFF").is_null()
-        && ["m_A53161C8", "m_AB37A892"].iter().all(|name| {
+    field(fields, crate::schema::fields::MODIFY_HEALTH_TYPE).as_u64() == Some(1)
+        && field(fields, crate::schema::fields::SHAPE_FIELD_4BE66EFF).is_null()
+        && [
+            crate::schema::fields::SHAPE_FIELD_A53161C8,
+            crate::schema::fields::SHAPE_FIELD_AB37A892,
+        ]
+        .iter()
+        .all(|name| {
             matches!(script_expr::dynamic(field(fields,name)), Ok(Some(variable))
                 if variable.scope == Scope::Instance)
         })
-        && ["m_C33684DE", "m_8FA7FF85", "m_D6119DFB", "m_83221709"]
-            .iter()
-            .all(|name| {
-                let config = field(fields, name);
-                script_expr::native_shape(config, "STUConfigVarInt", Some("m_value"))
-                    && field(config, "m_value").as_i64() == Some(0)
-            })
+        && [
+            crate::schema::fields::SHAPE_FIELD_C33684DE,
+            crate::schema::fields::SHAPE_FIELD_8FA7FF85,
+            crate::schema::fields::SHAPE_FIELD_D6119DFB,
+            crate::schema::fields::SHAPE_FIELD_83221709,
+        ]
+        .iter()
+        .all(|name| {
+            let config = field(fields, name);
+            script_expr::native_shape(config, "STUConfigVarInt", Some("m_value"))
+                && field(config, "m_value").as_i64() == Some(0)
+        })
 }
 
 pub(super) fn cinematic_aim_lock_shape(node: &Node) -> bool {
@@ -369,23 +463,42 @@ pub(super) fn cinematic_aim_lock_shape(node: &Node) -> bool {
     let self_angle = |name, class| {
         let config = field(fields, name);
         script_expr::native_shape(config, class, Some("m_entity"))
-            && script_expr::native_shape(field(config, "m_entity"), "STU_B5A0CAF0", None)
+            && script_expr::native_shape(
+                field(config, "m_entity"),
+                crate::schema::classes::TARGET_ARRAY_FILTER,
+                None,
+            )
     };
-    field(fields, "m_93CDFD2F").as_u64() == Some(1)
-        && field(fields, "m_4BE66EFF").is_null()
-        && self_angle("m_A53161C8", "STU_CC53F52B")
-        && self_angle("m_AB37A892", "STU_7BE6D76D")
-        && ["m_C33684DE", "m_8FA7FF85", "m_D6119DFB", "m_83221709"]
-            .iter()
-            .all(|name| {
-                let config = field(fields, name);
-                script_expr::native_shape(config, "STUConfigVarInt", Some("m_value"))
-                    && field(config, "m_value").as_i64() == Some(0)
-            })
+    field(fields, crate::schema::fields::MODIFY_HEALTH_TYPE).as_u64() == Some(1)
+        && field(fields, crate::schema::fields::SHAPE_FIELD_4BE66EFF).is_null()
+        && self_angle(
+            crate::schema::fields::SHAPE_FIELD_A53161C8,
+            crate::schema::classes::EXPR_CLASS_CC53F52B,
+        )
+        && self_angle(
+            crate::schema::fields::SHAPE_FIELD_AB37A892,
+            crate::schema::classes::EXPR_CLASS_7BE6D76D,
+        )
+        && [
+            crate::schema::fields::SHAPE_FIELD_C33684DE,
+            crate::schema::fields::SHAPE_FIELD_8FA7FF85,
+            crate::schema::fields::SHAPE_FIELD_D6119DFB,
+            crate::schema::fields::SHAPE_FIELD_83221709,
+        ]
+        .iter()
+        .all(|name| {
+            let config = field(fields, name);
+            script_expr::native_shape(config, "STUConfigVarInt", Some("m_value"))
+                && field(config, "m_value").as_i64() == Some(0)
+        })
 }
 
 pub(super) fn is_self_target(node: &Node, name: &str) -> bool {
-    script_expr::native_shape(field(&node.fields, name), "STU_B5A0CAF0", None)
+    script_expr::native_shape(
+        field(&node.fields, name),
+        crate::schema::classes::TARGET_ARRAY_FILTER,
+        None,
+    )
 }
 
 pub(super) struct ImmediateSelfDamage {
@@ -397,19 +510,19 @@ pub(super) fn immediate_self_damage(node: &Node, state: u16) -> Option<Immediate
     let fields = &node.fields;
     let effect = field(fields, "m_modifyHealth");
     let amount = field(effect, "m_amount");
-    let source = field(effect, "m_724CBA57");
+    let source = field(effect, crate::schema::fields::SHAPE_FIELD_724CBA57);
     if !node.is_networked()
         || node.state != Some(state)
         || node.remote != -1
         || !node.is_state()
         || node.is_action()
-        || field(fields, "m_DD792FF0").as_u64() != Some(3)
-        || field(fields, "m_7B2B3F5C").as_u64() != Some(0)
-        || field(fields, "m_8B707686").as_u64() != Some(1)
-        || !is_self_target(node, "m_FA3ECC43")
+        || field(fields, crate::schema::fields::GRAPH_FIELD_DD792FF0).as_u64() != Some(3)
+        || field(fields, crate::schema::fields::CART_TRACKING_PARAM_A).as_u64() != Some(0)
+        || field(fields, crate::schema::fields::SPATIAL_QUERY_RADIUS).as_u64() != Some(1)
+        || !is_self_target(node, crate::schema::fields::PROXIMITY_PARAM_C)
         || field(effect, "$").as_str() != Some("STUStatescriptModifyHealth")
-        || field(effect, "m_93CDFD2F").as_u64() != Some(1)
-        || !script_expr::native_shape(source, "STU_B5A0CAF0", None)
+        || field(effect, crate::schema::fields::MODIFY_HEALTH_TYPE).as_u64() != Some(1)
+        || !script_expr::native_shape(source, crate::schema::classes::TARGET_ARRAY_FILTER, None)
         || !script_expr::native_shape(amount, "STUConfigVarInt", Some("m_value"))
     {
         return None;
@@ -423,42 +536,70 @@ pub(super) fn immediate_self_damage(node: &Node, state: u16) -> Option<Immediate
     let skip_dead_owner = instigator.is_null();
     // The reference only handles the no-instigator cleanup at this amount.
     if (skip_dead_owner && amount != 10_000)
-        || (!skip_dead_owner && !script_expr::native_shape(instigator, "STU_B5A0CAF0", None))
+        || (!skip_dead_owner
+            && !script_expr::native_shape(
+                instigator,
+                crate::schema::classes::TARGET_ARRAY_FILTER,
+                None,
+            ))
         || !effect.as_object()?.iter().all(|(name, value)| {
             value.is_null()
                 || match name.as_str() {
-                    "$" | "m_93CDFD2F" | "m_amount" | "m_724CBA57" | "m_instigator" => true,
-                    "m_EE729DCB" | "m_430E83BE" => value.as_u64() == Some(0),
+                    "$"
+                    | crate::schema::fields::MODIFY_HEALTH_TYPE
+                    | "m_amount"
+                    | crate::schema::fields::SHAPE_FIELD_724CBA57
+                    | "m_instigator" => true,
+                    crate::schema::fields::CONFIG_VAR_MODIFIER
+                    | crate::schema::fields::SHAPE_FIELD_430E83BE => value.as_u64() == Some(0),
                     _ => false,
                 }
         })
         || !fields.as_object()?.iter().all(|(name, value)| {
             value.is_null()
                 || match name.as_str() {
-                    "m_DD792FF0" | "m_7B2B3F5C" | "m_8B707686" | "m_modifyHealth"
-                    | "m_FA3ECC43" => true,
-                    "m_2BBEEAB8" => value.as_bool() == Some(true) || value.as_u64() == Some(1),
-                    "m_A2287776" | "m_AED90719" | "m_ADEB6E05" => {
+                    crate::schema::fields::GRAPH_FIELD_DD792FF0
+                    | crate::schema::fields::CART_TRACKING_PARAM_A
+                    | crate::schema::fields::SPATIAL_QUERY_RADIUS
+                    | "m_modifyHealth"
+                    | crate::schema::fields::PROXIMITY_PARAM_C => true,
+                    crate::schema::fields::OWNER_WIRE_PARAM_B => {
+                        value.as_bool() == Some(true) || value.as_u64() == Some(1)
+                    }
+                    crate::schema::fields::GRAPH_FIELD_A2287776
+                    | crate::schema::fields::GRAPH_FIELD_AED90719
+                    | crate::schema::fields::MINE_END_STATE_FIELD => {
                         value.as_bool() == Some(false) || value.as_u64() == Some(0)
                     }
-                    "m_79758CE9" | "m_FF9E82FA" | "m_48BED081" => {
+                    crate::schema::fields::SHAPE_FIELD_79758CE9
+                    | crate::schema::fields::SHAPE_FIELD_FF9E82FA
+                    | crate::schema::fields::SHAPE_FIELD_48BED081 => {
                         script_expr::native_shape(value, "STUConfigVarBool", Some("m_value"))
                             && (field(value, "m_value").as_bool() == Some(false)
                                 || field(value, "m_value").as_u64() == Some(0))
                     }
                     "m_beginPlug" => is_unlinked_plug(fields, name, "STUStatescriptInputPlug"),
-                    "m_F198FD3A" => is_unlinked_plug(fields, name, "STU_1CCEA5F7"),
-                    "m_onBeginPlug" => is_unlinked_plug(fields, name, "STU_DA98CA6D"),
+                    crate::schema::fields::PROJECTILE_CONTROLLER_LINK => {
+                        is_unlinked_plug(fields, name, crate::schema::classes::SHAPE_CLASS_1CCEA5F7)
+                    }
+                    "m_onBeginPlug" => {
+                        is_unlinked_plug(fields, name, crate::schema::classes::SHAPE_CLASS_DA98CA6D)
+                    }
                     "m_onAbortPlug" | "m_onFinishedPlug" | "m_onEndPlug" => {
                         is_unlinked_plug(fields, name, "STUStatescriptOutputPlug")
                     }
                     "m_subgraphPlug" => {
-                        field(value, "$").as_str() == Some("STU_904BFCEC")
+                        field(value, "$").as_str()
+                            == Some(crate::schema::classes::SHAPE_CLASS_904BFCEC)
                             && field(value, "links").as_array().is_some_and(Vec::is_empty)
-                            && field(value, "m_FF3DAF1E").is_null()
+                            && field(value, crate::schema::fields::SUBGRAPH_PLUG_GRAPH).is_null()
                             && value.as_object().is_some_and(|plug| {
-                                plug.keys()
-                                    .all(|key| matches!(key.as_str(), "$" | "links" | "m_FF3DAF1E"))
+                                plug.keys().all(|key| {
+                                    matches!(
+                                        key.as_str(),
+                                        "$" | "links" | crate::schema::fields::SUBGRAPH_PLUG_GRAPH
+                                    )
+                                })
                             })
                     }
                     _ => false,
@@ -477,8 +618,8 @@ pub(super) fn immediate_self_damage(node: &Node, state: u16) -> Option<Immediate
 pub(super) fn is_named_shield_decay(node: &Node, state: u16) -> bool {
     let fields = &node.fields;
     let effect = field(fields, "m_modifyHealth");
-    let interval = field(fields, "m_95F1FB0B");
-    let tags = field(effect, "m_148F3152");
+    let interval = field(fields, crate::schema::fields::SHAPE_FIELD_95F1FB0B);
+    let tags = field(effect, crate::schema::fields::MODIFY_HEALTH_DAMAGE_TAGS);
     let flag = |value: &Json, expected| {
         script_expr::native_shape(value, "STUConfigVarBool", Some("m_value"))
             && (field(value, "m_value").as_bool() == Some(expected)
@@ -489,16 +630,24 @@ pub(super) fn is_named_shield_decay(node: &Node, state: u16) -> bool {
         && node.remote == -1
         && node.is_state()
         && !node.is_action()
-        && field(fields, "m_DD792FF0").as_u64() == Some(2)
-        && field(fields, "m_7B2B3F5C").as_u64() == Some(1)
-        && field(fields, "m_8B707686").as_u64() == Some(1)
+        && field(fields, crate::schema::fields::GRAPH_FIELD_DD792FF0).as_u64() == Some(2)
+        && field(fields, crate::schema::fields::CART_TRACKING_PARAM_A).as_u64() == Some(1)
+        && field(fields, crate::schema::fields::SPATIAL_QUERY_RADIUS).as_u64() == Some(1)
         && script_expr::native_shape(interval, "STUConfigVarInt", Some("m_value"))
         && field(interval, "m_value").as_u64() == Some(1)
-        && script_expr::named_shield_identifier(field(fields, "m_7BE02F89")).is_some()
-        && is_self_target(node, "m_FA3ECC43")
+        && script_expr::named_shield_identifier(field(
+            fields,
+            crate::schema::fields::EXPR_FIELD_7BE02F89,
+        ))
+        .is_some()
+        && is_self_target(node, crate::schema::fields::PROXIMITY_PARAM_C)
         && field(effect, "$").as_str() == Some("STUStatescriptModifyHealth")
-        && field(effect, "m_93CDFD2F").as_u64() == Some(1)
-        && script_expr::native_shape(field(effect, "m_724CBA57"), "STU_B5A0CAF0", None)
+        && field(effect, crate::schema::fields::MODIFY_HEALTH_TYPE).as_u64() == Some(1)
+        && script_expr::native_shape(
+            field(effect, crate::schema::fields::SHAPE_FIELD_724CBA57),
+            crate::schema::classes::TARGET_ARRAY_FILTER,
+            None,
+        )
         && !field(effect, "m_amount").is_null()
         && (tags.is_null()
             || tags.as_array().is_some_and(|tags| {
@@ -507,19 +656,26 @@ pub(super) fn is_named_shield_decay(node: &Node, state: u16) -> bool {
                         script_expr::native_shape(
                             tag,
                             "STUStatescriptModifyHealthTag",
-                            Some("m_EE3055BD"),
-                        ) && script_expr::named_shield_identifier(field(tag, "m_EE3055BD"))
-                            .is_some()
+                            Some(crate::schema::fields::DAMAGE_TAG_ASSET),
+                        ) && script_expr::named_shield_identifier(field(
+                            tag,
+                            crate::schema::fields::DAMAGE_TAG_ASSET,
+                        ))
+                        .is_some()
                     })
             }))
         && effect.as_object().is_some_and(|fields| {
             fields.iter().all(|(name, value)| {
                 value.is_null()
                     || match name.as_str() {
-                        "$" | "m_724CBA57" | "m_93CDFD2F" | "m_amount" | "m_148F3152" => true,
-                        "m_430E83BE" => value.as_u64() == Some(0),
-                        "m_62E3835A" => flag(value, false),
-                        "m_F8EA2036" => flag(value, true),
+                        "$"
+                        | crate::schema::fields::SHAPE_FIELD_724CBA57
+                        | crate::schema::fields::MODIFY_HEALTH_TYPE
+                        | "m_amount"
+                        | crate::schema::fields::MODIFY_HEALTH_DAMAGE_TAGS => true,
+                        crate::schema::fields::SHAPE_FIELD_430E83BE => value.as_u64() == Some(0),
+                        crate::schema::fields::SHAPE_FIELD_62E3835A => flag(value, false),
+                        crate::schema::fields::SHAPE_FIELD_F8EA2036 => flag(value, true),
                         _ => false,
                     }
             })
@@ -528,12 +684,27 @@ pub(super) fn is_named_shield_decay(node: &Node, state: u16) -> bool {
             fields.iter().all(|(name, value)| {
                 value.is_null()
                     || match name.as_str() {
-                        "m_DD792FF0" | "m_7B2B3F5C" | "m_8B707686" | "m_95F1FB0B"
-                        | "m_7BE02F89" | "m_FA3ECC43" | "m_modifyHealth" | "m_2BBEEAB8"
-                        | "m_beginPlug" | "m_F198FD3A" | "m_onBeginPlug" | "m_onEndPlug"
-                        | "m_subgraphPlug" | "m_onFinishedPlug" | "m_onAbortPlug" => true,
-                        "m_48BED081" | "m_79758CE9" | "m_FF9E82FA" => flag(value, false),
-                        "m_A2287776" | "m_AED90719" | "m_ADEB6E05" => {
+                        crate::schema::fields::GRAPH_FIELD_DD792FF0
+                        | crate::schema::fields::CART_TRACKING_PARAM_A
+                        | crate::schema::fields::SPATIAL_QUERY_RADIUS
+                        | crate::schema::fields::SHAPE_FIELD_95F1FB0B
+                        | crate::schema::fields::EXPR_FIELD_7BE02F89
+                        | crate::schema::fields::PROXIMITY_PARAM_C
+                        | "m_modifyHealth"
+                        | crate::schema::fields::OWNER_WIRE_PARAM_B
+                        | "m_beginPlug"
+                        | crate::schema::fields::PROJECTILE_CONTROLLER_LINK
+                        | "m_onBeginPlug"
+                        | "m_onEndPlug"
+                        | "m_subgraphPlug"
+                        | "m_onFinishedPlug"
+                        | "m_onAbortPlug" => true,
+                        crate::schema::fields::SHAPE_FIELD_48BED081
+                        | crate::schema::fields::SHAPE_FIELD_79758CE9
+                        | crate::schema::fields::SHAPE_FIELD_FF9E82FA => flag(value, false),
+                        crate::schema::fields::GRAPH_FIELD_A2287776
+                        | crate::schema::fields::GRAPH_FIELD_AED90719
+                        | crate::schema::fields::MINE_END_STATE_FIELD => {
                             value.as_u64() == Some(0) || value.as_bool() == Some(false)
                         }
                         _ => false,
@@ -545,7 +716,7 @@ pub(super) fn is_named_shield_decay(node: &Node, state: u16) -> bool {
 pub(super) fn is_self_shield_recharge(node: &Node, state: u16) -> bool {
     let fields = &node.fields;
     let effect = field(fields, "m_modifyHealth");
-    let interval = field(fields, "m_95F1FB0B");
+    let interval = field(fields, crate::schema::fields::SHAPE_FIELD_95F1FB0B);
     let amount = field(effect, "m_amount");
     let off =
         |value: &Json| matches!(value, Json::Null | Json::Bool(false)) || value.as_u64() == Some(0);
@@ -555,10 +726,12 @@ pub(super) fn is_self_shield_recharge(node: &Node, state: u16) -> bool {
                 && field(amount, "m_value").is_number()
         }
         Some("STUConfigVarDynamic") => {
-            script_expr::native_fields(amount, &["m_identifier", "m_60DB8F99"])
-                && script_expr::dynamic(amount).is_ok_and(|operand| operand.is_some())
+            script_expr::native_fields(
+                amount,
+                &["m_identifier", crate::schema::fields::MODIFIER_VALUE_EXPR],
+            ) && script_expr::dynamic(amount).is_ok_and(|operand| operand.is_some())
         }
-        Some("STU_919FD47C" | "STUConfigVarExpression") => {
+        Some(crate::schema::classes::DEPLOYABLE_HEALTH_DESC | "STUConfigVarExpression") => {
             script_expr::native_fields(amount, &["m_expression", "m_configVars"])
                 && field(amount, "m_expression").is_object()
         }
@@ -571,37 +744,58 @@ pub(super) fn is_self_shield_recharge(node: &Node, state: u16) -> bool {
         && node.remote == -1
         && node.is_state()
         && !node.is_action()
-        && field(fields, "m_DD792FF0").as_u64() == Some(3)
-        && field(fields, "m_7B2B3F5C").as_u64() == Some(1)
-        && off(field(fields, "m_8B707686"))
+        && field(fields, crate::schema::fields::GRAPH_FIELD_DD792FF0).as_u64() == Some(3)
+        && field(fields, crate::schema::fields::CART_TRACKING_PARAM_A).as_u64() == Some(1)
+        && off(field(fields, crate::schema::fields::SPATIAL_QUERY_RADIUS))
         && script_expr::native_shape(interval, "STUConfigVarInt", Some("m_value"))
         && field(interval, "m_value").as_u64() == Some(1)
-        && is_self_target(node, "m_FA3ECC43")
+        && is_self_target(node, crate::schema::fields::PROXIMITY_PARAM_C)
         && field(effect, "$").as_str() == Some("STUStatescriptModifyHealth")
-        && field(effect, "m_93CDFD2F").as_u64() == Some(0)
-        && script_expr::native_shape(field(effect, "m_724CBA57"), "STU_B5A0CAF0", None)
+        && field(effect, crate::schema::fields::MODIFY_HEALTH_TYPE).as_u64() == Some(0)
+        && script_expr::native_shape(
+            field(effect, crate::schema::fields::SHAPE_FIELD_724CBA57),
+            crate::schema::classes::TARGET_ARRAY_FILTER,
+            None,
+        )
         && supported_rate
         && effect.as_object().is_some_and(|fields| {
             fields.iter().all(|(name, value)| match name.as_str() {
-                "$" | "m_93CDFD2F" | "m_amount" | "m_724CBA57" => true,
-                "m_EE729DCB" | "m_430E83BE" => value.as_u64() == Some(0),
+                "$"
+                | crate::schema::fields::MODIFY_HEALTH_TYPE
+                | "m_amount"
+                | crate::schema::fields::SHAPE_FIELD_724CBA57 => true,
+                crate::schema::fields::CONFIG_VAR_MODIFIER
+                | crate::schema::fields::SHAPE_FIELD_430E83BE => value.as_u64() == Some(0),
                 _ => value.is_null(),
             })
         })
         && fields.as_object().is_some_and(|fields| {
             fields.iter().all(|(name, value)| match name.as_str() {
-                "m_DD792FF0" | "m_7B2B3F5C" | "m_8B707686" | "m_95F1FB0B" | "m_modifyHealth"
-                | "m_FA3ECC43" | "m_2BBEEAB8" | "m_beginPlug" | "m_F198FD3A" | "m_onBeginPlug"
-                | "m_onEndPlug" | "m_subgraphPlug" | "m_onAbortPlug" | "m_onFinishedPlug" => true,
-                "m_A2287776" | "m_AED90719" | "m_ADEB6E05" => off(value),
-                "m_48BED081" => {
+                crate::schema::fields::GRAPH_FIELD_DD792FF0
+                | crate::schema::fields::CART_TRACKING_PARAM_A
+                | crate::schema::fields::SPATIAL_QUERY_RADIUS
+                | crate::schema::fields::SHAPE_FIELD_95F1FB0B
+                | "m_modifyHealth"
+                | crate::schema::fields::PROXIMITY_PARAM_C
+                | crate::schema::fields::OWNER_WIRE_PARAM_B
+                | "m_beginPlug"
+                | crate::schema::fields::PROJECTILE_CONTROLLER_LINK
+                | "m_onBeginPlug"
+                | "m_onEndPlug"
+                | "m_subgraphPlug"
+                | "m_onAbortPlug"
+                | "m_onFinishedPlug" => true,
+                crate::schema::fields::GRAPH_FIELD_A2287776
+                | crate::schema::fields::GRAPH_FIELD_AED90719
+                | crate::schema::fields::MINE_END_STATE_FIELD => off(value),
+                crate::schema::fields::SHAPE_FIELD_48BED081 => {
                     value.is_null()
                         || (script_expr::native_shape(value, "STUConfigVarBool", Some("m_value"))
                             && !field(value, "m_value").is_null()
                             && off(field(value, "m_value")))
                 }
                 // Container bookkeeping has no health effect.
-                "m_0B1AA8CA" => {
+                crate::schema::fields::GRAPH_FIELD_0B1AA8CA => {
                     value.is_null()
                         || value.as_object().is_some_and(|item| {
                             item.len() == 1 && field(value, "item").as_u64().is_some()
@@ -620,7 +814,7 @@ pub(super) fn is_self_stat_timer(node: &Node) -> bool {
         return false;
     }
     let stat = field(&node.fields, "m_stat");
-    let stat_list = field(&node.fields, "m_D32CB484");
+    let stat_list = field(&node.fields, crate::schema::fields::SHAPE_FIELD_D32CB484);
     let is_stat = |value| asset_guid(value).is_some_and(|id| id >> 48 == 0x0860);
     if node.server_only {
         is_stat(stat) && stat_list.is_null()
@@ -639,11 +833,13 @@ fn is_stat_target(target: &Json) -> bool {
                 .as_u64()
                 .is_some_and(|id| id != 0)
     };
-    script_expr::native_shape(target, "STU_B5A0CAF0", None)
+    script_expr::native_shape(target, crate::schema::classes::TARGET_ARRAY_FILTER, None)
         || variable_target(target)
-        || script_expr::native_entity_operand(target, "STU_0340A42A").is_some_and(|entity| {
-            script_expr::native_shape(entity, "STU_B5A0CAF0", None) || variable_target(entity)
-        })
+        || script_expr::native_entity_operand(target, crate::schema::classes::NATIVE_NPC_TARGET)
+            .is_some_and(|entity| {
+                script_expr::native_shape(entity, crate::schema::classes::TARGET_ARRAY_FILTER, None)
+                    || variable_target(entity)
+            })
 }
 
 pub(super) fn is_stat_action(node: &Node) -> bool {
@@ -668,7 +864,7 @@ pub(super) fn is_stat_action(node: &Node) -> bool {
         && (!stat.is_null() || valid_list);
     let amount = field(fields, "m_amount");
     let output = field(fields, "m_outPlug");
-    let output_states = field(output, "m_FF3DAF1E");
+    let output_states = field(output, crate::schema::fields::SUBGRAPH_PLUG_GRAPH);
     let neutral_flag =
         |value: &Json| matches!(value, Json::Null | Json::Bool(false)) || value.as_u64() == Some(0);
     stat_selection
@@ -681,7 +877,10 @@ pub(super) fn is_stat_action(node: &Node) -> bool {
             field(output, "$").as_str(),
             Some("STUStatescriptOutputPlug" | "Plug")
         )
-        && script_expr::native_fields(output, &["links", "m_FF3DAF1E"])
+        && script_expr::native_fields(
+            output,
+            &["links", crate::schema::fields::SUBGRAPH_PLUG_GRAPH],
+        )
         && (output_states.is_null() || output_states.as_array().is_some_and(Vec::is_empty))
         && field(output, "links").as_array().is_some_and(|links| {
             links.iter().all(|link| {
@@ -696,10 +895,14 @@ pub(super) fn is_stat_action(node: &Node) -> bool {
         })
         && fields.as_object().is_some_and(|fields| {
             fields.iter().all(|(name, value)| match name.as_str() {
-                "m_2BBEEAB8" | "m_A2287776" | "m_AED90719" => neutral_flag(value),
-                "m_ADEB6E05" => value.as_bool() == Some(true) || value.as_u64() == Some(1),
+                crate::schema::fields::OWNER_WIRE_PARAM_B
+                | crate::schema::fields::GRAPH_FIELD_A2287776
+                | crate::schema::fields::GRAPH_FIELD_AED90719 => neutral_flag(value),
+                crate::schema::fields::MINE_END_STATE_FIELD => {
+                    value.as_bool() == Some(true) || value.as_u64() == Some(1)
+                }
                 "m_amount" | "m_inPlug" | "m_outPlug" | "m_stat" | "m_stats" | "m_targets" => true,
-                "m_D32CB484" => {
+                crate::schema::fields::SHAPE_FIELD_D32CB484 => {
                     value.is_null()
                         || value
                             .as_array()
@@ -711,13 +914,13 @@ pub(super) fn is_stat_action(node: &Node) -> bool {
 }
 
 pub(super) fn is_elapsed_wait(node: &Node) -> bool {
-    let dynamic = field(&node.fields, "m_BF1A93B0");
+    let dynamic = field(&node.fields, crate::schema::fields::SHAPE_FIELD_BF1A93B0);
     if matches!(dynamic, Json::Null | Json::Bool(false)) || dynamic.as_u64() == Some(0) {
         return true;
     }
-    let rearm = field(&node.fields, "m_0DBAFD7F");
+    let rearm = field(&node.fields, crate::schema::fields::VOICE_STIMULUS_PARAM);
     let timeout = field(&node.fields, "m_timeout");
-    let scope = field(timeout, "m_60DB8F99");
+    let scope = field(timeout, crate::schema::fields::MODIFIER_VALUE_EXPR);
     let is_flag = |value: &Json| {
         matches!(value, Json::Null | Json::Bool(_)) || matches!(value.as_u64(), Some(0 | 1))
     };
@@ -725,13 +928,16 @@ pub(super) fn is_elapsed_wait(node: &Node) -> bool {
         && (dynamic.as_bool() == Some(true) || dynamic.as_u64() == Some(1))
         && is_flag(rearm)
         && is_flag(scope)
-        && script_expr::native_fields(timeout, &["m_identifier", "m_60DB8F99"])
+        && script_expr::native_fields(
+            timeout,
+            &["m_identifier", crate::schema::fields::MODIFIER_VALUE_EXPR],
+        )
         && script_expr::dynamic(timeout).is_ok_and(|value| value.is_some())
 }
 
 pub(super) fn is_literal_frame_wait(node: &Node) -> bool {
-    let duration = field(&node.fields, "m_3016B9A1");
-    let rearm = field(&node.fields, "m_0DBAFD7F");
+    let duration = field(&node.fields, crate::schema::fields::SHAPE_FIELD_3016B9A1);
+    let rearm = field(&node.fields, crate::schema::fields::VOICE_STIMULUS_PARAM);
     node.remote == -1
         && (matches!(rearm, Json::Null | Json::Bool(false)) || rearm.as_u64() == Some(0))
         && script_expr::native_shape(duration, "STUConfigVarInt", Some("m_value"))
@@ -741,13 +947,15 @@ pub(super) fn is_literal_frame_wait(node: &Node) -> bool {
 }
 
 pub(super) fn is_cinematic_time_scale_envelope(graph: &Graph, node: &Node, state: u16) -> bool {
-    let scale = field(&node.fields, "m_E75DF5AC");
+    let scale = field(&node.fields, crate::schema::fields::CONTROL_HUD_PHASE_PARAM);
     let scale_matches = match field(scale, "$").as_str() {
         Some("STUConfigVarDynamic") => {
-            script_expr::native_fields(scale, &["m_identifier", "m_60DB8F99"])
-                && script_expr::dynamic(scale).is_ok_and(|value| value.is_some())
+            script_expr::native_fields(
+                scale,
+                &["m_identifier", crate::schema::fields::MODIFIER_VALUE_EXPR],
+            ) && script_expr::dynamic(scale).is_ok_and(|value| value.is_some())
         }
-        Some("STU_919FD47C") => {
+        Some(crate::schema::classes::DEPLOYABLE_HEALTH_DESC) => {
             script_expr::native_fields(scale, &["m_expression", "m_configVars"])
                 && field(scale, "m_expression").is_object()
                 && field(scale, "m_configVars").is_array()
@@ -765,15 +973,19 @@ pub(super) fn is_cinematic_time_scale_envelope(graph: &Graph, node: &Node, state
             .ok()
             .and_then(|slot| graph.remote_node(slot))
             .is_some_and(|remote| remote.pos == node.pos)
-        && ["m_17D12F6B", "m_D8989B37", "m_89C63AB3"]
-            .into_iter()
-            .all(|name| {
-                let operand = field(&node.fields, name);
-                script_expr::native_shape(operand, "STUConfigVarInt", Some("m_value"))
-                    && field(operand, "m_value")
-                        .as_i64()
-                        .is_some_and(|value| i32::try_from(value).is_ok())
-            })
+        && [
+            crate::schema::fields::SHAPE_FIELD_17D12F6B,
+            crate::schema::fields::SHAPE_FIELD_D8989B37,
+            crate::schema::fields::SHAPE_FIELD_89C63AB3,
+        ]
+        .into_iter()
+        .all(|name| {
+            let operand = field(&node.fields, name);
+            script_expr::native_shape(operand, "STUConfigVarInt", Some("m_value"))
+                && field(operand, "m_value")
+                    .as_i64()
+                    .is_some_and(|value| i32::try_from(value).is_ok())
+        })
         && scale_matches
 }
 
@@ -800,10 +1012,10 @@ pub(super) fn is_static_map_explosion(graph: &Graph, node: &Node, state: u16) ->
     let fields = &node.fields;
     let position = field(fields, "m_position");
     let direction = field(fields, "m_direction");
-    let scalar = field(fields, "m_D80AEDB1");
-    let extra_scalar = field(fields, "m_3E3DFE0F");
-    let optional_float = field(fields, "m_015FF666");
-    let owner = field(fields, "m_0B1AA8CA");
+    let scalar = field(fields, crate::schema::fields::SHAPE_FIELD_D80AEDB1);
+    let extra_scalar = field(fields, crate::schema::fields::SHAPE_FIELD_3E3DFE0F);
+    let optional_float = field(fields, crate::schema::fields::SHAPE_FIELD_015FF666);
+    let owner = field(fields, crate::schema::fields::GRAPH_FIELD_0B1AA8CA);
     let literal_number = |config| native_integer_operand(config) || explosion_float(config);
     let number = |config| literal_number(config) || native_expression_operand(config);
     visibility_matches
@@ -812,26 +1024,26 @@ pub(super) fn is_static_map_explosion(graph: &Graph, node: &Node, state: u16) ->
         // 0, and both classes of node die on a host without dynamic map
         // bodies exactly the same way, so the world probe — not the flag —
         // decides the no-op. Accept either authored value.
-        && matches!(field(fields, "m_86CE02DE").as_u64(), Some(0) | Some(1))
-        && field(fields, "m_A2287776").as_u64() == Some(0)
-        && field(fields, "m_AED90719").as_u64() == Some(0)
-        && ["m_17E9238F", "m_4A518273", "m_falloff"]
+        && matches!(field(fields, crate::schema::fields::SHAPE_FIELD_86CE02DE).as_u64(), Some(0) | Some(1))
+        && field(fields, crate::schema::fields::GRAPH_FIELD_A2287776).as_u64() == Some(0)
+        && field(fields, crate::schema::fields::GRAPH_FIELD_AED90719).as_u64() == Some(0)
+        && [crate::schema::fields::SHAPE_FIELD_17E9238F, crate::schema::fields::SHAPE_FIELD_4A518273, "m_falloff"]
             .into_iter()
             .all(|name| field(fields, name).is_null())
         && (owner.is_null()
             || owner
                 .as_object()
                 .is_some_and(|item| item.len() == 1 && field(owner, "item").as_u64().is_some()))
-        && is_empty_optional_plug(field(fields, "m_F198FD3A"), "STU_1CCEA5F7")
-        && is_empty_optional_plug(field(fields, "m_subgraphPlug"), "STU_904BFCEC")
+        && is_empty_optional_plug(field(fields, crate::schema::fields::PROJECTILE_CONTROLLER_LINK), crate::schema::classes::SHAPE_CLASS_1CCEA5F7)
+        && is_empty_optional_plug(field(fields, "m_subgraphPlug"), crate::schema::classes::SHAPE_CLASS_904BFCEC)
         && explosion_position(position)
         && (direction.is_null() || explosion_direction(direction))
         && number(field(fields, "m_radius"))
-        && explosion_float(field(fields, "m_65438EEB"))
-        && (native_integer_operand(field(fields, "m_66D29548"))
-            || native_dynamic_operand(field(fields, "m_66D29548")))
+        && explosion_float(field(fields, crate::schema::fields::SHAPE_FIELD_65438EEB))
+        && (native_integer_operand(field(fields, crate::schema::fields::SHAPE_FIELD_66D29548))
+            || native_dynamic_operand(field(fields, crate::schema::fields::SHAPE_FIELD_66D29548)))
         && {
-            let strength = field(fields, "m_6EFD110C");
+            let strength = field(fields, crate::schema::fields::SHAPE_FIELD_6EFD110C);
             native_integer_operand(strength)
                 || explosion_float(strength)
                 || native_expression_operand(strength)
@@ -843,7 +1055,7 @@ pub(super) fn is_static_map_explosion(graph: &Graph, node: &Node, state: u16) ->
 }
 
 pub(super) fn is_empty_optional_plug(config: &Json, class: &str) -> bool {
-    let data = field(config, "m_FF3DAF1E");
+    let data = field(config, crate::schema::fields::SUBGRAPH_PLUG_GRAPH);
     config.is_null()
         || (field(config, "$").as_str() == Some(class)
             && field(config, "links").as_array().is_some_and(Vec::is_empty)
@@ -851,23 +1063,30 @@ pub(super) fn is_empty_optional_plug(config: &Json, class: &str) -> bool {
 }
 
 fn explosion_sync_matches(graph: &Graph, fields: &Json) -> bool {
-    let sync = field(fields, "m_8BF03679");
-    sync == field(fields, "m_BF5B22B7")
+    let sync = field(fields, crate::schema::fields::PRESENTER_BINDING_VAR);
+    sync == field(fields, crate::schema::fields::ENCOUNTER_BINDING_FALLBACK)
         && (sync.is_null()
             || sync.as_array().is_some_and(|rows| {
                 rows.iter().all(|row| {
-                    script_expr::native_fields(row, &["m_0D09D2D9", "m_56341592"])
-                        && field(row, "$").as_str() == Some("STUStatescriptRemoteSyncVar")
-                        && field(row, "m_56341592").as_u64() == Some(0)
-                        && asset_guid(field(row, "m_0D09D2D9")).is_some_and(|resource| {
-                            let variable = resource as u32;
-                            resource >> 52 == 0x0d8
-                                && variable != 0
-                                && graph
-                                    .sync_vars
-                                    .iter()
-                                    .any(|entry| entry.0 == Some(variable) && entry.1 == 0)
-                        })
+                    script_expr::native_fields(
+                        row,
+                        &[
+                            crate::schema::fields::HEALTH_POOL_DESCRIPTOR,
+                            crate::schema::fields::ENCOUNTER_SYNC_ENABLED,
+                        ],
+                    ) && field(row, "$").as_str() == Some("STUStatescriptRemoteSyncVar")
+                        && field(row, crate::schema::fields::ENCOUNTER_SYNC_ENABLED).as_u64()
+                            == Some(0)
+                        && asset_guid(field(row, crate::schema::fields::HEALTH_POOL_DESCRIPTOR))
+                            .is_some_and(|resource| {
+                                let variable = resource as u32;
+                                resource >> 52 == 0x0d8
+                                    && variable != 0
+                                    && graph
+                                        .sync_vars
+                                        .iter()
+                                        .any(|entry| entry.0 == Some(variable) && entry.1 == 0)
+                            })
                 })
             }))
 }
@@ -880,30 +1099,36 @@ fn explosion_sync_matches(graph: &Graph, fields: &Json) -> bool {
 /// position operand does not imply server movement.
 pub(super) fn timed_position_duration(node: &Node) -> Option<&Json> {
     let fields = &node.fields;
-    let duration = field(fields, "m_710CF237");
-    (node.class == "STU_1F5ED928"
+    let duration = field(fields, crate::schema::fields::SHAPE_FIELD_710CF237);
+    (node.class == crate::schema::classes::SHAPE_CLASS_1F5ED928
         && node.is_state()
         && node.runs_on_server()
         && node.remote == -1
         && field(fields, "m_priority").is_null()
-        && field(fields, "m_BF5B22B7").is_null()
-        && field(fields, "m_8BF03679").is_null()
-        && field(fields, "m_4F8F2F3F").is_null()
+        && field(fields, crate::schema::fields::ENCOUNTER_BINDING_FALLBACK).is_null()
+        && field(fields, crate::schema::fields::PRESENTER_BINDING_VAR).is_null()
+        && field(fields, crate::schema::fields::SHAPE_FIELD_4F8F2F3F).is_null()
         && field(fields, "m_stateGroup").is_null()
         && field(fields, "m_transitionPlug").is_null()
-        && field(fields, "m_A2287776").as_u64() == Some(0)
-        && field(fields, "m_AED90719").as_u64() == Some(0)
-        && field(fields, "m_ADEB6E05").as_u64() == Some(0)
+        && field(fields, crate::schema::fields::GRAPH_FIELD_A2287776).as_u64() == Some(0)
+        && field(fields, crate::schema::fields::GRAPH_FIELD_AED90719).as_u64() == Some(0)
+        && field(fields, crate::schema::fields::MINE_END_STATE_FIELD).as_u64() == Some(0)
         && explosion_float(duration)
-        && field(fields, "m_03AD31B9").get("$").and_then(Json::as_str) == Some("STU_919FD47C")
-        && field(fields, "m_03AD31B9")
+        && field(fields, crate::schema::fields::SHAPE_FIELD_03AD31B9)
+            .get("$")
+            .and_then(Json::as_str)
+            == Some(crate::schema::classes::DEPLOYABLE_HEALTH_DESC)
+        && field(fields, crate::schema::fields::SHAPE_FIELD_03AD31B9)
             .get("m_expression")
             .is_some_and(Json::is_object)
-        && field(fields, "m_03AD31B9")
+        && field(fields, crate::schema::fields::SHAPE_FIELD_03AD31B9)
             .get("m_configVars")
             .is_some_and(Json::is_array)
-        && field(fields, "m_F198FD3A").get("$").and_then(Json::as_str) == Some("STU_1CCEA5F7")
-        && field(fields, "m_F198FD3A")
+        && field(fields, crate::schema::fields::PROJECTILE_CONTROLLER_LINK)
+            .get("$")
+            .and_then(Json::as_str)
+            == Some(crate::schema::classes::SHAPE_CLASS_1CCEA5F7)
+        && field(fields, crate::schema::fields::PROJECTILE_CONTROLLER_LINK)
             .get("links")
             .is_some_and(|links| links.as_array().is_some_and(Vec::is_empty))
         && node.links("m_beginPlug").next().is_none()
@@ -914,11 +1139,16 @@ pub(super) fn timed_position_duration(node: &Node) -> Option<&Json> {
 
 fn explosion_position(config: &Json) -> bool {
     match field(config, "$").as_str() {
-        Some("STU_71A87E92") => {
-            script_expr::native_shape(config, "STU_71A87E92", Some("m_entity"))
-                && native_dynamic_operand(field(config, "m_entity"))
+        Some(crate::schema::classes::EXPR_CLASS_71A87E92) => {
+            script_expr::native_shape(
+                config,
+                crate::schema::classes::EXPR_CLASS_71A87E92,
+                Some("m_entity"),
+            ) && native_dynamic_operand(field(config, "m_entity"))
         }
-        Some("STU_B5A0CAF0") => script_expr::native_shape(config, "STU_B5A0CAF0", None),
+        Some(crate::schema::classes::TARGET_ARRAY_FILTER) => {
+            script_expr::native_shape(config, crate::schema::classes::TARGET_ARRAY_FILTER, None)
+        }
         Some("STUConfigVarDynamic") => native_dynamic_operand(config),
         _ => native_expression_operand(config),
     }
@@ -929,10 +1159,17 @@ fn explosion_direction(config: &Json) -> bool {
         return false;
     };
     match class {
-        "STU_2200A66D" | "STU_309B0570" => {
-            script_expr::native_fields(config, &["m_entity", "m_5B94EDB8"])
-                && field(config, "m_5B94EDB8").is_null()
-                && script_expr::native_shape(field(config, "m_entity"), "STU_B5A0CAF0", None)
+        crate::schema::classes::EXPR_CLASS_2200A66D
+        | crate::schema::classes::EXPR_CLASS_309B0570 => {
+            script_expr::native_fields(
+                config,
+                &["m_entity", crate::schema::fields::EXPR_FIELD_5B94EDB8],
+            ) && field(config, crate::schema::fields::EXPR_FIELD_5B94EDB8).is_null()
+                && script_expr::native_shape(
+                    field(config, "m_entity"),
+                    crate::schema::classes::TARGET_ARRAY_FILTER,
+                    None,
+                )
         }
         "STUConfigVarDynamic" => native_dynamic_operand(config),
         _ => native_expression_operand(config),
@@ -957,7 +1194,7 @@ fn native_expression_operand(config: &Json) -> bool {
     let vars = field(config, "m_configVars");
     matches!(
         field(config, "$").as_str(),
-        Some("STU_919FD47C" | "STUConfigVarExpression")
+        Some(crate::schema::classes::DEPLOYABLE_HEALTH_DESC | "STUConfigVarExpression")
     ) && script_expr::native_fields(config, &["m_expression", "m_configVars"])
         && field(config, "m_expression").is_object()
         && (vars.is_null() || vars.is_array())
@@ -965,14 +1202,17 @@ fn native_expression_operand(config: &Json) -> bool {
 
 fn native_dynamic_operand(config: &Json) -> bool {
     field(config, "$").as_str() == Some("STUConfigVarDynamic")
-        && script_expr::native_fields(config, &["m_identifier", "m_60DB8F99"])
+        && script_expr::native_fields(
+            config,
+            &["m_identifier", crate::schema::fields::MODIFIER_VALUE_EXPR],
+        )
         && script_expr::dynamic(config).is_ok_and(|value| value.is_some())
 }
 
 /// A compiled zero curve has no velocity contribution. Keep its authored
 /// lifetime instead of substituting a launch or a ground-contact timeout.
 pub(in crate::script_init) fn is_zero_motion_curve(node: &Node) -> bool {
-    let source = field(&node.fields, "m_E16940C4");
+    let source = field(&node.fields, crate::schema::fields::SHAPE_FIELD_E16940C4);
     let curve = field(source, "m_compiled");
     let Some(times) = field(curve, "m_timeKeys").as_array() else {
         return false;

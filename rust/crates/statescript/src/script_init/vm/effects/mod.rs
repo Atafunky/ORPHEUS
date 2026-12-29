@@ -1,5 +1,6 @@
 //! StateScript continuous state effects, health pools, AI overrides, stacks, and weapon volleys.
 
+use crate::schema::{classes, fields};
 use std::{collections::BTreeMap, sync::Arc};
 
 use orpheus_runtime::format::parse_guid;
@@ -44,9 +45,9 @@ mod weapons_stacks;
 /// but with a period (`m_95F1FB0B`) applies its amount over that period.
 pub(in crate::script_init) fn timed_health_spread(node: &Node) -> bool {
     node.class == "STUStatescriptStateModifyHealth"
-        && field(&node.fields, "m_7B2B3F5C").as_u64() != Some(1)
-        && field(&node.fields, "m_8B707686").as_u64() == Some(1)
-        && !field(&node.fields, "m_95F1FB0B").is_null()
+        && field(&node.fields, fields::CART_TRACKING_PARAM_A).as_u64() != Some(1)
+        && field(&node.fields, fields::SPATIAL_QUERY_RADIUS).as_u64() == Some(1)
+        && !field(&node.fields, fields::SHAPE_FIELD_95F1FB0B).is_null()
 }
 
 impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
@@ -56,7 +57,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         id: u16,
         node: &Node,
     ) -> Option<f64> {
-        let period_field = field(&node.fields, "m_95F1FB0B");
+        let period_field = field(&node.fields, fields::SHAPE_FIELD_95F1FB0B);
         if period_field.is_null() {
             return Some(1.0);
         }
@@ -72,7 +73,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
         let add = field(&node.fields, "m_targetTags");
-        let suppress = field(&node.fields, "m_44D1BE94");
+        let suppress = field(&node.fields, fields::EFFECT_FIELD_44D1BE94);
         let (literal, present) = match (add.is_null(), suppress.is_null()) {
             (false, true) => (add, true),
             (true, false) => (suppress, false),
@@ -85,9 +86,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.report(site, Issue::UnsupportedField("target tag literal"));
             return Ok(());
         };
-        let Some(Value::Entity(entity)) =
-            self.evaluate(key.instance, node, field(&node.fields, "m_31714AFC"), None)
-        else {
+        let Some(Value::Entity(entity)) = self.evaluate(
+            key.instance,
+            node,
+            field(&node.fields, fields::GRAPH_FIELD_31714AFC),
+            None,
+        ) else {
             self.report(site, Issue::UnsupportedField("target tag entity"));
             return Ok(());
         };
@@ -128,7 +132,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if config.is_null() {
                 return Ok(Some(Value::Float(default)));
             }
-            if script_expr::native_shape(config, "STU_06610EBC", Some("m_configVars")) {
+            if script_expr::native_shape(
+                config,
+                classes::CONFIG_VAR_ENTITY_REF,
+                Some("m_configVars"),
+            ) {
                 config = config
                     .get("m_configVars")
                     .and_then(Json::as_array)
@@ -171,7 +179,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 (0.0, false)
             } else {
                 if !script_expr::native_fields(cfg, &["m_priority", "m_resourceKey"])
-                    || field(cfg, "$").as_str() != Some("STU_8A491388")
+                    || field(cfg, "$").as_str() != Some(classes::EXPR_CLASS_8A491388)
                     || !field(cfg, "m_resourceKey").is_null()
                     || !field(cfg, "m_priority")
                         .as_str()
@@ -193,34 +201,41 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
         };
-        let Some(flag) = self.ai_behavior_value(key, node, "m_88881C38", 0.0)? else {
+        let Some(flag) = self.ai_behavior_value(key, node, fields::EFFECT_FIELD_88881C38, 0.0)?
+        else {
             return Ok(());
         };
         let mut shared = [0.0; 2];
-        for (number, name) in shared.iter_mut().zip(["m_36998F8A", "m_44064F45"]) {
+        for (number, name) in shared
+            .iter_mut()
+            .zip([fields::EFFECT_FIELD_36998F8A, fields::EFFECT_FIELD_44064F45])
+        {
             let Some(value) = self.ai_behavior_value(key, node, name, 0.0)? else {
                 return Ok(());
             };
             *number = script_expr::to_float(&value);
         }
         let (class, fields): (&'static str, &[(&str, f64)]) = match node.class.as_str() {
-            "STU_B61E6681" => ("STU_B61E6681", &[("m_203D6B00", 0.0), ("m_weight", 0.0)]),
-            "STU_CFA338CB" => (
-                "STU_CFA338CB",
+            classes::EFFECT_CLASS_B61E6681 => (
+                classes::EFFECT_CLASS_B61E6681,
+                &[(fields::EFFECT_FIELD_203D6B00, 0.0), ("m_weight", 0.0)],
+            ),
+            classes::EFFECT_CLASS_CFA338CB => (
+                classes::EFFECT_CLASS_CFA338CB,
                 &[
-                    ("m_DC8A3A89", 0.0),
-                    ("m_503D6044", 0.0),
-                    ("m_157D72D1", 0.0),
+                    (fields::EFFECT_FIELD_DC8A3A89, 0.0),
+                    (fields::EFFECT_FIELD_503D6044, 0.0),
+                    (fields::EFFECT_FIELD_157D72D1, 0.0),
                 ],
             ),
-            "STU_600E3C59" => (
-                "STU_600E3C59",
+            classes::EFFECT_CLASS_600E3C59 => (
+                classes::EFFECT_CLASS_600E3C59,
                 &[
-                    ("m_D655C99A", 2.0),
+                    (fields::EFFECT_FIELD_D655C99A, 2.0),
                     ("m_width", 2.0),
                     ("m_weight", 0.0),
                     ("", 0.0),
-                    ("m_B802CBBA", 1.0),
+                    (fields::EFFECT_FIELD_B802CBBA, 1.0),
                 ],
             ),
             _ => unreachable!("AI behavior class"),
@@ -235,18 +250,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             };
             inputs[index] = script_expr::to_float(&value);
         }
-        if class == "STU_CFA338CB" {
+        if class == classes::EFFECT_CLASS_CFA338CB {
             inputs[2] =
                 f64::from((inputs[2] * f64::from((std::f64::consts::PI / 180.0) as f32)) as f32);
         }
-        if class == "STU_600E3C59" {
-            inputs[3] = f64::from(match field(&node.fields, "m_DD792FF0").as_u64() {
-                Some(0) => 1.0f32 / 60.0,
-                Some(1) => 0.05,
-                Some(2) => 0.1,
-                Some(4) => 0.5,
-                _ => 0.2,
-            });
+        if class == classes::EFFECT_CLASS_600E3C59 {
+            inputs[3] = f64::from(
+                match field(&node.fields, fields::GRAPH_FIELD_DD792FF0).as_u64() {
+                    Some(0) => 1.0f32 / 60.0,
+                    Some(1) => 0.05,
+                    Some(2) => 0.1,
+                    Some(4) => 0.5,
+                    _ => 0.2,
+                },
+            );
         }
         if shared
             .iter()
@@ -289,7 +306,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let Some(value) = self.evaluate(
             key.instance,
             node,
-            field(&node.fields, "m_53FCEDBF"),
+            field(&node.fields, fields::GRAPH_FIELD_53FCEDBF),
             Some(key),
         ) else {
             return Ok(());
@@ -352,7 +369,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let Some(target) = self.creation_scalar(
             key.instance,
             node,
-            field(&node.fields, "m_FA3ECC43"),
+            field(&node.fields, fields::PROXIMITY_PARAM_C),
             Value::Null,
         )?
         else {
@@ -366,8 +383,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let config = field(&node.fields, "m_modifyHealth");
         let is_npc_explosion_shape = node.pos == 38
             && matches!(target, Value::Entity(e) if e != site.entity && script_expr::valid_entity(e))
-            && field(config, "m_93CDFD2F").as_u64() == Some(1)
-            && field(&node.fields, "m_95F1FB0B").is_null();
+            && field(config, fields::MODIFY_HEALTH_TYPE).as_u64() == Some(1)
+            && field(&node.fields, fields::SHAPE_FIELD_95F1FB0B).is_null();
         if !is_npc_explosion_shape {
             let entities: Vec<u32> = match &target {
                 Value::Entity(entity) if script_expr::valid_entity(*entity) => vec![*entity],
@@ -387,7 +404,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     .filter(|v| v.is_finite() && *v > 0.0)
                     .unwrap_or(0.0);
                 if amount > 0.0 {
-                    let is_heal = field(config, "m_93CDFD2F").as_u64() == Some(0);
+                    let is_heal = field(config, fields::MODIFY_HEALTH_TYPE).as_u64() == Some(0);
                     let delta = if is_heal { amount } else { -amount };
                     let mut any_accepted = false;
                     for entity in &entities {
@@ -415,13 +432,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if node.pos != 38
             || target == site.entity
             || !script_expr::valid_entity(target)
-            || field(config, "m_93CDFD2F").as_u64() != Some(1)
-            || !field(&node.fields, "m_95F1FB0B").is_null()
+            || field(config, fields::MODIFY_HEALTH_TYPE).as_u64() != Some(1)
+            || !field(&node.fields, fields::SHAPE_FIELD_95F1FB0B).is_null()
         {
             self.report(site, Issue::UnsupportedField("NPC health service"));
             return Ok(());
         }
-        for name in ["m_instigator", "m_724CBA57"] {
+        for name in ["m_instigator", fields::SHAPE_FIELD_724CBA57] {
             if self.creation_scalar(key.instance, node, field(config, name), Value::Null)?
                 != Some(Value::Entity(site.entity))
             {
@@ -479,8 +496,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.post(key.instance, Event::Finish(key.raw))?;
             return Ok(false);
         }
-        let identifier = script_expr::named_shield_identifier(field(&node.fields, "m_7BE02F89"))
-            .expect("validated named shield identifier");
+        let identifier =
+            script_expr::named_shield_identifier(field(&node.fields, fields::EXPR_FIELD_7BE02F89))
+                .expect("validated named shield identifier");
         let effect = field(&node.fields, "m_modifyHealth");
         let Some(rate) = self
             .creation_scalar(key.instance, node, field(effect, "m_amount"), Value::Null)?
@@ -567,11 +585,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
         let fields = &node.fields;
-        let segment = &fields["m_F5732403"];
-        let origin = self.evaluate_at(site, &fields["m_3BC31C57"], None);
+        let segment = &fields[fields::GRAPH_FIELD_F5732403];
+        let origin = self.evaluate_at(site, &fields[fields::GRAPH_FIELD_3BC31C57], None);
         let direction = self.evaluate_at(site, &segment["m_direction"], None);
         let length = self
-            .evaluate_at(site, &segment["m_6A79BD98"], None)
+            .evaluate_at(site, &segment[fields::EFFECT_FIELD_6A79BD98], None)
             .and_then(pool_number);
         let (Some(Value::Vector(origin)), Some(Value::Vector(direction)), Some(length)) =
             (origin, direction, length)
@@ -600,9 +618,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             source_key(key.instance, variable)
         };
         if let Some(contact) = hit.as_ref() {
-            self.write(output("m_5ED803CF"), Value::Vector(contact.point))?;
+            self.write(
+                output(fields::GRAPH_FIELD_5ED803CF),
+                Value::Vector(contact.point),
+            )?;
         }
-        self.write(output("m_7BA44A69"), Value::Bool(hit.is_some()))?;
+        self.write(
+            output(fields::GRAPH_FIELD_7BA44A69),
+            Value::Bool(hit.is_some()),
+        )?;
         self.register_tick(key, self.machine.now_ms);
         Ok(())
     }
@@ -613,17 +637,27 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let segment = field(&node.fields, "m_F5732403");
+        let segment = field(&node.fields, fields::GRAPH_FIELD_F5732403);
         let offset = self
-            .evaluate(key.instance, node, field(&node.fields, "m_3BC31C57"), None)
+            .evaluate(
+                key.instance,
+                node,
+                field(&node.fields, fields::GRAPH_FIELD_3BC31C57),
+                None,
+            )
             .and_then(|v| match v {
                 Value::Vector(pos) if pos.iter().all(|a| a.is_finite()) => Some(pos),
                 _ => None,
             });
-        let reference = if field(&node.fields, "m_56B8547E").is_null() {
+        let reference = if field(&node.fields, fields::EFFECT_FIELD_56B8547E).is_null() {
             None
         } else {
-            match self.evaluate(key.instance, node, field(&node.fields, "m_56B8547E"), None) {
+            match self.evaluate(
+                key.instance,
+                node,
+                field(&node.fields, fields::EFFECT_FIELD_56B8547E),
+                None,
+            ) {
                 Some(Value::Entity(entity)) if script_expr::valid_entity(entity) => Some(entity),
                 _ => None,
             }
@@ -651,20 +685,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .or_else(|| self.world.position(entity)),
             (None, offset) => offset,
         };
-        let (direction, length) = if segment.get("$").and_then(Json::as_str) == Some("STU_E5D454BA")
+        let (direction, length) = if segment.get("$").and_then(Json::as_str)
+            == Some(classes::EFFECT_CLASS_E5D454BA)
         {
-            let end_pos =
-                match self.evaluate(key.instance, node, field(segment, "m_BD631144"), None) {
-                    Some(Value::Vector(pos)) if pos.iter().all(|a| a.is_finite()) => Some(pos),
-                    _ => {
-                        match self.evaluate(key.instance, node, field(segment, "m_entity"), None) {
-                            Some(Value::Entity(entity)) if script_expr::valid_entity(entity) => {
-                                self.world.position(entity)
-                            }
-                            _ => None,
-                        }
+            let end_pos = match self.evaluate(
+                key.instance,
+                node,
+                field(segment, fields::EXPR_FIELD_BD631144),
+                None,
+            ) {
+                Some(Value::Vector(pos)) if pos.iter().all(|a| a.is_finite()) => Some(pos),
+                _ => match self.evaluate(key.instance, node, field(segment, "m_entity"), None) {
+                    Some(Value::Entity(entity)) if script_expr::valid_entity(entity) => {
+                        self.world.position(entity)
                     }
-                };
+                    _ => None,
+                },
+            };
             match (origin.or_else(|| self.world.position(site.entity)), end_pos) {
                 (Some(start), Some(end)) => {
                     let delta = [end[0] - start[0], end[1] - start[1], end[2] - start[2]];
@@ -685,19 +722,29 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     _ => None,
                 });
             let length = self
-                .evaluate(key.instance, node, field(segment, "m_6A79BD98"), None)
+                .evaluate(
+                    key.instance,
+                    node,
+                    field(segment, fields::EFFECT_FIELD_6A79BD98),
+                    None,
+                )
                 .and_then(pool_number)
                 .filter(|len| len.is_finite() && *len > 0.0);
             (direction, length)
         };
         let radius = self
-            .evaluate(key.instance, node, field(&node.fields, "m_57DAE1B5"), None)
+            .evaluate(
+                key.instance,
+                node,
+                field(&node.fields, fields::ENTITY_FILTER_SOURCE),
+                None,
+            )
             .and_then(pool_number)
             .filter(|r| r.is_finite() && *r > 0.0)
             .unwrap_or(0.0);
         let filter = match field(&node.fields, "m_filter") {
             f if !f.is_null() => f,
-            _ => field(&node.fields, "m_3D667CE3"),
+            _ => field(&node.fields, fields::GRAPH_FIELD_3D667CE3),
         };
         let generic = self.world.combat().and_then(|__w| {
             __w.generic_beam_contact(site, origin, direction, length, radius, filter)
@@ -722,10 +769,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         let outputs = field(&node.fields, "m_target");
         for (name, value) in [
-            ("m_692DFF72", entity.map_or(Value::Null, Value::Entity)),
-            ("m_750377AA", Value::Bool(hit)),
-            ("m_7BA44A69", Value::Bool(hit)),
-            ("m_0CBF2A15", Value::Bool(hit)),
+            (
+                fields::EFFECT_FIELD_692DFF72,
+                entity.map_or(Value::Null, Value::Entity),
+            ),
+            (fields::EFFECT_FIELD_750377AA, Value::Bool(hit)),
+            (fields::GRAPH_FIELD_7BA44A69, Value::Bool(hit)),
+            (fields::EFFECT_FIELD_0CBF2A15, Value::Bool(hit)),
         ] {
             if let Some(output) = script_expr::lvalue(field(outputs, name))
                 .map_err(|_| InitFault::InvalidRoot(key.instance))?
@@ -734,9 +784,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
         }
         for (name, vector) in [
-            ("m_5ED803CF", point),
-            ("m_F2F8606D", point),
-            ("m_A7C2505B", normal),
+            (fields::GRAPH_FIELD_5ED803CF, point),
+            (fields::EFFECT_FIELD_F2F8606D, point),
+            (fields::EFFECT_FIELD_A7C2505B, normal),
         ] {
             if let Some(vector) = vector {
                 if let Some(output) = script_expr::lvalue(field(outputs, name))
@@ -747,7 +797,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
         }
         if let Some(distance) = distance {
-            if let Some(output) = script_expr::lvalue(field(outputs, "m_98DC2D67"))
+            if let Some(output) = script_expr::lvalue(field(outputs, fields::EFFECT_FIELD_98DC2D67))
                 .map_err(|_| InitFault::InvalidRoot(key.instance))?
             {
                 self.write(source_key(key.instance, output), Value::Float(distance))?;
@@ -805,7 +855,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Vec<u32> {
         let id = key.instance;
         let site = self.site(id, node);
-        let target_field = field(&node.fields, "m_FA3ECC43");
+        let target_field = field(&node.fields, fields::PROXIMITY_PARAM_C);
         let target_value = if target_field.is_null() {
             Value::Entity(site.entity)
         } else {
@@ -843,12 +893,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let site = self.site(id, node);
         let effect = field(&node.fields, "m_modifyHealth");
-        let target_lvalue = script_expr::lvalue(field(&node.fields, "m_FA3ECC43"))
+        let target_lvalue = script_expr::lvalue(field(&node.fields, fields::PROXIMITY_PARAM_C))
             .ok()
             .flatten()
             .map(|var| source_key(id, var));
         let direct_knockback = if elapsed_ms.is_none() {
-            match self.evaluate(id, node, field(effect, "m_1376B4DF"), None) {
+            match self.evaluate(id, node, field(effect, fields::EFFECT_FIELD_1376B4DF), None) {
                 Some(Value::Vector(v))
                     if v.iter().all(|c| c.is_finite()) && {
                         let mag = v[0].hypot(v[1]).hypot(v[2]);
@@ -871,9 +921,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         } else {
             None
         };
-        let damage = field(effect, "m_93CDFD2F").as_u64() == Some(1);
+        let damage = field(effect, fields::MODIFY_HEALTH_TYPE).as_u64() == Some(1);
         let kb_origin = if knockback.is_some() {
-            let origin_field = field(effect, "m_C0139FA6");
+            let origin_field = field(effect, fields::VM_FIELD_C0139FA6);
             if origin_field.is_null() {
                 self.world.position(site.entity)
             } else {
@@ -945,8 +995,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 0.0
             };
             let mut hit_tags = crate::script_init::HitTags::EMPTY;
-            for row in array_field(effect, "m_148F3152") {
-                let tag_cfg = field(row, "m_EE3055BD");
+            for row in array_field(effect, fields::MODIFY_HEALTH_DAMAGE_TAGS) {
+                let tag_cfg = field(row, fields::DAMAGE_TAG_ASSET);
                 if let Some(guid) =
                     asset_guid(field(tag_cfg, "m_identifier")).or_else(|| {
                         match self.evaluate(id, node, tag_cfg, None) {
@@ -1059,7 +1109,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .is_some_and(|__w| __w.has_profiled_radius_targets(site))
         }) {
             self.register_tick(key, self.machine.now_ms);
-            let center = self.evaluate(id, node, field(&node.fields, "m_D59188D5"), None);
+            let center = self.evaluate(
+                id,
+                node,
+                field(&node.fields, fields::GRAPH_FIELD_D59188D5),
+                None,
+            );
             let radius = self
                 .evaluate(id, node, field(&node.fields, "m_radius"), None)
                 .and_then(pool_number)
@@ -1085,8 +1140,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 field(&node.fields, "m_filter"),
             );
         }
-        let origin_field = field(&node.fields, "m_8DCA77B6");
-        let offset_field = field(&node.fields, "m_05BE62DD");
+        let origin_field = field(&node.fields, fields::GRAPH_FIELD_8DCA77B6);
+        let offset_field = field(&node.fields, fields::ENEMY_RANGE_OVERRIDE);
         // Without a reference entity, the supplied center is already in world
         // coordinates. An expression may itself add a displacement to a body.
         let origin = if origin_field.is_null() {
@@ -1123,8 +1178,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if radius <= 0.0 {
             return self.publish_tracked_targets(key, node, Vec::new());
         }
-        let local_space = origin != 0 && field(&node.fields, "m_0297060F").as_u64() == Some(1);
-        let end_field = field(&node.fields, "m_B3A77CD0");
+        let local_space =
+            origin != 0 && field(&node.fields, fields::GRAPH_FIELD_0297060F).as_u64() == Some(1);
+        let end_field = field(&node.fields, fields::GRAPH_FIELD_B3A77CD0);
         let end_offset = if end_field.is_null() {
             None
         } else {
@@ -1134,18 +1190,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
         };
         let cylinder_radius = self
-            .evaluate(id, node, field(&node.fields, "m_16BDE607"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, fields::GRAPH_FIELD_16BDE607),
+                None,
+            )
             .and_then(pool_number)
             .filter(|r| r.is_finite() && *r > 0.0)
             .unwrap_or(0.0);
         let filter = match field(&node.fields, "m_filter") {
             f if !f.is_null() => f,
-            _ => field(&node.fields, "m_3D667CE3"),
+            _ => field(&node.fields, fields::GRAPH_FIELD_3D667CE3),
         };
-        let visible = field(&node.fields, "m_32AFE9AA").as_u64() == Some(1)
-            && (field(&node.fields, "m_08285CD6").as_u64() != Some(0)
-                || !field(&node.fields, "m_3D667CE3").is_null());
-        let sight_origin_field = field(&node.fields, "m_D59188D5");
+        let visible = field(&node.fields, fields::GRAPH_FIELD_32AFE9AA).as_u64() == Some(1)
+            && (field(&node.fields, fields::GRAPH_FIELD_08285CD6).as_u64() != Some(0)
+                || !field(&node.fields, fields::GRAPH_FIELD_3D667CE3).is_null());
+        let sight_origin_field = field(&node.fields, fields::GRAPH_FIELD_D59188D5);
         let sight_origin = if !visible || sight_origin_field.is_null() {
             None
         } else {
@@ -1154,7 +1215,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 _ => return self.publish_tracked_targets(key, node, Vec::new()),
             }
         };
-        let angle_field = field(&node.fields, "m_A30B383E");
+        let angle_field = field(&node.fields, fields::GRAPH_FIELD_A30B383E);
         let angle = if angle_field.is_null() {
             None
         } else {
@@ -1169,11 +1230,21 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             Some(angle)
         };
         let yaw_deg = self
-            .evaluate(id, node, field(&node.fields, "m_D45E22FA"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, fields::GRAPH_FIELD_D45E22FA),
+                None,
+            )
             .and_then(pool_number)
             .filter(|v| v.is_finite());
         let pitch_deg = self
-            .evaluate(id, node, field(&node.fields, "m_E46A19A3"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, fields::GRAPH_FIELD_E46A19A3),
+                None,
+            )
             .and_then(pool_number)
             .filter(|v| v.is_finite());
         let use_cone = cylinder_radius > 0.0
@@ -1251,7 +1322,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(id, node);
         // The host supplies ranked spatial candidates. Apply the authored
         // count only after masks, relationship, tags and the target predicate.
-        let limit_config = field(&node.fields, "m_C39691D9");
+        let limit_config = field(&node.fields, fields::GRAPH_FIELD_C39691D9);
         let limit = if limit_config.is_null() {
             usize::MAX
         } else {
@@ -1270,7 +1341,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let mut targets = Vec::with_capacity(candidates.len().min(limit));
         let condition = field(filter, "m_condition");
         let masks = script_expr::entity_masks(filter);
-        let team_mode = filter["m_27CF71D5"].as_u64().unwrap_or(0);
+        let team_mode = filter[fields::ENTITY_FILTER_TAGS].as_u64().unwrap_or(0);
         let source_team = (team_mode == 1)
             .then(|| {
                 self.world
@@ -1290,8 +1361,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             // Reuse the native OR/AND/exclusion composition after spatial admission;
             // a relationship-any clause can admit a class-any miss.
-            let relationships = ["m_27CF71D5", "m_66747E7D", "m_89831602"]
-                .map(|field| filter[field].as_u64().unwrap_or(0));
+            let relationships = [
+                fields::ENTITY_FILTER_TAGS,
+                fields::ENTITY_FILTER_RELATION,
+                fields::ENTITY_FILTER_CATEGORY,
+            ]
+            .map(|field| filter[field].as_u64().unwrap_or(0));
             let flags = self
                 .world
                 .entities()
@@ -1342,11 +1417,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     continue;
                 }
             }
-            match script_expr::excluded_tags_admit(field(filter, "m_8B2A4DF3"), |tag| {
-                self.world
-                    .entities()
-                    .and_then(|__w| __w.has_target_tag(site, candidate, tag))
-            }) {
+            match script_expr::excluded_tags_admit(
+                field(filter, fields::ENTITY_FILTER_MAX_RANGE),
+                |tag| {
+                    self.world
+                        .entities()
+                        .and_then(|__w| __w.has_target_tag(site, candidate, tag))
+                },
+            ) {
                 Ok(Some(true)) => (),
                 Ok(Some(false)) => continue,
                 Ok(None) => {
@@ -1376,55 +1454,5 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
         }
         self.publish_tracked_samples(key, node, targets)
-    }
-
-    pub(in crate::script_init) fn tick_summoner_beam_damage(
-        &mut self,
-        key: StateKey,
-        elapsed_ms: u64,
-    ) -> Result<(), InitFault> {
-        if self.machine.owner_dead || elapsed_ms == 0 {
-            return Ok(());
-        }
-        let node = self
-            .graph(key.instance)
-            .state(usize::from(key.raw))
-            .expect("Summoner beam damage");
-        let site = self.site(key.instance, node);
-        let target = self.creation_scalar(
-            key.instance,
-            node,
-            field(&node.fields, "m_FA3ECC43"),
-            Value::Null,
-        )?;
-        let Some(Value::Entity(target)) = target.filter(
-            |value| matches!(value, Value::Entity(entity) if script_expr::valid_entity(*entity)),
-        ) else {
-            return Ok(());
-        };
-        let rate = self
-            .creation_scalar(
-                key.instance,
-                node,
-                &node.fields["m_modifyHealth"]["m_amount"],
-                Value::Null,
-            )?
-            .and_then(pool_number)
-            .filter(|amount| amount.is_finite() && *amount >= 0.0);
-        if !rate.is_some_and(|rate| {
-            self.world.combat_mut().is_some_and(|__w| {
-                __w.summoner_beam_damage(
-                    site,
-                    target,
-                    f64::from((rate * elapsed_ms as f64 / 1000.0) as f32),
-                )
-            })
-        }) {
-            self.report(
-                site,
-                Issue::UnsupportedField("Summoner beam damage service"),
-            );
-        }
-        Ok(())
     }
 }

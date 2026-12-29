@@ -1,6 +1,55 @@
 use super::*;
 
 impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
+    pub(in crate::script_init) fn tick_summoner_beam_damage(
+        &mut self,
+        key: StateKey,
+        elapsed_ms: u64,
+    ) -> Result<(), InitFault> {
+        if self.machine.owner_dead || elapsed_ms == 0 {
+            return Ok(());
+        }
+        let node = self
+            .graph(key.instance)
+            .state(usize::from(key.raw))
+            .expect("Summoner beam damage");
+        let site = self.site(key.instance, node);
+        let target = self.creation_scalar(
+            key.instance,
+            node,
+            field(&node.fields, crate::schema::fields::PROXIMITY_PARAM_C),
+            Value::Null,
+        )?;
+        let Some(Value::Entity(target)) = target.filter(
+            |value| matches!(value, Value::Entity(entity) if script_expr::valid_entity(*entity)),
+        ) else {
+            return Ok(());
+        };
+        let rate = self
+            .creation_scalar(
+                key.instance,
+                node,
+                &node.fields["m_modifyHealth"]["m_amount"],
+                Value::Null,
+            )?
+            .and_then(pool_number)
+            .filter(|amount| amount.is_finite() && *amount >= 0.0);
+        if !rate.is_some_and(|rate| {
+            self.world.combat_mut().is_some_and(|__w| {
+                __w.summoner_beam_damage(
+                    site,
+                    target,
+                    f64::from((rate * elapsed_ms as f64 / 1000.0) as f32),
+                )
+            })
+        }) {
+            self.report(
+                site,
+                Issue::UnsupportedField("Summoner beam damage service"),
+            );
+        }
+        Ok(())
+    }
     #[inline(never)]
     pub(in crate::script_init) fn refresh_target_aura(
         &mut self,
@@ -12,15 +61,21 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(id, node);
         // a target subscript is a lifetime-bound recipient graph, not a child
         // running on the caster. keep its typed graph identity through the host.
-        let effect = if node.class == "STU_CB4905E9" {
+        let effect = if node.class == crate::schema::classes::EFFECT_CLASS_CB4905E9 {
             asset_guid(field(field(&node.fields, "m_script"), "m_graph")).or_else(|| {
                 asset_guid(field(
-                    field(field(&node.fields, "m_69F4B52C"), "m_6525E98B"),
+                    field(
+                        field(&node.fields, crate::schema::fields::HEALTH_SPEC_WRAPPER),
+                        crate::schema::fields::HEALTH_SPEC_INNER,
+                    ),
                     "m_graph",
                 ))
             })
         } else {
-            asset_guid(field(field(&node.fields, "m_A76A8CF6"), "m_A76A8CF6"))
+            asset_guid(field(
+                field(&node.fields, crate::schema::fields::PROXIMITY_PARAM_B),
+                crate::schema::fields::PROXIMITY_PARAM_B,
+            ))
         }
         .unwrap_or(0);
         if let Some(state) = self.state_mut(key) {
@@ -47,8 +102,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             _ => {}
         }
-        if node.class == "STU_431F3FCC" && !field(&node.fields, "m_3273B2AB").is_null() {
-            let host = self.evaluate(id, node, field(&node.fields, "m_3273B2AB"), Some(key));
+        if node.class == crate::schema::classes::PROXIMITY_TRIGGER_STATE
+            && !field(
+                &node.fields,
+                crate::schema::fields::PLAYER_ABILITY_EXTRA_CFG,
+            )
+            .is_null()
+        {
+            let host = self.evaluate(
+                id,
+                node,
+                field(
+                    &node.fields,
+                    crate::schema::fields::PLAYER_ABILITY_EXTRA_CFG,
+                ),
+                Some(key),
+            );
             if host == Some(Value::Entity(site.entity)) {
                 if let Some(child_graph) = self
                     .world
@@ -69,7 +138,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         let mut entry_params = Variables::new();
                         for row in array_field(&node.fields, "m_params") {
                             if let (Some(identifier), Some(value)) = (
-                                asset_guid(field(row, "m_B5051BCE")),
+                                asset_guid(field(
+                                    row,
+                                    crate::schema::fields::MODE_PLACEMENT_BINDING,
+                                )),
                                 self.evaluate(id, node, field(row, "m_value"), Some(key)),
                             ) {
                                 entry_params.insert(u32::from(identifier as u16), value);
@@ -89,8 +161,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                     continue;
                                 }
                                 for row in array_field(&entry.fields, "m_params") {
-                                    let Some(identifier) = asset_guid(field(row, "m_B5051BCE"))
-                                    else {
+                                    let Some(identifier) = asset_guid(field(
+                                        row,
+                                        crate::schema::fields::MODE_PLACEMENT_BINDING,
+                                    )) else {
                                         continue;
                                     };
                                     let Some(value) =
@@ -99,7 +173,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                                         continue;
                                     };
                                     let out = field(row, "m_out_Var");
-                                    if field(out, "m_60DB8F99").as_u64() == Some(0) {
+                                    if field(out, crate::schema::fields::MODIFIER_VALUE_EXPR)
+                                        .as_u64()
+                                        == Some(0)
+                                    {
                                         if let Some(var) = field(out, "m_identifier")
                                             .as_u64()
                                             .and_then(|v| u32::try_from(v).ok())
@@ -147,7 +224,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if index == 0 {
                 param = pool_number(value.clone()).filter(|v| v.is_finite());
             }
-            if let Some(identifier) = asset_guid(field(row, "m_B5051BCE")) {
+            if let Some(identifier) =
+                asset_guid(field(row, crate::schema::fields::MODE_PLACEMENT_BINDING))
+            {
                 parameters.insert(u32::from(identifier as u16), value);
             }
         }
@@ -191,7 +270,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let graph_guid =
             asset_guid(field(field(&node.fields, "m_script"), "m_graph")).or_else(|| {
                 asset_guid(field(
-                    field(field(&node.fields, "m_69F4B52C"), "m_6525E98B"),
+                    field(
+                        field(&node.fields, crate::schema::fields::HEALTH_SPEC_WRAPPER),
+                        crate::schema::fields::HEALTH_SPEC_INNER,
+                    ),
                     "m_graph",
                 ))
             });
@@ -226,8 +308,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        let reflect = field(&node.fields, "m_8B251D53").as_u64() != Some(1);
-        let angle_field = field(&node.fields, "m_025D0C39");
+        let reflect =
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_8B251D53).as_u64() != Some(1);
+        let angle_field = field(&node.fields, crate::schema::fields::EFFECT_FIELD_025D0C39);
         let half_angle_deg = if angle_field.is_null() {
             90.0
         } else {
@@ -244,7 +327,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let (mut range, mut width) = (0.0_f64, 0.0_f64);
         if let Some(boxes) = node.field("m_boxes").and_then(|v| v.as_array()) {
             for b in boxes {
-                for (k, is_max) in [("m_CBA118B2", false), ("m_AEF67365", true)] {
+                for (k, is_max) in [
+                    (crate::schema::fields::EFFECT_FIELD_CBA118B2, false),
+                    (crate::schema::fields::EFFECT_FIELD_AEF67365, true),
+                ] {
                     if let Some(val) = b.get(k).and_then(|c| self.evaluate(id, node, c, None)) {
                         match val {
                             Value::Vector(v) => {

@@ -78,15 +78,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if is_entry(node) || node.declares_forward_action() {
             return self.follow(id, node, "m_outPlug", None, depth);
         }
-        if node.class == "STUStatescriptActionSetVar" {
-            if !self.store(id, node, &node.fields, true)? {
-                return Ok(false);
+        match node.compiled().action_class {
+            crate::compile::CompiledActionClass::SetVar => {
+                if !self.store(id, node, &node.fields, true)? {
+                    return Ok(false);
+                }
+                self.follow(id, node, "m_outPlug", None, depth)?;
+                return Ok(true);
             }
-            self.follow(id, node, "m_outPlug", None, depth)?;
-            return Ok(true);
-        }
-        if node.class == "STU_BB4AC733" {
-            return self.follow(id, node, "m_outPlug", None, depth);
+            crate::compile::CompiledActionClass::DeployableServerGate => {
+                return self.follow(id, node, "m_outPlug", None, depth);
+            }
+            _ => {}
         }
         self.run_node_slow(id, node, caller, depth)
     }
@@ -265,9 +268,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 Ok(true)
             }
             "STUStatescriptActionCreateEntity" => self.create_entity(id, node, depth),
-            "STU_6E18DEA0" if field(&node.fields, "m_A9220BE5").is_null() => {
+            crate::schema::classes::NODE_CLASS_6E18DEA0 if field(&node.fields, crate::schema::fields::NODE_FIELD_A9220BE5).is_null() => {
                 let handle =
-                    self.creation_scalar(id, node, field(&node.fields, "m_EDB2BD2A"), Value::Null)?;
+                    self.creation_scalar(id, node, field(&node.fields, crate::schema::fields::NODE_FIELD_EDB2BD2A), Value::Null)?;
                 if !matches!(handle, Some(Value::Null | Value::Integer(0))) {
                     self.report(
                         self.site(id, node),
@@ -278,7 +281,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_523EE38D" => {
+            crate::schema::classes::NODE_CLASS_523EE38D => {
                 let site = self.site(id, node);
                 let Some(target) =
                     self.creation_scalar(id, node, field(&node.fields, "m_entity"), Value::Null)?
@@ -320,12 +323,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_AFBB59E9" => {
+            crate::schema::classes::NODE_CLASS_AFBB59E9 => {
                 let site = self.site(id, node);
                 // `m_0F99C09F` is the impulse recipient (target); `m_C285CBB2` is the instigator.
-                let recipient_field = field(&node.fields, "m_0F99C09F");
+                let recipient_field = field(&node.fields, crate::schema::fields::NODE_FIELD_0F99C09F);
                 let target_field = if recipient_field.is_null() {
-                    field(&node.fields, "m_C285CBB2")
+                    field(&node.fields, crate::schema::fields::NODE_FIELD_C285CBB2)
                 } else {
                     recipient_field
                 };
@@ -383,16 +386,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_A807207A" => {
+            crate::schema::classes::NODE_CLASS_A807207A => {
                 let site = self.site(id, node);
                 if let Some(distance) = self
-                    .evaluate(id, node, field(&node.fields, "m_6A79BD98"), caller)
+                    .evaluate(id, node, field(&node.fields, crate::schema::fields::EFFECT_FIELD_6A79BD98), caller)
                     .and_then(pool_number)
                     .filter(|d| d.is_finite() && *d > 0.0 && *d <= 32.0)
                 {
                     if let Some(frame) = self.machine.frame.checked_add(1) {
                         let duration = self
-                            .evaluate(id, node, field(&node.fields, "m_162A28FA"), caller)
+                            .evaluate(id, node, field(&node.fields, crate::schema::fields::NODE_FIELD_162A28FA), caller)
                             .and_then(pool_number)
                             .filter(|d| d.is_finite() && *d > 0.0 && *d <= 1.0)
                             .unwrap_or(0.0);
@@ -408,7 +411,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_CFCE55DC" => {
+            crate::schema::classes::NODE_CLASS_CFCE55DC => {
                 let site = self.site(id, node);
                 let target_field = field(&node.fields, "m_target");
                 let targets_self = target_field.is_null()
@@ -418,7 +421,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     );
                 if targets_self {
                     if let Some(Value::Vector(dest)) =
-                        self.evaluate(id, node, field(&node.fields, "m_AF774F7D"), caller)
+                        self.evaluate(id, node, field(&node.fields, crate::schema::fields::EFFECT_FIELD_AF774F7D), caller)
                     {
                         if let Some(relocation) = Relocation::new(dest) {
                             if self
@@ -457,12 +460,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_B6E3C77D" => {
+            crate::schema::classes::NODE_CLASS_B6E3C77D => {
                 self.run_create_entity(id, node, caller)?;
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_08D6BA6E" => {
+            crate::schema::classes::NODE_CLASS_08D6BA6E => {
                 self.run_authored_raycast(id, node, caller)?;
                 if node.remote >= 0 && node.is_networked() && !self.capture_frame_action(id, node) {
                     self.report(self.site(id, node), Issue::UnsupportedField("frame action"));
@@ -470,9 +473,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_0F647E55" => {
+            crate::schema::classes::ROUTE_GATE_EFFECT_STATE => {
                 let Some(Value::Integer(team @ -1..=4)) =
-                    self.evaluate(id, node, field(&node.fields, "m_67465E75"), None)
+                    self.evaluate(id, node, field(&node.fields, crate::schema::fields::NODE_FIELD_67465E75), None)
                 else {
                     self.report(
                         self.site(id, node),
@@ -505,10 +508,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_4C3509FB" | "STU_CBE8BDAA" => self.insert_array(id, node, caller, depth),
+            crate::schema::classes::NODE_CLASS_4C3509FB | crate::schema::classes::SNAPSHOT_PROJECTION_HELPER => self.insert_array(id, node, caller, depth),
             "STUStatescriptActionPlayScript" => self.play_script(id, node, depth),
-            "STU_1C2CC6D5" => {
-                let destination = field(&node.fields, "m_26E3B366");
+            crate::schema::classes::NODE_CLASS_1C2CC6D5 => {
+                let destination = field(&node.fields, crate::schema::fields::EFFECT_FIELD_26E3B366);
                 match script_expr::dynamic(destination) {
                     Ok(Some(target)) => {
                         if target.id != 0 {
@@ -531,8 +534,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_DA54F8F7" => {
-                let output = match script_expr::dynamic(field(&node.fields, "m_26E3B366")) {
+            crate::schema::classes::NODE_CLASS_DA54F8F7 => {
+                let output = match script_expr::dynamic(field(&node.fields, crate::schema::fields::EFFECT_FIELD_26E3B366)) {
                     Ok(Some(output)) if output.id != 0 => output,
                     _ => {
                         self.report(
@@ -592,10 +595,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_BC5E4622" if node.is_action() && node.remote == -1 => {
+            crate::schema::classes::NODE_CLASS_BC5E4622 if node.is_action() && node.remote == -1 => {
                 self.cycle_index(id, node, depth)
             }
-            "STU_42578342"
+            crate::schema::classes::MEMBERSHIP_TRANSITION_NODE
                 if node.is_action()
                     && (participant_filter(node).is_some()
                         || placement_collection_tag(node).is_some()
@@ -615,10 +618,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             // Effects without the dynamic operand already use the base action.
             // The alternate shape remains limited to the verified placements.
             "STUStatescriptActionEffect"
-                if field(&node.fields, "m_37B02425").is_null()
+                if field(&node.fields, crate::schema::fields::NODE_FIELD_37B02425).is_null()
                     || (script_expr::native_shape(
-                        field(&node.fields, "m_3E3E203A"),
-                        "STU_B5A0CAF0",
+                        field(&node.fields, crate::schema::fields::PET_ATTACH_PARAM_A),
+                        crate::schema::classes::TARGET_ARRAY_FILTER,
                         None,
                     ) && asset_guid(field(field(&node.fields, "m_effect"), "m_effect"))
                         .is_some_and(|id| id >> 48 == 0x0300)
@@ -634,7 +637,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_187D5125" => {
+            crate::schema::classes::NODE_CLASS_187D5125 => {
                 let graph = self.graph(id);
                 let abilities: Vec<_> = self.machine.snapshot.instances[&id]
                     .states
@@ -651,8 +654,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_CAE23847" => Ok(false),
-            "STU_3A276B3A" => {
+            crate::schema::classes::NODE_CLASS_CAE23847 => Ok(false),
+            crate::schema::classes::NODE_CLASS_3A276B3A => {
                 let condition = field(&node.fields, "m_condition");
                 let allowed = if condition.is_null() {
                     true
@@ -668,8 +671,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_D137ECA0" => {
-                let condition = field(&node.fields, "m_D10618D1");
+            crate::schema::classes::NODE_CLASS_D137ECA0 => {
+                let condition = field(&node.fields, crate::schema::fields::NODE_FIELD_D10618D1);
                 let passed = if condition.is_null() {
                     true
                 } else {
@@ -692,21 +695,21 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     }
                     self.follow(id, node, "m_outPlug", caller, depth)
                 } else {
-                    self.follow(id, node, "m_08FBE734", caller, depth)
+                    self.follow(id, node, crate::schema::fields::NODE_FIELD_08FBE734, caller, depth)
                 }
             }
-            "STU_008D30B1" | "STU_621AF478" | "STU_1F2DB0E9" => {
+            crate::schema::classes::NODE_CLASS_008D30B1 | crate::schema::classes::NODE_CLASS_621AF478 | crate::schema::classes::NODE_CLASS_1F2DB0E9 => {
                 for key in [
                     "m_targets",
                     "m_amount",
-                    "m_1AC61055",
-                    "m_20100AF4",
-                    "m_DB744C76",
-                    "m_16432044",
-                    "m_6447237A",
-                    "m_B384134B",
-                    "m_AF872E86",
-                    "m_E3798C00",
+                    crate::schema::fields::NODE_FIELD_1AC61055,
+                    crate::schema::fields::NODE_FIELD_20100AF4,
+                    crate::schema::fields::NODE_FIELD_DB744C76,
+                    crate::schema::fields::NODE_FIELD_16432044,
+                    crate::schema::fields::NODE_FIELD_6447237A,
+                    crate::schema::fields::NODE_FIELD_B384134B,
+                    crate::schema::fields::NODE_FIELD_AF872E86,
+                    crate::schema::fields::NODE_FIELD_E3798C00,
                 ] {
                     let cfg = field(&node.fields, key);
                     if !cfg.is_null() && self.evaluate(id, node, cfg, caller).is_none() {
@@ -723,16 +726,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_3E5D9838" | "STU_85438EDF" if node.is_action() => {
+            crate::schema::classes::GRAPH_CLASS_3E5D9838 | crate::schema::classes::NODE_CLASS_85438EDF if node.is_action() => {
                 let site = self.site(id, node);
                 let tag = script_expr::target_tag_config(field(&node.fields, "m_targetTags"))
                     .unwrap_or(0);
-                let target = self.evaluate(id, node, field(&node.fields, "m_31714AFC"), caller);
+                let target = self.evaluate(id, node, field(&node.fields, crate::schema::fields::GRAPH_FIELD_31714AFC), caller);
                 let entity = match target {
                     Some(Value::Entity(entity)) => entity,
                     _ => 0,
                 };
-                let applied = if node.class == "STU_3E5D9838" {
+                let applied = if node.class == crate::schema::classes::GRAPH_CLASS_3E5D9838 {
                     self.world
                         .entities_mut()
                         .and_then(|__w| __w.add_target_tag(site, entity, tag))
@@ -755,12 +758,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_57692020" if node.is_action() => {
+            crate::schema::classes::MESSAGE_DISPATCH_STATE if node.is_action() => {
                 let site = self.site(id, node);
                 let message = node
                     .field("m_gameMessage.m_gameMessage")
                     .and_then(asset_guid);
-                if !field(&node.fields, "m_8B34E9C3").is_null() {
+                if !field(&node.fields, crate::schema::fields::GRAPH_FIELD_8B34E9C3).is_null() {
                     self.report(site, Issue::UnsupportedField("routed game message targets"));
                     return Ok(false);
                 }
@@ -798,7 +801,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_C43F9944"
+            crate::schema::classes::CART_DWELL_FEEDBACK
                 if node.game_message_id() == Some(POST_MATCH_COMPLETE)
                     && field(&node.fields, "m_params").is_null() =>
             {
@@ -815,7 +818,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_C43F9944"
+            crate::schema::classes::CART_DWELL_FEEDBACK
                 if node.is_action()
                     && node.is_networked()
                     && node.remote >= 0
@@ -833,7 +836,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)
             }
-            "STU_100EF8C2"
+            crate::schema::classes::OBJECTIVE_HEADING_STATE
                 if node.is_action()
                     && node.is_networked()
                     && node.remote >= 0
@@ -858,12 +861,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_100EF8C2"
+            crate::schema::classes::OBJECTIVE_HEADING_STATE
                 if node.is_action()
                     && node.is_networked()
                     && script_expr::native_shape(
                         field(&node.fields, "m_targets"),
-                        "STU_A3DEF368",
+                        crate::schema::classes::ENTITY_TAG_METADATA,
                         None,
                     ) =>
             {
@@ -882,14 +885,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)
             }
-            "STU_100EF8C2"
+            crate::schema::classes::OBJECTIVE_HEADING_STATE
                 if registration.shape(
                     node.literal_game_message_id().is_some()
                         && is_self_target(node, "m_targets")
                         && field(&node.fields, "m_condition").is_null()
                         && (field(&node.fields, "m_params").is_null()
                             || node.literal_game_message_id() == Some(0x0240_0000_0000_0173))
-                        && field(&node.fields, "m_8B34E9C3").is_null(),
+                        && field(&node.fields, crate::schema::fields::GRAPH_FIELD_8B34E9C3).is_null(),
                 ) =>
             {
                 let msg = node.literal_game_message_id();
@@ -905,7 +908,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_B49F8723"
+            crate::schema::classes::PRESENTATION_SUMMARY_STATE
                 if node
                     .frame_action_variables()
                     .is_some_and(|vars| vars.is_empty())
@@ -914,7 +917,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)
             }
             // POTG score credit base action.
-            "STU_0FC6DAEA" => {
+            crate::schema::classes::NODE_CLASS_0FC6DAEA => {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
@@ -923,17 +926,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             // keeps the header with two null operands and unlinked plugs —
             // the same no-payload form the earlier positions carry — so the
             // continuation never needs a position allowlist.
-            "STU_9F3FE778"
+            crate::schema::classes::NODE_CLASS_9F3FE778
                 if registration.shape(
                     node.state.is_none()
                         && node.remote < 0
                         && !node.server_only
-                        && field(&node.fields, "m_5328E4F8").is_null()
+                        && field(&node.fields, crate::schema::fields::NODE_FIELD_5328E4F8).is_null()
                         && field(&node.fields, "m_value").is_null()
-                        && field(&node.fields, "m_BF5B22B7").is_null()
-                        && field(&node.fields, "m_8BF03679").is_null()
-                        && field(&node.fields, "m_A2287776").as_u64() == Some(0)
-                        && field(&node.fields, "m_AED90719").as_u64() == Some(0)
+                        && field(&node.fields, crate::schema::fields::ENCOUNTER_BINDING_FALLBACK).is_null()
+                        && field(&node.fields, crate::schema::fields::PRESENTER_BINDING_VAR).is_null()
+                        && field(&node.fields, crate::schema::fields::GRAPH_FIELD_A2287776).as_u64() == Some(0)
+                        && field(&node.fields, crate::schema::fields::GRAPH_FIELD_AED90719).as_u64() == Some(0)
                         && is_unlinked_plug(&node.fields, "m_inPlug", "STUStatescriptInputPlug")
                         && is_unlinked_plug(&node.fields, "m_outPlug", "STUStatescriptOutputPlug"),
                 ) =>
@@ -941,14 +944,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_C43F9944"
+            crate::schema::classes::CART_DWELL_FEEDBACK
                 if node.is_action()
                     && field(&node.fields, "m_condition").is_null()
                     && field(&node.fields, "m_params").is_null() =>
             {
                 self.follow(id, node, "m_outPlug", caller, depth)
             }
-            "STU_CEBDAF17"
+            crate::schema::classes::NODE_CLASS_CEBDAF17
                 if registration.shape(
                     is_stat_action(node)
                         || (node.runs_on_server() && node.is_action() && !node.is_state() && {
@@ -1031,28 +1034,28 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 // A missing stat service leaves the operands dormant.
                 self.follow(id, node, "m_outPlug", caller, depth)
             }
-            "STU_43B63AD0"
+            crate::schema::classes::NODE_CLASS_43B63AD0
                 if registration.shape(
                     node.state.is_none()
                         && !node.is_state()
                         && node.remote == -1
-                        && (field(&node.fields, "m_ADEB6E05").as_bool() == Some(true)
-                            || field(&node.fields, "m_ADEB6E05").as_u64() == Some(1)),
+                        && (field(&node.fields, crate::schema::fields::MINE_END_STATE_FIELD).as_bool() == Some(true)
+                            || field(&node.fields, crate::schema::fields::MINE_END_STATE_FIELD).as_u64() == Some(1)),
                 ) =>
             {
                 // This class uses the base Action continuation.
                 self.follow(id, node, "m_outPlug", caller, depth)
             }
-            "STU_FF3471E9" if registration.shape(is_horizontal_velocity_clamp(node)) => {
-                let row = &array_field(&node.fields, "m_BC5E91CF")[0];
+            crate::schema::classes::SPECIAL_HEALTH_MODIFIER_STATE if registration.shape(is_horizontal_velocity_clamp(node)) => {
+                let row = &array_field(&node.fields, crate::schema::fields::DEPLOYABLE_STEP_PARAM_B)[0];
                 let Some(low) = self
-                    .evaluate(id, node, field(row, "m_8AD739CE"), None)
+                    .evaluate(id, node, field(row, crate::schema::fields::SHAPE_FIELD_8AD739CE), None)
                     .and_then(pool_number)
                 else {
                     return Ok(false);
                 };
                 let Some(high) = self
-                    .evaluate(id, node, field(row, "m_8213EB22"), None)
+                    .evaluate(id, node, field(row, crate::schema::fields::SHAPE_FIELD_8213EB22), None)
                     .and_then(pool_number)
                 else {
                     return Ok(false);
@@ -1074,13 +1077,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)
             }
-            "STU_FF3471E9" if registration.shape(is_vertical_velocity_impulse(node)) => {
-                let rows = array_field(&node.fields, "m_BC5E91CF");
-                let Some(reset) = self.evaluate(id, node, field(&rows[0], "m_9B7A63EA"), caller)
+            crate::schema::classes::SPECIAL_HEALTH_MODIFIER_STATE if registration.shape(is_vertical_velocity_impulse(node)) => {
+                let rows = array_field(&node.fields, crate::schema::fields::DEPLOYABLE_STEP_PARAM_B);
+                let Some(reset) = self.evaluate(id, node, field(&rows[0], crate::schema::fields::SHAPE_FIELD_9B7A63EA), caller)
                 else {
                     return Ok(false);
                 };
-                let Some(impulse) = self.evaluate(id, node, field(&rows[1], "m_9B7A63EA"), caller)
+                let Some(impulse) = self.evaluate(id, node, field(&rows[1], crate::schema::fields::SHAPE_FIELD_9B7A63EA), caller)
                 else {
                     return Ok(false);
                 };
@@ -1110,28 +1113,28 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)
             }
-            "STU_FF3471E9"
+            crate::schema::classes::SPECIAL_HEALTH_MODIFIER_STATE
                 if registration.shape({
-                    let rows = array_field(&node.fields, "m_BC5E91CF");
+                    let rows = array_field(&node.fields, crate::schema::fields::DEPLOYABLE_STEP_PARAM_B);
                     matches!(rows, [row] if matches!(
                         row.get("$").and_then(Json::as_str),
-                        Some("STU_748FC65A" | "STU_95A10547")
+                        Some(crate::schema::classes::NODE_CLASS_748FC65A | crate::schema::classes::NODE_CLASS_95A10547)
                     ) && field(row, "m_priority").is_null()
-                        && row.get(if row.get("$").and_then(Json::as_str) == Some("STU_748FC65A") {
-                            "m_A9561CA0"
+                        && row.get(if row.get("$").and_then(Json::as_str) == Some(crate::schema::classes::NODE_CLASS_748FC65A) {
+                            crate::schema::fields::DEPLOYABLE_STEP_PARAM_A
                         } else {
-                            "m_CFEC5F76"
+                            crate::schema::fields::EXPR_FIELD_CFEC5F76
                         }).and_then(Json::as_u64) == Some(1))
                 }) =>
             {
-                let rows = array_field(&node.fields, "m_BC5E91CF");
+                let rows = array_field(&node.fields, crate::schema::fields::DEPLOYABLE_STEP_PARAM_B);
                 let [row] = rows else { return Ok(false) };
-                let cap = row.get("$").and_then(Json::as_str) == Some("STU_748FC65A");
-                let selector = if cap { "m_A9561CA0" } else { "m_CFEC5F76" };
+                let cap = row.get("$").and_then(Json::as_str) == Some(crate::schema::classes::NODE_CLASS_748FC65A);
+                let selector = if cap { crate::schema::fields::DEPLOYABLE_STEP_PARAM_A } else { crate::schema::fields::EXPR_FIELD_CFEC5F76 };
                 if row.get(selector).and_then(Json::as_u64) != Some(1) {
                     return Ok(false);
                 }
-                let Some(value) = self.evaluate(id, node, field(row, "m_9B7A63EA"), None) else {
+                let Some(value) = self.evaluate(id, node, field(row, crate::schema::fields::SHAPE_FIELD_9B7A63EA), None) else {
                     return Ok(false);
                 };
                 let site = self.site(id, node);
@@ -1166,7 +1169,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 self.follow(id, node, "m_outPlug", caller, depth)
             }
-            "STU_FF3471E9" => {
+            crate::schema::classes::SPECIAL_HEALTH_MODIFIER_STATE => {
                 if !self.apply_generic_velocity_ops(id, node, caller) {
                     self.report(
                         self.site(id, node),
@@ -1181,10 +1184,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_7106C356" => {
+            crate::schema::classes::NODE_CLASS_7106C356 => {
                 if !matches!(
                     node.field("m_text").and_then(|text| text["$"].as_str()),
-                    Some("STU_E7579408" | "STU_919FD47C" | "STUConfigVarExpression")
+                    Some(crate::schema::classes::NODE_CLASS_E7579408 | crate::schema::classes::DEPLOYABLE_HEALTH_DESC | "STUConfigVarExpression")
                 ) || !self.capture_frame_action(id, node)
                 {
                     self.report(
@@ -1196,35 +1199,35 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_064A9E0D"
+            crate::schema::classes::NODE_CLASS_064A9E0D
                 if is_self_target(node, "m_targets")
                     && !field(&node.fields, "m_priority").is_null() =>
             {
                 self.follow_self_action(id, node, "m_priority", caller, depth)
             }
-            "STU_D087B558"
+            crate::schema::classes::NODE_CLASS_D087B558
                 if registration.shape(
                     is_self_target(node, "m_target")
                         && field(&node.fields, "m_instigator").is_null()
-                        && !field(&node.fields, "m_D7DDEEAD").is_null(),
+                        && !field(&node.fields, crate::schema::fields::NODE_FIELD_D7DDEEAD).is_null(),
                 ) =>
             {
-                self.follow_self_action(id, node, "m_D7DDEEAD", None, depth)
+                self.follow_self_action(id, node, crate::schema::fields::NODE_FIELD_D7DDEEAD, None, depth)
             }
-            "STU_6FEE499E"
+            crate::schema::classes::NODE_CLASS_6FEE499E
                 if registration.shape(matches!(
-                    field(&node.fields, "m_93CDFD2F").as_u64(),
+                    field(&node.fields, crate::schema::fields::MODIFY_HEALTH_TYPE).as_u64(),
                     Some(0 | 1)
                 )) =>
             {
                 self.reset_movement_action(id, node, caller, depth)
             }
-            "STU_88DE7AD3" => {
+            crate::schema::classes::NODE_CLASS_88DE7AD3 => {
                 // 104319 base action forwarding the authored post-match phase handoff.
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_631D36C3" | "STU_71FE9852" | "STU_94771561"
+            crate::schema::classes::NODE_CLASS_631D36C3 | crate::schema::classes::NODE_CLASS_71FE9852 | crate::schema::classes::NODE_CLASS_94771561
                 if node.is_action() && node.remote == -1 =>
             {
                 // Pinned by fixtures/behavior/wheel-base-actions-v1.json: these three
@@ -1232,7 +1235,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_D38D0035" | "STU_6E5C5F66" | "STU_545AB3B8" if node.remote == -1 => {
+            crate::schema::classes::NODE_CLASS_D38D0035 | crate::schema::classes::NODE_CLASS_6E5C5F66 | crate::schema::classes::NODE_CLASS_545AB3B8 if node.remote == -1 => {
                 // Retail 104319 base Action handlers pinned by contract tests.
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
@@ -1241,19 +1244,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             // follows m_outPlug and reports the path as taken. The native
             // effect, if any, is unverified, so only the payload-free shape
             // every build 104319 instance has is accepted.
-            "STU_E9694EFD" if is_bare_header_action(node) => {
+            crate::schema::classes::NODE_CLASS_E9694EFD if is_bare_header_action(node) => {
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_22926252"
-                if field(&node.fields, "m_67B81D25").is_null()
-                    && field(&node.fields, "m_EB35D2F1").is_null() =>
+            crate::schema::classes::NODE_CLASS_22926252
+                if field(&node.fields, crate::schema::fields::NODE_FIELD_67B81D25).is_null()
+                    && field(&node.fields, crate::schema::fields::NODE_FIELD_EB35D2F1).is_null() =>
             {
                 self.post(id, Event::ExitInstance)?;
                 self.follow(id, node, "m_outPlug", None, depth)?;
                 Ok(true)
             }
-            "STU_3D419B63"
+            crate::schema::classes::NODE_CLASS_3D419B63
                 if registration.shape(
                     is_self_target(node, "m_targets")
                         && (field(&node.fields, "m_category").is_null()
@@ -1271,9 +1274,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.follow(id, node, "m_outPlug", caller, depth)?;
                 Ok(true)
             }
-            "STU_12F5D52D" => {
+            crate::schema::classes::SNAPSHOT_ARMING_STATE => {
                 let mut complete = true;
-                for item in array_field(&node.fields, "m_143D4C5B") {
+                for item in array_field(&node.fields, crate::schema::fields::SNAPSHOT_ARMING_VAR) {
                     if item.is_object() {
                         complete = self.store(id, node, item, false)? && complete;
                     }
@@ -1283,9 +1286,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 Ok(complete)
             }
-            "STU_821116A6" => {
+            crate::schema::classes::NODE_CLASS_821116A6 => {
                 let Some(container) =
-                    self.evaluate(id, node, field(&node.fields, "m_814F8EC3"), caller)
+                    self.evaluate(id, node, field(&node.fields, crate::schema::fields::CART_TRACKING_PARAM_B), caller)
                 else {
                     return Ok(false);
                 };
@@ -1300,11 +1303,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     || (node.links("m_truePlug").next().is_none()
                         && node.links("m_falsePlug").next().is_none()))
             }
-            "STU_3387AB5D" | "STU_7DEB522D" => {
+            crate::schema::classes::CONDITION_PREDICATE_WRAPPER | crate::schema::classes::NODE_CLASS_7DEB522D => {
                 let mut pending_press_consume: Option<(u8, u64)> = None;
-                let condition = if node.class == "STU_7DEB522D" {
+                let condition = if node.class == crate::schema::classes::NODE_CLASS_7DEB522D {
                     let fresh_press_only =
-                        configured(node, "m_87F97379") && !configured(node, "m_00994FF0");
+                        configured(node, crate::schema::fields::NODE_FIELD_87F97379) && !configured(node, crate::schema::fields::NODE_FIELD_00994FF0);
                     self.logical_button_id(id, node, None)
                         .is_some_and(|button| {
                             if !self.effective_button_held(button) {
@@ -1403,8 +1406,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     || (node.links("m_truePlug").next().is_none()
                         && node.links("m_falsePlug").next().is_none()))
             }
-            "STU_4E2BCAAB" => {
-                let value = self.evaluate(id, node, field(&node.fields, "m_AA6E611E"), caller);
+            crate::schema::classes::NODE_CLASS_4E2BCAAB => {
+                let value = self.evaluate(id, node, field(&node.fields, crate::schema::fields::NODE_FIELD_AA6E611E), caller);
                 let seconds = value
                     .and_then(pool_number)
                     .filter(|seconds| *seconds >= 0.0 && *seconds < 2_147_483.0);
@@ -1443,18 +1446,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         && node.links("m_falsePlug").next().is_none()))
             }
             "STUStatescriptActionSwitch" => {
-                let Some(value) = self.evaluate(id, node, field(&node.fields, "m_262AE982"), None)
+                let Some(value) = self.evaluate(id, node, field(&node.fields, crate::schema::fields::ASSEMBLY_EFFECT_ASSET), None)
                 else {
                     return Ok(false);
                 };
-                let cases = array_field(&node.fields, "m_FDD34C25");
-                let mut path = "m_CD38D5DB".to_owned();
-                if field(&node.fields, "m_F0F0720B").as_u64() == Some(1) {
+                let cases = array_field(&node.fields, crate::schema::fields::VOICE_FILTER_PARAM);
+                let mut path = crate::schema::fields::NODE_FIELD_CD38D5DB.to_owned();
+                if field(&node.fields, crate::schema::fields::MESSAGE_CONTROLLER_PARAM).as_u64() == Some(1) {
                     // Indexed switch mode (e.g. Wrecking Ball Adaptive Shield `1566` 0..6 enemy chimes).
                     let index = script_expr::to_int(&value, -1);
                     if let Ok(idx) = usize::try_from(index) {
                         if cases.get(idx).is_some_and(Json::is_object) {
-                            path = format!("m_FDD34C25[{idx}]");
+                            path = format!("{}[{idx}]", crate::schema::fields::VOICE_FILTER_PARAM);
                         }
                     }
                 } else {
@@ -1467,7 +1470,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             return Ok(false);
                         };
                         if equal(&value, &candidate) {
-                            path = format!("m_FDD34C25[{number}]");
+                            path = format!("{}[{number}]", crate::schema::fields::VOICE_FILTER_PARAM);
                             break;
                         }
                     }

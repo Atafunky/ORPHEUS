@@ -7,8 +7,7 @@
 //! semantic constants and typed structs/helpers exported here and are barred by
 //! `code_quality_gates` from embedding raw STU/field hash literals.
 
-pub mod classes;
-pub mod fields;
+pub use orpheus_stu::schema::{classes, fields};
 pub mod weapons;
 
 use serde_json::Value as Json;

@@ -392,3 +392,6 @@ pub const PROJECTILE_REBOUND_CONFIG: &str = "m_E365DB20";
 pub const PROJECTILE_EXPIRY_FIELD: &str = "m_EEB99E41";
 /// PvE voice secondary filter field (`m_FC2F7AAA`).
 pub const PVE_VOICE_FILTER: &str = "m_FC2F7AAA";
+
+mod vm_fields;
+pub use vm_fields::*;

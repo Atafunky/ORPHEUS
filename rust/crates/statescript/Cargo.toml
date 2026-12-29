@@ -18,6 +18,7 @@ extended-node-observations = ["node-observations"]
 flate2 = "1.1"
 indexmap = { version = "2", features = ["serde"] }
 orpheus-runtime = { path = "../runtime" }
+orpheus-stu = { path = "../stu" }
 orpheus-wire = { path = "../wire" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }

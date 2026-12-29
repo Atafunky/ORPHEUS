@@ -933,7 +933,7 @@ impl Machine {
                     let complete = match node.field("m_params") {
                         None | Some(serde_json::Value::Null) => true,
                         Some(serde_json::Value::Array(rows)) => rows.iter().all(|row| {
-                            row.get("m_B5051BCE")
+                            row.get(crate::schema::fields::MODE_PLACEMENT_BINDING)
                                 .and_then(crate::script_graph::asset_guid)
                                 .filter(|guid| guid >> 48 == 0x0a40)
                                 .and_then(|guid| u32::try_from(guid & 0x0000_ffff_ffff_ffff).ok())

@@ -150,7 +150,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 );
                 return Ok(());
             }
-            ("m_452862E6", Some(key))
+            (crate::schema::fields::PRESENTER_BINDING_OUTPUT, Some(key))
         } else {
             ("m_outPlug", None)
         };
@@ -178,7 +178,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             writes.push((target, value));
         }
         if let Some(sender) = sender.filter(|_| path.1.is_none()) {
-            for output in ["m_B60ABDA4", "m_FF703F20"] {
+            for output in [
+                crate::schema::fields::CAPTURE_SETUP_PARAM,
+                crate::schema::fields::GRAPH_FIELD_FF703F20,
+            ] {
                 match script_expr::dynamic(field(&node.fields, output)) {
                     Ok(Some(target)) => {
                         writes.push((source_key(id, target), Value::Entity(sender)));
@@ -194,7 +197,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         // A malformed later binding must leave earlier outputs and the receiver's
         // active branch intact. Valid deliveries still exit before applying writes.
         if path.1.is_some() {
-            self.exit_subgraph(id, node, "m_33DA5163", 1)?;
+            self.exit_subgraph(id, node, crate::schema::fields::ASSEMBLY_PICKER_OPTION, 1)?;
         }
         for (target, value) in writes {
             self.write(target, value)?;
@@ -210,10 +213,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         depth: usize,
     ) -> Result<bool, InitFault> {
         let site = self.site(id, node);
-        let overrides_config = field(&node.fields, "m_69F4B52C");
+        let overrides_config = field(&node.fields, crate::schema::fields::HEALTH_SPEC_WRAPPER);
         let mut resource = None;
         if !overrides_config.is_null() {
-            if !script_expr::native_shape(overrides_config, "STU_9DB46B98", Some("m_6525E98B")) {
+            if !script_expr::native_shape(
+                overrides_config,
+                crate::schema::classes::EXPR_CLASS_9DB46B98,
+                Some(crate::schema::fields::HEALTH_SPEC_INNER),
+            ) {
                 self.report(site, Issue::UnsupportedField("PlayScript override config"));
                 return Ok(false);
             }
@@ -242,7 +249,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if resource.is_none() {
             let script = field(&node.fields, "m_script");
             if !script.is_null()
-                && (script.get("$").and_then(Json::as_str) != Some("STU_105E1BCC")
+                && (script.get("$").and_then(Json::as_str)
+                    != Some(crate::schema::classes::IMPACT_SPAWN_DESCRIPTOR)
                     || !script_expr::native_fields(script, &["m_graph", "m_resourceKey"])
                     || !field(script, "m_resourceKey").is_null())
             {
@@ -263,7 +271,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(false);
         }
         let graph = (guid & 0x0000_ffff_ffff_ffff) as u32;
-        let policy = match field(&node.fields, "m_AA4DE426") {
+        let policy = match field(&node.fields, crate::schema::fields::VM_FIELD_AA4DE426) {
             Json::Null => 0,
             value => match value
                 .as_u64()
@@ -277,7 +285,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             },
         };
-        let auto_retire = match field(&node.fields, "m_7ABA409C") {
+        let auto_retire = match field(&node.fields, crate::schema::fields::VM_FIELD_7ABA409C) {
             Json::Null => false,
             value => match value.as_u64().and_then(|value| u8::try_from(value).ok()) {
                 Some(value) => value == 0,
@@ -287,7 +295,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             },
         };
-        if !field(&node.fields, "m_6D7701B7").is_null()
+        if !field(&node.fields, crate::schema::fields::VM_FIELD_6D7701B7).is_null()
             || !matches!(field(&node.fields, "m_params"), Json::Null | Json::Array(_))
         {
             self.report(
@@ -398,7 +406,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let mut params = Vec::new();
         for row in array_field(&node.fields, "m_params") {
             self.spend("PlayScript parameter")?;
-            let identifier = field(row, "m_B5051BCE");
+            let identifier = field(row, crate::schema::fields::MODE_PLACEMENT_BINDING);
             if row.is_null() || (row.is_object() && identifier.is_null()) {
                 continue;
             }
@@ -536,9 +544,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if !schema.is_null() {
             if !matches!(
                 field(schema, "$").as_str(),
-                Some("STUStatescriptSchema" | "STU_77990ED7")
-            ) || (!field(schema, "m_89EAAC40").is_null()
-                && asset_guid(field(schema, "m_89EAAC40"))
+                Some("STUStatescriptSchema" | crate::schema::classes::VM_CLASS_77990ED7)
+            ) || (!field(schema, crate::schema::fields::VM_FIELD_89EAAC40).is_null()
+                && asset_guid(field(schema, crate::schema::fields::VM_FIELD_89EAAC40))
                     != Some(0x0580_0000_0000_0000 | u64::from(graph)))
                 || !matches!(field(schema, "m_entries"), Json::Null | Json::Array(_))
             {
@@ -552,7 +560,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     continue;
                 }
                 let config = field(row, "m_value");
-                let identifier = field(row, "m_0D09D2D9");
+                let identifier = field(row, crate::schema::fields::HEALTH_POOL_DESCRIPTOR);
                 if config.is_null() || identifier.is_null() {
                     continue;
                 }
@@ -594,8 +602,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         for position in definition.entries.iter().flatten() {
             let Some(node) = definition.node(*position).filter(|node| {
                 node.runs_on_server()
-                    && node.class == "STU_BB4AC733"
-                    && !configured(node, "m_5AEA0A51")
+                    && node.class == crate::schema::classes::DEPLOYABLE_SERVER_GATE_STATE
+                    && !configured(node, crate::schema::fields::GRAPH_FIELD_5AEA0A51)
             }) else {
                 continue;
             };
@@ -606,7 +614,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 continue;
             }
-            if configured(node, "m_FDBDCB70") {
+            if configured(node, crate::schema::fields::GRAPH_FIELD_FDBDCB70) {
                 self.machine.disabled_start_entries.insert((id, *position));
             }
             self.spend("PlayScript start entry")?;
@@ -617,7 +625,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     let matches = if *parameter == 0 {
                         row_index == index
                     } else {
-                        asset_guid(field(row, "m_B5051BCE")) == Some(*parameter)
+                        asset_guid(field(row, crate::schema::fields::MODE_PLACEMENT_BINDING))
+                            == Some(*parameter)
                     };
                     let output = field(row, "m_out_Var");
                     if matches && !output.is_null() {
@@ -630,7 +639,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.queue_play_binding(
                     id,
                     node,
-                    field(&node.fields, "m_B60ABDA4"),
+                    field(&node.fields, crate::schema::fields::CAPTURE_SETUP_PARAM),
                     Value::Entity(source),
                 )?;
             }
@@ -657,7 +666,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        let Ok(Some(target)) = script_expr::dynamic(field(&node.fields, "m_3DC6FAAA")) else {
+        let Ok(Some(target)) = script_expr::dynamic(field(
+            &node.fields,
+            crate::schema::fields::VM_FIELD_3DC6FAAA,
+        )) else {
             self.report(
                 site,
                 Issue::UnsupportedField("phase script list destination"),
@@ -671,8 +683,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             );
             return Ok(());
         }
-        let Some(value) = self.evaluate(id, node, field(&node.fields, "m_814F8EC3"), Some(key))
-        else {
+        let Some(value) = self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::CART_TRACKING_PARAM_B),
+            Some(key),
+        ) else {
             return Ok(());
         };
         let mut remaining = self.scoped_children(key);
@@ -716,7 +732,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 Startup::Passive,
                 scope,
             )? {
-                self.follow(child, node, "m_C41A9BE2", None, 0)?;
+                self.follow(
+                    child,
+                    node,
+                    crate::schema::fields::EFFECT_FIELD_C41A9BE2,
+                    None,
+                    0,
+                )?;
             }
         }
         Ok(())
@@ -730,12 +752,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let site = self.site(id, node);
         if !script_expr::native_shape(
-            field(&node.fields, "m_69F4B52C"),
-            "STU_9DB46B98",
-            Some("m_6525E98B"),
-        ) || node
-            .field("m_69F4B52C.m_6525E98B")
-            .is_some_and(|value| !value.is_null())
+            field(&node.fields, crate::schema::fields::HEALTH_SPEC_WRAPPER),
+            crate::schema::classes::EXPR_CLASS_9DB46B98,
+            Some(crate::schema::fields::HEALTH_SPEC_INNER),
+        ) || crate::schema::node_field_chain(
+            node,
+            &[
+                crate::schema::fields::HEALTH_SPEC_WRAPPER,
+                crate::schema::fields::HEALTH_SPEC_INNER,
+            ],
+        )
+        .is_some_and(|value| !value.is_null())
         {
             self.report(site, Issue::UnsupportedField("phase script scope"));
             return Ok(());
@@ -845,7 +872,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.spend("PlayScript retirement entry")?;
             if !node.is_message_entry()
                 && node.host_event_kind().is_none()
-                && !matches!(node.class.as_str(), "STU_BB4AC733" | "STU_8A7E9DA8")
+                && !matches!(
+                    node.class.as_str(),
+                    crate::schema::classes::DEPLOYABLE_SERVER_GATE_STATE
+                        | crate::schema::classes::VM_CLASS_8A7E9DA8
+                )
             {
                 return Ok(());
             }
@@ -911,15 +942,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .get("m_targets")
             .or_else(|| node.fields.get("m_target"))
             .unwrap_or(&Json::Null);
-        let session_actors =
-            (script_expr::native_shape(target, "STU_BD2D717B", Some("m_B257A3A4"))
-                && target.get("m_B257A3A4").and_then(Json::as_u64) == Some(0))
-            .then(|| {
-                self.world
-                    .entities()
-                    .and_then(|__w| __w.placement_session_actors(site))
-            })
-            .flatten();
+        let session_actors = (script_expr::native_shape(
+            target,
+            crate::schema::classes::EXPR_CLASS_BD2D717B,
+            Some(crate::schema::fields::EXPR_FIELD_B257A3A4),
+        ) && target
+            .get(crate::schema::fields::EXPR_FIELD_B257A3A4)
+            .and_then(Json::as_u64)
+            == Some(0))
+        .then(|| {
+            self.world
+                .entities()
+                .and_then(|__w| __w.placement_session_actors(site))
+        })
+        .flatten();
         let value = if let Some(actors) = session_actors {
             Value::Array(actors.into_iter().map(Value::Entity).collect())
         } else if target.is_null() {
@@ -1182,7 +1218,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             _ => return,
         };
-        let subject_field = field(&node.fields, "m_8C8C5285");
+        let subject_field = field(&node.fields, crate::schema::fields::PVE_VOICE_CONDITION);
         let subject = if subject_field.is_null() {
             None
         } else {
@@ -1191,7 +1227,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 _ => None,
             }
         };
-        let audience_field = field(&node.fields, "m_297E0B63");
+        let audience_field = field(&node.fields, crate::schema::fields::VM_FIELD_297E0B63);
         let explicit_audience = if audience_field.is_null() {
             None
         } else {

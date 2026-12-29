@@ -34,14 +34,26 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         }
 
         for (binding, value) in [
-            ("m_A3D27CCA", Value::Float(arrival.progress)),
-            ("m_330800D9", Value::Entity(arrival.target)),
+            (
+                crate::schema::fields::EFFECT_FIELD_A3D27CCA,
+                Value::Float(arrival.progress),
+            ),
+            (
+                crate::schema::fields::EFFECT_FIELD_330800D9,
+                Value::Entity(arrival.target),
+            ),
         ] {
             if let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, binding)) {
                 self.write(source_key(id, output), value)?;
             }
         }
-        self.follow(id, node, "m_625C2727", Some(key), 0)?;
+        self.follow(
+            id,
+            node,
+            crate::schema::fields::CART_DRIVE_PARAM,
+            Some(key),
+            0,
+        )?;
         if arrival.finished {
             self.end(key, true, 0)?;
         }
@@ -109,20 +121,34 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         }
         let mut modifiers = BTreeMap::new();
         let mut directions = BTreeMap::new();
-        for (slot, config) in array_field(&node.fields, "m_BC5E91CF").iter().enumerate() {
+        for (slot, config) in
+            array_field(&node.fields, crate::schema::fields::DEPLOYABLE_STEP_PARAM_B)
+                .iter()
+                .enumerate()
+        {
             self.spend("movement modifier")?;
             let shape = config.get("$").and_then(Json::as_str);
             let (operation, default) = match shape {
-                Some("STU_4CB0950F") => (Operation::Add, 0.0),
-                Some("STU_D8CC6B10") => (Operation::Multiply, 1.0),
-                Some("STU_56DEE1BB") => (Operation::Set, 0.0),
-                Some("STU_C61711C8") => (Operation::Minimum, f64::from(f32::MAX)),
-                Some("STU_F197CFBF") => (Operation::Maximum, f64::from(f32::MIN_POSITIVE)),
-                Some("STU_09F9B1FE") => {
-                    if let Some(value) =
-                        self.evaluate(id, node, field(config, "m_9B7A63EA"), Some(key))
-                    {
-                        let mode = config.get("m_CFEC5F76").and_then(Json::as_u64).unwrap_or(0);
+                Some(crate::schema::classes::EFFECT_CLASS_4CB0950F) => (Operation::Add, 0.0),
+                Some(crate::schema::classes::HEALTH_MODIFIER_COND_B) => (Operation::Multiply, 1.0),
+                Some(crate::schema::classes::EFFECT_CLASS_56DEE1BB) => (Operation::Set, 0.0),
+                Some(crate::schema::classes::EFFECT_CLASS_C61711C8) => {
+                    (Operation::Minimum, f64::from(f32::MAX))
+                }
+                Some(crate::schema::classes::EFFECT_CLASS_F197CFBF) => {
+                    (Operation::Maximum, f64::from(f32::MIN_POSITIVE))
+                }
+                Some(crate::schema::classes::EFFECT_CLASS_09F9B1FE) => {
+                    if let Some(value) = self.evaluate(
+                        id,
+                        node,
+                        field(config, crate::schema::fields::SHAPE_FIELD_9B7A63EA),
+                        Some(key),
+                    ) {
+                        let mode = config
+                            .get(crate::schema::fields::EXPR_FIELD_CFEC5F76)
+                            .and_then(Json::as_u64)
+                            .unwrap_or(0);
                         if mode == 2 {
                             if let Value::Vector([vx, vy, vz]) = value {
                                 if vx.is_finite() && vy.is_finite() && vz.is_finite() {
@@ -211,10 +237,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     }
                     continue;
                 }
-                Some("STU_ED2B22BD") => {
-                    if let Some(component) = config.get("m_9B7A63EA").filter(|c| {
-                        c.get("$").and_then(Json::as_str) == Some("STUCharacterMoverComponent")
-                    }) {
+                Some(crate::schema::classes::MODIFY_KNOCKBACK_STATE) => {
+                    if let Some(component) = config
+                        .get(crate::schema::fields::SHAPE_FIELD_9B7A63EA)
+                        .filter(|c| {
+                            c.get("$").and_then(Json::as_str) == Some("STUCharacterMoverComponent")
+                        })
+                    {
                         // Retail full-form override (e.g. Wrecking Ball Roll `1203:STU_316CFEF2_1`):
                         // swap the entire MoverSettings profile while this state is active instead
                         // of approximating with partial ratios.
@@ -239,7 +268,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     continue;
                 }
             };
-            let index_field = config.get("m_A9561CA0");
+            let index_field = config.get(crate::schema::fields::DEPLOYABLE_STEP_PARAM_A);
             let Some(index) = (if index_field.is_none_or(Json::is_null) {
                 Some(SPEED_SLOT)
             } else {
@@ -253,8 +282,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 );
                 continue;
             };
-            let Some(value) = self.movement_number(key, node, field(config, "m_9B7A63EA"), default)
-            else {
+            let Some(value) = self.movement_number(
+                key,
+                node,
+                field(config, crate::schema::fields::SHAPE_FIELD_9B7A63EA),
+                default,
+            ) else {
                 continue;
             };
             let Some(priority) = self.movement_number(key, node, field(config, "m_priority"), 0.0)
@@ -322,27 +355,35 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
         let immediate = self
-            .evaluate(key.instance, node, field(&node.fields, "m_3418CEA4"), None)
+            .evaluate(
+                key.instance,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_3418CEA4),
+                None,
+            )
             .is_some_and(|value| truthy(&value));
-        let has_target = script_expr::lvalue(field(&node.fields, "m_8A2905A0"))
-            .ok()
-            .flatten()
-            .is_some();
+        let has_target = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::TRACK_TARGETS_DETONATE_VAR,
+        ))
+        .ok()
+        .flatten()
+        .is_some();
         if has_target
             && !immediate
             && node
                 .fields
-                .get("m_04F3240D")
+                .get(crate::schema::fields::EFFECT_FIELD_04F3240D)
                 .and_then(|v| v.get("m_value"))
                 .and_then(|v| v.as_i64())
                 == Some(1)
-            && !field(&node.fields, "m_05BE62DD").is_null()
-            && !field(&node.fields, "m_D59188D5").is_null()
+            && !field(&node.fields, crate::schema::fields::ENEMY_RANGE_OVERRIDE).is_null()
+            && !field(&node.fields, crate::schema::fields::GRAPH_FIELD_D59188D5).is_null()
         {
             return self.begin_ground_wave(key, node);
         }
         if has_target
-            && field(&node.fields, "m_04F3240D").is_null()
+            && field(&node.fields, crate::schema::fields::EFFECT_FIELD_04F3240D).is_null()
             && immediate
             && self.collect_shockwave(key, node, 0.0)?
         {
@@ -354,9 +395,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             self.register_tick(key, self.machine.now_ms);
         } else if !has_target
-            && field(&node.fields, "m_04F3240D").is_null()
+            && field(&node.fields, crate::schema::fields::EFFECT_FIELD_04F3240D).is_null()
             && !field(&node.fields, "m_speed").is_null()
-            && !field(&node.fields, "m_6A79BD98").is_null()
+            && !field(&node.fields, crate::schema::fields::EFFECT_FIELD_6A79BD98).is_null()
         {
             // Radial effect shockwave (e.g. Piledriver ring `160A[21]`): expand at `m_speed`
             // until `traveled >= m_6A79BD98`, then finish cleanly.
@@ -384,16 +425,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(key.instance, node);
         let fields = &node.fields;
         let get_profile = |field: &str| {
-            fields[field]["m_C1903771"]
-                .get("m_C1903771")
+            fields[field][crate::schema::fields::EXPR_FIELD_C1903771]
+                .get(crate::schema::fields::EXPR_FIELD_C1903771)
                 .and_then(asset_guid)
         };
-        if fields["m_04F3240D"]["m_value"] != 1
-            || get_profile("m_3D667CE3") != Some(0x0690_0000_0000_002d)
-            || get_profile("m_9A8CA980") != Some(0x0690_0000_0000_012d)
-            || fields["m_filter"]["m_4EA686DB"] != 20
-            || fields["m_filter"]["m_84065FD1"] != 64
-            || fields["m_filter"]["m_89831602"] != 1
+        if fields[crate::schema::fields::EFFECT_FIELD_04F3240D]["m_value"] != 1
+            || get_profile(crate::schema::fields::GRAPH_FIELD_3D667CE3)
+                != Some(0x0690_0000_0000_002d)
+            || get_profile(crate::schema::fields::EFFECT_FIELD_9A8CA980)
+                != Some(0x0690_0000_0000_012d)
+            || fields["m_filter"][crate::schema::fields::ENTITY_FILTER_TYPE_MASK] != 20
+            || fields["m_filter"][crate::schema::fields::ENTITY_FILTER_ALIVE_MASK] != 64
+            || fields["m_filter"][crate::schema::fields::ENTITY_FILTER_CATEGORY] != 1
             || fields["m_filter"]["m_condition"].is_null()
         {
             self.report(
@@ -407,8 +450,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 Value::Vector(xyz) if xyz.into_iter().all(f64::is_finite) => Ok(xyz),
                 _ => Err(EvalError::MalformedConfig("ground wave position")),
             };
-            let centre = vector("m_05BE62DD")?;
-            let sight_origin = vector("m_D59188D5")?;
+            let centre = vector(crate::schema::fields::ENEMY_RANGE_OVERRIDE)?;
+            let sight_origin = vector(crate::schema::fields::GRAPH_FIELD_D59188D5)?;
             let mut scalar = |name| {
                 pool_number(script_expr::evaluate(&fields[name], context)?)
                     .filter(|v| v.is_finite())
@@ -417,13 +460,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             let wave = GroundWave {
                 centre,
                 sight_origin,
-                yaw: scalar("m_D45E22FA")?,
-                aperture: scalar("m_A30B383E")?,
-                distance: scalar("m_6A79BD98")?,
+                yaw: scalar(crate::schema::fields::GRAPH_FIELD_D45E22FA)?,
+                aperture: scalar(crate::schema::fields::GRAPH_FIELD_A30B383E)?,
+                distance: scalar(crate::schema::fields::EFFECT_FIELD_6A79BD98)?,
                 speed: scalar("m_speed")?,
-                max_rise: scalar("m_E81B2985")?,
-                max_drop: scalar("m_FF3B7DF2")?,
-                ground_range: scalar("m_525E5A40")?,
+                max_rise: scalar(crate::schema::fields::EFFECT_FIELD_E81B2985)?,
+                max_drop: scalar(crate::schema::fields::EFFECT_FIELD_FF3B7DF2)?,
+                ground_range: scalar(crate::schema::fields::EFFECT_FIELD_525E5A40)?,
             };
             if wave.speed <= 0.0
                 || wave.distance <= 0.0
@@ -462,10 +505,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         reach: f64,
     ) -> Result<bool, InitFault> {
         let site = self.site(key.instance, node);
-        let Some(target) = script_expr::lvalue(field(&node.fields, "m_8A2905A0"))
-            .ok()
-            .flatten()
-        else {
+        let Some(target) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::TRACK_TARGETS_DETONATE_VAR,
+        ))
+        .ok()
+        .flatten() else {
             return Ok(false);
         };
         let wave = self
@@ -568,7 +613,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
         }
         let reach = self
-            .evaluate(key.instance, node, field(&node.fields, "m_6A79BD98"), None)
+            .evaluate(
+                key.instance,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_6A79BD98),
+                None,
+            )
             .and_then(|value| match value {
                 Value::Bool(_) | Value::Integer(_) | Value::Float(_) => {
                     let f = script_expr::to_float(&value);
@@ -577,12 +627,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 _ => None,
             })
             .unwrap_or(0.0);
-        let has_target = script_expr::lvalue(field(&node.fields, "m_8A2905A0"))
-            .ok()
-            .flatten()
-            .is_some();
+        let has_target = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::TRACK_TARGETS_DETONATE_VAR,
+        ))
+        .ok()
+        .flatten()
+        .is_some();
         if !has_target
-            && field(&node.fields, "m_04F3240D").is_null()
+            && field(&node.fields, crate::schema::fields::EFFECT_FIELD_04F3240D).is_null()
             && !field(&node.fields, "m_speed").is_null()
         {
             let speed = self
@@ -620,13 +673,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let toggle = field(&node.fields, "m_A6BB0869");
+        let toggle = field(&node.fields, crate::schema::fields::EFFECT_FIELD_A6BB0869);
         let enabled = toggle.is_null()
             || self
                 .evaluate(key.instance, node, toggle, None)
                 .is_none_or(|value| truthy(&value));
         if enabled {
-            let ready_field = field(&node.fields, "m_B02B1FD7");
+            let ready_field = field(&node.fields, crate::schema::fields::EFFECT_FIELD_B02B1FD7);
             let ready = if ready_field.is_null() {
                 true
             } else {
@@ -663,7 +716,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         );
         let frame_ms = crate::script_runtime::FRAME_MS;
         let at_frame_end = self.machine.now_ms % frame_ms == frame_ms - 1;
-        let ready_field = field(&node.fields, "m_B02B1FD7");
+        let ready_field = field(&node.fields, crate::schema::fields::EFFECT_FIELD_B02B1FD7);
         let ready = if ready_field.is_null() {
             true
         } else {
@@ -701,7 +754,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             crate::script_init::LandingSelection::Point(point) => Some(point),
         };
         if let Some(point) = point {
-            for field_name in ["m_2FECD1E3", "m_1549F0F9"] {
+            for field_name in [
+                crate::schema::fields::EFFECT_FIELD_2FECD1E3,
+                crate::schema::fields::EFFECT_FIELD_1549F0F9,
+            ] {
                 if let Some(target) = script_expr::lvalue(field(&node.fields, field_name))
                     .ok()
                     .flatten()
@@ -709,7 +765,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.write(source_key(key.instance, target), Value::Entity(0))?;
                 }
             }
-            for field_name in ["m_30710B76", "m_3E0AE839"] {
+            for field_name in [
+                crate::schema::fields::EFFECT_FIELD_30710B76,
+                crate::schema::fields::EFFECT_FIELD_3E0AE839,
+            ] {
                 if let Some(target) = script_expr::lvalue(field(&node.fields, field_name))
                     .ok()
                     .flatten()
@@ -718,7 +777,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
         }
-        for field_name in ["m_C3240FFC", "m_2339572B", "m_E21062B4"] {
+        for field_name in [
+            crate::schema::fields::EFFECT_FIELD_C3240FFC,
+            crate::schema::fields::EFFECT_FIELD_2339572B,
+            crate::schema::fields::EFFECT_FIELD_E21062B4,
+        ] {
             if let Some(target) = script_expr::lvalue(field(&node.fields, field_name))
                 .ok()
                 .flatten()
@@ -753,7 +816,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         self.follow(
             key.instance,
             node,
-            if valid { "m_F6955E81" } else { "m_425337C6" },
+            if valid {
+                crate::schema::fields::EFFECT_FIELD_F6955E81
+            } else {
+                crate::schema::fields::EFFECT_FIELD_425337C6
+            },
             Some(key),
             depth,
         )?;
@@ -768,10 +835,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         key: StateKey,
         node: &Node,
     ) -> Result<(), InitFault> {
-        if node.class == "STU_194D744E" {
+        if node.class == crate::schema::classes::EFFECT_CLASS_194D744E {
             let site = self.site(key.instance, node);
-            let destination =
-                self.evaluate(key.instance, node, field(&node.fields, "m_BD2A95EE"), None);
+            let destination = self.evaluate(
+                key.instance,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_BD2A95EE),
+                None,
+            );
             if let (Some(Value::Vector(destination)), Some(speed)) = (
                 destination,
                 self.world
@@ -783,7 +854,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(());
         }
         let speed_config = field(&node.fields, "m_speed");
-        let duration_config = field(&node.fields, "m_5BEFF040");
+        let duration_config = field(&node.fields, crate::schema::fields::EFFECT_FIELD_5BEFF040);
         if speed_config.is_null() && duration_config.is_null() {
             return Ok(());
         }
@@ -798,7 +869,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         // native 104319 registration 158D49B binds 5BEFF040 to +150;
         // D3404F derives target speed as distance / duration.
-        let duration_config = field(&node.fields, "m_5BEFF040");
+        let duration_config = field(&node.fields, crate::schema::fields::EFFECT_FIELD_5BEFF040);
         let duration = if duration_config.is_null() {
             None
         } else {
@@ -807,7 +878,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .filter(|seconds| seconds.is_finite() && *seconds > 1e-6)
         };
         let tracking = self
-            .evaluate(key.instance, node, field(&node.fields, "m_84D349FB"), None)
+            .evaluate(
+                key.instance,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_84D349FB),
+                None,
+            )
             .is_some_and(|value| script_expr::truthy(&value));
         if duration.is_some()
             && !tracking
@@ -845,7 +921,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 _ => return Ok(()),
             }
         };
-        let vector_config = field(&node.fields, "m_865F3D01");
+        let vector_config = field(&node.fields, crate::schema::fields::EFFECT_FIELD_865F3D01);
         let point = if vector_config.is_null() && entity.is_some() {
             [0.0; 3]
         } else if let Some(Value::Vector(point)) =
@@ -908,10 +984,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 let Some(pet_owner) = self.authored_pet_owner(id, node)? else {
                     return Ok(());
                 };
-                let parent = if configured(node, "m_822A9EA3") {
-                    field(&node.fields, "m_822A9EA3")
-                } else if !field(&node.fields, "m_888BCD8B").is_null() {
-                    field(&node.fields, "m_AA26E7DD")
+                let parent = if configured(node, crate::schema::fields::EFFECT_FIELD_822A9EA3) {
+                    field(&node.fields, crate::schema::fields::EFFECT_FIELD_822A9EA3)
+                } else if !field(&node.fields, crate::schema::fields::PET_ATTACH_PARAM_D).is_null()
+                {
+                    field(&node.fields, crate::schema::fields::EFFECT_FIELD_AA26E7DD)
                 } else {
                     &Json::Null
                 };
@@ -923,10 +1000,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 };
                 let (position, direction, up) = self.pet_transform(id, node, caller);
                 let bone = self.pet_bone(id, node, caller);
-                let bone_attached =
-                    attach.is_some() && !field(&node.fields, "m_888BCD8B").is_null();
+                let bone_attached = attach.is_some()
+                    && !field(&node.fields, crate::schema::fields::PET_ATTACH_PARAM_D).is_null();
                 let possessable = matches!(
-                    self.evaluate(id, node, field(&node.fields, "m_E5312022"), caller),
+                    self.evaluate(
+                        id,
+                        node,
+                        field(&node.fields, crate::schema::fields::EFFECT_FIELD_E5312022),
+                        caller
+                    ),
                     Some(Value::Bool(true)) | Some(Value::Integer(1))
                 );
                 if let Some(pet_id) = self.world.spawns_ai_mut().and_then(|__w| {
@@ -949,7 +1031,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
         }
-        if let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_B3019338")) {
+        if let Ok(Some(output)) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::EFFECT_FIELD_B3019338,
+        )) {
             let target = source_key(id, output);
             if spawned != Value::Null || stored(&self.machine.snapshot, target) == Value::Null {
                 self.write(target, spawned)?;
@@ -975,24 +1060,36 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if entity_sample == Some(false) {
             return Ok(());
         }
-        let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_F2805C84")) else {
+        let Ok(Some(output)) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::CART_TRACKING_PARAM_C,
+        )) else {
             return Ok(());
         };
-        let input = field(&node.fields, "m_814F8EC3");
+        let input = field(&node.fields, crate::schema::fields::CART_TRACKING_PARAM_B);
         let placement_collection = self
             .world
             .messaging()
             .is_some_and(|__w| __w.samples_room_publications())
             && script_expr::native_fields(
                 input,
-                &["m_filter", "m_9C7BD8B8", "m_B486603E", "m_8B2A4DF3"],
+                &[
+                    "m_filter",
+                    crate::schema::fields::ENTITY_FILTER_OWNER_MODE,
+                    crate::schema::fields::ENTITY_FILTER_SORT,
+                    crate::schema::fields::ENTITY_FILTER_MAX_RANGE,
+                ],
             )
-            && field(input, "$").as_str() == Some("STU_EB216A0B")
-            && ["m_filter", "m_B486603E", "m_8B2A4DF3"]
-                .iter()
-                .all(|name| field(input, name).is_null());
+            && field(input, "$").as_str() == Some(crate::schema::classes::NATIVE_ON_FIRE_METRIC)
+            && [
+                "m_filter",
+                crate::schema::fields::ENTITY_FILTER_SORT,
+                crate::schema::fields::ENTITY_FILTER_MAX_RANGE,
+            ]
+            .iter()
+            .all(|name| field(input, name).is_null());
         let source = if placement_collection {
-            let operand = field(input, "m_9C7BD8B8");
+            let operand = field(input, crate::schema::fields::ENTITY_FILTER_OWNER_MODE);
             let mut entities = Vec::new();
             if let Some(Value::Array(tags)) = self.evaluate(id, node, operand, Some(key)) {
                 let mut seen = std::collections::BTreeSet::new();
@@ -1029,12 +1126,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if !primary.is_null() {
                 primary
             } else {
-                field(&node.fields, "m_3D667CE3")
+                field(&node.fields, crate::schema::fields::GRAPH_FIELD_3D667CE3)
             }
         };
-        let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
-        let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
-        let required = field(filter, "m_9C7BD8B8");
+        let team_mode = filter
+            .get(crate::schema::fields::ENTITY_FILTER_RELATION)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let hostile_flag = filter
+            .get(crate::schema::fields::ENTITY_FILTER_CATEGORY)
+            .and_then(Json::as_u64)
+            .unwrap_or(0);
+        let required = field(filter, crate::schema::fields::ENTITY_FILTER_OWNER_MODE);
         let placement_filter = self
             .world
             .messaging()
@@ -1137,9 +1240,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        let stat = asset_guid(field(&node.fields, "m_60703B1E")).unwrap_or(0);
-        let multiplicative = field(&node.fields, "m_41B10FF2").as_u64() == Some(1);
-        let val_field = field(&node.fields, "m_50530EAB");
+        let stat = asset_guid(field(
+            &node.fields,
+            crate::schema::fields::VITALS_TAG_PARAM_B,
+        ))
+        .unwrap_or(0);
+        let multiplicative =
+            field(&node.fields, crate::schema::fields::VITALS_TAG_PARAM_A).as_u64() == Some(1);
+        let val_field = field(&node.fields, crate::schema::fields::EFFECT_FIELD_50530EAB);
         let value = if val_field.is_null() {
             if multiplicative { 1.0 } else { 0.0 }
         } else {
@@ -1184,13 +1292,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let site = self.site(id, node);
         let Some(reach) = self
-            .evaluate(id, node, field(&node.fields, "m_3B671E99"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::PROXIMITY_PARAM_A),
+                None,
+            )
             .and_then(pool_number)
             .filter(|r| r.is_finite() && *r > 0.0)
         else {
             return Ok(());
         };
-        let origin = match self.evaluate(id, node, field(&node.fields, "m_5BC939F0"), None) {
+        let origin = match self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_5BC939F0),
+            None,
+        ) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
             _ => self
                 .world
@@ -1198,7 +1316,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .and_then(|__w| __w.body_eye_position(site.entity))
                 .or_else(|| self.world.position(site.entity)),
         };
-        let direction = match self.evaluate(id, node, field(&node.fields, "m_04732804"), None) {
+        let direction = match self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_04732804),
+            None,
+        ) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => {
                 let len = v[0].hypot(v[1]).hypot(v[2]);
                 if len > 1e-4 {
@@ -1218,14 +1341,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         // `var 375` punched-target array in `0x0D06:70`) — evaluate for watch registration
         // without overwriting it!
         if self
-            .evaluate(id, node, field(&node.fields, "m_53FCEDBF"), Some(key))
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::GRAPH_FIELD_53FCEDBF),
+                Some(key),
+            )
             .is_none()
         {
             // No live subject bound; still proceed with beam query using origin/direction.
         }
-        static HOSTILE_FILTER: std::sync::LazyLock<Json> =
-            std::sync::LazyLock::new(|| serde_json::json!({ "m_66747E7D": 2, "m_89831602": 1 }));
-        if let Ok(Some(pt_var)) = script_expr::lvalue(field(&node.fields, "m_7AD5153D")) {
+        static HOSTILE_FILTER: std::sync::LazyLock<Json> = std::sync::LazyLock::new(
+            || serde_json::json!({ crate::schema::fields::ENTITY_FILTER_RELATION: 2, crate::schema::fields::ENTITY_FILTER_CATEGORY: 1 }),
+        );
+        if let Ok(Some(pt_var)) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::EFFECT_FIELD_7AD5153D,
+        )) {
             if let Some(contact) = self.world.combat().and_then(|__w| {
                 __w.generic_beam_contact(
                     site,
@@ -1257,7 +1389,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let site = self.site(id, node);
         let dt = (elapsed_ms as f64 / 1000.0).min(0.05);
-        let accel = match self.evaluate(id, node, field(&node.fields, "m_16882D22"), None) {
+        let accel = match self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_16882D22),
+            None,
+        ) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => v,
             _ => {
                 self.report(
@@ -1267,7 +1404,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return Ok(());
             }
         };
-        let cap_field = field(&node.fields, "m_B74245E8");
+        let cap_field = field(&node.fields, crate::schema::fields::EFFECT_FIELD_B74245E8);
         let max_up = if cap_field.is_null() {
             None
         } else {

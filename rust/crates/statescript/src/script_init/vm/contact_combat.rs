@@ -22,17 +22,30 @@ impl<'graph> Vm<'graph, '_, '_> {
         let fields = &node.fields;
         let health = &fields["m_modifyHealth"];
         if node.class != "STUStatescriptStateModifyHealth"
-            || fields["m_DD792FF0"].as_u64() != Some(3)
-            || fields["m_8B707686"].as_u64().unwrap_or(0) != 0
-            || !fields["m_95F1FB0B"].is_null()
-            || health["m_93CDFD2F"].as_u64() != Some(1)
-            || !native_shape(&health["m_instigator"], "STU_B5A0CAF0", None)
-            || !native_shape(&health["m_724CBA57"], "STU_B5A0CAF0", None)
+            || fields[crate::schema::fields::GRAPH_FIELD_DD792FF0].as_u64() != Some(3)
+            || fields[crate::schema::fields::SPATIAL_QUERY_RADIUS]
+                .as_u64()
+                .unwrap_or(0)
+                != 0
+            || !fields[crate::schema::fields::SHAPE_FIELD_95F1FB0B].is_null()
+            || health[crate::schema::fields::MODIFY_HEALTH_TYPE].as_u64() != Some(1)
+            || !native_shape(
+                &health["m_instigator"],
+                crate::schema::classes::TARGET_ARRAY_FILTER,
+                None,
+            )
+            || !native_shape(
+                &health[crate::schema::fields::SHAPE_FIELD_724CBA57],
+                crate::schema::classes::TARGET_ARRAY_FILTER,
+                None,
+            )
         {
             return None;
         }
-        let target = script_expr::lvalue(&fields["m_FA3ECC43"]).ok()??;
-        let paired = script_expr::lvalue(&fields["m_B12BFE8B"]).ok()??;
+        let target =
+            script_expr::lvalue(&fields[crate::schema::fields::PROXIMITY_PARAM_C]).ok()??;
+        let paired =
+            script_expr::lvalue(&fields[crate::schema::fields::VM_FIELD_B12BFE8B]).ok()??;
         if target.scope != Scope::Instance || paired.scope != Scope::Instance {
             return None;
         }
@@ -80,10 +93,13 @@ impl<'graph> Vm<'graph, '_, '_> {
             let eval = |field: &str, context: &mut _| {
                 script_expr::evaluate(&tracker.fields[field], context)
             };
-            let Value::Vector(offset) = eval("m_05BE62DD", context)? else {
+            let Value::Vector(offset) = eval(crate::schema::fields::ENEMY_RANGE_OVERRIDE, context)?
+            else {
                 return Err(EvalError::MalformedConfig("contact volume offset"));
             };
-            let Value::Vector(sight_origin) = eval("m_D59188D5", context)? else {
+            let Value::Vector(sight_origin) =
+                eval(crate::schema::fields::GRAPH_FIELD_D59188D5, context)?
+            else {
                 return Err(EvalError::MalformedConfig("contact volume sight origin"));
             };
             let radius = pool_number(eval("m_radius", context)?)
@@ -127,7 +143,9 @@ impl<'graph> Vm<'graph, '_, '_> {
                 };
                 let force = Knockback::from_authored(health, &mut eval);
                 let origin = if force.is_some() {
-                    let Value::Vector(origin) = eval(&health["m_C0139FA6"])? else {
+                    let Value::Vector(origin) =
+                        eval(&health[crate::schema::fields::VM_FIELD_C0139FA6])?
+                    else {
                         return Err(EvalError::MalformedConfig("contact impulse origin"));
                     };
                     origin

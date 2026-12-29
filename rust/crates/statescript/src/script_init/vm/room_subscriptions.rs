@@ -157,26 +157,40 @@ impl Vm<'_, '_, '_> {
         let previous = self.machine.room_subscriptions.get(&key);
         let Some(first) = publications.first() else {
             if previous.is_some() {
-                self.exit_subgraph(id, node, "m_452862E6", 1)?;
+                self.exit_subgraph(id, node, crate::schema::fields::PRESENTER_BINDING_OUTPUT, 1)?;
                 self.restore_room_subscription(key)?;
-                self.follow(id, node, "m_33DA5163", Some(key), 0)?;
+                self.follow(
+                    id,
+                    node,
+                    crate::schema::fields::ASSEMBLY_PICKER_OPTION,
+                    Some(key),
+                    0,
+                )?;
             }
             return Ok(());
         };
 
         let collects = collects_providers(node);
-        let sender_change_flag = field(&node.fields, "m_586B4905");
+        let sender_change_flag = field(&node.fields, crate::schema::fields::VM_FIELD_586B4905);
         let restart_on_sender_change = !collects
             && (sender_change_flag.as_bool() == Some(true)
                 || sender_change_flag
                     .as_u64()
                     .is_some_and(|flag| (1..=u64::from(u8::MAX)).contains(&flag)));
-        let sender = script_expr::dynamic(field(&node.fields, "m_B60ABDA4"));
-        if ["m_FF703F20", "m_44D0D060", "m_82B03EC1"]
-            .iter()
-            .any(|name| configured(node, name))
-            || (configured(node, "m_586B4905") && !restart_on_sender_change)
-            || (configured(node, "m_39B47960") && !collects)
+        let sender = script_expr::dynamic(field(
+            &node.fields,
+            crate::schema::fields::CAPTURE_SETUP_PARAM,
+        ));
+        if [
+            crate::schema::fields::GRAPH_FIELD_FF703F20,
+            crate::schema::fields::GRAPH_FIELD_44D0D060,
+            crate::schema::fields::VM_FIELD_82B03EC1,
+        ]
+        .iter()
+        .any(|name| configured(node, name))
+            || (configured(node, crate::schema::fields::VM_FIELD_586B4905)
+                && !restart_on_sender_change)
+            || (configured(node, crate::schema::fields::SCENE_SUBSCRIBER_FLAG) && !collects)
             || (collects && sender.as_ref().is_ok_and(Option::is_some))
         {
             self.report(site, Issue::UnsupportedMessageRegistration);
@@ -256,9 +270,9 @@ impl Vm<'_, '_, '_> {
                 .is_some_and(|(source, _)| source.entity == first.source.entity);
         if !keep_receive {
             let exit = if previous.is_some() {
-                "m_452862E6"
+                crate::schema::fields::PRESENTER_BINDING_OUTPUT
             } else {
-                "m_33DA5163"
+                crate::schema::fields::ASSEMBLY_PICKER_OPTION
             };
             self.exit_subgraph(id, node, exit, 1)?;
         }
@@ -269,7 +283,13 @@ impl Vm<'_, '_, '_> {
             self.write(target, value)?;
         }
         if !keep_receive {
-            self.follow(id, node, "m_452862E6", Some(key), 0)?;
+            self.follow(
+                id,
+                node,
+                crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                Some(key),
+                0,
+            )?;
         }
         Ok(())
     }
@@ -288,5 +308,5 @@ impl Vm<'_, '_, '_> {
 }
 
 fn collects_providers(node: &Node) -> bool {
-    field(&node.fields, "m_39B47960").as_u64() == Some(1)
+    field(&node.fields, crate::schema::fields::SCENE_SUBSCRIBER_FLAG).as_u64() == Some(1)
 }

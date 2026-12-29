@@ -1,13 +1,34 @@
 use super::*;
 pub mod profiles;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub struct GraphBinding {
     pub graph: Option<u32>,
-    #[serde(rename = "m_1EB5A024")]
     pub sync: Option<Vec<Value>>,
-    #[serde(rename = "m_75408640")]
     pub flags: i64,
+}
+
+impl<'de> Deserialize<'de> for GraphBinding {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let map = serde_json::Map::<String, Value>::deserialize(deserializer)?;
+        let graph = map
+            .get("graph")
+            .filter(|v| !v.is_null())
+            .map(|v| u32::deserialize(v).map_err(serde::de::Error::custom))
+            .transpose()?;
+        let sync = map
+            .get(crate::schema::fields::HEALTH_POOL_CAPACITY)
+            .filter(|v| !v.is_null())
+            .map(|v| Vec::<Value>::deserialize(v).map_err(serde::de::Error::custom))
+            .transpose()?;
+        let flags = map
+            .get(crate::schema::fields::OWNER_WIRE_PARAM_C)
+            .ok_or_else(|| {
+                serde::de::Error::missing_field(crate::schema::fields::OWNER_WIRE_PARAM_C)
+            })
+            .and_then(|v| i64::deserialize(v).map_err(serde::de::Error::custom))?;
+        Ok(Self { graph, sync, flags })
+    }
 }
 
 /// A persistent volley's landed entity definition from its .003 component map.
@@ -433,17 +454,31 @@ pub(super) fn directed_numeric_shape(node: &Node, parameter: u64) -> Option<Dire
             .iter()
             .all(|(key, value)| match key.as_str() {
                 "m_gameMessage" | "m_outPlug" | "m_params" => true,
-                "m_ADEB6E05" if sender => {
+                crate::schema::fields::MINE_END_STATE_FIELD if sender => {
                     value.as_bool() == Some(true) || value.as_u64() == Some(1)
                 }
-                "m_ADEB6E05" | "m_2BBEEAB8" | "m_A2287776" | "m_AED90719" => neutral_flag(value),
-                "m_8BF03679" | "m_BF5B22B7" => value.is_null(),
+                crate::schema::fields::MINE_END_STATE_FIELD
+                | crate::schema::fields::OWNER_WIRE_PARAM_B
+                | crate::schema::fields::GRAPH_FIELD_A2287776
+                | crate::schema::fields::GRAPH_FIELD_AED90719 => neutral_flag(value),
+                crate::schema::fields::PRESENTER_BINDING_VAR
+                | crate::schema::fields::ENCOUNTER_BINDING_FALLBACK => value.is_null(),
                 "m_targets" | "m_inPlug" if sender => true,
-                "m_8B34E9C3" if sender => value.is_null(),
-                "m_44D0D060" | "m_B60ABDA4" | "m_FF703F20" | "m_filter" if !sender => {
+                crate::schema::fields::GRAPH_FIELD_8B34E9C3 if sender => value.is_null(),
+                crate::schema::fields::GRAPH_FIELD_44D0D060
+                | crate::schema::fields::CAPTURE_SETUP_PARAM
+                | crate::schema::fields::GRAPH_FIELD_FF703F20
+                | "m_filter"
+                    if !sender =>
+                {
                     value.is_null()
                 }
-                "m_5AEA0A51" | "m_FDBDCB70" if !sender => neutral_flag(value),
+                crate::schema::fields::GRAPH_FIELD_5AEA0A51
+                | crate::schema::fields::GRAPH_FIELD_FDBDCB70
+                    if !sender =>
+                {
+                    neutral_flag(value)
+                }
                 _ => false,
             })
     {
@@ -453,13 +488,18 @@ pub(super) fn directed_numeric_shape(node: &Node, parameter: u64) -> Option<Dire
         return None;
     };
     let (class, value_field) = if sender {
-        ("STU_814D595E", "m_value")
+        (crate::schema::classes::GRAPH_CLASS_814D595E, "m_value")
     } else {
-        ("STU_EF930FD7", "m_out_Var")
+        (crate::schema::classes::GRAPH_CLASS_EF930FD7, "m_out_Var")
     };
-    if !native_fields(row, &["m_B5051BCE", value_field])
-        || row.get("$").and_then(Value::as_str) != Some(class)
-        || row.get("m_B5051BCE").and_then(asset_guid) != Some(parameter)
+    if !native_fields(
+        row,
+        &[crate::schema::fields::MODE_PLACEMENT_BINDING, value_field],
+    ) || row.get("$").and_then(Value::as_str) != Some(class)
+        || row
+            .get(crate::schema::fields::MODE_PLACEMENT_BINDING)
+            .and_then(asset_guid)
+            != Some(parameter)
     {
         return None;
     }
@@ -475,8 +515,10 @@ pub(super) fn directed_numeric_shape(node: &Node, parameter: u64) -> Option<Dire
         raw_plug_links(output).next().is_none()
             && directed_variable(value, Scope::Instance)
             && (directed_variable(target, Scope::Entity)
-                || native_entity_operand(target, "STU_0AC15F78")
-                    .is_some_and(|owner| native_shape(owner, "STU_B5A0CAF0", None)))
+                || native_entity_operand(target, crate::schema::classes::EXPR_CLASS_0AC15F78)
+                    .is_some_and(|owner| {
+                        native_shape(owner, crate::schema::classes::TARGET_ARRAY_FILTER, None)
+                    }))
     } else {
         !value.is_null() && directed_variable(target, Scope::Instance)
     };
@@ -627,7 +669,8 @@ pub(super) fn may_query_foreign_entity(mut entity: &Value) -> bool {
         };
         entity = fallback;
     }
-    entity.get("$").and_then(Value::as_str).is_some() && !native_shape(entity, "STU_B5A0CAF0", None)
+    entity.get("$").and_then(Value::as_str).is_some()
+        && !native_shape(entity, crate::schema::classes::TARGET_ARRAY_FILTER, None)
 }
 
 #[derive(Clone, Copy, Default)]
@@ -671,13 +714,13 @@ pub(super) fn room_spatial_requirements(value: &Value) -> RoomSpatialRequirement
                     "EntitiesInRadius" | "SegmentClear" | "RayCast" | "EntityRayCast"
                     | "EntityPosition" | "EntityDirection",
                 ) => Queries,
-                Some(class @ ("STU_21A13145" | "STU_2200A66D"))
-                    if native_entity_operand(value, class)
-                        .is_some_and(may_query_foreign_entity) =>
-                {
+                Some(
+                    class @ (crate::schema::classes::EXPR_CLASS_21A13145
+                    | crate::schema::classes::EXPR_CLASS_2200A66D),
+                ) if native_entity_operand(value, class).is_some_and(may_query_foreign_entity) => {
                     Queries
                 }
-                Some("STU_25ECB55F")
+                Some(crate::schema::classes::EXPR_CLASS_25ECB55F)
                     if native_target_tag_operand(value)
                         .is_some_and(|(_, entity)| may_query_foreign_entity(entity)) =>
                 {
@@ -765,11 +808,11 @@ impl EntityCreateComponents {
         let mut out = Self::default();
         for name in names {
             match name {
-                "STU_50BA775C" => out.has_50ba775c = true,
+                crate::schema::classes::GRAPH_CLASS_50BA775C => out.has_50ba775c = true,
                 "STUCharacterMoverComponent" => out.has_character_mover = true,
                 "STUContactSetComponent" => out.has_contact_set = true,
                 "STUPetComponent" => out.has_pet = true,
-                "STU_F6AAC17F" => out.has_skin_override = true,
+                crate::schema::classes::OWNER_WIRE_DESCRIPTOR => out.has_skin_override = true,
                 _ => {}
             }
         }

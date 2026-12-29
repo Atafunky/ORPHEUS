@@ -11,19 +11,34 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(id, node);
         // The graph supplies the attachment offset and minimum cable length.
         // Its nested movement modifiers also feed the owner's ordinary mover.
-        let anchor = match self.evaluate(id, node, field(&node.fields, "m_865F3D01"), None) {
+        let anchor = match self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_865F3D01),
+            None,
+        ) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => v,
             _ => {
                 self.post(id, Event::Finish(key.raw))?;
                 return Ok(());
             }
         };
-        let attach_offset = match self.evaluate(id, node, field(&node.fields, "m_3BC31C57"), None) {
+        let attach_offset = match self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::GRAPH_FIELD_3BC31C57),
+            None,
+        ) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => v,
             _ => return self.post(id, Event::Finish(key.raw)),
         };
         let min_rope_len = self
-            .evaluate(id, node, field(&node.fields, "m_189141AE"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_189141AE),
+                None,
+            )
             .and_then(pool_number)
             .filter(|r| r.is_finite() && *r >= 0.0);
         let (Some(pos), Some(min_rope_len)) = (self.world.position(site.entity), min_rope_len)
@@ -72,7 +87,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .evaluate(
                     key.instance,
                     node,
-                    field(&node.fields, "m_9A855ABA"),
+                    field(&node.fields, crate::schema::fields::EFFECT_FIELD_9A855ABA),
                     Some(key),
                 )
                 .is_some_and(|value| truthy(&value))
@@ -102,7 +117,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let site = self.site(id, node);
         let Some(window_secs) = self
-            .evaluate(id, node, field(&node.fields, "m_F0BE865D"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_F0BE865D),
+                None,
+            )
             .and_then(pool_number)
             .filter(|w| w.is_finite() && *w > 0.0)
         else {
@@ -128,14 +148,24 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(id, node);
         let frame = self.machine.frame.saturating_add(1);
         let Some(lookback_secs) = self
-            .evaluate(id, node, field(&node.fields, "m_6B5DA460"), Some(key))
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_6B5DA460),
+                Some(key),
+            )
             .and_then(pool_number)
             .filter(|f| f.is_finite() && *f > 0.0)
         else {
             return Ok(());
         };
         let Some(duration_secs) = self
-            .evaluate(id, node, field(&node.fields, "m_FAF3B2D3"), Some(key))
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_FAF3B2D3),
+                Some(key),
+            )
             .and_then(pool_number)
             .filter(|f| f.is_finite() && *f > 0.0)
         else {

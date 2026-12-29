@@ -50,21 +50,21 @@ const LINK_PRIORITY: StackPriority = StackPriority {
     above_equals: true,
 };
 #[doc(hidden)]
-pub const ABORT_PLUG: &str = "m_F198FD3A";
-const SUBGRAPH_STATES: &str = "m_FF3DAF1E";
+pub const ABORT_PLUG: &str = crate::schema::fields::PROJECTILE_CONTROLLER_LINK;
+const SUBGRAPH_STATES: &str = crate::schema::fields::SUBGRAPH_PLUG_GRAPH;
 const MOVEMENT_BOOLEAN_OUTPUTS: [&str; 12] = [
-    "m_105DF1D6",
-    "m_49F4B33C",
-    "m_56AC7B36",
-    "m_16BC4759",
-    "m_F620FC2A",
-    "m_6306AA29",
-    "m_103A8581",
-    "m_958FF5C0",
-    "m_4C55BB03",
-    "m_2EB48682",
-    "m_45EB431F",
-    "m_BF152E27",
+    crate::schema::fields::VM_FIELD_105DF1D6,
+    crate::schema::fields::VM_FIELD_49F4B33C,
+    crate::schema::fields::VM_FIELD_56AC7B36,
+    crate::schema::fields::VM_FIELD_16BC4759,
+    crate::schema::fields::VM_FIELD_F620FC2A,
+    crate::schema::fields::VM_FIELD_6306AA29,
+    crate::schema::fields::VM_FIELD_103A8581,
+    crate::schema::fields::VM_FIELD_958FF5C0,
+    crate::schema::fields::VM_FIELD_4C55BB03,
+    crate::schema::fields::VM_FIELD_2EB48682,
+    crate::schema::fields::VM_FIELD_45EB431F,
+    crate::schema::fields::VM_FIELD_BF152E27,
 ];
 
 fn has_presentation_entry(
@@ -180,7 +180,7 @@ impl Root {
     fn with_binding(mut self, binding: &GraphBinding) -> Result<Self, InitFault> {
         for field in binding.sync.iter().flatten() {
             let key = field
-                .get("m_0D09D2D9")
+                .get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)
                 .and_then(asset_guid)
                 .map_or(0, |guid| guid as u16);
             let value = script_expr::evaluate(
@@ -582,9 +582,9 @@ impl Component {
             };
             instance.states.iter().any(|(&raw, state)| {
                 state.active
-                    && graph
-                        .state(usize::from(raw))
-                        .is_some_and(|node| node.class == "STU_C537444C")
+                    && graph.state(usize::from(raw)).is_some_and(|node| {
+                        node.class == crate::schema::classes::STATE_CLASS_C537444C
+                    })
             })
         })
     }
@@ -611,18 +611,24 @@ impl Component {
                 let Some(node) = graph.state(usize::from(raw)) else {
                     continue;
                 };
-                if node.class == "STU_4773DA56"
-                    || (node.server_only && node.class == "STU_316CFEF2")
+                if node.class == crate::schema::classes::PLAYER_MODIFIER_STATE_B
+                    || (node.server_only
+                        && node.compiled().state_class
+                            == crate::compile::CompiledStateClass::MovementMod)
                 {
                     return true;
                 }
-                if node.class == "STUStatescriptStateChaseVar" {
+                if node.compiled().state_class == crate::compile::CompiledStateClass::ChaseVar {
                     let is_server_dash_graph = *has_server_dash_graph.get_or_insert_with(|| {
-                        let has_dir_mod = graph.nodes.iter().any(|n| n.class == "STU_4773DA56");
-                        let has_srv_move_mod = graph
+                        let has_dir_mod = graph
                             .nodes
                             .iter()
-                            .any(|n| n.server_only && n.class == "STU_316CFEF2");
+                            .any(|n| n.class == crate::schema::classes::PLAYER_MODIFIER_STATE_B);
+                        let has_srv_move_mod = graph.nodes.iter().any(|n| {
+                            n.server_only
+                                && n.compiled().state_class
+                                    == crate::compile::CompiledStateClass::MovementMod
+                        });
                         has_dir_mod && has_srv_move_mod
                     });
                     if is_server_dash_graph {

@@ -17,13 +17,36 @@ pub struct RaycastReceiver {
     pub overrides: Vec<RaycastReceiverOverride>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug)]
 pub struct RaycastReceiverOverride {
     pub queries: Vec<String>,
-    #[serde(rename = "m_8EB25F67")]
     pub flags_8eb25f67: Option<u32>,
-    #[serde(rename = "m_C258455A")]
     pub flags_c258455a: Option<u32>,
+}
+
+impl<'de> Deserialize<'de> for RaycastReceiverOverride {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let map = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+        let queries = map
+            .get("queries")
+            .ok_or_else(|| serde::de::Error::missing_field("queries"))
+            .and_then(|v| Vec::<String>::deserialize(v).map_err(serde::de::Error::custom))?;
+        let flags_8eb25f67 = map
+            .get(crate::schema::fields::GRAPH_FIELD_8EB25F67)
+            .filter(|v| !v.is_null())
+            .map(|v| u32::deserialize(v).map_err(serde::de::Error::custom))
+            .transpose()?;
+        let flags_c258455a = map
+            .get(crate::schema::fields::GRAPH_FIELD_C258455A)
+            .filter(|v| !v.is_null())
+            .map(|v| u32::deserialize(v).map_err(serde::de::Error::custom))
+            .transpose()?;
+        Ok(Self {
+            queries,
+            flags_8eb25f67,
+            flags_c258455a,
+        })
+    }
 }
 
 impl RaycastReceiver {

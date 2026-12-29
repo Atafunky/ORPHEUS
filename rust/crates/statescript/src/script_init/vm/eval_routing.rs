@@ -421,20 +421,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return Ok(false);
             };
             let key = StateKey { instance: id, raw };
-            if target.class == "STU_01178155" && input == "m_inPlug" {
+            if target.class == crate::schema::classes::VM_CLASS_01178155 && input == "m_inPlug" {
                 let state = self.machine.snapshot.instances[&id]
                     .states
                     .entry(raw)
                     .or_insert_with(|| State::dormant(StateKind::ActiveQuery));
                 let output = if state.active {
-                    "m_7273C81B"
+                    crate::schema::fields::VM_FIELD_7273C81B
                 } else {
-                    "m_C6F3744E"
+                    crate::schema::fields::VM_FIELD_C6F3744E
                 };
                 self.follow(id, target, output, Some(key), depth + 1)?;
                 return Ok(true);
             }
-            if target.class == "STU_7B9E8909" && input == "m_inPlug" {
+            if target.class == crate::schema::classes::VM_CLASS_7B9E8909 && input == "m_inPlug" {
                 // The bridge consumes its input even when inactive. Only an
                 // explicit begin request can open it.
                 let state = self.machine.snapshot.instances[&id]
@@ -446,17 +446,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 return Ok(true);
             }
-            if target.class == "STU_5E805B5A" && input == "m_F4DD996D" {
+            if target.class == crate::schema::classes::VM_CLASS_5E805B5A
+                && input == crate::schema::fields::VM_FIELD_F4DD996D
+            {
                 if self.state(key).is_some_and(|state| state.active) {
                     self.select_recent_input(key, target, depth + 1)?;
                 }
                 return Ok(true);
             }
-            if target.class == "STUStatescriptStateAbility" && input == "m_3B7BED2E" {
+            if target.class == "STUStatescriptStateAbility"
+                && input == crate::schema::fields::VM_FIELD_3B7BED2E
+            {
                 self.stop_ability(key, target, depth + 1)?;
                 return Ok(true);
             }
-            if input == "m_6647ED22" && target.class == "STU_4C96470A" {
+            if input == crate::schema::fields::VM_FIELD_6647ED22
+                && target.class == crate::schema::classes::NATIVE_ABILITY_SLOT
+            {
                 if self.state(key).is_some_and(|state| {
                     state.active
                         && !state.ending
@@ -472,7 +478,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 return Ok(true);
             }
-            if input == "m_6647ED22" && target.class == "STU_43DB06B1" {
+            if input == crate::schema::fields::VM_FIELD_6647ED22
+                && target.class == crate::schema::classes::EFFECT_CLASS_43DB06B1
+            {
                 if self
                     .state(key)
                     .is_some_and(|state| state.active && !state.ending)
@@ -481,8 +489,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 return Ok(true);
             }
-            if input == "m_C721B06C"
-                && matches!(target.class.as_str(), "STU_6C7C71D8" | "STU_41484EE1")
+            if input == crate::schema::fields::VM_FIELD_C721B06C
+                && matches!(
+                    target.class.as_str(),
+                    crate::schema::classes::EFFECT_CLASS_6C7C71D8
+                        | crate::schema::classes::EFFECT_CLASS_41484EE1
+                )
             {
                 self.confirm_placement_cast(key, target, depth + 1)?;
                 return Ok(true);
@@ -501,7 +513,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(true);
         }
         let caller = if target.is_action() { None } else { caller };
-        let linked = if target.class == "STU_1113EBD5" {
+        let linked = if target.class == crate::schema::classes::VM_CLASS_1113EBD5 {
             self.join_inputs(id, target, via, caller, depth + 1)?
         } else {
             self.run_node(id, target, caller, depth + 1)?
@@ -519,11 +531,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         depth: usize,
     ) -> Result<bool, InitFault> {
         self.spend("join input")?;
-        let states = array_field(&node.fields, "m_122DF0CA")
+        let states = array_field(&node.fields, crate::schema::fields::VM_FIELD_122DF0CA)
             .iter()
             .map(|raw| raw.as_u64().and_then(|raw| u16::try_from(raw).ok()))
             .collect::<Option<Vec<_>>>();
-        let required = field(&node.fields, "m_B24D1794").as_u64();
+        let required = field(&node.fields, crate::schema::fields::VM_FIELD_B24D1794).as_u64();
         let (Some(states), Some(required @ 2..=64)) = (states, required) else {
             self.report(
                 self.site(id, node),

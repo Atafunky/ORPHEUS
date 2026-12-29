@@ -7,8 +7,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let origin_field = field(&node.fields, "m_8DCA77B6");
-        let offset_field = field(&node.fields, "m_05BE62DD");
+        let origin_field = field(&node.fields, crate::schema::fields::GRAPH_FIELD_8DCA77B6);
+        let offset_field = field(&node.fields, crate::schema::fields::ENEMY_RANGE_OVERRIDE);
         let origin = if origin_field.is_null() && !offset_field.is_null() {
             0
         } else if let Some(Value::Entity(origin)) =
@@ -43,13 +43,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if !primary.is_null() {
                 primary
             } else {
-                field(&node.fields, "m_3D667CE3")
+                field(&node.fields, crate::schema::fields::GRAPH_FIELD_3D667CE3)
             }
         };
-        let visible = field(&node.fields, "m_32AFE9AA").as_u64() == Some(1)
-            && (field(&node.fields, "m_08285CD6").as_u64() != Some(0)
-                || !field(&node.fields, "m_3D667CE3").is_null());
-        let angle_field = field(&node.fields, "m_A30B383E");
+        let visible = field(&node.fields, crate::schema::fields::GRAPH_FIELD_32AFE9AA).as_u64()
+            == Some(1)
+            && (field(&node.fields, crate::schema::fields::GRAPH_FIELD_08285CD6).as_u64()
+                != Some(0)
+                || !field(&node.fields, crate::schema::fields::GRAPH_FIELD_3D667CE3).is_null());
+        let angle_field = field(&node.fields, crate::schema::fields::GRAPH_FIELD_A30B383E);
         if !angle_field.is_null() {
             let Some(angle) = self
                 .creation_scalar(key.instance, node, angle_field, Value::Null)?
@@ -67,7 +69,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             };
             return self.publish_tracked_targets(key, node, targets);
         }
-        let sight_origin_field = field(&node.fields, "m_D59188D5");
+        let sight_origin_field = field(&node.fields, crate::schema::fields::GRAPH_FIELD_D59188D5);
         let sight_origin = if !visible || sight_origin_field.is_null() {
             None
         } else {
@@ -152,8 +154,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
         samples: Vec<crate::script_init::TrackedTarget>,
     ) -> Result<(), InitFault> {
-        if let Some(output) = script_expr::lvalue(field(&node.fields, "m_CEE20F6F"))
-            .map_err(|_| InitFault::InvalidRoot(key.instance))?
+        if let Some(output) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::EFFECT_FIELD_CEE20F6F,
+        ))
+        .map_err(|_| InitFault::InvalidRoot(key.instance))?
         {
             let Some(distances) = samples
                 .iter()
@@ -174,7 +179,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.write(source_key(key.instance, output), Value::Array(distances))?;
         }
         let drop_exited = {
-            let cfg = field(&node.fields, "m_8CBE558B");
+            let cfg = field(&node.fields, crate::schema::fields::GRAPH_FIELD_8CBE558B);
             if cfg.is_null() {
                 true
             } else {
@@ -206,8 +211,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 targets.push(sample.entity);
             }
         }
-        if let Some(output) = script_expr::lvalue(field(&node.fields, "m_8A2905A0"))
-            .map_err(|_| InitFault::InvalidRoot(key.instance))?
+        if let Some(output) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::TRACK_TARGETS_DETONATE_VAR,
+        ))
+        .map_err(|_| InitFault::InvalidRoot(key.instance))?
         {
             self.write(
                 source_key(key.instance, output),
@@ -219,8 +227,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 ),
             )?;
         }
-        if let Some(output) = script_expr::lvalue(field(&node.fields, "m_1B89EA79"))
-            .map_err(|_| InitFault::InvalidRoot(key.instance))?
+        if let Some(output) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::TRACK_TARGETS_TRIGGER_VAR,
+        ))
+        .map_err(|_| InitFault::InvalidRoot(key.instance))?
         {
             self.write(
                 source_key(key.instance, output),
@@ -239,9 +250,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         key: StateKey,
         node: &Node,
     ) -> Result<(), InitFault> {
-        if !matches!(field(&node.fields, "m_DC897C87"), Json::Null)
-            && !matches!(field(&node.fields, "m_DC897C87").as_u64(), Some(0 | 1))
-        {
+        if !matches!(
+            field(&node.fields, crate::schema::fields::SHAPE_FIELD_DC897C87),
+            Json::Null
+        ) && !matches!(
+            field(&node.fields, crate::schema::fields::SHAPE_FIELD_DC897C87).as_u64(),
+            Some(0 | 1)
+        ) {
             self.report(
                 self.site(key.instance, node),
                 Issue::UnsupportedField("for-code notification channel"),
@@ -269,7 +284,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         key: StateKey,
         node: &Node,
     ) -> Result<(), InitFault> {
-        let Some(channel) = field(&node.fields, "m_DC897C87")
+        let Some(channel) = field(&node.fields, crate::schema::fields::SHAPE_FIELD_DC897C87)
             .as_u64()
             .map(|c| c as usize)
         else {
@@ -360,8 +375,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.spend("native code value lookup")?;
                 if field(row, "m_identifier").as_str().and_then(parse_guid) == Some(identifier) {
                     let config = field(row, "m_value");
-                    let failed_base = field(config, "$").as_str() == Some("STU_B40ACFBA")
-                        && script_expr::native_fields(config, &["m_52EA7AB9"]);
+                    let failed_base = field(config, "$").as_str()
+                        == Some(crate::schema::classes::EXPR_CLASS_B40ACFBA)
+                        && script_expr::native_fields(
+                            config,
+                            &[crate::schema::fields::EXPR_FIELD_52EA7AB9],
+                        );
                     if !config.is_null() && !failed_base {
                         if let Some(value) = self.evaluate(key.instance, node, config, None) {
                             initial = value;
@@ -384,7 +403,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let Some(Value::Entity(target)) = self.creation_scalar(
             key.instance,
             node,
-            field(&node.fields, "m_00D49978"),
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_00D49978),
             Value::Null,
         )?
         else {
@@ -403,9 +422,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
         };
-        let limits = if node.class == "STU_473549CA" {
+        let limits = if node.class == crate::schema::classes::EFFECT_CLASS_473549CA {
             let mut limits = [f64::from(std::f32::consts::PI); 2];
-            for (index, name) in ["m_49EEBB65", "m_FD4D6C19"].into_iter().enumerate() {
+            for (index, name) in [
+                crate::schema::fields::EFFECT_FIELD_49EEBB65,
+                crate::schema::fields::EFFECT_FIELD_FD4D6C19,
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 if !field(&node.fields, name).is_null() {
                     let Some(value) = self.creation_scalar(
                         key.instance,
@@ -452,12 +477,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
 
     pub(in crate::script_init) fn update_ai_control_setting(&mut self, key: StateKey, node: &Node) {
         let id = key.instance;
-        let Some(scalar) = self.evaluate(id, node, field(&node.fields, "m_0468C6D4"), Some(key))
-        else {
+        let Some(scalar) = self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_0468C6D4),
+            Some(key),
+        ) else {
             return;
         };
-        let Some(flag) = self.evaluate(id, node, field(&node.fields, "m_D6E83CD4"), Some(key))
-        else {
+        let Some(flag) = self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_D6E83CD4),
+            Some(key),
+        ) else {
             return;
         };
         let site = self.site(id, node);
@@ -518,9 +551,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.report(site, Issue::UnsupportedField("AI facing options"));
                 return Ok(());
             }
-            let Some(Value::Entity(target)) =
-                self.evaluate(key.instance, node, field(&node.fields, "m_00D49978"), None)
-            else {
+            let Some(Value::Entity(target)) = self.evaluate(
+                key.instance,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_00D49978),
+                None,
+            ) else {
                 self.report(site, Issue::UnsupportedField("AI facing target"));
                 return Ok(());
             };
@@ -529,7 +565,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 script_expr::stack_priority(priority).expect("validated priority asset"),
             )
         };
-        let operand = if authored { "direction" } else { "m_7CCD8B4B" };
+        let operand = if authored {
+            "direction"
+        } else {
+            crate::schema::fields::EFFECT_FIELD_7CCD8B4B
+        };
         let Some(direction) = self.evaluate(key.instance, node, field(&node.fields, operand), None)
         else {
             if authored {
@@ -602,12 +642,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let target = field(&node.fields, "m_14EDDDA7");
+        let target = field(&node.fields, crate::schema::fields::EFFECT_FIELD_14EDDDA7);
         let name = asset_guid(field(&node.fields, "m_overrideName"))
             .filter(|&id| id >> 48 == 0x0de0 && id & 0xffff_ffff_ffff != 0)
             .unwrap_or(0);
-        let shape = script_expr::native_shape(target, "STU_B5A0CAF0", None)
-            || script_expr::native_shape(target, "STU_DB742151", Some("m_entity"));
+        let shape =
+            script_expr::native_shape(target, crate::schema::classes::TARGET_ARRAY_FILTER, None)
+                || script_expr::native_shape(
+                    target,
+                    crate::schema::classes::NATIVE_ACTOR_HEALTH_RATIO,
+                    Some("m_entity"),
+                );
         if !shape || asset_guid(field(&node.fields, "m_overrideName")) != Some(name) {
             self.report(
                 site,
@@ -657,7 +702,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let Some(Value::Entity(target)) = self.creation_scalar(
             key.instance,
             node,
-            field(&node.fields, "m_00D49978"),
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_00D49978),
             Value::Null,
         )?
         else {
@@ -667,7 +712,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let Some(slot) = self.creation_scalar(
             key.instance,
             node,
-            field(&node.fields, "m_D66E7D68"),
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_D66E7D68),
             Value::Integer(9999),
         )?
         else {
@@ -676,7 +721,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let Some(Value::Asset(identifier)) = self.creation_scalar(
             key.instance,
             node,
-            field(&node.fields, "m_F2810377"),
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_F2810377),
             Value::Asset(0),
         )?
         else {
@@ -686,7 +731,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let Some(enabled) = self.creation_scalar(
             key.instance,
             node,
-            field(&node.fields, "m_F8585ABF"),
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_F8585ABF),
             Value::Null,
         )?
         else {
@@ -736,12 +781,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let target = self.evaluate(key.instance, node, field(&node.fields, "m_FA3ECC43"), None);
+        let target = self.evaluate(
+            key.instance,
+            node,
+            field(&node.fields, crate::schema::fields::PROXIMITY_PARAM_C),
+            None,
+        );
         let amount = self
             .evaluate(key.instance, node, field(&node.fields, "m_amount"), None)
             .and_then(pool_number);
         if target != Some(Value::Entity(site.entity))
-            || field(&node.fields, "m_7E8B666C").as_u64() != Some(0)
+            || field(&node.fields, crate::schema::fields::EXPR_FIELD_7E8B666C).as_u64() != Some(0)
             || !amount.is_some_and(|amount| {
                 amount > 0.0
                     && self
@@ -767,7 +817,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        let target_field = field(&node.fields, "m_FA3ECC43");
+        let target_field = field(&node.fields, crate::schema::fields::PROXIMITY_PARAM_C);
         let target_ok = target_field.is_null()
             || matches!(
                 self.evaluate(id, node, target_field, None),
@@ -821,7 +871,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.state_mut(key).expect("active temporary shield").kind =
                 StateKind::HealthPool { pool: Some(pool) };
             self.register_tick(key, self.machine.now_ms);
-            if let Ok(Some(max_var)) = script_expr::lvalue(field(&node.fields, "m_C99FAFDD")) {
+            if let Ok(Some(max_var)) = script_expr::lvalue(field(
+                &node.fields,
+                crate::schema::fields::SHAPE_FIELD_C99FAFDD,
+            )) {
                 let max_key = source_key(key.instance, max_var);
                 let max_val = Value::Float(maximum);
                 if !same(&self.machine.value(max_key, None), &max_val) {
@@ -830,7 +883,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             return self.publish_health_pool(key, node, maximum);
         }
-        let initial = field(&node.fields, "m_BCFDD2E9");
+        let initial = field(&node.fields, crate::schema::fields::SHAPE_FIELD_BCFDD2E9);
         let current = if initial.is_null() {
             maximum
         } else {
@@ -840,7 +893,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             };
             current
         };
-        let Some(kind) = pool_kind(field(&node.fields, "m_7E8B666C")) else {
+        let Some(kind) = pool_kind(field(
+            &node.fields,
+            crate::schema::fields::EXPR_FIELD_7E8B666C,
+        )) else {
             self.report(site, Issue::UnsupportedField("health pool kind"));
             return Ok(());
         };
@@ -887,7 +943,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             );
             return Ok(());
         }
-        let table = array_field(field(amount, "m_814F8EC3"), "m_configVars");
+        let table = array_field(
+            field(amount, crate::schema::fields::CART_TRACKING_PARAM_B),
+            "m_configVars",
+        );
         let Some(amount) = self
             .evaluate(key.instance, node, &table[difficulty as usize], None)
             .and_then(pool_number)
@@ -924,7 +983,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
         current: f64,
     ) -> Result<(), InitFault> {
-        if let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_CEAB19E8")) {
+        if let Ok(Some(output)) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::SHAPE_FIELD_CEAB19E8,
+        )) {
             let output = source_key(key.instance, output);
             let current = Value::Float(current);
             if !same(&self.machine.value(output, None), &current) {

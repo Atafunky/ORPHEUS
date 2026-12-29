@@ -183,7 +183,10 @@ impl crate::script_voice::Host for VoiceHost<'_, '_, '_, '_> {
                     .evaluate(
                         self.key.instance,
                         self.node,
-                        field(&self.node.fields, "m_8C8C5285"),
+                        field(
+                            &self.node.fields,
+                            crate::schema::fields::PVE_VOICE_CONDITION,
+                        ),
                         None,
                     )
                     .ok_or(VoiceFault::Reported)?,
@@ -374,7 +377,7 @@ impl Vm<'_, '_, '_> {
             Err(error) => return self.voice_fault(key, error),
         }
         if parameter == 1 {
-            let output = field(&node.fields, "m_FC2F7AAA");
+            let output = field(&node.fields, crate::schema::fields::PVE_VOICE_FILTER);
             if !output.is_null() {
                 let Ok(Some(output)) = script_expr::dynamic(output) else {
                     return self.voice_fault(key, VoiceFault::Service("voice duration output"));
@@ -406,7 +409,13 @@ impl Vm<'_, '_, '_> {
             .graph(key.instance)
             .state(usize::from(key.raw))
             .expect("registered voice state");
-        self.follow(key.instance, node, "m_F96FC964", Some(key), 0)?;
+        self.follow(
+            key.instance,
+            node,
+            crate::schema::fields::VOICE_FIELD_F96FC964,
+            Some(key),
+            0,
+        )?;
         Ok(true)
     }
 }
@@ -435,15 +444,15 @@ pub(super) struct InstanceContext<'a> {
 /// answer is the owner client's own for a human player's body. A polled
 /// switch that reads any other native is kept off the owner stream.
 pub(super) const CLIENT_AGREED_NATIVES: [&str; 9] = [
-    "STU_1FF67CA6",
-    "STU_310D6529",
-    "STU_37F20D24",
-    "STU_4A101787",
-    "STU_A77AC2AC",
-    "STU_A3DEF368",
-    "STU_DB742151",
-    "STU_295D117D",
-    "STU_D3EB8D87",
+    crate::schema::classes::NATIVE_ENTITY_STATE_QUERY,
+    crate::schema::classes::NATIVE_ABILITY_STATE,
+    crate::schema::classes::NATIVE_ENTITY_TEAM,
+    crate::schema::classes::NATIVE_ACTOR_STATUS,
+    crate::schema::classes::NATIVE_ANCHOR_QUERY,
+    crate::schema::classes::ENTITY_TAG_METADATA,
+    crate::schema::classes::NATIVE_ACTOR_HEALTH_RATIO,
+    crate::schema::classes::NATIVE_PLAYER_METADATA,
+    crate::schema::classes::NATIVE_MATCH_FLAG,
 ];
 
 impl InstanceContext<'_> {
@@ -979,12 +988,13 @@ impl Context for InstanceContext<'_> {
 
     fn native(&mut self, config: &Json) -> Option<Value> {
         self.read_native = true;
-        if script_expr::native_shape(config, "STU_D3685C04", None) && {
-            let __arg0 = self.site;
-            self.world
-                .entities()
-                .and_then(|__w| __w.local_command_present(__arg0))
-        } == Some(false)
+        if script_expr::native_shape(config, crate::schema::classes::NATIVE_ABILITY_LANDING, None)
+            && {
+                let __arg0 = self.site;
+                self.world
+                    .entities()
+                    .and_then(|__w| __w.local_command_present(__arg0))
+            } == Some(false)
         {
             return Some(Value::Bool(false));
         }

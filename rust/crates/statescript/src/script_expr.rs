@@ -846,7 +846,7 @@ pub fn dynamic(config: &Json) -> Result<Option<Variable>, EvalError> {
     if class(config) != Some("STUConfigVarDynamic") {
         return Ok(None);
     }
-    let scope = if json_truthy(child(config, "m_60DB8F99")) {
+    let scope = if json_truthy(child(config, crate::schema::fields::MODIFIER_VALUE_EXPR)) {
         Scope::Entity
     } else {
         Scope::Instance
@@ -1172,7 +1172,9 @@ pub use helpers::{
 pub(crate) fn assignment_group_source(mut config: &Json) -> Option<(&Json, usize)> {
     for wrapper_depth in 0..MAX_CONFIG_DEPTH {
         match class(config) {
-            Some("STU_06610EBC") if native_fields(config, &["m_configVars"]) => {
+            Some(crate::schema::classes::CONFIG_VAR_ENTITY_REF)
+                if native_fields(config, &["m_configVars"]) =>
+            {
                 return Some((child(config, "m_configVars"), wrapper_depth));
             }
             Some("ClientOnly") => config = client_only_fallback(config).ok().flatten()?,

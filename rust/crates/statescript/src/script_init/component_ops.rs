@@ -632,9 +632,15 @@ impl Component {
                     .state(usize::from(key.raw))
                     .expect("Boss pause receiver");
                 let (exit, enter) = if pause {
-                    ("m_33DA5163", "m_452862E6")
+                    (
+                        crate::schema::fields::ASSEMBLY_PICKER_OPTION,
+                        crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                    )
                 } else {
-                    ("m_452862E6", "m_33DA5163")
+                    (
+                        crate::schema::fields::PRESENTER_BINDING_OUTPUT,
+                        crate::schema::fields::ASSEMBLY_PICKER_OPTION,
+                    )
                 };
                 vm.exit_subgraph(key.instance, node, exit, 1)?;
                 vm.state_mut(key).expect("active Boss pause receiver").kind =

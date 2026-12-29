@@ -54,7 +54,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 let pulse = self.client_pulse(id, node, count);
                 self.state_mut(key).expect("active client pulser").kind = pulse;
             }
-            if configured(node, "m_0DBAFD7F") {
+            if configured(node, crate::schema::fields::VOICE_STIMULUS_PARAM) {
                 match kind {
                     StateKind::Wait => {
                         self.machine
@@ -68,7 +68,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     _ => (),
                 }
             }
-            if kind == StateKind::ChaseVar && configured(node, "m_9FF96195") {
+            if kind == StateKind::ChaseVar
+                && configured(node, crate::schema::fields::STATE_FIELD_9FF96195)
+            {
                 self.finish_chase(key, depth)?;
                 let now = self.machine.now_ms;
                 if let Some(state) = self.state_mut(key) {
@@ -151,19 +153,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if node.is_ai_weapon_fire() {
             return Some(StateKind::AiWeaponFire(None));
         }
-        match node.class.as_str() {
-            "STUStatescriptStateLogicalButton" => {
+        let compiled_state = node.compiled().state_class;
+        match compiled_state {
+            crate::compile::CompiledStateClass::LogicalButton => {
                 return Some(StateKind::LogicalButton { down: false });
             }
-            "STU_E4A30BCF" => return Some(StateKind::ButtonBlock(None)),
+            crate::compile::CompiledStateClass::ButtonBlock => {
+                return Some(StateKind::ButtonBlock(None));
+            }
             _ => {}
         }
         if has_button_lock {
             return Some(StateKind::ButtonBlock(None));
         }
         if matches!(
-            node.class.as_str(),
-            "STUStatescriptStateStack" | "STU_A97E6999"
+            compiled_state,
+            crate::compile::CompiledStateClass::Stack
+                | crate::compile::CompiledStateClass::StackAlt
         ) || node.declares_stack_claim()
         {
             return Some(StateKind::Stack {
@@ -171,9 +177,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 under: false,
             });
         }
-        match node.class.as_str() {
-            "STUStatescriptStateAbility" => return Some(StateKind::Ability { flags: 0 }),
-            "STU_316CFEF2" => return Some(StateKind::MovementMod),
+        match compiled_state {
+            crate::compile::CompiledStateClass::Ability => {
+                return Some(StateKind::Ability { flags: 0 });
+            }
+            crate::compile::CompiledStateClass::MovementMod => return Some(StateKind::MovementMod),
             _ => {}
         }
         if has_movement_scale {
@@ -198,7 +206,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 next_frame: self.machine.frame.checked_add(period_frames.get()),
             });
         }
-        if node.class == "STU_582E0D5F" {
+        if node.class == crate::schema::classes::OWNER_WIRE_BINDING {
             return Some(StateKind::CameraOrbit(
                 crate::script_init::CameraOrbitSettings::default(),
             ));
@@ -235,8 +243,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let kind = match node.class.as_str() {
             "STUStatescriptStateCreateEntity" => {
                 // authored creation source is a body selector (resolves controller-to-body relation)
-                let copy_spec = field(&node.fields, "m_AA26E7DD");
-                if copy_spec.get("$").and_then(Json::as_str) == Some("STU_0AC15F78") {
+                let copy_spec = field(&node.fields, crate::schema::fields::EFFECT_FIELD_AA26E7DD);
+                if copy_spec.get("$").and_then(Json::as_str)
+                    == Some(crate::schema::classes::EXPR_CLASS_0AC15F78)
+                {
                     if let Some(Value::Entity(target)) = self.evaluate(id, node, copy_spec, None) {
                         if crate::script_expr::valid_entity(target) {
                             let site = self.site(id, node);
@@ -255,7 +265,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 StateKind::Plain
             }
-            "STU_49FE0019"
+            crate::schema::classes::CART_DRIVE_STATE
                 if {
                     let __arg0 = self.site(id, node);
                     self.world
@@ -267,22 +277,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             // These client presentation states use the base state lifecycle on the server.
             "STUStatescriptState"
-            | "STU_0C3A5D53"
-            | "STU_B1FA9C2A"
-            | "STU_63D801B1"
-            | "STU_49FE0019"
-            | "STU_9D7BF987"
-            | "STU_B4CD94F4"
-            | "STU_90C3BCEA"
+            | crate::schema::classes::STATE_CLASS_0C3A5D53
+            | crate::schema::classes::ROUTE_GATE_DOOR_STATE
+            | crate::schema::classes::STATE_CLASS_63D801B1
+            | crate::schema::classes::CART_DRIVE_STATE
+            | crate::schema::classes::MODE_ASSET_DESCRIPTOR
+            | crate::schema::classes::STATE_CLASS_B4CD94F4
+            | crate::schema::classes::STATE_CLASS_90C3BCEA
             | "STUStatescriptStateDataFlowMapping"
-            | "STU_E13B30A8"
+            | crate::schema::classes::STATE_CLASS_E13B30A8
             | "STUStatescriptStateUXPresenter" => StateKind::Plain,
             // Build 104319 resolves E9485CAF through the base State typeinfo:
             // registration 160, constructor AA826B0, vtable 8B6BC800.
-            "STU_E9485CAF" => StateKind::Plain,
-            "STU_58E77FC5"
+            crate::schema::classes::STATE_CLASS_E9485CAF => StateKind::Plain,
+            crate::schema::classes::STATE_CLASS_58E77FC5
                 if registration.shape({
-                    let mode = field(&node.fields, "m_4DA577AC");
+                    let mode = field(&node.fields, crate::schema::fields::STATE_FIELD_4DA577AC);
                     node.remote == -1
                         && script_expr::native_shape(mode, "STUConfigVarInt", Some("m_value"))
                         && matches!(field(mode, "m_value").as_i64(), Some(0..=3))
@@ -292,10 +302,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 // owner's state stream carries activation with no payload.
                 StateKind::Plain
             }
-            "STU_ABEDF4B8"
+            crate::schema::classes::STATE_CLASS_ABEDF4B8
                 if registration.shape(is_empty_optional_plug(
-                    field(&node.fields, "m_3DE788AE"),
-                    "STU_774760EA",
+                    field(&node.fields, crate::schema::fields::STATE_FIELD_3DE788AE),
+                    crate::schema::classes::STATE_CLASS_774760EA,
                 )) =>
             {
                 // D3FAB0/D3FC40 retain and poll client resources. Without a
@@ -305,14 +315,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             "STUStatescriptStateAnimatedCamera"
                 if registration.shape(
                     node.is_state()
-                        && !field(&node.fields, "m_678E6DC9").is_null()
-                        && !field(&node.fields, "m_F8072B62").is_null(),
+                        && !field(&node.fields, crate::schema::fields::STATE_FIELD_678E6DC9)
+                            .is_null()
+                        && !field(&node.fields, crate::schema::fields::STATE_FIELD_F8072B62)
+                            .is_null(),
                 ) =>
             {
                 // Client-only animated camera presentation; server keeps the base lifecycle.
                 StateKind::Plain
             }
-            "STU_96333BBE" | "STU_E8D976BE" | "STU_06AB2ECE"
+            crate::schema::classes::STATE_CLASS_96333BBE
+            | crate::schema::classes::STATE_CLASS_E8D976BE
+            | crate::schema::classes::STATE_CLASS_06AB2ECE
                 if registration.shape(
                     {
                         let __arg0 = self.site(id, node);
@@ -326,9 +340,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 // evaluating authored fields if 978A30 finds no auxiliary owner.
                 StateKind::Plain
             }
-            "STU_D040C3EF"
+            crate::schema::classes::STATE_CLASS_D040C3EF
                 if registration.shape(
-                    is_self_target(node, "m_4A5CA514")
+                    is_self_target(node, crate::schema::fields::SHAPE_FIELD_4A5CA514)
                         && self.world.spatial().and_then(|__w| {
                             __w.spatial_binding_owner_available(self.site(id, node))
                         }) == Some(false),
@@ -338,12 +352,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 // acquiring a binding. 9AB2D0 skips cleanup without a binding.
                 StateKind::Plain
             }
-            "STU_9028E035" | "STU_43994F1B" | "STU_93B8758C" | "STU_A875CA49"
+            crate::schema::classes::PVE_WAVE_TRIGGER
+            | crate::schema::classes::SHAPE_CLASS_43994F1B
+            | crate::schema::classes::SHAPE_CLASS_93B8758C
+            | crate::schema::classes::SHAPE_CLASS_A875CA49
                 if registration.shape(registered_state(self.graph(id), node).is_some()) =>
             {
                 StateKind::Registered { next: None }
             }
-            "STU_33A46033" => {
+            crate::schema::classes::PRESENTER_MODEL_ATTACHMENT => {
                 let site = self.site(id, node);
                 if let Some(entry) = crate::script_init::shapes::registered_state_for_subject(
                     self.graph(id),
@@ -371,25 +388,28 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return Some(None);
                 }
             }
-            "STU_9935FBC8"
+            crate::schema::classes::SHAPE_CLASS_9935FBC8
                 if registration.shape(registered_state(self.graph(id), node).is_some()) =>
             {
                 StateKind::Registered { next: None }
             }
-            "STU_9935FBC8"
+            crate::schema::classes::SHAPE_CLASS_9935FBC8
                 if node.is_state()
                     && !node.is_action()
-                    && (!field(&node.fields, "m_A53161C8").is_null()
-                        || !field(&node.fields, "m_AB37A892").is_null()) =>
+                    && (!field(&node.fields, crate::schema::fields::SHAPE_FIELD_A53161C8)
+                        .is_null()
+                        || !field(&node.fields, crate::schema::fields::SHAPE_FIELD_AB37A892)
+                            .is_null()) =>
             {
                 // Presentation-only state with no server-side simulation effect.
                 StateKind::Plain
             }
             // The authored zero-valued form inherits the base state reader.
-            "STU_D9843704"
+            crate::schema::classes::STATE_CLASS_D9843704
                 if registration.shape(
                     node.is_networked() && node.remote == -1 && {
-                        let value = field(&node.fields, "m_0B528B1E");
+                        let value =
+                            field(&node.fields, crate::schema::fields::STATE_FIELD_0B528B1E);
                         script_expr::native_shape(value, "STUConfigVarFloat", Some("m_value"))
                             && field(value, "m_value").as_f64() == Some(0.0)
                     },
@@ -397,14 +417,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 StateKind::Plain
             }
-            "STU_BD02E168"
+            crate::schema::classes::OBJECTIVE_OVERLAY_STATE
                 if registration.shape(is_client_subgraph_controller(self.graph(id), node)) =>
             {
                 StateKind::Plain
             }
             // ForCodeSynced publishes to native game-code registration outside
             // the graph. Its VM plugs and empty wire payload use the base state.
-            "STU_CD46AF93" | "STU_6A926B21"
+            crate::schema::classes::CONTROL_APPEARANCE_PROVIDER
+            | crate::schema::classes::OBJECTIVE_GOAL_BINDING
                 if registration.shape(
                     is_networked_for_code_synced(node) || {
                         let __arg0 = self.site(id, node);
@@ -418,7 +439,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
             // Tips register their state key with native presentation code.
             // The graph still runs the base state's plugs and lifecycle.
-            "STU_F5A99B2A"
+            crate::schema::classes::STATE_CLASS_F5A99B2A
                 if registration.shape(
                     node.is_networked()
                         && field(&node.fields, "m_tips")
@@ -434,7 +455,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 StateKind::Plain
             }
             // Base-lifecycle state carrying no additional server-side state payload.
-            "STU_7B9E8909" => StateKind::Plain,
+            crate::schema::classes::VM_CLASS_7B9E8909 => StateKind::Plain,
             _ => return None,
         };
         Some(Some(kind))
@@ -452,7 +473,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         wave_bonus: &mut bool,
     ) -> Option<Option<StateKind>> {
         let kind = match node.class.as_str() {
-            "STU_B5C87F3D" => {
+            crate::schema::classes::EFFECT_CLASS_B5C87F3D => {
                 let site = self.site(id, node);
                 if self
                     .world
@@ -473,18 +494,25 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return Some(None);
                 }
             }
-            "STU_6CC90892" if is_self_target(node, "m_D7AC2990") && node.is_state() => {
+            crate::schema::classes::STATE_CLASS_6CC90892
+                if is_self_target(node, crate::schema::fields::STATE_FIELD_D7AC2990)
+                    && node.is_state() =>
+            {
                 StateKind::SameTeamContact { registered: false }
             }
             "STUStatescriptStateCombatModFilter"
                 if registration.shape(
-                    asset_guid(field(&node.fields, "m_60703B1E")) == Some(0x0d80_0000_0000_0317)
-                        && field(&node.fields, "m_41B10FF2").as_u64() == Some(0),
+                    asset_guid(field(
+                        &node.fields,
+                        crate::schema::fields::VITALS_TAG_PARAM_B,
+                    )) == Some(0x0d80_0000_0000_0317)
+                        && field(&node.fields, crate::schema::fields::VITALS_TAG_PARAM_A).as_u64()
+                            == Some(0),
                 ) =>
             {
                 StateKind::OutgoingDamageFilter { registered: false }
             }
-            "STU_40E05F6B" => {
+            crate::schema::classes::STATE_CLASS_40E05F6B => {
                 if let Some(cue) = self
                     .world
                     .presentation()
@@ -507,7 +535,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     StateKind::VoiceStimulus
                 }
             }
-            "STU_DC80F7E6"
+            crate::schema::classes::STATE_CLASS_DC80F7E6
                 if registration.shape(
                     {
                         let __arg0 = self.site(id, node);
@@ -519,7 +547,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 StateKind::Plain
             }
-            "STU_441B50E4"
+            crate::schema::classes::STATE_CLASS_441B50E4
                 if registration.shape(is_self_stat_timer(node)) && {
                     let site = self.site(id, node);
                     let stats_available = if is_self_target(node, "m_targets") {
@@ -541,14 +569,23 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 StateKind::Plain
             }
-            "STU_97B1B3EC" if node.is_state() => StateKind::AiControlSetting,
-            "STU_473549CA" | "STU_CF8C7CC5" => StateKind::AiControlOverride { record: None },
+            crate::schema::classes::STATE_CLASS_97B1B3EC if node.is_state() => {
+                StateKind::AiControlSetting
+            }
+            crate::schema::classes::EFFECT_CLASS_473549CA
+            | crate::schema::classes::STATE_CLASS_CF8C7CC5 => {
+                StateKind::AiControlOverride { record: None }
+            }
             "StateFacingClaim" if node.declares_facing_claim() => StateKind::AiFacing(None),
-            "STU_FC16FF45" if node.is_state() => StateKind::AiFacing(None),
-            "STU_B61E6681" | "STU_CFA338CB" | "STU_600E3C59" => {
+            crate::schema::classes::STATE_CLASS_FC16FF45 if node.is_state() => {
+                StateKind::AiFacing(None)
+            }
+            crate::schema::classes::EFFECT_CLASS_B61E6681
+            | crate::schema::classes::EFFECT_CLASS_CFA338CB
+            | crate::schema::classes::EFFECT_CLASS_600E3C59 => {
                 StateKind::AiBehavior { record: None }
             }
-            "STU_E88BA88B"
+            crate::schema::classes::STATE_CLASS_E88BA88B
                 if {
                     let __arg0 = self.site(id, node);
                     self.world
@@ -558,8 +595,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 StateKind::Plain
             }
-            "STU_066B4605" if self.has_no_ai_control_target(id, node) => StateKind::Plain,
-            "STU_066B4605" => StateKind::AiWeaponOverride { record: None },
+            crate::schema::classes::STATE_CLASS_066B4605
+                if self.has_no_ai_control_target(id, node) =>
+            {
+                StateKind::Plain
+            }
+            crate::schema::classes::STATE_CLASS_066B4605 => {
+                StateKind::AiWeaponOverride { record: None }
+            }
             "STUStatescriptStateHealthPool" => {
                 if registration.shape(is_health_capacity_pool(node)) {
                     StateKind::HealthCapacity
@@ -573,14 +616,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return None;
                 }
             }
-            "STU_B7D2C9C0" => StateKind::DisplayName { binding: None },
-            "STU_E56BA8D8" if registration.shape(node.is_networked() && node.remote == -1) => {
+            crate::schema::classes::STATE_CLASS_B7D2C9C0 => {
+                StateKind::DisplayName { binding: None }
+            }
+            crate::schema::classes::STATE_CLASS_E56BA8D8
+                if registration.shape(node.is_networked() && node.remote == -1) =>
+            {
                 StateKind::TargetTag {
                     effect: None,
                     target_generation: None,
                 }
             }
-            "STU_160F2578"
+            crate::schema::classes::STATE_CLASS_160F2578
                 if registration.shape(
                     static_target_operand(node).is_some()
                         || participant_filter(node).is_some()
@@ -590,16 +637,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 StateKind::Plain
             }
-            "STU_1F5ED928" if registration.shape(has_position_duration) => StateKind::Plain,
+            crate::schema::classes::SHAPE_CLASS_1F5ED928
+                if registration.shape(has_position_duration) =>
+            {
+                StateKind::Plain
+            }
             "STUStatescriptStateBooleanSwitch" => StateKind::BooleanSwitch(false),
-            "STU_B591EBFE" => StateKind::DelayedSwitch {
+            crate::schema::classes::STATE_CLASS_B591EBFE => StateKind::DelayedSwitch {
                 current: false,
                 undecided: true,
             },
-            "STU_DEBD057B" => StateKind::Switch { case: None },
-            "STU_01178155" => StateKind::ActiveQuery,
+            crate::schema::classes::SOUND_EFFECT_CALLOUT => StateKind::Switch { case: None },
+            crate::schema::classes::VM_CLASS_01178155 => StateKind::ActiveQuery,
             "STUStatescriptStateGamePadVibration" => StateKind::GamePadVibration,
-            "STU_37D754C8" | "STUStatescriptStateSubScript" => StateKind::SubScript { child: None },
+            crate::schema::classes::CHARGE_VOLLEY_STATE | "STUStatescriptStateSubScript" => {
+                StateKind::SubScript { child: None }
+            }
             "STUStatescriptStateGameMessageEntry"
                 if node.game_message_id() == Some(crate::script_runtime::BOSS_PAUSE) =>
             {
@@ -623,12 +676,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 managed: false,
                 traveled: 0.0,
             },
-            "STU_861D9015" => StateKind::SprayPlacement(None),
-            "STU_4C96470A" => StateKind::PlacementSelector {
+            crate::schema::classes::GRAPH_CLASS_861D9015 => StateKind::SprayPlacement(None),
+            crate::schema::classes::NATIVE_ABILITY_SLOT => StateKind::PlacementSelector {
                 confirmed: false,
                 sampled: false,
             },
-            "STU_4BBC5D09" => StateKind::StaticTrace {
+            crate::schema::classes::GRAPH_CLASS_4BBC5D09 => StateKind::StaticTrace {
                 origin: [0.0; 3],
                 direction: [0.0; 3],
                 speed: 0.0,
@@ -642,9 +695,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 standing: None,
             },
             "STUStatescriptStateMoveTo" => StateKind::MoveTo { movement: None },
-            "STU_194D744E"
-                if field(&node.fields, "m_89AABA94").as_u64() == Some(0)
-                    && field(&node.fields, "m_293715CB").is_null()
+            crate::schema::classes::EFFECT_CLASS_194D744E
+                if field(&node.fields, crate::schema::fields::STATE_FIELD_89AABA94).as_u64()
+                    == Some(0)
+                    && field(&node.fields, crate::schema::fields::STATE_FIELD_293715CB)
+                        .is_null()
                     && {
                         let __arg0 = self.site(id, node);
                         self.world
@@ -655,16 +710,21 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 StateKind::MoveTo { movement: None }
             }
-            "STU_ECAEE401"
+            crate::schema::classes::STATE_CLASS_ECAEE401
                 if matches!(
-                    self.evaluate(id, node, field(&node.fields, "m_6F4283C8"), None),
+                    self.evaluate(
+                        id,
+                        node,
+                        field(&node.fields, crate::schema::fields::STATE_FIELD_6F4283C8),
+                        None
+                    ),
                     Some(Value::Integer(3))
                 ) && [
-                    "m_1B09389D",
-                    "m_3D5F729C",
-                    "m_80E8303C",
-                    "m_881FC2B2",
-                    "m_5D988756",
+                    crate::schema::fields::STATE_FIELD_1B09389D,
+                    crate::schema::fields::STATE_FIELD_3D5F729C,
+                    crate::schema::fields::STATE_FIELD_80E8303C,
+                    crate::schema::fields::STATE_FIELD_881FC2B2,
+                    crate::schema::fields::STATE_FIELD_5D988756,
                 ]
                 .into_iter()
                 .all(|plug| node.links(plug).next().is_none())
@@ -680,14 +740,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 // observes position and releases the movement child on exit.
                 StateKind::Plain
             }
-            "STU_54FEB21C"
+            crate::schema::classes::SHAPE_CLASS_54FEB21C
                 if registration
                     .shape(is_parent_owned_timed_graph(node) || has_timed_graph_duration)
                     || (node.is_state()
                         && !node.is_action()
-                        && field(&node.fields, "m_ED97A97C").is_null()
-                        && script_expr::dynamic(field(&node.fields, "m_C7A42E2A"))
-                            .is_ok_and(|var| var.is_some())) =>
+                        && field(&node.fields, crate::schema::fields::SHAPE_FIELD_ED97A97C)
+                            .is_null()
+                        && script_expr::dynamic(field(
+                            &node.fields,
+                            crate::schema::fields::SHAPE_FIELD_C7A42E2A,
+                        ))
+                        .is_ok_and(|var| var.is_some())) =>
             {
                 // This class uses the base lifecycle and wire state. The
                 // duration shape arms a regular state-owned timer on entry.
@@ -734,8 +798,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return None;
                 }
             }
-            "STU_D74D4F47" => StateKind::WaitFrames { target: 0 },
-            "STU_2F07848F"
+            crate::schema::classes::STATE_CLASS_D74D4F47 => StateKind::WaitFrames { target: 0 },
+            crate::schema::classes::CONTROL_HUD_PHASE
                 if registration.shape(is_cinematic_time_scale_envelope(
                     self.graph(id),
                     node,
@@ -744,7 +808,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 StateKind::CinematicTimeScale { boundary_frame: 0 }
             }
-            "STU_91EF24A9" => StateKind::AiCandidate { selected: false },
+            crate::schema::classes::STATE_CLASS_91EF24A9 => {
+                StateKind::AiCandidate { selected: false }
+            }
             _ => return None,
         };
         Some(Some(kind))
@@ -758,15 +824,21 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         registration: &mut RegistrationChecks,
     ) -> Option<Option<StateKind>> {
         let kind = match node.class.as_str() {
-            "STU_9C9A422A" => StateKind::Defer,
-            "STU_75D1C308" if node.is_networked() && node.is_state() => {
+            crate::schema::classes::STATE_CLASS_9C9A422A => StateKind::Defer,
+            crate::schema::classes::STATE_CLASS_75D1C308
+                if node.is_networked() && node.is_state() =>
+            {
                 // Retain the base lifecycle and the native linked wire record.
                 StateKind::RollMovementParameter
             }
-            "STU_3BC72DE1" if node.is_networked() && node.is_state() => {
+            crate::schema::classes::STATE_CLASS_3BC72DE1
+                if node.is_networked() && node.is_state() =>
+            {
                 StateKind::RollMovementParameter
             }
-            "STU_96F1DBCF" if registration.shape(is_owner_movement_sampler(node)) => {
+            crate::schema::classes::STATE_CLASS_96F1DBCF
+                if registration.shape(is_owner_movement_sampler(node)) =>
+            {
                 match self.state(key).map(|state| state.kind) {
                     Some(kind @ StateKind::MovementSample { .. }) => kind,
                     _ => StateKind::MovementSample {
@@ -777,7 +849,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
             "STUStatescriptStateAnim" => StateKind::Anim,
-            "STU_B9898052" => {
+            crate::schema::classes::OPENING_GUIDANCE_STATE => {
                 let count = match self.state(key).map(|state| state.kind) {
                     Some(StateKind::ClientPulse { count, .. }) => count,
                     _ => 0,
@@ -810,24 +882,52 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     StateKind::GenericTrackedTargets
                 } else if registration.shape(
                     node.contact_volume_bindings().is_some()
-                        || (!field(&node.fields, "m_1B89EA79").is_null()
-                            && field(&node.fields, "m_8A2905A0").is_null()
+                        || (!field(
+                            &node.fields,
+                            crate::schema::fields::TRACK_TARGETS_TRIGGER_VAR,
+                        )
+                        .is_null()
+                            && field(
+                                &node.fields,
+                                crate::schema::fields::TRACK_TARGETS_DETONATE_VAR,
+                            )
+                            .is_null()
                             && (field(&node.fields, "m_radius").is_null()
                                 || (field(&node.fields, "m_filter").is_null()
-                                    && field(&node.fields, "m_3D667CE3").is_null())
-                                || (field(&node.fields, "m_05BE62DD").is_null()
-                                    && field(&node.fields, "m_8DCA77B6").is_null()))),
+                                    && field(
+                                        &node.fields,
+                                        crate::schema::fields::GRAPH_FIELD_3D667CE3,
+                                    )
+                                    .is_null())
+                                || (field(
+                                    &node.fields,
+                                    crate::schema::fields::ENEMY_RANGE_OVERRIDE,
+                                )
+                                .is_null()
+                                    && field(
+                                        &node.fields,
+                                        crate::schema::fields::GRAPH_FIELD_8DCA77B6,
+                                    )
+                                    .is_null()))),
                 ) {
                     StateKind::EmptyTargets
                 } else if registration.shape(
-                    (field(&node.fields, "m_08285CD6")
+                    (field(&node.fields, crate::schema::fields::GRAPH_FIELD_08285CD6)
                         .as_i64()
                         .is_some_and(|v| v != 0)
-                        || !field(&node.fields, "m_8A2905A0").is_null())
-                        && field(&node.fields, "m_762A56C0").is_null()
-                        && field(&node.fields, "m_A30B383E").is_null()
-                        && (!field(&node.fields, "m_8DCA77B6").is_null()
-                            || !field(&node.fields, "m_05BE62DD").is_null())
+                        || !field(
+                            &node.fields,
+                            crate::schema::fields::TRACK_TARGETS_DETONATE_VAR,
+                        )
+                        .is_null())
+                        && field(&node.fields, crate::schema::fields::STATE_FIELD_762A56C0)
+                            .is_null()
+                        && field(&node.fields, crate::schema::fields::GRAPH_FIELD_A30B383E)
+                            .is_null()
+                        && (!field(&node.fields, crate::schema::fields::GRAPH_FIELD_8DCA77B6)
+                            .is_null()
+                            || !field(&node.fields, crate::schema::fields::ENEMY_RANGE_OVERRIDE)
+                                .is_null())
                         && !field(&node.fields, "m_radius").is_null(),
                 ) {
                     StateKind::TrackedTargets
@@ -835,8 +935,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return None;
                 }
             }
-            "STU_691BFA55" | "STU_7CA2FBAF" => StateKind::Effect,
-            "STU_23A00A53" => {
+            crate::schema::classes::PRESENTER_EFFECT_STATE
+            | crate::schema::classes::STATE_CLASS_7CA2FBAF => StateKind::Effect,
+            crate::schema::classes::GRAPH_CLASS_23A00A53 => {
                 if registration.shape(node.contact_effect_resource().is_some()) {
                     StateKind::ExplosionContact
                 } else if node.is_state() {
@@ -856,18 +957,28 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 } else if registration.shape(immediate_self_damage(node, key.raw).is_some()) {
                     StateKind::ModifyHealth
                 } else if node.server_only
-                    && field(&node.fields, "m_7B2B3F5C").as_u64() == Some(1)
-                    && field(field(&node.fields, "m_modifyHealth"), "m_93CDFD2F").as_u64()
+                    && field(&node.fields, crate::schema::fields::CART_TRACKING_PARAM_A).as_u64()
+                        == Some(1)
+                    && field(
+                        field(&node.fields, "m_modifyHealth"),
+                        crate::schema::fields::MODIFY_HEALTH_TYPE,
+                    )
+                    .as_u64()
                         == Some(1)
                 {
                     StateKind::SummonerBeamDamage
-                } else if field(field(&node.fields, "m_modifyHealth"), "m_93CDFD2F").as_u64()
+                } else if field(
+                    field(&node.fields, "m_modifyHealth"),
+                    crate::schema::fields::MODIFY_HEALTH_TYPE,
+                )
+                .as_u64()
                     == Some(0)
                     && !field(field(&node.fields, "m_modifyHealth"), "m_amount").is_null()
                     && !field(field(&node.fields, "m_modifyHealth"), "m_loadout").is_null()
                     && field(field(&node.fields, "m_modifyHealth"), "m_instigator").is_null()
                     && !node.server_only
-                    && field(&node.fields, "m_7B2B3F5C").as_u64() == Some(1)
+                    && field(&node.fields, crate::schema::fields::CART_TRACKING_PARAM_A).as_u64()
+                        == Some(1)
                 {
                     StateKind::GenericModifyHealth {
                         continuous: true,
@@ -875,7 +986,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     }
                 } else if node.is_state()
                     && !node.is_action()
-                    && field(&node.fields, "m_DD792FF0").as_u64() == Some(3)
+                    && field(&node.fields, crate::schema::fields::GRAPH_FIELD_DD792FF0).as_u64()
+                        == Some(3)
                     && field(field(&node.fields, "m_modifyHealth"), "m_amount").is_null()
                     && !field(field(&node.fields, "m_modifyHealth"), "m_knockbackRings").is_null()
                 {
@@ -890,12 +1002,17 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return None;
                 }
             }
-            "STU_431F3FCC" => {
+            crate::schema::classes::PROXIMITY_TRIGGER_STATE => {
                 if node.is_state()
-                    && node
-                        .field("m_A76A8CF6.m_A76A8CF6")
-                        .and_then(asset_guid)
-                        .is_some()
+                    && crate::schema::node_field_chain(
+                        node,
+                        &[
+                            crate::schema::fields::PROXIMITY_PARAM_B,
+                            crate::schema::fields::PROXIMITY_PARAM_B,
+                        ],
+                    )
+                    .and_then(asset_guid)
+                    .is_some()
                 {
                     StateKind::TargetAura { effect: 0 }
                 } else {
@@ -911,7 +1028,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     return None;
                 }
             }
-            "STU_BA4C2296"
+            crate::schema::classes::STATE_CLASS_BA4C2296
                 if {
                     let __arg0 = self.site(id, node);
                     self.world
@@ -921,10 +1038,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 StateKind::Plain
             }
-            "STU_E3CEF6B9" if registration.shape(is_literal_frame_wait(node)) => {
+            crate::schema::classes::STATE_CLASS_E3CEF6B9
+                if registration.shape(is_literal_frame_wait(node)) =>
+            {
                 StateKind::WaitFrames { target: 0 }
             }
-            "STU_38EE1100"
+            crate::schema::classes::PRESENTER_BINDING_STATE
                 if self
                     .world
                     .messaging()
@@ -935,7 +1054,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     persistent_message(node).expect("checked persistent message"),
                 )
             }
-            "STU_38EE1100"
+            crate::schema::classes::PRESENTER_BINDING_STATE
                 if node.game_message_id().is_some_and(|topic| {
                     (self.graphs.is_projected_message_topic(topic)
                         && is_message_recipient_set(field(&node.fields, "m_target")))
@@ -963,7 +1082,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
                 StateKind::ProjectedSelfSend
             }
-            "STU_38EE1100"
+            crate::schema::classes::PRESENTER_BINDING_STATE
                 if self
                     .world
                     .messaging()
@@ -973,7 +1092,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             {
                 StateKind::PersistentMessageSend
             }
-            "STU_38EE1100" => {
+            crate::schema::classes::PRESENTER_BINDING_STATE => {
                 match sampled_room_publication(node, |topic| {
                     self.world
                         .messaging()
@@ -993,18 +1112,26 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             // the effect/hardpoint operands ride the ring): same no-server-
             // presentation behaviour as a plain cosmetic entity state, and
             // it carries no m_1DEF59FA operand, so begin links nothing.
-            "STUStatescriptStateCosmeticEntity" | "STU_9932D728" => StateKind::CosmeticEntity,
+            "STUStatescriptStateCosmeticEntity" | crate::schema::classes::EFFECT_CLASS_9932D728 => {
+                StateKind::CosmeticEntity
+            }
             "STUStatescriptStateChaseVar" => StateKind::ChaseVar,
-            "STU_77E13026"
-                if !field(&node.fields, "m_0647CAD7").is_null()
-                    && !field(&node.fields, "m_C41A9BE2").is_null() =>
+            crate::schema::classes::SNAPSHOT_VAR_GROUP
+                if !field(&node.fields, crate::schema::fields::EFFECT_FIELD_0647CAD7).is_null()
+                    && !field(&node.fields, crate::schema::fields::EFFECT_FIELD_C41A9BE2)
+                        .is_null() =>
             {
                 StateKind::PhaseScriptList
             }
-            "STU_77E13026"
+            crate::schema::classes::SNAPSHOT_VAR_GROUP
                 if registration.shape(
                     node.remote >= 0
-                        && ["m_814F8EC3", "m_3DC6FAAA"].into_iter().all(|name| {
+                        && [
+                            crate::schema::fields::CART_TRACKING_PARAM_B,
+                            crate::schema::fields::VM_FIELD_3DC6FAAA,
+                        ]
+                        .into_iter()
+                        .all(|name| {
                             script_expr::lvalue(field(&node.fields, name))
                                 .is_ok_and(|variable| variable.is_some())
                         }),
@@ -1013,13 +1140,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 // Remote phase-script variable mirror; server drives base lifecycle only.
                 StateKind::Plain
             }
-            "STU_CB4905E9" if !field(&node.fields, "m_69F4B52C").is_null() => {
+            crate::schema::classes::EFFECT_CLASS_CB4905E9
+                if !field(&node.fields, crate::schema::fields::HEALTH_SPEC_WRAPPER).is_null() =>
+            {
                 StateKind::PhaseScript
             }
-            "STU_4BD2E886" if !field(&node.fields, "m_45216F79").is_null() => {
+            crate::schema::classes::PRESENTATION_CLIP_STATE
+                if !field(&node.fields, crate::schema::fields::SNAPSHOT_PROJECTION_VAR)
+                    .is_null() =>
+            {
                 StateKind::PhaseTransition
             }
-            "STU_2F4E2E3F" => StateKind::Watch,
+            crate::schema::classes::RESPAWN_CANDIDATE_SELECTOR => StateKind::Watch,
             _ => return None,
         };
         Some(Some(kind))
@@ -1032,10 +1164,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         _registration: &RegistrationChecks,
     ) -> Option<StateKind> {
         let kind = match node.class.as_str() {
-            "STU_BA2FCDEB" if node.is_state() => StateKind::SpawnSearch,
-            "STU_5E805B5A" if node.is_state() => StateKind::RecentInput,
-            "STU_0A6BE10E" if living_body_array_shape(node) => StateKind::LivingBodyArray,
-            "STU_0A6BE10E" if node.is_state() => StateKind::FilterArray,
+            crate::schema::classes::STATE_CLASS_BA2FCDEB if node.is_state() => {
+                StateKind::SpawnSearch
+            }
+            crate::schema::classes::VM_CLASS_5E805B5A if node.is_state() => StateKind::RecentInput,
+            crate::schema::classes::CART_TRACKING_STATE if living_body_array_shape(node) => {
+                StateKind::LivingBodyArray
+            }
+            crate::schema::classes::CART_TRACKING_STATE if node.is_state() => {
+                StateKind::FilterArray
+            }
             "STUStatescriptStateCombatModFilter" if node.is_state() && !node.is_action() => {
                 StateKind::CombatModFilter { registered: false }
             }
@@ -1048,14 +1186,29 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             "STUStatescriptStateTrackTargets"
                 if node.is_state()
                     && !node.is_action()
-                    && ((!field(&node.fields, "m_8DCA77B6").is_null()
-                        && (field(&node.fields, "m_08285CD6").is_null()
-                            || field(&node.fields, "m_08285CD6").as_i64() == Some(0)))
-                        || (!field(&node.fields, "m_762A56C0").is_null()
-                            && !field(&node.fields, "m_A30B383E").is_null())
-                        || !field(&node.fields, "m_05BE62DD").is_null()
-                        || !field(&node.fields, "m_A30B383E").is_null()
-                        || !field(&node.fields, "m_1C2A9945").is_null()) =>
+                    && ((!field(&node.fields, crate::schema::fields::GRAPH_FIELD_8DCA77B6)
+                        .is_null()
+                        && (field(&node.fields, crate::schema::fields::GRAPH_FIELD_08285CD6)
+                            .is_null()
+                            || field(
+                                &node.fields,
+                                crate::schema::fields::GRAPH_FIELD_08285CD6,
+                            )
+                            .as_i64()
+                                == Some(0)))
+                        || (!field(&node.fields, crate::schema::fields::STATE_FIELD_762A56C0)
+                            .is_null()
+                            && !field(
+                                &node.fields,
+                                crate::schema::fields::GRAPH_FIELD_A30B383E,
+                            )
+                            .is_null())
+                        || !field(&node.fields, crate::schema::fields::ENEMY_RANGE_OVERRIDE)
+                            .is_null()
+                        || !field(&node.fields, crate::schema::fields::GRAPH_FIELD_A30B383E)
+                            .is_null()
+                        || !field(&node.fields, crate::schema::fields::GRAPH_FIELD_1C2A9945)
+                            .is_null()) =>
             {
                 StateKind::GenericTrackedTargets
             }
@@ -1063,53 +1216,102 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 if node.is_state()
                     && !node.is_action()
                     && self.contact_damage_tracker(key, node).is_none()
-                    && (!is_self_target(node, "m_FA3ECC43")
+                    && (!is_self_target(node, crate::schema::fields::PROXIMITY_PARAM_C)
                         || (node.server_only
-                            && field(&node.fields, "m_7B2B3F5C").as_u64() == Some(1)
-                            && field(field(&node.fields, "m_95F1FB0B"), "m_value").as_u64()
+                            && field(
+                                &node.fields,
+                                crate::schema::fields::CART_TRACKING_PARAM_A,
+                            )
+                            .as_u64()
+                                == Some(1)
+                            && field(
+                                field(&node.fields, crate::schema::fields::SHAPE_FIELD_95F1FB0B),
+                                "m_value",
+                            )
+                            .as_u64()
                                 == Some(1)
                             && !script_expr::native_shape(
                                 field(field(&node.fields, "m_modifyHealth"), "m_instigator"),
-                                "STU_B5A0CAF0",
+                                crate::schema::classes::TARGET_ARRAY_FILTER,
                                 None,
                             )
-                            && field(field(&node.fields, "m_modifyHealth"), "m_93CDFD2F")
-                                .as_u64()
+                            && field(
+                                field(&node.fields, "m_modifyHealth"),
+                                crate::schema::fields::MODIFY_HEALTH_TYPE,
+                            )
+                            .as_u64()
                                 == Some(0))
-                        || (field(&node.fields, "m_8B707686").as_u64() == Some(1)
-                            && field(field(&node.fields, "m_modifyHealth"), "m_93CDFD2F")
-                                .as_u64()
+                        || (field(&node.fields, crate::schema::fields::SPATIAL_QUERY_RADIUS)
+                            .as_u64()
+                            == Some(1)
+                            && field(
+                                field(&node.fields, "m_modifyHealth"),
+                                crate::schema::fields::MODIFY_HEALTH_TYPE,
+                            )
+                            .as_u64()
                                 == Some(0))
-                        || (field(&node.fields, "m_DD792FF0").as_u64() == Some(3)
-                            && field(&node.fields, "m_8B707686").as_u64() == Some(1)
-                            && field(field(&node.fields, "m_modifyHealth"), "m_93CDFD2F")
-                                .as_u64()
+                        || (field(&node.fields, crate::schema::fields::GRAPH_FIELD_DD792FF0)
+                            .as_u64()
+                            == Some(3)
+                            && field(
+                                &node.fields,
+                                crate::schema::fields::SPATIAL_QUERY_RADIUS,
+                            )
+                            .as_u64()
+                                == Some(1)
+                            && field(
+                                field(&node.fields, "m_modifyHealth"),
+                                crate::schema::fields::MODIFY_HEALTH_TYPE,
+                            )
+                            .as_u64()
                                 == Some(1)
                             && script_expr::dynamic(field(
                                 field(&node.fields, "m_modifyHealth"),
                                 "m_instigator",
                             ))
                             .is_ok_and(|var| var.is_some()))
-                        || (field(&node.fields, "m_DD792FF0").as_u64() == Some(3)
-                            && field(&node.fields, "m_8B707686").as_u64() == Some(0)
-                            && field(field(&node.fields, "m_95F1FB0B"), "$").as_str()
-                                == Some("STU_919FD47C")
-                            && field(field(&node.fields, "m_modifyHealth"), "m_93CDFD2F")
-                                .as_u64()
+                        || (field(&node.fields, crate::schema::fields::GRAPH_FIELD_DD792FF0)
+                            .as_u64()
+                            == Some(3)
+                            && field(
+                                &node.fields,
+                                crate::schema::fields::SPATIAL_QUERY_RADIUS,
+                            )
+                            .as_u64()
+                                == Some(0)
+                            && field(
+                                field(&node.fields, crate::schema::fields::SHAPE_FIELD_95F1FB0B),
+                                "$",
+                            )
+                            .as_str()
+                                == Some(crate::schema::classes::DEPLOYABLE_HEALTH_DESC)
+                            && field(
+                                field(&node.fields, "m_modifyHealth"),
+                                crate::schema::fields::MODIFY_HEALTH_TYPE,
+                            )
+                            .as_u64()
                                 == Some(0)
                             && !field(field(&node.fields, "m_modifyHealth"), "m_loadout")
                                 .is_null()))
-                    && ((field(&node.fields, "m_DD792FF0").as_u64() == Some(3)
+                    && ((field(&node.fields, crate::schema::fields::GRAPH_FIELD_DD792FF0)
+                        .as_u64()
+                        == Some(3)
                         && !field(field(&node.fields, "m_modifyHealth"), "m_amount")
                             .is_null())
-                        || (!field(&node.fields, "m_FA3ECC43").is_null()
+                        || (!field(&node.fields, crate::schema::fields::PROXIMITY_PARAM_C)
+                            .is_null()
                             && !field(field(&node.fields, "m_modifyHealth"), "m_amount")
                                 .is_null())) =>
             {
-                let continuous = field(&node.fields, "m_7B2B3F5C").as_u64() == Some(1)
+                let continuous = field(&node.fields, crate::schema::fields::CART_TRACKING_PARAM_A)
+                    .as_u64()
+                    == Some(1)
                     || crate::script_init::vm::effects::timed_health_spread(node);
                 let on_enter = !continuous
-                    && matches!(field(&node.fields, "m_DD792FF0").as_u64(), Some(1 | 3));
+                    && matches!(
+                        field(&node.fields, crate::schema::fields::GRAPH_FIELD_DD792FF0).as_u64(),
+                        Some(1 | 3)
+                    );
                 StateKind::GenericModifyHealth {
                     continuous,
                     on_enter,
@@ -1131,65 +1333,94 @@ fn classify_generic_player_state(node: &Node) -> Option<StateKind> {
             range: 0.0,
             width: 0.0,
         },
-        "STU_23A00A53"
+        crate::schema::classes::GRAPH_CLASS_23A00A53
             if node.contact_volume_bindings().is_none()
                 && node.links("m_subgraphPlug").next().is_none() =>
         {
             StateKind::GenericContactSweep
         }
-        "STU_431F3FCC" => StateKind::TargetAura { effect: 0 },
-        "STU_CB4905E9" => StateKind::TargetSubScript { child: None },
-        "STU_A9C4FF83" => StateKind::ConstantAccel,
-        "STU_798B41F4" | "STU_92ED01D0" => StateKind::WallClimb,
-        "STU_8B4B379C" => StateKind::Grapple,
-        "STU_0A6BE10E" => StateKind::FilterArray,
-        "STU_CF950CB5" => StateKind::RecallHistory,
-        "STU_41B3FC2B" => StateKind::RecallRewind,
-        "STU_C537444C" => StateKind::BallRoll { fireball: false },
-        "STU_550D0C5C" | "STU_C18969E1" => StateKind::HitTracker { hit_count: 0 },
+        crate::schema::classes::PROXIMITY_TRIGGER_STATE => StateKind::TargetAura { effect: 0 },
+        crate::schema::classes::EFFECT_CLASS_CB4905E9 => StateKind::TargetSubScript { child: None },
+        crate::schema::classes::STATE_CLASS_A9C4FF83 => StateKind::ConstantAccel,
+        crate::schema::classes::STATE_CLASS_798B41F4
+        | crate::schema::classes::STATE_CLASS_92ED01D0 => StateKind::WallClimb,
+        crate::schema::classes::STATE_CLASS_8B4B379C => StateKind::Grapple,
+        crate::schema::classes::CART_TRACKING_STATE => StateKind::FilterArray,
+        crate::schema::classes::STATE_CLASS_CF950CB5 => StateKind::RecallHistory,
+        crate::schema::classes::STATE_CLASS_41B3FC2B => StateKind::RecallRewind,
+        crate::schema::classes::STATE_CLASS_C537444C => StateKind::BallRoll { fireball: false },
+        crate::schema::classes::PRACTICE_CONSOLE_STATE
+        | crate::schema::classes::STATE_CLASS_C18969E1 => StateKind::HitTracker { hit_count: 0 },
         "STUStatescriptStateRayCast" => StateKind::RayCast,
-        "STU_D07EBF01" | "STU_72DDE005" | "STU_85124386" | "STU_61FE0F01" | "STU_5AFB02C7"
-        | "STU_45D3C742" => StateKind::EntityAttach { target: 0 },
-        "STU_E3C424E1" => StateKind::InputControlLock {
+        crate::schema::classes::STATE_CLASS_D07EBF01
+        | crate::schema::classes::PET_MODEL_ATTACHMENT
+        | crate::schema::classes::EFFECT_CLASS_85124386
+        | crate::schema::classes::STATE_CLASS_61FE0F01
+        | crate::schema::classes::STATE_CLASS_5AFB02C7
+        | crate::schema::classes::STATE_CLASS_45D3C742 => StateKind::EntityAttach { target: 0 },
+        crate::schema::classes::STATE_CLASS_E3C424E1 => StateKind::InputControlLock {
             blocks_input: false,
         },
-        "STU_C1BA7545" => StateKind::FreeFlight,
-        "STU_FBFF5DE7" => StateKind::WallCollisionDetector,
-        "STU_C168636D" => StateKind::YawSteer(crate::script_init::YawSteerConfig {
-            max_rate_deg: 0.0,
-            accel_deg: 0.0,
-            decel_deg: 0.0,
-        }),
-        "STU_54A1A6B6" => StateKind::ModelPoseRecord,
-        "STU_4773DA56" => StateKind::ServerMotionDrive,
-        "STU_4D076571" => StateKind::StatusVisualEffect,
-        "STU_D1BF5FA6" => StateKind::ModifierScale,
-        "STU_D09BD154" => StateKind::SubgraphLifecycle,
-        "STU_EF4C12FB" => StateKind::DirectionalDash,
-        "STU_1E356736" if crate::script_init::shapes::is_zero_motion_curve(node) => {
+        crate::schema::classes::STATE_CLASS_C1BA7545 => StateKind::FreeFlight,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_G => StateKind::WallCollisionDetector,
+        crate::schema::classes::STATE_CLASS_C168636D => {
+            StateKind::YawSteer(crate::script_init::YawSteerConfig {
+                max_rate_deg: 0.0,
+                accel_deg: 0.0,
+                decel_deg: 0.0,
+            })
+        }
+        crate::schema::classes::PLAYER_MODIFIER_STATE_C => StateKind::ModelPoseRecord,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_B => StateKind::ServerMotionDrive,
+        crate::schema::classes::STATE_CLASS_4D076571 => StateKind::StatusVisualEffect,
+        crate::schema::classes::STATE_CLASS_D1BF5FA6 => StateKind::ModifierScale,
+        crate::schema::classes::STATE_CLASS_D09BD154 => StateKind::SubgraphLifecycle,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_F => StateKind::DirectionalDash,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_A
+            if crate::script_init::shapes::is_zero_motion_curve(node) =>
+        {
             StateKind::ZeroMotionCurve
         }
-        "STU_6154B909" => StateKind::SurfaceTargetControl,
-        "STU_1E356736" => StateKind::MotionCurveControl,
-        "STU_43DB06B1" | "STU_41484EE1" | "STU_6C7C71D8" | "STU_C3CA88AA" => {
+        crate::schema::classes::PLAYER_MODIFIER_STATE_D => StateKind::SurfaceTargetControl,
+        crate::schema::classes::PLAYER_MODIFIER_STATE_A => StateKind::MotionCurveControl,
+        crate::schema::classes::EFFECT_CLASS_43DB06B1
+        | crate::schema::classes::EFFECT_CLASS_41484EE1
+        | crate::schema::classes::EFFECT_CLASS_6C7C71D8
+        | crate::schema::classes::EFFECT_CLASS_C3CA88AA => {
             StateKind::PlacementCast { valid: false }
         }
-        "STU_746F8777" | "STUStatescriptStateBlinkEffect" => StateKind::TeleportEffect,
-        "STU_FAC489FF" | "STU_57BDCAB6" => StateKind::ProximityTrigger { triggered: false },
-        "STU_C5D842D8" => StateKind::CombatStatusMod,
-        "STU_B63ECEB8" => StateKind::ContactEntityLink,
-        "STU_75C1D62C" => StateKind::DynamicValueSync,
-        "STU_12F037C4" | "STU_1B2CD7F2" | "STU_37072672" | "STU_63B7ADFD" | "STU_AB09B113"
-        | "STU_BF916E6E" | "STU_C72FF969" => StateKind::SyncVars,
-        "STU_250A27EF" | "STU_531AE5E5" | "STU_818FAE46" => {
+        crate::schema::classes::PLAYER_MODIFIER_STATE_E | "STUStatescriptStateBlinkEffect" => {
+            StateKind::TeleportEffect
+        }
+        crate::schema::classes::STATE_CLASS_FAC489FF
+        | crate::schema::classes::STATE_CLASS_57BDCAB6 => {
+            StateKind::ProximityTrigger { triggered: false }
+        }
+        crate::schema::classes::STATE_CLASS_C5D842D8 => StateKind::CombatStatusMod,
+        crate::schema::classes::STATE_CLASS_B63ECEB8 => StateKind::ContactEntityLink,
+        crate::schema::classes::STATE_CLASS_75C1D62C => StateKind::DynamicValueSync,
+        crate::schema::classes::STATE_CLASS_12F037C4
+        | crate::schema::classes::STATE_CLASS_1B2CD7F2
+        | crate::schema::classes::STATE_CLASS_37072672
+        | crate::schema::classes::STATE_CLASS_63B7ADFD
+        | crate::schema::classes::STATE_CLASS_AB09B113
+        | crate::schema::classes::STATE_CLASS_BF916E6E
+        | crate::schema::classes::STATE_CLASS_C72FF969 => StateKind::SyncVars,
+        crate::schema::classes::STATE_CLASS_250A27EF
+        | crate::schema::classes::STATE_CLASS_531AE5E5
+        | crate::schema::classes::STATE_CLASS_818FAE46 => {
             StateKind::TargetSubScript { child: None }
         }
-        "STU_7E39EDFE" | "STU_A66E6E4B" => StateKind::LogicalButton { down: false },
-        "STU_7CB2AE01" | "STU_913C09E4" | "STU_AEBCA9BA" | "STU_D74BF5C8" | "STU_EDA8D10B" => {
-            StateKind::SpatialQuery
-        }
+        crate::schema::classes::STATE_CLASS_7E39EDFE
+        | crate::schema::classes::STATE_CLASS_A66E6E4B => StateKind::LogicalButton { down: false },
+        crate::schema::classes::STATE_CLASS_7CB2AE01
+        | crate::schema::classes::STATE_CLASS_913C09E4
+        | crate::schema::classes::STATE_CLASS_AEBCA9BA
+        | crate::schema::classes::STATE_CLASS_D74BF5C8
+        | crate::schema::classes::STATE_CLASS_EDA8D10B => StateKind::SpatialQuery,
         // 104319 base lifecycle state (`m_64C3E07E` entity ref; e.g. Brig G3812[59], Ana G5986[11], Tracer G26[56]).
-        "STU_F08E1453" | "STU_87621906" => StateKind::Plain,
+        crate::schema::classes::GRAPH_CLASS_F08E1453
+        | crate::schema::classes::SHAPE_CLASS_87621906 => StateKind::Plain,
         // 104319 status/HUD presentation states:
         // - `STU_F4876F8D`: screen/color overlay (`m_1C413B73: [STU_8BD0ACB3]`, Junk Tire G563[99], Moira G4103[70,71], Reaper G68[51,53,55]).
         // - `STU_7D71FDF3`: target status marker (`m_BBBF2499: STU_0C963938`, Brig G3812[56]).
@@ -1197,12 +1428,25 @@ fn classify_generic_player_state(node: &Node) -> Option<StateKind> {
         // - `STU_0DB9E66B`: target status timer/float (`m_43B917C6`, `m_CABF569E`, Ana G2975[5]).
         // - `STU_30667BB6`: countdown/status flag (`m_3016B9A1`, Hog G456[147,211]).
         // - `STU_94DAAA8C`: anim-curve status weight (`m_0CD88782: STUAnimCurve`, Ana Nade G5986[19]).
-        "STU_F4876F8D" | "STU_7D71FDF3" | "STU_757BBC46" | "STU_0DB9E66B" | "STU_30667BB6"
-        | "STU_94DAAA8C" => StateKind::StatusVisualEffect,
+        crate::schema::classes::STATE_CLASS_F4876F8D
+        | crate::schema::classes::STATE_CLASS_7D71FDF3
+        | crate::schema::classes::STATE_CLASS_757BBC46
+        | crate::schema::classes::SHAPE_CLASS_0DB9E66B
+        | crate::schema::classes::STATE_CLASS_30667BB6
+        | crate::schema::classes::STATE_CLASS_94DAAA8C => StateKind::StatusVisualEffect,
         // 104319 AI tactic configuration states carrying `m_A60150E2` (e.g. Sym/turret probe G6237).
-        "STU_200B27C5" | "STU_55F72184" | "STU_632B74B9" | "STU_724DFBC6" | "STU_93088159"
-        | "STU_AF1A4047" | "STU_B17E88C9" | "STU_D3CDCF04" | "STU_D52B9026" | "STU_E0D2F3AA"
-        | "STU_E834E718" | "STU_F4BBA185" => StateKind::Plain,
+        crate::schema::classes::SHAPE_CLASS_200B27C5
+        | crate::schema::classes::SHAPE_CLASS_55F72184
+        | crate::schema::classes::SHAPE_CLASS_632B74B9
+        | crate::schema::classes::SHAPE_CLASS_724DFBC6
+        | crate::schema::classes::SHAPE_CLASS_93088159
+        | crate::schema::classes::SHAPE_CLASS_AF1A4047
+        | crate::schema::classes::SHAPE_CLASS_B17E88C9
+        | crate::schema::classes::ENEMY_ABILITY_ACTIVATION_STATE
+        | crate::schema::classes::SHAPE_CLASS_D52B9026
+        | crate::schema::classes::SHAPE_CLASS_E0D2F3AA
+        | crate::schema::classes::SHAPE_CLASS_E834E718
+        | crate::schema::classes::SHAPE_CLASS_F4BBA185 => StateKind::Plain,
         _ => return None,
     };
     Some(kind)

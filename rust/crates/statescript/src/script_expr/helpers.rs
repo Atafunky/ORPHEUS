@@ -28,14 +28,26 @@ pub(super) fn loaded_seat_query(
     context: &mut dyn Context,
 ) -> Option<bool> {
     match kind {
-        "STU_81A9AB10" if native_shape(config, kind, None) => context.has_loaded_players(),
-        "STU_A5B9EAAD" if native_shape(config, kind, Some("m_team")) => {
+        crate::schema::classes::EXPR_CLASS_81A9AB10 if native_shape(config, kind, None) => {
+            context.has_loaded_players()
+        }
+        crate::schema::classes::EXPR_CLASS_A5B9EAAD
+            if native_shape(config, kind, Some("m_team")) =>
+        {
             let team = config.get("m_team")?;
-            if !native_shape(team, "STU_BD6CC023", Some("m_6CE7A900")) {
+            if !native_shape(
+                team,
+                crate::schema::classes::PRESENTATION_HUD_ATTACHMENT,
+                Some(crate::schema::fields::EXPR_FIELD_6CE7A900),
+            ) {
                 return None;
             }
             // Only literal, non-negative TeamIndex operands occur in the retail queries.
-            let index = u8::try_from(team.get("m_6CE7A900")?.as_u64()?).ok()?;
+            let index = u8::try_from(
+                team.get(crate::schema::fields::EXPR_FIELD_6CE7A900)?
+                    .as_u64()?,
+            )
+            .ok()?;
             if index > 5 {
                 return None;
             }
@@ -48,15 +60,15 @@ pub(super) fn loaded_seat_query(
 
 /// Recognize the owner selector form with one owner and only zero literals.
 pub fn is_zeroed_owner_selector(config: &Json) -> bool {
-    if class(config) != Some("STU_ED45C5E8") {
+    if class(config) != Some(crate::schema::classes::NATIVE_ACTOR_GROUNDED) {
         return false;
     }
     let mut owners = 0;
     config.as_object().is_some_and(|fields| {
         fields.iter().all(|(key, value)| match key.as_str() {
             "$" => true,
-            "m_EE729DCB" => value.as_u64() == Some(0),
-            _ if native_shape(value, "STU_B5A0CAF0", None) => {
+            crate::schema::fields::CONFIG_VAR_MODIFIER => value.as_u64() == Some(0),
+            _ if native_shape(value, crate::schema::classes::TARGET_ARRAY_FILTER, None) => {
                 owners += 1;
                 true
             }
@@ -77,11 +89,15 @@ pub(crate) fn native_entity_operand<'a>(config: &'a Json, expected: &str) -> Opt
 }
 
 pub(crate) fn native_target_tag_operand(config: &Json) -> Option<(u64, &Json)> {
-    if class(config) != Some("STU_25ECB55F") || !native_fields(config, &["m_entity", "m_88B0050A"])
+    if class(config) != Some(crate::schema::classes::EXPR_CLASS_25ECB55F)
+        || !native_fields(
+            config,
+            &["m_entity", crate::schema::fields::EXPR_FIELD_88B0050A],
+        )
     {
         return None;
     }
-    let tag = target_tag_guid(child(config, "m_88B0050A"))?;
+    let tag = target_tag_guid(child(config, crate::schema::fields::EXPR_FIELD_88B0050A))?;
     Some((tag, child(config, "m_entity")))
 }
 
@@ -102,14 +118,17 @@ pub fn native_fields(config: &Json, operands: &[&str]) -> bool {
     config.as_object().is_some_and(|fields| {
         fields.iter().all(|(key, value)| match key.as_str() {
             "$" => true,
-            "m_EE729DCB" => value.as_u64() == Some(0),
+            crate::schema::fields::CONFIG_VAR_MODIFIER => value.as_u64() == Some(0),
             key => operands.contains(&key),
         })
     })
 }
 
 pub(super) fn is_expression(class: Option<&str>) -> bool {
-    matches!(class, Some("STU_919FD47C" | "STUConfigVarExpression"))
+    matches!(
+        class,
+        Some(crate::schema::classes::DEPLOYABLE_HEALTH_DESC | "STUConfigVarExpression")
+    )
 }
 
 pub(super) fn child<'a>(config: &'a Json, field: &str) -> &'a Json {
@@ -185,13 +204,19 @@ pub(super) fn resource(value: &Json) -> Option<u64> {
 }
 
 pub fn target_tag_config(config: &Json) -> Option<u64> {
-    if class(config) != Some("STU_357DABBB")
-        || !native_fields(config, &["m_7D7C86A1", "m_resourceKey"])
+    if class(config) != Some(crate::schema::classes::PLAYER_PROJECTILE_CHECK)
+        || !native_fields(
+            config,
+            &[
+                crate::schema::fields::PLAYER_PROJECTILE_REF,
+                "m_resourceKey",
+            ],
+        )
         || !child(config, "m_resourceKey").is_null()
     {
         return None;
     }
-    let tag = child(config, "m_7D7C86A1");
+    let tag = child(config, crate::schema::fields::PLAYER_PROJECTILE_REF);
     if tag.is_null() {
         Some(0)
     } else {
@@ -206,29 +231,29 @@ pub(super) fn filter_shape(filter: &Json) -> bool {
         && native_fields(
             filter,
             &[
-                "m_84065FD1",
-                "m_1E14CCA8",
-                "m_4EA686DB",
-                "m_27CF71D5",
-                "m_66747E7D",
-                "m_89831602",
-                "m_9C7BD8B8",
-                "m_B486603E",
-                "m_8B2A4DF3",
-                "m_C1903771",
-                "m_93FA1642",
+                crate::schema::fields::ENTITY_FILTER_ALIVE_MASK,
+                crate::schema::fields::ENTITY_FILTER_INCLUDE_SELF,
+                crate::schema::fields::ENTITY_FILTER_TYPE_MASK,
+                crate::schema::fields::ENTITY_FILTER_TAGS,
+                crate::schema::fields::ENTITY_FILTER_RELATION,
+                crate::schema::fields::ENTITY_FILTER_CATEGORY,
+                crate::schema::fields::ENTITY_FILTER_OWNER_MODE,
+                crate::schema::fields::ENTITY_FILTER_SORT,
+                crate::schema::fields::ENTITY_FILTER_MAX_RANGE,
+                crate::schema::fields::EXPR_FIELD_C1903771,
+                crate::schema::fields::EXPR_FIELD_93FA1642,
                 "m_condition",
-                "m_F61726FE",
-                "m_B40362FC",
+                crate::schema::fields::EXPR_FIELD_F61726FE,
+                crate::schema::fields::EXPR_FIELD_B40362FC,
             ],
         )
         && [
-            "m_84065FD1",
-            "m_1E14CCA8",
-            "m_4EA686DB",
-            "m_27CF71D5",
-            "m_66747E7D",
-            "m_89831602",
+            crate::schema::fields::ENTITY_FILTER_ALIVE_MASK,
+            crate::schema::fields::ENTITY_FILTER_INCLUDE_SELF,
+            crate::schema::fields::ENTITY_FILTER_TYPE_MASK,
+            crate::schema::fields::ENTITY_FILTER_TAGS,
+            crate::schema::fields::ENTITY_FILTER_RELATION,
+            crate::schema::fields::ENTITY_FILTER_CATEGORY,
         ]
         .iter()
         .all(|name| {
@@ -245,14 +270,34 @@ pub(super) fn filter_masks(filter: &Json, scene_hostile: bool) -> Option<[u64; 3
         .as_object()?
         .iter()
         .all(|(key, value)| match key.as_str() {
-            "$" | "m_84065FD1" | "m_1E14CCA8" | "m_4EA686DB" | "m_9C7BD8B8" | "m_B486603E"
-            | "m_8B2A4DF3" => true,
-            "m_27CF71D5" | "m_66747E7D" | "m_89831602" if scene_hostile => true,
+            "$"
+            | crate::schema::fields::ENTITY_FILTER_ALIVE_MASK
+            | crate::schema::fields::ENTITY_FILTER_INCLUDE_SELF
+            | crate::schema::fields::ENTITY_FILTER_TYPE_MASK
+            | crate::schema::fields::ENTITY_FILTER_OWNER_MODE
+            | crate::schema::fields::ENTITY_FILTER_SORT
+            | crate::schema::fields::ENTITY_FILTER_MAX_RANGE => true,
+            crate::schema::fields::ENTITY_FILTER_TAGS
+            | crate::schema::fields::ENTITY_FILTER_RELATION
+            | crate::schema::fields::ENTITY_FILTER_CATEGORY
+                if scene_hostile =>
+            {
+                true
+            }
             "m_condition" if scene_hostile => true,
-            "m_C1903771" => value.is_null() || value.as_u64() == Some(0),
-            "m_EE729DCB" | "m_27CF71D5" | "m_66747E7D" | "m_89831602" => value.as_u64() == Some(0),
-            "m_93FA1642" => value.is_null() || value.as_array().is_some_and(Vec::is_empty),
-            "m_condition" | "m_F61726FE" | "m_B40362FC" => value.is_null(),
+            crate::schema::fields::EXPR_FIELD_C1903771 => {
+                value.is_null() || value.as_u64() == Some(0)
+            }
+            crate::schema::fields::CONFIG_VAR_MODIFIER
+            | crate::schema::fields::ENTITY_FILTER_TAGS
+            | crate::schema::fields::ENTITY_FILTER_RELATION
+            | crate::schema::fields::ENTITY_FILTER_CATEGORY => value.as_u64() == Some(0),
+            crate::schema::fields::EXPR_FIELD_93FA1642 => {
+                value.is_null() || value.as_array().is_some_and(Vec::is_empty)
+            }
+            "m_condition"
+            | crate::schema::fields::EXPR_FIELD_F61726FE
+            | crate::schema::fields::EXPR_FIELD_B40362FC => value.is_null(),
             _ => false,
         });
     if !supported {
@@ -271,9 +316,9 @@ pub(crate) fn entity_masks(filter: &Json) -> Option<[u64; 3]> {
         }
     };
     Some([
-        mask("m_84065FD1")?,
-        mask("m_1E14CCA8")?,
-        mask("m_4EA686DB")?,
+        mask(crate::schema::fields::ENTITY_FILTER_ALIVE_MASK)?,
+        mask(crate::schema::fields::ENTITY_FILTER_INCLUDE_SELF)?,
+        mask(crate::schema::fields::ENTITY_FILTER_TYPE_MASK)?,
     ])
 }
 
@@ -307,7 +352,11 @@ pub(super) fn check_tag_set(
 ) -> Result<TagCheck, EvalError> {
     let tags = if config.is_null() {
         &[]
-    } else if native_shape(config, "STU_06610EBC", Some("m_configVars")) {
+    } else if native_shape(
+        config,
+        crate::schema::classes::CONFIG_VAR_ENTITY_REF,
+        Some("m_configVars"),
+    ) {
         array_field(config, "m_configVars")?
     } else {
         std::slice::from_ref(config)
@@ -316,8 +365,9 @@ pub(super) fn check_tag_set(
     let mut any_match = false;
     let mut unknown = false;
     for tag in tags {
-        let tag = target_tag_config(tag)
-            .ok_or_else(|| EvalError::UnsupportedConfig("STU_AC829876".into()))?;
+        let tag = target_tag_config(tag).ok_or_else(|| {
+            EvalError::UnsupportedConfig(crate::schema::classes::CONFIG_VAR_ASSET_TAG.into())
+        })?;
         if tag == 0 {
             continue;
         }
@@ -372,7 +422,7 @@ pub(super) fn resource_field(class: &str) -> Option<&'static str> {
         "STUConfigVarIdentifier" => Some("m_identifier"),
         "STUConfigVarGameMessage" => Some("m_gameMessage"),
         "STUConfigVarAnimAlias" => Some("m_animAlias"),
-        "STUConfigVarDataFlow" => Some("m_5A6D4FBD"),
+        "STUConfigVarDataFlow" => Some(crate::schema::fields::EXPR_FIELD_5A6D4FBD),
         "STUConfigVarUXDisplayText" => Some("m_displayText"),
         "STUConfigVarVoiceStimulus" => Some("m_voiceStimulus"),
         "STUConfigVarContactSet" => Some("m_contactSet"),
@@ -380,9 +430,11 @@ pub(super) fn resource_field(class: &str) -> Option<&'static str> {
         "STUConfigVarLoadout" => Some("m_loadout"),
         "STUConfigVarHardPoint" => Some("m_hardPoint"),
         "STUConfigVarGameMode" => Some("m_gamemode"),
-        "STU_BCD1C634" => Some("m_id"),
-        "STU_8A491388" => Some("m_priority"),
-        "STU_357DABBB" => Some("m_7D7C86A1"),
+        crate::schema::classes::PRESENTATION_AUDIO_STATE => Some("m_id"),
+        crate::schema::classes::EXPR_CLASS_8A491388 => Some("m_priority"),
+        crate::schema::classes::PLAYER_PROJECTILE_CHECK => {
+            Some(crate::schema::fields::PLAYER_PROJECTILE_REF)
+        }
         _ => None,
     }
 }
@@ -399,14 +451,14 @@ pub(super) fn reference_native_class(config: &Json) -> Option<&str> {
         | "STUConfigVarInt"
         | "STUConfigVarFloat"
         | "STUConfigVarLogicalButton"
-        | "STU_919FD47C"
+        | crate::schema::classes::DEPLOYABLE_HEALTH_DESC
         | "STUConfigVarExpression"
-        | "STU_B5A0CAF0"
-        | "STU_3832D36C"
-        | "STU_91EFD5B1"
-        | "STU_3ACE35FB"
-        | "STU_7197C080"
-        | "STU_BE0BD267"
+        | crate::schema::classes::TARGET_ARRAY_FILTER
+        | crate::schema::classes::CONTROL_HUD_VAR_OPERAND
+        | crate::schema::classes::EXPR_CLASS_91EFD5B1
+        | crate::schema::classes::EXPR_CLASS_3ACE35FB
+        | crate::schema::classes::EXPR_CLASS_7197C080
+        | crate::schema::classes::EXPR_CLASS_BE0BD267
         | "STUConfigVarVec3"
         | "EntityPosition"
         | "EntityDirection"
@@ -417,9 +469,17 @@ pub(super) fn reference_native_class(config: &Json) -> Option<&str> {
         | "SegmentClear"
         | "RayCast"
         | "EntityRayCast" => false,
-        "STU_B40ACFBA" | "STU_4BD39CFD" | "STU_8529C204" | "STU_BD2D717B" | "STU_EB216A0B" => false,
-        "STU_45EDF12D" if child(config, "m_key").is_null() => false,
-        "STUConfigVarTexture" | "STU_08305297" if child(config, "m_resourceKey").is_null() => false,
+        crate::schema::classes::EXPR_CLASS_B40ACFBA
+        | crate::schema::classes::EXPR_CLASS_4BD39CFD
+        | crate::schema::classes::EXPR_CLASS_8529C204
+        | crate::schema::classes::EXPR_CLASS_BD2D717B
+        | crate::schema::classes::NATIVE_ON_FIRE_METRIC => false,
+        crate::schema::classes::EXPR_CLASS_45EDF12D if child(config, "m_key").is_null() => false,
+        "STUConfigVarTexture" | crate::schema::classes::EXPR_CLASS_08305297
+            if child(config, "m_resourceKey").is_null() =>
+        {
+            false
+        }
         "STUConfigVarVoiceStimulus" => {
             resource(child(config, "m_resourceKey")).is_some_and(|guid| guid != 0)
         }
@@ -451,7 +511,7 @@ impl<'a> Expression<'a> {
         Ok(Self {
             code: array_field(data, "m_opcodes")?,
             dynamics: array_field(data, "m_dynamicVars")?,
-            floats: array_field(data, "m_D99EF254")?,
+            floats: array_field(data, crate::schema::fields::PREDICATE_CONDITION_EXPR)?,
             configs: array_field(config, "m_configVars")?,
         })
     }

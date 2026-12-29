@@ -1,5 +1,6 @@
 //! State graph metadata for retail 1.74 and its owner/remote wire tables.
 
+use crate::schema::{classes, fields};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
@@ -30,6 +31,7 @@ use crate::{
 mod charge_compatibility;
 mod raycast_receiver;
 mod store;
+mod validation;
 mod view_targets;
 
 pub use raycast_receiver::{RaycastReceiver, RaycastReceiverOverride};
@@ -124,11 +126,20 @@ pub struct Node {
     #[serde(skip)]
     directed_numeric_route: Option<DirectedNumericRoute>,
     #[serde(skip)]
+    compiled: OnceLock<crate::compile::CompiledNode>,
+    #[serde(skip)]
     compiled_exprs: OnceLock<Vec<(String, crate::script_expr::CompiledExpr)>>,
     pub fields: Value,
 }
 
 impl Node {
+    /// Return the pre-decoded [`crate::compile::CompiledNode`] IR for this node,
+    /// compiling it once on first access (or eagerly during graph finalization).
+    pub fn compiled(&self) -> &crate::compile::CompiledNode {
+        self.compiled
+            .get_or_init(|| crate::compile::CompiledNode::from_node(self))
+    }
+
     /// Lazily compile and look up the flat [`CompiledExpr`] for a top-level
     /// `STU_919FD47C` / `STUConfigVarExpression` field on this node.
     pub(crate) fn compiled_expr_for(
@@ -141,7 +152,7 @@ impl Node {
                 for (key, value) in obj {
                     if matches!(
                         value.get("$").and_then(Value::as_str),
-                        Some("STU_919FD47C" | "STUConfigVarExpression")
+                        Some(classes::DEPLOYABLE_HEALTH_DESC | "STUConfigVarExpression")
                     ) {
                         if let Some(compiled) = crate::script_expr::CompiledExpr::try_compile(value)
                         {
@@ -171,7 +182,10 @@ impl Node {
     }
 
     pub(crate) fn frame_action_variables(&self) -> Option<Vec<Variable>> {
-        let rows = self.fields.get("m_BF5B22B7").unwrap_or(&Value::Null);
+        let rows = self
+            .fields
+            .get(fields::ENCOUNTER_BINDING_FALLBACK)
+            .unwrap_or(&Value::Null);
         if rows.is_null() {
             return Some(Vec::new());
         }
@@ -179,16 +193,22 @@ impl Node {
             .iter()
             .map(|row| {
                 if row["$"] != "STUStatescriptRemoteSyncVar"
-                    || !native_fields(row, &["m_0D09D2D9", "m_56341592"])
+                    || !native_fields(
+                        row,
+                        &[
+                            fields::HEALTH_POOL_DESCRIPTOR,
+                            fields::ENCOUNTER_SYNC_ENABLED,
+                        ],
+                    )
                 {
                     return None;
                 }
-                let guid = asset_guid(&row["m_0D09D2D9"])?;
+                let guid = asset_guid(&row[fields::HEALTH_POOL_DESCRIPTOR])?;
                 let id = u32::from(guid as u16);
                 if guid >> 48 != 0x0d80 || id == 0 {
                     return None;
                 }
-                let scope = match row["m_56341592"].as_u64()? {
+                let scope = match row[fields::ENCOUNTER_SYNC_ENABLED].as_u64()? {
                     0 => Scope::Instance,
                     1 => Scope::Entity,
                     _ => return None,
@@ -201,19 +221,24 @@ impl Node {
     pub(crate) fn contact_effect_resource(&self) -> Option<u64> {
         let fields = &self.fields;
         let resource = &fields["m_contactSet"];
-        if self.class != "STU_23A00A53"
+        if self.class != classes::GRAPH_CLASS_23A00A53
             || !self.is_networked()
             || self.remote < 0
-            || !native_shape(&fields["m_63CB0D07"], "STU_B5A0CAF0", None)
+            || !native_shape(
+                &fields[fields::GRAPH_FIELD_63CB0D07],
+                classes::TARGET_ARRAY_FILTER,
+                None,
+            )
             || resource["$"] != "STUConfigVarContactSet"
             || !native_fields(resource, &["m_contactSet", "m_resourceKey"])
             || !resource["m_resourceKey"].is_null()
-            || !(fields["m_6A3C1510"].is_null() || fields["m_6A3C1510"].as_u64() == Some(0))
+            || !(fields[fields::GRAPH_FIELD_6A3C1510].is_null()
+                || fields[fields::GRAPH_FIELD_6A3C1510].as_u64() == Some(0))
             || !fields["m_ignoreEntities"].is_null()
         {
             return None;
         }
-        let target = dynamic(&fields["m_53FCEDBF"]).ok()??;
+        let target = dynamic(&fields[fields::GRAPH_FIELD_53FCEDBF]).ok()??;
         if target.scope != Scope::Instance || !self.frame_action_variables()?.contains(&target) {
             return None;
         }
@@ -223,7 +248,7 @@ impl Node {
 
     pub fn tracks_ground_contact(&self) -> bool {
         let f = &self.fields;
-        let segment = &f["m_F5732403"];
+        let segment = &f[fields::GRAPH_FIELD_F5732403];
         let filter = &f["m_filter"];
         let target = &f["m_target"];
         let configured_fields = |config: &Value, supported: &[&str]| {
@@ -237,28 +262,46 @@ impl Node {
             })
         };
         self.class == "STUStatescriptStateTrackRay"
-            && segment["$"] == "STU_9E9028E6"
-            && native_shape(&f["m_3BC31C57"], "STU_8CBDD81C", Some("m_entity"))
-            && native_shape(&f["m_3BC31C57"]["m_entity"], "STU_B5A0CAF0", None)
+            && segment["$"] == classes::GRAPH_CLASS_9E9028E6
+            && native_shape(
+                &f[fields::GRAPH_FIELD_3BC31C57],
+                classes::EXPR_CLASS_8CBDD81C,
+                Some("m_entity"),
+            )
+            && native_shape(
+                &f[fields::GRAPH_FIELD_3BC31C57]["m_entity"],
+                classes::TARGET_ARRAY_FILTER,
+                None,
+            )
             && filter["$"] == "STUConfigVarFilter"
-            && configured_fields(filter, &["m_C1903771"])
-            && asset_guid(&filter["m_C1903771"]["m_C1903771"]) == Some(0x0690_0000_0000_002c)
-            && f["m_57DAE1B5"].is_null()
+            && configured_fields(filter, &[fields::EXPR_FIELD_C1903771])
+            && asset_guid(&filter[fields::EXPR_FIELD_C1903771][fields::EXPR_FIELD_C1903771])
+                == Some(0x0690_0000_0000_002c)
+            && f[fields::ENTITY_FILTER_SOURCE].is_null()
             && f["m_ignoreEntities"].is_null()
-            && target["$"] == "STU_404DE6D3"
-            && configured_fields(target, &["m_5ED803CF", "m_7BA44A69"])
-            && ["m_5ED803CF", "m_7BA44A69"]
+            && target["$"] == classes::GRAPH_CLASS_404DE6D3
+            && configured_fields(
+                target,
+                &[fields::GRAPH_FIELD_5ED803CF, fields::GRAPH_FIELD_7BA44A69],
+            )
+            && [fields::GRAPH_FIELD_5ED803CF, fields::GRAPH_FIELD_7BA44A69]
                 .into_iter()
                 .all(|name| crate::script_expr::lvalue(&target[name]).is_ok_and(|v| v.is_some()))
     }
 
     pub fn is_state(&self) -> bool {
-        self.state_behavior.is_some() || self.fields.get("m_2BBEEAB8").is_some_and(truthy)
+        self.state_behavior.is_some()
+            || self
+                .fields
+                .get(fields::OWNER_WIRE_PARAM_B)
+                .is_some_and(truthy)
     }
 
     pub(crate) fn is_ai_weapon_fire(&self) -> bool {
-        self.class == "STU_D7F9E1C3"
-            && self.field("m_234135C3").is_none_or(Value::is_null)
+        self.class == classes::GRAPH_CLASS_D7F9E1C3
+            && self
+                .field(fields::GRAPH_FIELD_234135C3)
+                .is_none_or(Value::is_null)
             && self.runs_on_server()
     }
 
@@ -360,7 +403,11 @@ impl Node {
     }
 
     pub fn is_action(&self) -> bool {
-        self.action_behavior.is_some() || self.fields.get("m_ADEB6E05").is_some_and(truthy)
+        self.action_behavior.is_some()
+            || self
+                .fields
+                .get(fields::MINE_END_STATE_FIELD)
+                .is_some_and(truthy)
     }
 
     pub(crate) fn declares_forward_action(&self) -> bool {
@@ -517,42 +564,52 @@ impl Node {
     )> {
         let fields = &self.fields;
         let filter = &fields["m_filter"];
-        let sight = &fields["m_3D667CE3"];
-        let cast = &sight["m_C1903771"];
-        let profile = cast.get("m_C1903771").and_then(asset_guid)?;
+        let sight = &fields[fields::GRAPH_FIELD_3D667CE3];
+        let cast = &sight[fields::EXPR_FIELD_C1903771];
+        let profile = cast.get(fields::EXPR_FIELD_C1903771).and_then(asset_guid)?;
         if self.class != "STUStatescriptStateTrackTargets"
-            || fields["m_DD792FF0"].as_u64().unwrap_or(0) != 0
-            || fields["m_95FFC3C5"].as_u64() != Some(1)
+            || fields[fields::GRAPH_FIELD_DD792FF0].as_u64().unwrap_or(0) != 0
+            || fields[fields::GRAPH_FIELD_95FFC3C5].as_u64() != Some(1)
             || fields["m_radius"].is_null()
-            || fields["m_05BE62DD"].is_null()
-            || !native_shape(&fields["m_8DCA77B6"], "STU_B5A0CAF0", None)
-            || !native_shape(&fields["m_D59188D5"], "STU_21A13145", Some("m_entity"))
+            || fields[fields::ENEMY_RANGE_OVERRIDE].is_null()
+            || !native_shape(
+                &fields[fields::GRAPH_FIELD_8DCA77B6],
+                classes::TARGET_ARRAY_FILTER,
+                None,
+            )
+            || !native_shape(
+                &fields[fields::GRAPH_FIELD_D59188D5],
+                classes::EXPR_CLASS_21A13145,
+                Some("m_entity"),
+            )
             || filter["$"] != "STUConfigVarFilter"
-            || filter["m_84065FD1"].as_u64() != Some(64)
-            || filter["m_4EA686DB"].as_u64() != Some(20)
-            || filter["m_89831602"].as_u64() != Some(1)
+            || filter[fields::ENTITY_FILTER_ALIVE_MASK].as_u64() != Some(64)
+            || filter[fields::ENTITY_FILTER_TYPE_MASK].as_u64() != Some(20)
+            || filter[fields::ENTITY_FILTER_CATEGORY].as_u64() != Some(1)
             || sight["$"] != "STUConfigVarFilter"
-            || cast["$"] != "STU_20DB8AB5"
+            || cast["$"] != classes::EXPR_CLASS_20DB8AB5
             || profile >> 48 != 0x0690
             || !filter.as_object()?.iter().all(|(key, value)| {
                 matches!(
                     key.as_str(),
-                    "$" | "m_84065FD1" | "m_4EA686DB" | "m_89831602"
+                    "$" | fields::ENTITY_FILTER_ALIVE_MASK
+                        | fields::ENTITY_FILTER_TYPE_MASK
+                        | fields::ENTITY_FILTER_CATEGORY
                 ) || value.is_null()
                     || value.as_u64() == Some(0)
             })
         {
             return None;
         }
-        let target = crate::script_expr::lvalue(&fields["m_8A2905A0"]).ok()??;
-        let paired = crate::script_expr::lvalue(&fields["m_24A4AB8A"]).ok()??;
+        let target =
+            crate::script_expr::lvalue(&fields[fields::TRACK_TARGETS_DETONATE_VAR]).ok()??;
+        let paired = crate::script_expr::lvalue(&fields[fields::GRAPH_FIELD_24A4AB8A]).ok()??;
         (target != paired).then_some((target, paired, profile))
     }
 
     /// Literal graph referenced by a nested script node.
     pub fn subscript_graph_asset(&self) -> Option<u64> {
-        self.field("m_36F7B64C.m_36F7B64C.m_C974E369.m_graph")
-            .and_then(asset_guid)
+        crate::schema::nested_subgraph_field(self).and_then(asset_guid)
     }
 
     /// The plug's targets in data order, including unresolved targets.
@@ -581,12 +638,12 @@ pub(crate) fn directed_numeric_payload(slot: u32, parameters: &Variables) -> boo
 }
 
 fn directed_variable(value: &Value, scope: Scope) -> bool {
-    let scope_field = &value["m_60DB8F99"];
+    let scope_field = &value[fields::MODIFIER_VALUE_EXPR];
     let valid_scope = match scope {
         Scope::Instance => neutral_flag(scope_field),
         Scope::Entity => scope_field.as_bool() == Some(true) || scope_field.as_u64() == Some(1),
     };
-    native_fields(value, &["m_identifier", "m_60DB8F99"])
+    native_fields(value, &["m_identifier", fields::MODIFIER_VALUE_EXPR])
         && valid_scope
         && dynamic(value).is_ok_and(|var| var.is_some_and(|var| var.scope == scope && var.id != 0))
 }
@@ -1227,13 +1284,13 @@ impl Graph {
         };
         for field in [
             "m_logicalButton",
-            "m_80AF45FB",
-            "m_1C9EF058",
+            fields::GRAPH_FIELD_80AF45FB,
+            fields::GRAPH_FIELD_1C9EF058,
             "m_onGoingDownPlug",
             "m_onComingUpPlug",
-            "m_5AE05408",
-            "m_53C4B6A6",
-            "m_246438AD",
+            fields::GRAPH_FIELD_5AE05408,
+            fields::GRAPH_FIELD_53C4B6A6,
+            fields::GRAPH_FIELD_246438AD,
         ] {
             if node.field(field).is_some() {
                 return Err(invalid(format!(
@@ -1265,11 +1322,11 @@ impl Graph {
             serde_json::json!({
             "$":"STUConfigVarLogicalButton","m_logicalButton":button}),
         );
-        fields.insert("m_80AF45FB".into(), held);
-        fields.insert("m_1C9EF058".into(), idle);
+        fields.insert(fields::GRAPH_FIELD_80AF45FB.into(), held);
+        fields.insert(fields::GRAPH_FIELD_1C9EF058.into(), idle);
         fields.insert("m_onGoingDownPlug".into(), on_press);
         fields.insert("m_onComingUpPlug".into(), on_release);
-        fields.insert("m_5AE05408".into(), Value::Bool(allow_dead));
+        fields.insert(fields::GRAPH_FIELD_5AE05408.into(), Value::Bool(allow_dead));
         Ok(raw)
     }
 
@@ -1324,13 +1381,13 @@ impl Graph {
             links.push(serde_json::json!([target.pos, "m_beginPlug"]));
             states.push(raw);
         }
-        Ok(serde_json::json!({"$":"Plug","links":links,"m_FF3DAF1E":states}))
+        Ok(serde_json::json!({"$":"Plug","links":links,fields::SUBGRAPH_PLUG_GRAPH:states}))
     }
 
     /// Preserve legacy dispatch order and append automatically registered authored inputs.
     pub(crate) fn logical_button_slots(&self) -> impl Iterator<Item = u16> + '_ {
         self.fields
-            .get("m_680A2CB2")
+            .get(fields::GRAPH_FIELD_680A2CB2)
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
@@ -1392,7 +1449,7 @@ impl Graph {
     /// Variables kept on the server by the authored graph.
     pub fn server_only_variables(&self) -> impl Iterator<Item = u32> + '_ {
         self.fields
-            .get("m_9CEC6985")
+            .get(fields::GRAPH_FIELD_9CEC6985)
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
@@ -1421,60 +1478,6 @@ impl Graph {
     pub fn presence_bit(&self, var: u32) -> Option<usize> {
         self.presence_vars()
             .position(|(_, entry)| entry.0 == Some(var))
-    }
-
-    /// Unresolved plug links and broken state-group item references.
-    /// Unresolved null links and links to declared containers are valid and
-    /// do not appear in this report; a `{"item":N}` reference with no declared
-    /// container at that item position is a broken bundle (the reference
-    /// extractor emits the form only for entries it recorded as containers).
-    fn dangling_links(&self) -> impl Iterator<Item = DanglingLink> + '_ {
-        let plug_links = self.nodes.iter().flat_map(move |node| {
-            node.plugs().into_iter().flat_map(move |(path, plug)| {
-                raw_plug_links(plug)
-                    .enumerate()
-                    .filter_map(move |(link_index, link)| {
-                        let (target, _) = decode_link(link)?;
-                        let target = target?;
-                        if self.node(target).is_some() || self.containers.contains_key(&target) {
-                            return None;
-                        }
-                        Some(DanglingLink {
-                            graph: self.index,
-                            source: node.pos,
-                            plug: path.clone(),
-                            link_index,
-                            target,
-                        })
-                    })
-            })
-        });
-        let item_refs = self.nodes.iter().flat_map(move |node| {
-            let mut found = Vec::new();
-            collect_item_refs(&node.fields, "", &mut found);
-            found.into_iter().filter_map(move |(path, target)| {
-                if self.containers.contains_key(&target) {
-                    return None;
-                }
-                Some(DanglingLink {
-                    graph: self.index,
-                    source: node.pos,
-                    plug: path,
-                    link_index: 0,
-                    target,
-                })
-            })
-        });
-        plug_links.chain(item_refs)
-    }
-
-    pub fn graph_refs(&self) -> BTreeSet<u64> {
-        let mut found = BTreeSet::new();
-        collect_graphs(&self.fields, &mut found);
-        for node in &self.nodes {
-            collect_graphs(&node.fields, &mut found);
-        }
-        found
     }
 }
 

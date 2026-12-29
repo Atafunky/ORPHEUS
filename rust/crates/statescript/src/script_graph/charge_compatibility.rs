@@ -102,16 +102,21 @@ fn valid_charge_damage_receiver(node: &Node) -> bool {
     parameters.len() == 4
         && parameters.iter().all(|parameter| {
             let slot = message_parameter_id(parameter);
-            let parameter_guid = parameter.get("m_B5051BCE").and_then(asset_guid);
+            let parameter_guid = parameter
+                .get(crate::schema::fields::MODE_PLACEMENT_BINDING)
+                .and_then(asset_guid);
             let destination = parameter
                 .get("m_out_Var")
                 .and_then(|value| crate::script_expr::lvalue(value).ok().flatten());
             matches!(slot, 0x13 | 0x15 | 0x3d | 0x624)
                 && parameter_guid == Some(0x0a40_0000_0000_0000 | u64::from(slot))
-                && native_fields(parameter, &["m_B5051BCE", "m_out_Var"])
-                && parameter
-                    .get("$")
-                    .is_none_or(|class| class.as_str() == Some("STU_EF930FD7"))
+                && native_fields(
+                    parameter,
+                    &[crate::schema::fields::MODE_PLACEMENT_BINDING, "m_out_Var"],
+                )
+                && parameter.get("$").is_none_or(|class| {
+                    class.as_str() == Some(crate::schema::classes::GRAPH_CLASS_EF930FD7)
+                })
                 && slots.insert(slot)
                 && destination.is_some_and(|variable| {
                     variable.id != 0
@@ -212,7 +217,7 @@ pub(super) fn validate_charge_compatibility(
         let valid = native_server_state(graphs, parent).is_some_and(|node| {
             matches!(
                 node.class.as_str(),
-                "STUStatescriptStateSubScript" | "STU_37D754C8"
+                "STUStatescriptStateSubScript" | crate::schema::classes::CHARGE_VOLLEY_STATE
             ) && node.subscript_graph_asset() == Some(receiver_asset)
         });
         if !valid {

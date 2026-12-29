@@ -49,7 +49,7 @@ impl Vm<'_, '_, '_> {
         node: &Node,
         normal: Option<[f64; 3]>,
     ) -> Result<(), InitFault> {
-        if node.class != "STU_92ED01D0" {
+        if node.class != crate::schema::classes::STATE_CLASS_92ED01D0 {
             let site = self.site(key.instance, node);
             if let Some(state) = self
                 .world
@@ -69,10 +69,13 @@ impl Vm<'_, '_, '_> {
         // 104319 D28C4F writes +128 with1B95660(vector), +130 with1B949A0(float).
         // The scalar belongs to the separate native mantle/path record; a plain
         // wall contact has its native inactive value rather than a normal vector.
-        let outputs = if node.class == "STU_92ED01D0" {
-            vec![("m_EE855797", vector), ("m_DF4A5F82", Value::Float(0.))]
+        let outputs = if node.class == crate::schema::classes::STATE_CLASS_92ED01D0 {
+            vec![
+                (crate::schema::fields::VM_FIELD_EE855797, vector),
+                (crate::schema::fields::VM_FIELD_DF4A5F82, Value::Float(0.)),
+            ]
         } else {
-            vec![("m_7F8E47ED", vector)]
+            vec![(crate::schema::fields::VM_FIELD_7F8E47ED, vector)]
         };
         for (name, value) in outputs {
             if let Ok(Some(slot)) = script_expr::lvalue(field(&node.fields, name)) {
@@ -105,10 +108,16 @@ impl Vm<'_, '_, '_> {
             let Some(node) = self.graph(key.instance).state(usize::from(key.raw)) else {
                 continue;
             };
-            if node.class != "STU_798B41F4" {
+            if node.class != crate::schema::classes::STATE_CLASS_798B41F4 {
                 continue;
             }
-            let Some(config) = node.fields.pointer("/m_82B8DE3B/0/m_49138914") else {
+            let Some(config) = node
+                .fields
+                .get(crate::schema::fields::VM_FIELD_82B8DE3B)
+                .and_then(serde_json::Value::as_array)
+                .and_then(|rows| rows.first())
+                .and_then(|row| row.get(crate::schema::fields::VM_FIELD_49138914))
+            else {
                 continue;
             };
             let Some(duration) = self
@@ -136,7 +145,7 @@ impl Vm<'_, '_, '_> {
         key: StateKey,
         node: &Node,
     ) -> Result<(), InitFault> {
-        if node.class == "STU_92ED01D0" {
+        if node.class == crate::schema::classes::STATE_CLASS_92ED01D0 {
             // Native104319 D28B75 requires an admitted kind2 path record.
             // A wall ray cannot supply its point/orientation or kind3 contact.
             // The host has no admitted mantle record; retain inactive outputs.
@@ -174,7 +183,12 @@ impl Vm<'_, '_, '_> {
         let forward = [forward[0] / length, 0., forward[2] / length];
         let right = [forward[2], 0., -forward[0]];
         let Some(reach) = self
-            .evaluate(key.instance, node, field(&node.fields, "m_BC8CFAF7"), None)
+            .evaluate(
+                key.instance,
+                node,
+                field(&node.fields, crate::schema::fields::VM_FIELD_BC8CFAF7),
+                None,
+            )
             .and_then(pool_number)
             .filter(|v| v.is_finite() && (0.05..=4.).contains(v))
         else {
@@ -182,7 +196,12 @@ impl Vm<'_, '_, '_> {
             return self.publish_climb_contact(key, node, None);
         };
         let Some(angle) = self
-            .evaluate(key.instance, node, field(&node.fields, "m_0495F9E1"), None)
+            .evaluate(
+                key.instance,
+                node,
+                field(&node.fields, crate::schema::fields::VM_FIELD_0495F9E1),
+                None,
+            )
             .and_then(pool_number)
             .filter(|v| v.is_finite() && (0.1..=90.).contains(v))
         else {
@@ -241,13 +260,16 @@ impl Vm<'_, '_, '_> {
         // ledge path (C4EB35..C4EB47). An active State alone is no such path.
         // Keep the host's existing kind3 drive approximation separate; native
         // profile weighting/convergence is not implemented by this adapter.
-        if node.class == "STU_798B41F4"
+        if node.class == crate::schema::classes::STATE_CLASS_798B41F4
             && contact.is_some()
             && self.machine.wall_climb.started_ms.is_some()
         {
             let value = node
                 .fields
-                .pointer("/m_82B8DE3B/0/m_82BF9656")
+                .get(crate::schema::fields::VM_FIELD_82B8DE3B)
+                .and_then(serde_json::Value::as_array)
+                .and_then(|rows| rows.first())
+                .and_then(|row| row.get(crate::schema::fields::VM_FIELD_82BF9656))
                 .unwrap_or(&serde_json::Value::Null);
             if let Some(speed) = self
                 .evaluate(key.instance, node, value, None)

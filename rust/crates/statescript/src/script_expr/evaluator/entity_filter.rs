@@ -7,7 +7,8 @@ impl Evaluator {
         context: &mut dyn Context,
         depth: usize,
     ) -> Result<Value, EvalError> {
-        let unsupported = || EvalError::UnsupportedConfig("STU_AC829876".into());
+        let unsupported =
+            || EvalError::UnsupportedConfig(crate::schema::classes::CONFIG_VAR_ASSET_TAG.into());
         if !native_fields(config, &["m_entity", "m_filter"]) {
             return Err(unsupported());
         }
@@ -26,7 +27,13 @@ impl Evaluator {
         if !valid_entity(entity) || context.entity_exists(entity) == Some(false) {
             return Ok(Value::Bool(false));
         }
-        self.filter_entity(filter, entity, context, depth, "STU_AC829876")
+        self.filter_entity(
+            filter,
+            entity,
+            context,
+            depth,
+            crate::schema::classes::CONFIG_VAR_ASSET_TAG,
+        )
     }
 
     pub(super) fn filter_entity(
@@ -41,8 +48,14 @@ impl Evaluator {
         // Retail recipient graphs use the 0x04 relationship bit on their own
         // body before granting credit. Self identity is authoritative even
         // on an NPC host without a roster. Preserve all mask and tag clauses.
-        let self_relation = child(filter, "m_66747E7D").as_u64() == Some(4)
-            && ["m_27CF71D5", "m_89831602"].into_iter().all(|name| {
+        let self_relation = child(filter, crate::schema::fields::ENTITY_FILTER_RELATION).as_u64()
+            == Some(4)
+            && [
+                crate::schema::fields::ENTITY_FILTER_TAGS,
+                crate::schema::fields::ENTITY_FILTER_CATEGORY,
+            ]
+            .into_iter()
+            .all(|name| {
                 let value = child(filter, name);
                 value.is_null() || value.as_u64() == Some(0)
             })
@@ -65,8 +78,12 @@ impl Evaluator {
         let flags = needs_flags
             .then(|| context.entity_filter_flags(entity))
             .flatten();
-        let relationships = ["m_27CF71D5", "m_66747E7D", "m_89831602"]
-            .map(|field| child(filter, field).as_u64().unwrap_or(0));
+        let relationships = [
+            crate::schema::fields::ENTITY_FILTER_TAGS,
+            crate::schema::fields::ENTITY_FILTER_RELATION,
+            crate::schema::fields::ENTITY_FILTER_CATEGORY,
+        ]
+        .map(|field| child(filter, field).as_u64().unwrap_or(0));
         let native_relationships =
             policy.is_some() && !self_relation && relationships.iter().any(|&mask| mask != 0);
         if native_relationships {
@@ -147,9 +164,15 @@ impl Evaluator {
         // D0EC70 collects +58/+60/+68 in order; DB2FD0 applies any/all/excluded.
         // These tag clauses do not change with the relationship policy.
         for (field, condition) in [
-            ("m_9C7BD8B8", TagCondition::Any),
-            ("m_B486603E", TagCondition::All),
-            ("m_8B2A4DF3", TagCondition::Exclude),
+            (
+                crate::schema::fields::ENTITY_FILTER_OWNER_MODE,
+                TagCondition::Any,
+            ),
+            (crate::schema::fields::ENTITY_FILTER_SORT, TagCondition::All),
+            (
+                crate::schema::fields::ENTITY_FILTER_MAX_RANGE,
+                TagCondition::Exclude,
+            ),
         ] {
             match check_tag_set(child(filter, field), condition, entity, context)
                 .map_err(|_| unsupported())?

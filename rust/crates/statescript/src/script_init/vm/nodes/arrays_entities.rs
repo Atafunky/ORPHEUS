@@ -10,11 +10,18 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .graph(id)
             .state(usize::from(key.raw))
             .expect("active encounter array filter");
-        let Ok(Some(output)) = script_expr::dynamic(field(&node.fields, "m_F2805C84")) else {
+        let Ok(Some(output)) = script_expr::dynamic(field(
+            &node.fields,
+            crate::schema::fields::CART_TRACKING_PARAM_C,
+        )) else {
             unreachable!("validated encounter array output");
         };
-        let Some(source) = self.evaluate(id, node, field(&node.fields, "m_814F8EC3"), Some(key))
-        else {
+        let Some(source) = self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::CART_TRACKING_PARAM_B),
+            Some(key),
+        ) else {
             return Ok(());
         };
         let mut pending = match source {
@@ -63,7 +70,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         initial: Value,
     ) -> Option<Value> {
         for _ in 0..MAX_PLUG_DEPTH {
-            if config["$"].as_str() != Some("STU_06610EBC") {
+            if config["$"].as_str() != Some(crate::schema::classes::CONFIG_VAR_ENTITY_REF) {
                 return self.evaluate_at_with_initial(self.site(id, node), config, caller, initial);
             }
             config = match array_field(config, "m_configVars").first() {
@@ -85,7 +92,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         caller: Option<StateKey>,
         depth: usize,
     ) -> Result<bool, InitFault> {
-        let output = field(&node.fields, "m_26E3B366");
+        let output = field(&node.fields, crate::schema::fields::EFFECT_FIELD_26E3B366);
         let source = field(&node.fields, "m_value");
         if output.is_null() || source.is_null() {
             self.follow(id, node, "m_outPlug", caller, depth)?;
@@ -101,8 +108,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                             | "STUConfigVarInt"
                             | "STUConfigVarFloat"
                             | "STUConfigVarLogicalButton"
-                            | "STU_BD6CC023"
-                            | "STU_297E1A30"
+                            | crate::schema::classes::PRESENTATION_HUD_ATTACHMENT
+                            | crate::schema::classes::EXPR_CLASS_297E1A30
                     )
                 ) =>
             {
@@ -194,7 +201,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             target,
             items,
             index: index.filter(|index| *index < original_count),
-            unique: configured(node, "m_8AD67B20"),
+            unique: configured(node, crate::schema::fields::NODE_FIELD_8AD67B20),
         };
         // Providers see each mutation, while watchers see one final release.
         for _ in &insertion.items {
@@ -202,7 +209,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         }
         self.set_base(target, Value::Array(insertion.items.clone()));
         let diagnostics = self.machine.snapshot.diagnostics.len();
-        if node.class == "STU_CBE8BDAA" {
+        if node.class == crate::schema::classes::SNAPSHOT_PROJECTION_HELPER {
             if let Some(value) = self.evaluate_at_with_initial(
                 self.site(id, node),
                 source,
@@ -245,7 +252,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if config.is_null() {
             return Ok(false);
         }
-        if config["$"].as_str() == Some("STU_06610EBC") {
+        if config["$"].as_str() == Some(crate::schema::classes::CONFIG_VAR_ENTITY_REF) {
             for config in array_field(config, "m_configVars") {
                 if self.insert_array_source(id, node, caller, config, insertion, depth + 1)? {
                     return Ok(true);
@@ -317,13 +324,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         depth: usize,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_C51AF683")) else {
+        let Ok(Some(output)) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::NODE_FIELD_C51AF683,
+        )) else {
             self.report(site, Issue::UnsupportedField("spawn history output"));
             return Ok(());
         };
-        let Some(lifetime) =
-            self.evaluate(key.instance, node, field(&node.fields, "m_82317B5F"), None)
-        else {
+        let Some(lifetime) = self.evaluate(
+            key.instance,
+            node,
+            field(&node.fields, crate::schema::fields::NODE_FIELD_82317B5F),
+            None,
+        ) else {
             return Ok(());
         };
         if !matches!(lifetime, Value::Integer(_) | Value::Float(_))
@@ -333,9 +346,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(());
         }
         let lifetime = script_expr::to_float(&lifetime);
-        let Some(values) =
-            self.evaluate(key.instance, node, field(&node.fields, "m_814F8EC3"), None)
-        else {
+        let Some(values) = self.evaluate(
+            key.instance,
+            node,
+            field(&node.fields, crate::schema::fields::CART_TRACKING_PARAM_B),
+            None,
+        ) else {
             return Ok(());
         };
         let candidates = match values {
@@ -404,7 +420,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             candidates[slot].clone()
         };
         self.write(source_key(key.instance, output), selected)?;
-        self.follow(key.instance, node, "m_1405CDCB", Some(key), depth)?;
+        self.follow(
+            key.instance,
+            node,
+            crate::schema::fields::NODE_FIELD_1405CDCB,
+            Some(key),
+            depth,
+        )?;
         Ok(())
     }
 
@@ -420,7 +442,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if config.is_null() {
                 return Ok(Some(initial));
             }
-            if script_expr::native_shape(config, "STU_06610EBC", Some("m_configVars")) {
+            if script_expr::native_shape(
+                config,
+                crate::schema::classes::CONFIG_VAR_ENTITY_REF,
+                Some("m_configVars"),
+            ) {
                 config = config
                     .get("m_configVars")
                     .and_then(Json::as_array)
@@ -449,45 +475,49 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         depth: usize,
     ) -> Result<bool, InitFault> {
         let site = self.site(id, node);
-        let hero = field(&node.fields, "m_A1A715A6");
+        let hero = field(&node.fields, crate::schema::fields::NODE_FIELD_A1A715A6);
         let mut unsupported = vec![
-            "m_F7621CAB",
-            "m_40AF7E2D",
-            "m_EC1E473E",
-            "m_3E3E203A",
-            "m_888BCD8B",
-            "m_AA26E7DD",
-            "m_A3A50DF2",
-            "m_373DBF32",
-            "m_E2BF1226",
-            "m_0FDD45BB",
-            "m_481C68E7",
+            crate::schema::fields::NODE_FIELD_F7621CAB,
+            crate::schema::fields::NODE_FIELD_40AF7E2D,
+            crate::schema::fields::NODE_FIELD_EC1E473E,
+            crate::schema::fields::PET_ATTACH_PARAM_A,
+            crate::schema::fields::PET_ATTACH_PARAM_D,
+            crate::schema::fields::EFFECT_FIELD_AA26E7DD,
+            crate::schema::fields::NODE_FIELD_A3A50DF2,
+            crate::schema::fields::NODE_FIELD_373DBF32,
+            crate::schema::fields::NODE_FIELD_E2BF1226,
+            crate::schema::fields::NODE_FIELD_0FDD45BB,
+            crate::schema::fields::NODE_FIELD_481C68E7,
         ];
         if hero.is_null() {
             unsupported.extend([
-                "m_3EBF988B",
-                "m_F8E56B94",
-                "m_DE3B4F01",
-                "m_D7F85181",
-                "m_246C47AF",
+                crate::schema::fields::NODE_FIELD_3EBF988B,
+                crate::schema::fields::NODE_FIELD_F8E56B94,
+                crate::schema::fields::NODE_FIELD_DE3B4F01,
+                crate::schema::fields::NODE_FIELD_D7F85181,
+                crate::schema::fields::NODE_FIELD_246C47AF,
             ]);
         } else {
             unsupported.push("m_entityDef");
         }
-        let output = field(&node.fields, "m_E95B313B");
+        let output = field(&node.fields, crate::schema::fields::NODE_FIELD_E95B313B);
         let target = script_expr::lvalue(output);
         let clear = |value: &Json| {
             value.is_null() || value.as_bool() == Some(false) || value.as_i64() == Some(0)
         };
-        let definition_flag = field(&node.fields, "m_607F6292");
+        let definition_flag = field(&node.fields, crate::schema::fields::NODE_FIELD_607F6292);
         // The native definition callback forwards the evaluated angle independently of this byte.
-        let flags_valid = clear(field(&node.fields, "m_A086DB58"))
-            && clear(field(&node.fields, "m_294B652A"))
-            && (clear(definition_flag)
-                || hero.is_null()
-                    && (definition_flag.as_u64() == Some(1)
-                        || definition_flag.as_bool() == Some(true)));
-        let mode = field(&node.fields, "m_51AB9D21");
+        let flags_valid = clear(field(
+            &node.fields,
+            crate::schema::fields::NODE_FIELD_A086DB58,
+        )) && clear(field(
+            &node.fields,
+            crate::schema::fields::NODE_FIELD_294B652A,
+        )) && (clear(definition_flag)
+            || hero.is_null()
+                && (definition_flag.as_u64() == Some(1)
+                    || definition_flag.as_bool() == Some(true)));
+        let mode = field(&node.fields, crate::schema::fields::NODE_FIELD_51AB9D21);
         if unsupported
             .iter()
             .any(|name| !field(&node.fields, name).is_null())
@@ -536,7 +566,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .creation_scalar(
                     id,
                     node,
-                    field(&node.fields, "m_1C558638"),
+                    field(&node.fields, crate::schema::fields::NODE_FIELD_1C558638),
                     Value::Float(0.0),
                 )?
                 .and_then(pool_number)
@@ -555,8 +585,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 self.report(site, Issue::UnsupportedField("hero creation identity"));
                 return Ok(false);
             };
-            let Some(Value::Integer(team @ 0..=1)) =
-                self.creation_scalar(id, node, field(&node.fields, "m_3EBF988B"), Value::Null)?
+            let Some(Value::Integer(team @ 0..=1)) = self.creation_scalar(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::NODE_FIELD_3EBF988B),
+                Value::Null,
+            )?
             else {
                 self.report(site, Issue::UnsupportedField("hero creation team"));
                 return Ok(false);
@@ -564,7 +598,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             let Some(yaw) = self.creation_scalar(
                 id,
                 node,
-                field(&node.fields, "m_1C558638"),
+                field(&node.fields, crate::schema::fields::NODE_FIELD_1C558638),
                 Value::Float(0.0),
             )?
             else {
@@ -582,7 +616,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return Ok(false);
             }
             let mut flags = [Value::Null, Value::Null];
-            for (slot, name) in flags.iter_mut().zip(["m_F8E56B94", "m_DE3B4F01"]) {
+            for (slot, name) in flags.iter_mut().zip([
+                crate::schema::fields::NODE_FIELD_F8E56B94,
+                crate::schema::fields::NODE_FIELD_DE3B4F01,
+            ]) {
                 let Some(value) =
                     self.creation_scalar(id, node, field(&node.fields, name), Value::Null)?
                 else {
@@ -591,10 +628,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 *slot = value;
             }
             let mut resources = [None; 2];
-            for (slot, (name, kind)) in resources
-                .iter_mut()
-                .zip([("m_D7F85181", 0x0400), ("m_246C47AF", 0x0a50)])
-            {
+            for (slot, (name, kind)) in resources.iter_mut().zip([
+                (crate::schema::fields::NODE_FIELD_D7F85181, 0x0400),
+                (crate::schema::fields::NODE_FIELD_246C47AF, 0x0a50),
+            ]) {
                 let Some(value) =
                     self.creation_scalar(id, node, field(&node.fields, name), Value::Asset(0))?
                 else {
@@ -649,12 +686,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let site = self.site(key.instance, node);
-        let destination = script_expr::lvalue(field(&node.fields, "m_8FEA3023"));
+        let destination = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::NODE_FIELD_8FEA3023,
+        ));
         if !matches!(destination, Ok(Some(_)))
-            || ["m_priority", "m_2B717EC8", "m_1BCC45B9"]
-                .iter()
-                .any(|name| !field(&node.fields, name).is_null())
-            || node.links("m_7D31C943").next().is_some()
+            || [
+                "m_priority",
+                crate::schema::fields::NODE_FIELD_2B717EC8,
+                crate::schema::fields::NODE_FIELD_1BCC45B9,
+            ]
+            .iter()
+            .any(|name| !field(&node.fields, name).is_null())
+            || node
+                .links(crate::schema::fields::NODE_FIELD_7D31C943)
+                .next()
+                .is_some()
         {
             self.report(site, Issue::UnsupportedField("spawn search configuration"));
             return Ok(());
@@ -665,18 +712,50 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     .map(|value| if value == Value::Null { default } else { value })
             };
             let position = input("m_position", Value::Vector([0.0; 3]))?;
-            let Value::Vector(mut direction) = input("m_ADC02DA1", Value::Vector([0.0; 3]))? else {
+            let Value::Vector(mut direction) = input(
+                crate::schema::fields::NODE_FIELD_ADC02DA1,
+                Value::Vector([0.0; 3]),
+            )?
+            else {
                 return None;
             };
             let radius = script_expr::to_float(&input("m_radius", Value::Float(1_000_000.0))?)
                 .min(1_000_000.0);
-            let angle = script_expr::to_float(&input("m_A30B383E", Value::Float(360.0))?);
-            let minimum = script_expr::to_int(&input("m_EC1B83C7", Value::Integer(1))?, 1).max(1);
-            let maximum =
-                script_expr::to_int(&input("m_7084DA43", Value::Integer(1))?, 1).max(minimum);
-            let scale = script_expr::to_float(&input("m_F649CC6C", Value::Float(1.0))?).max(0.5);
-            if truthy(&input("m_DAD5978F", Value::Bool(false))?)
-                || script_expr::to_int(&input("m_7762F430", Value::Integer(-1))?, -1) != -1
+            let angle = script_expr::to_float(&input(
+                crate::schema::fields::GRAPH_FIELD_A30B383E,
+                Value::Float(360.0),
+            )?);
+            let minimum = script_expr::to_int(
+                &input(
+                    crate::schema::fields::NODE_FIELD_EC1B83C7,
+                    Value::Integer(1),
+                )?,
+                1,
+            )
+            .max(1);
+            let maximum = script_expr::to_int(
+                &input(
+                    crate::schema::fields::NODE_FIELD_7084DA43,
+                    Value::Integer(1),
+                )?,
+                1,
+            )
+            .max(minimum);
+            let scale = script_expr::to_float(&input(
+                crate::schema::fields::NODE_FIELD_F649CC6C,
+                Value::Float(1.0),
+            )?)
+            .max(0.5);
+            if truthy(&input(
+                crate::schema::fields::NODE_FIELD_DAD5978F,
+                Value::Bool(false),
+            )?) || script_expr::to_int(
+                &input(
+                    crate::schema::fields::NODE_FIELD_7762F430,
+                    Value::Integer(-1),
+                )?,
+                -1,
+            ) != -1
                 || scale != 0.5
                 || !(0.0 < radius && radius <= 70.0)
                 || maximum > 300
@@ -747,14 +826,22 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .graph(key.instance)
             .state(usize::from(key.raw))
             .expect("active search graph state");
-        let output = script_expr::lvalue(field(&node.fields, "m_8FEA3023"))
-            .expect("validated search output")
-            .expect("validated search destination");
+        let output = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::NODE_FIELD_8FEA3023,
+        ))
+        .expect("validated search output")
+        .expect("validated search destination");
         self.write(
             source_key(key.instance, output),
             Value::Array(positions.into_iter().map(Value::Vector).collect()),
         )?;
-        self.exit_subgraph(key.instance, node, "m_F9D59C3A", 1)?;
+        self.exit_subgraph(
+            key.instance,
+            node,
+            crate::schema::fields::NODE_FIELD_F9D59C3A,
+            1,
+        )?;
         self.post(key.instance, Event::Finish(key.raw))
     }
 
@@ -793,7 +880,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return self.collect_targets(id, node);
         }
         let site = self.site(id, node);
-        let target = match script_expr::lvalue(field(&node.fields, "m_4AEEE6A1")) {
+        let target = match script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::MEMBERSHIP_TRANSITION_PARAM,
+        )) {
             Ok(Some(output)) => source_key(id, output),
             Ok(None) => {
                 self.report(site, Issue::UnsupportedField("static target output"));
@@ -903,7 +993,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<bool, InitFault> {
         let site = self.site(id, node);
-        let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_4AEEE6A1")) else {
+        let Ok(Some(output)) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::MEMBERSHIP_TRANSITION_PARAM,
+        )) else {
             self.report(
                 site,
                 Issue::UnsupportedField("participant collection output"),
@@ -968,7 +1061,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(id, node);
         node.is_networked()
             && node.remote == -1
-            && script_expr::native_shape(field(&node.fields, "m_00D49978"), "STU_B5A0CAF0", None)
+            && script_expr::native_shape(
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_00D49978),
+                crate::schema::classes::TARGET_ARRAY_FILTER,
+                None,
+            )
             && self.world.entities_mut().and_then(|__w| {
                 __w.related_entity(site, EntityRelation::AiControlEntity, site.entity)
             }) == Some(0)
@@ -1038,16 +1135,34 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             && sample.pose_frame != previous_pose_frame;
         if was_airborne
             && (!airborne || airborne_restart)
-            && node.links("m_2102C541").next().is_some()
+            && node
+                .links(crate::schema::fields::NODE_FIELD_2102C541)
+                .next()
+                .is_some()
         {
-            self.follow(key.instance, node, "m_2102C541", Some(key), depth + 1)?;
+            self.follow(
+                key.instance,
+                node,
+                crate::schema::fields::NODE_FIELD_2102C541,
+                Some(key),
+                depth + 1,
+            )?;
         }
         if airborne
             && (!was_airborne || airborne_restart)
             && self.state(key).is_some_and(|state| state.active)
-            && node.links("m_E37BC6C2").next().is_some()
+            && node
+                .links(crate::schema::fields::NODE_FIELD_E37BC6C2)
+                .next()
+                .is_some()
         {
-            self.follow(key.instance, node, "m_E37BC6C2", Some(key), depth + 1)?;
+            self.follow(
+                key.instance,
+                node,
+                crate::schema::fields::NODE_FIELD_E37BC6C2,
+                Some(key),
+                depth + 1,
+            )?;
         }
         Ok(())
     }

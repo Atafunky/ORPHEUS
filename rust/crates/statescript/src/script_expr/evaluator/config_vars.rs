@@ -1,28 +1,5 @@
 use super::*;
-
-/// Read the reference in GetGameRulesetValue(entity.member(identifier)).
-/// The same bytecode outside a rule lookup still reads an ordinary entity variable.
-fn ruleset_member(operand: &Json) -> Option<(&Json, u32)> {
-    if !is_expression(class(operand)) {
-        return None;
-    }
-    let expression = Expression::read(operand).ok()?;
-    let [load, source, identifier_op, key, member, end] = expression.code else {
-        return None;
-    };
-    if (
-        load.as_u64(),
-        identifier_op.as_u64(),
-        member.as_u64(),
-        end.as_u64(),
-    ) != (Some(14), Some(7), Some(15), Some(0))
-    {
-        return None;
-    }
-    let entity = expression.configs.get(usize::from(byte(source, 1).ok()?))?;
-    let id = identifier(expression.dynamics.get(usize::from(byte(key, 3).ok()?))?).ok()?;
-    Some((entity, id))
-}
+use crate::schema::{classes, fields};
 
 impl Evaluator {
     #[inline(never)]
@@ -51,7 +28,7 @@ impl Evaluator {
                 }
                 Value::Vector(parts)
             }
-            "STU_BE0BD267" if native_fields(config, &["m_min", "m_max"]) => {
+            classes::EXPR_CLASS_BE0BD267 if native_fields(config, &["m_min", "m_max"]) => {
                 let bound = |name| {
                     let value = child(config, name);
                     if value.is_null() {
@@ -70,10 +47,10 @@ impl Evaluator {
                 let unit = (sample >> 11) as f64 / 9007199254740992.0;
                 Value::Float(rounded(low + (high - low) * unit))
             }
-            "STU_919FD47C" | "STUConfigVarExpression" => {
+            classes::DEPLOYABLE_HEALTH_DESC | "STUConfigVarExpression" => {
                 return self.expression(config, context, nested);
             }
-            "STU_CBF6FF14" => {
+            classes::EXPR_CLASS_CBF6FF14 => {
                 if !native_shape(config, class, None) {
                     return Err(EvalError::UnsupportedConfig(class.into()));
                 }
@@ -83,8 +60,15 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 )
             }
-            "STU_4EC41E8A" => {
-                if !native_fields(config, &["m_1C002272", "m_52CAFE20", "m_index"]) {
+            classes::EXPR_CLASS_4EC41E8A => {
+                if !native_fields(
+                    config,
+                    &[
+                        fields::EXPR_FIELD_1C002272,
+                        fields::EXPR_FIELD_52CAFE20,
+                        "m_index",
+                    ],
+                ) {
                     return Err(EvalError::UnsupportedConfig(class.into()));
                 }
                 let mut operand = |field| {
@@ -97,9 +81,9 @@ impl Evaluator {
                         _ => Err(EvalError::MalformedConfig("fixed random integer operand")),
                     }
                 };
-                let low = i32::try_from(operand("m_1C002272")?)
+                let low = i32::try_from(operand(fields::EXPR_FIELD_1C002272)?)
                     .map_err(|_| EvalError::MalformedConfig("fixed random minimum"))?;
-                let high = i32::try_from(operand("m_52CAFE20")?)
+                let high = i32::try_from(operand(fields::EXPR_FIELD_52CAFE20)?)
                     .map_err(|_| EvalError::MalformedConfig("fixed random maximum"))?;
                 if low > high {
                     return Err(EvalError::MalformedConfig("fixed random bounds"));
@@ -112,26 +96,33 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 ))
             }
-            "STU_B70476F3" => literal_asset(config, class, "m_548E5344", 0x0a90)
-                .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
-            "STU_3E7F59D8" | "STU_955C40AE" | "STU_2E708EC1"
-                if native_fields(config, &["m_548E5344", "m_resourceKey"])
+            classes::EXPR_CLASS_B70476F3 => {
+                literal_asset(config, class, fields::EXPR_FIELD_548E5344, 0x0a90)
+                    .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?
+            }
+            classes::EXPR_CLASS_3E7F59D8
+            | classes::EXPR_CLASS_955C40AE
+            | classes::EXPR_CLASS_2E708EC1
+                if native_fields(config, &[fields::EXPR_FIELD_548E5344, "m_resourceKey"])
                     && child(config, "m_resourceKey").is_null() =>
             {
-                let action = self.config(child(config, "m_548E5344"), context, nested)?;
+                let action =
+                    self.config(child(config, fields::EXPR_FIELD_548E5344), context, nested)?;
                 Value::Integer(
                     wheel_slot(class, action)
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 )
             }
-            "STU_17B517B9" | "STU_DF7C7C63" | "STU_250DEABD" => {
+            classes::EXPR_CLASS_17B517B9
+            | classes::EXPR_CLASS_DF7C7C63
+            | classes::EXPR_CLASS_250DEABD => {
                 let (cosmetic, owner) = match class {
-                    "STU_250DEABD"
+                    classes::EXPR_CLASS_250DEABD
                         if native_fields(config, &["m_target", "m_slot", "m_resourceKey"])
                             && child(config, "m_resourceKey").is_null()
                             && native_shape(
                                 child(config, "m_target"),
-                                "STU_33980609",
+                                classes::EXPR_CLASS_33980609,
                                 Some("m_entity"),
                             ) =>
                     {
@@ -140,11 +131,11 @@ impl Evaluator {
                             child(child(config, "m_target"), "m_entity"),
                         )
                     }
-                    "STU_DF7C7C63" | "STU_17B517B9"
+                    classes::EXPR_CLASS_DF7C7C63 | classes::EXPR_CLASS_17B517B9
                         if native_fields(config, &["m_entity", "m_slot", "m_resourceKey"])
                             && child(config, "m_resourceKey").is_null() =>
                     {
-                        let cosmetic = if class == "STU_17B517B9" {
+                        let cosmetic = if class == classes::EXPR_CLASS_17B517B9 {
                             EquippedCosmetic::Spray
                         } else {
                             EquippedCosmetic::EmoteBlendTree
@@ -175,12 +166,16 @@ impl Evaluator {
                     _ => return Err(EvalError::MalformedConfig("equipped cosmetic operands")),
                 }
             }
-            "STU_1ECB66A0"
-                if native_fields(config, &["m_548E5344", "m_resourceKey"])
+            classes::EXPR_CLASS_1ECB66A0
+                if native_fields(config, &[fields::EXPR_FIELD_548E5344, "m_resourceKey"])
                     && child(config, "m_resourceKey").is_null() =>
             {
-                let action =
-                    self.scalar_config(child(config, "m_548E5344"), context, nested, Value::Null)?;
+                let action = self.scalar_config(
+                    child(config, fields::EXPR_FIELD_548E5344),
+                    context,
+                    nested,
+                    Value::Null,
+                )?;
                 let texture = match action {
                     Value::Asset(action)
                         if crate::script_graph::is_communication_action(action) =>
@@ -193,12 +188,17 @@ impl Evaluator {
                 };
                 Value::Asset(texture)
             }
-            "STU_4460419A" if native_fields(config, &["m_548E5344", "m_D929182B"]) => {
-                let category = child(config, "m_D929182B");
+            classes::EXPR_CLASS_4460419A
+                if native_fields(
+                    config,
+                    &[fields::EXPR_FIELD_548E5344, fields::EXPR_FIELD_D929182B],
+                ) =>
+            {
+                let category = child(config, fields::EXPR_FIELD_D929182B);
                 let pair = child(category, "m_value");
-                if !native_shape(category, "STU_A1353B54", Some("m_value"))
+                if !native_shape(category, classes::EXPR_CLASS_A1353B54, Some("m_value"))
                     || !native_fields(pair, &["m_type", "m_id"])
-                    || helpers::class(pair) != Some("STU_BCD1C634")
+                    || helpers::class(pair) != Some(classes::PRESENTATION_AUDIO_STATE)
                 {
                     return Err(EvalError::UnsupportedConfig(class.into()));
                 }
@@ -207,7 +207,7 @@ impl Evaluator {
                 let (Some(kind), Some(id)) = (category_kind, category_id) else {
                     return Err(EvalError::MalformedConfig("asset category identifier"));
                 };
-                match self.config(child(config, "m_548E5344"), context, nested)? {
+                match self.config(child(config, fields::EXPR_FIELD_548E5344), context, nested)? {
                     Value::Null | Value::Asset(0) => Value::Bool(false),
                     Value::Asset(asset) => Value::Bool(
                         context
@@ -217,7 +217,7 @@ impl Evaluator {
                     _ => return Err(EvalError::MalformedConfig("asset category operand")),
                 }
             }
-            "STU_8556841E" => {
+            classes::VOLLEY_ENTITY_DEF_WRAPPER => {
                 if native_fields(config, &["m_entityDef", "m_resourceKey"])
                     && config.get("m_resourceKey") == Some(&Json::Null)
                     && config.get("m_entityDef") == Some(&Json::Null)
@@ -228,29 +228,50 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?
                 }
             }
-            "STU_20DB8AB5"
-                if native_fields(config, &["m_C1903771", "m_resourceKey"])
+            classes::EXPR_CLASS_20DB8AB5
+                if native_fields(config, &[fields::EXPR_FIELD_C1903771, "m_resourceKey"])
                     && child(config, "m_resourceKey").is_null() =>
             {
-                if child(config, "m_C1903771").is_null() {
+                if child(config, fields::EXPR_FIELD_C1903771).is_null() {
                     Value::Asset(0)
                 } else {
-                    literal_asset(config, class, "m_C1903771", 0x0690)
+                    literal_asset(config, class, fields::EXPR_FIELD_C1903771, 0x0690)
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?
                 }
             }
             // 3-component vector / Euler angle builder (`m_3DCE8650`, `m_447C0E2E`, `m_25252423`).
             // Used by Hanzo Wall Climb/Lunge (010C:109), Reinhardt (00F8:1), and cosmetic anchors.
-            "STU_A4F22D6B"
-                if native_fields(config, &["m_3DCE8650", "m_447C0E2E", "m_25252423"]) =>
+            classes::EXPR_CLASS_A4F22D6B
+                if native_fields(
+                    config,
+                    &[
+                        fields::EXPR_FIELD_3DCE8650,
+                        fields::EXPR_FIELD_447C0E2E,
+                        fields::EXPR_FIELD_25252423,
+                    ],
+                ) =>
             {
-                let x = to_float(&self.config(child(config, "m_3DCE8650"), context, nested)?);
-                let y = to_float(&self.config(child(config, "m_447C0E2E"), context, nested)?);
-                let z = to_float(&self.config(child(config, "m_25252423"), context, nested)?);
+                let x = to_float(&self.config(
+                    child(config, fields::EXPR_FIELD_3DCE8650),
+                    context,
+                    nested,
+                )?);
+                let y = to_float(&self.config(
+                    child(config, fields::EXPR_FIELD_447C0E2E),
+                    context,
+                    nested,
+                )?);
+                let z = to_float(&self.config(
+                    child(config, fields::EXPR_FIELD_25252423),
+                    context,
+                    nested,
+                )?);
                 Value::Vector([rounded(x), rounded(y), rounded(z)])
             }
-            "STU_C5148EFE" if native_fields(config, &["m_entity", "m_bone", "m_BD631144"]) => {
-                let point = child(config, "m_BD631144");
+            classes::EXPR_CLASS_C5148EFE
+                if native_fields(config, &["m_entity", "m_bone", fields::EXPR_FIELD_BD631144]) =>
+            {
+                let point = child(config, fields::EXPR_FIELD_BD631144);
                 let local = if point.is_null() {
                     [0.0; 3]
                 } else {
@@ -312,7 +333,9 @@ impl Evaluator {
             }
             // these operands read one native model frame when a hardpoint is
             // configured (CF5440/CD0410/CD5480 -> D19970/D19180 in 104319).
-            "STU_FC99C77E" | "STU_EE66D6C3" | "STU_24087C9E"
+            classes::NATIVE_ACTOR_ANGLES
+            | classes::NATIVE_ACTOR_BOUNDS
+            | classes::NATIVE_ENTITY_FACING
                 if !child(config, "m_hardPoint").is_null() =>
             {
                 if !native_fields(config, &["m_entity", "m_hardPoint"]) {
@@ -345,15 +368,15 @@ impl Evaluator {
                 let point = match context.body_hardpoint_frame(entity, hardpoint) {
                     Some(frame) if frame.iter().all(|value| value.is_finite()) => {
                         let base = match class {
-                            "STU_FC99C77E" => 12,
-                            "STU_EE66D6C3" => 4,
+                            classes::NATIVE_ACTOR_ANGLES => 12,
+                            classes::NATIVE_ACTOR_BOUNDS => 4,
                             _ => 8,
                         };
                         Some([frame[base], frame[base + 1], frame[base + 2]])
                     }
                     // native D19970 keeps the actor's world position when its
                     // model-frame query fails. basis getters require a frame.
-                    None if class == "STU_FC99C77E" => context
+                    None if class == classes::NATIVE_ACTOR_ANGLES => context
                         .body_hardpoint_fallback_position(entity, hardpoint)
                         .filter(|point| point.iter().all(|value| value.is_finite())),
                     _ => None,
@@ -362,7 +385,7 @@ impl Evaluator {
                 Value::Vector(point.map(rounded))
             }
             // Hardpoint world position / basis vectors for any entity (self, hooked targets, pets).
-            "STU_FC99C77E" => {
+            classes::NATIVE_ACTOR_ANGLES => {
                 let target = self.config_with_initial(
                     child(config, "m_entity"),
                     context,
@@ -378,7 +401,7 @@ impl Evaluator {
                 };
                 Value::Vector(pos.map(rounded))
             }
-            "STU_24087C9E" | "STU_021D01CD" => {
+            classes::NATIVE_ENTITY_FACING | classes::NATIVE_ENTITY_POSITION => {
                 let target = self.config_with_initial(
                     child(config, "m_entity"),
                     context,
@@ -393,7 +416,7 @@ impl Evaluator {
                 };
                 Value::Vector(fwd.map(rounded))
             }
-            "STU_EE66D6C3" => {
+            classes::NATIVE_ACTOR_BOUNDS => {
                 let _entity = self.config_with_initial(
                     child(config, "m_entity"),
                     context,
@@ -402,7 +425,7 @@ impl Evaluator {
                 )?;
                 Value::Vector([0.0, 1.0, 0.0])
             }
-            "STU_66F3B89E" => {
+            classes::NATIVE_ENTITY_DISTANCE => {
                 let target = self.config_with_initial(
                     child(config, "m_entity"),
                     context,
@@ -445,13 +468,13 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?
                 }
             }
-            "STU_81A9AB10" | "STU_A5B9EAAD" => {
+            classes::EXPR_CLASS_81A9AB10 | classes::EXPR_CLASS_A5B9EAAD => {
                 let ready = loaded_seat_query(config, class, context)
                     .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?;
                 Value::Bool(ready)
             }
             // This fieldless retail predicate queries rule membership, even for zero values.
-            "STU_BEDA850F" if native_shape(config, class, None) => Value::Bool(
+            classes::EXPR_CLASS_BEDA850F if native_shape(config, class, None) => Value::Bool(
                 context
                     .ruleset_present(2548)
                     .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
@@ -459,15 +482,20 @@ impl Evaluator {
             // Fixed simulation step duration in seconds (16ms retail tick = 0.016s).
             // Verified in Moira 0F76 (`3.0 * STU_4B02509E() / 0.016`) and Brigitte 1248
             // (`Wait(var[10349] + STU_4B02509E())`).
-            "STU_4B02509E" if native_shape(config, class, None) => Value::Float(0.016),
+            classes::EXPR_CLASS_4B02509E if native_shape(config, class, None) => {
+                Value::Float(0.016)
+            }
             // Target stealth/invisibility check against observer (`IsStealthedFrom(entity, observer)`).
             // Used by Zenyatta Discord Orb (0176) and targeted abilities to ignore invisible enemies.
-            "STU_7C005F8F" if native_fields(config, &["m_entity", "m_82B6345B"]) => {
+            classes::EXPR_CLASS_7C005F8F
+                if native_fields(config, &["m_entity", fields::EXPR_FIELD_82B6345B]) =>
+            {
                 let _target = self.config(child(config, "m_entity"), context, nested)?;
-                let _observer = self.config(child(config, "m_82B6345B"), context, nested)?;
+                let _observer =
+                    self.config(child(config, fields::EXPR_FIELD_82B6345B), context, nested)?;
                 Value::Bool(false)
             }
-            "STU_1A3FA5B0" if native_shape(config, class, Some("m_entity")) => {
+            classes::EXPR_CLASS_1A3FA5B0 if native_shape(config, class, Some("m_entity")) => {
                 match self.config(child(config, "m_entity"), context, nested)? {
                     Value::Entity(entity) if valid_entity(entity) => Value::Asset(
                         context
@@ -481,7 +509,7 @@ impl Evaluator {
             // Hero-definition query over an entity operand (`Hero of Entity`,
             // authored with the operand under `m_hero`); same value space as
             // `STU_1A3FA5B0`, which carries the operand under `m_entity`.
-            "STU_94AED9DC"
+            classes::EXPR_CLASS_94AED9DC
                 if native_fields(config, &["m_hero", "m_resourceKey"])
                     && child(config, "m_resourceKey").is_null() =>
             {
@@ -500,7 +528,7 @@ impl Evaluator {
                     _ => initial,
                 }
             }
-            "STU_43CF7A79"
+            classes::EXPR_CLASS_43CF7A79
                 if native_fields(config, &["m_entityDef", "m_resourceKey"])
                     && child(config, "m_resourceKey").is_null() =>
             {
@@ -525,13 +553,13 @@ impl Evaluator {
             {
                 Value::Asset(resource(child(config, "m_texture")).unwrap_or(0))
             }
-            "STU_08305297"
-                if native_fields(config, &["m_C21DB248", "m_resourceKey"])
+            classes::EXPR_CLASS_08305297
+                if native_fields(config, &[fields::EXPR_FIELD_C21DB248, "m_resourceKey"])
                     && child(config, "m_resourceKey").is_null() =>
             {
-                Value::Asset(resource(child(config, "m_C21DB248")).unwrap_or(0))
+                Value::Asset(resource(child(config, fields::EXPR_FIELD_C21DB248)).unwrap_or(0))
             }
-            "STU_ABB6C23E" => {
+            classes::EXPR_CLASS_ABB6C23E => {
                 if !native_shape(config, class, Some("m_resourceKey"))
                     || fields.get("m_resourceKey") != Some(&Json::Null)
                 {
@@ -540,25 +568,36 @@ impl Evaluator {
                 // The native evaluator writes zero with the identifier's asset type.
                 Value::Asset(0)
             }
-            "STU_105E1BCC"
+            classes::IMPACT_SPAWN_DESCRIPTOR
                 if native_fields(config, &["m_graph", "m_resourceKey"])
                     && child(config, "m_resourceKey").is_null() =>
             {
                 Value::Asset(resource(child(config, "m_graph")).unwrap_or(0))
             }
-            "STU_45B0D2B2" if native_shape(config, class, Some("m_configVars")) => Value::Array(
-                array_field(config, "m_configVars")?
-                    .iter()
-                    .map(|item| self.authored_value(item, context, nested))
-                    .collect::<Result<_, _>>()?,
-            ),
-            "STU_9DB46B98" if native_shape(config, class, Some("m_6525E98B")) => {
-                let definition = child(config, "m_6525E98B");
+            classes::EXPR_CLASS_45B0D2B2 if native_shape(config, class, Some("m_configVars")) => {
+                Value::Array(
+                    array_field(config, "m_configVars")?
+                        .iter()
+                        .map(|item| self.authored_value(item, context, nested))
+                        .collect::<Result<_, _>>()?,
+                )
+            }
+            classes::EXPR_CLASS_9DB46B98
+                if native_shape(config, class, Some(fields::HEALTH_SPEC_INNER)) =>
+            {
+                let definition = child(config, fields::HEALTH_SPEC_INNER);
                 if definition.is_null() {
                     return Ok(Value::Integer(0));
                 }
                 if self::class(definition) != Some("STUStatescriptGraphWithOverrides")
-                    || !native_fields(definition, &["m_graph", "m_1EB5A024", "m_75408640"])
+                    || !native_fields(
+                        definition,
+                        &[
+                            "m_graph",
+                            fields::HEALTH_POOL_CAPACITY,
+                            fields::OWNER_WIRE_PARAM_C,
+                        ],
+                    )
                 {
                     return Err(EvalError::MalformedConfig("inline played graph"));
                 }
@@ -569,14 +608,14 @@ impl Evaluator {
                 };
                 let mut buckets = vec![None; 8];
                 self.insert_authored_map(&mut buckets, 0x4065, Value::Asset(graph))?;
-                for row in array_field(definition, "m_1EB5A024")? {
+                for row in array_field(definition, fields::HEALTH_POOL_CAPACITY)? {
                     if self::class(row) != Some("STUStatescriptSchemaEntry")
-                        || !native_fields(row, &["m_0D09D2D9", "m_value"])
+                        || !native_fields(row, &[fields::HEALTH_POOL_DESCRIPTOR, "m_value"])
                     {
                         return Err(EvalError::MalformedConfig("inline played graph override"));
                     }
                     let value = self.authored_value(child(row, "m_value"), context, nested)?;
-                    let identifier = child(row, "m_0D09D2D9");
+                    let identifier = child(row, fields::HEALTH_POOL_DESCRIPTOR);
                     let key = if identifier.is_null() {
                         0
                     } else {
@@ -595,11 +634,13 @@ impl Evaluator {
                         .collect(),
                 )
             }
-            "STU_7042F028" if native_shape(config, class, Some("m_92829780")) => {
+            classes::EXPR_CLASS_7042F028
+                if native_shape(config, class, Some(fields::CONTROL_STAGE_VALUE)) =>
+            {
                 let malformed = || EvalError::MalformedConfig("invalid authored map row");
                 let mut buckets = vec![None; 8];
-                for row in array_field(config, "m_92829780")? {
-                    if self::class(row) != Some("STU_D8196947")
+                for row in array_field(config, fields::CONTROL_STAGE_VALUE)? {
+                    if self::class(row) != Some(classes::EXPR_CLASS_D8196947)
                         || !native_fields(row, &["m_identifier", "m_value"])
                     {
                         return Err(malformed());
@@ -619,34 +660,43 @@ impl Evaluator {
                         .collect(),
                 )
             }
-            "STU_A6B80C63"
+            classes::EXPR_CLASS_A6B80C63
                 if native_fields(
                     config,
-                    &["m_814F8EC3", "m_418D9D9D", "m_C239F989", "m_8054375D"],
+                    &[
+                        fields::CART_TRACKING_PARAM_B,
+                        fields::EXPR_FIELD_418D9D9D,
+                        fields::EXPR_FIELD_C239F989,
+                        fields::EXPR_FIELD_8054375D,
+                    ],
                 ) =>
             {
                 self.fold_array(config, context, nested)?
             }
-            "STU_951CAB4C" if native_fields(config, &["m_814F8EC3", "m_condition"]) => {
+            classes::EXPR_CLASS_951CAB4C
+                if native_fields(config, &[fields::CART_TRACKING_PARAM_B, "m_condition"]) =>
+            {
                 self.filter_array(config, context, nested)?
             }
-            "STU_588FF314"
+            classes::EXPR_CLASS_588FF314
                 if native_fields(
                     config,
                     &[
                         "m_entity",
-                        "m_64E06CA4",
-                        "m_1FDD7084",
-                        "m_AEE599AA",
+                        fields::EXPR_FIELD_64E06CA4,
+                        fields::EXPR_FIELD_1FDD7084,
+                        fields::EXPR_FIELD_AEE599AA,
                         "m_hardPoint",
                     ],
                 ) =>
             {
                 self.transform_entity_vector(config, context, nested)?
             }
-            "STU_7757D403" => self.authored_pairs(config, context, nested)?,
-            "STU_B5A0CAF0" => context.owner(),
-            "STU_73E1C5F0" if native_fields(config, &["m_entity", "m_A8D12F28"]) => {
+            classes::EXPR_CLASS_7757D403 => self.authored_pairs(config, context, nested)?,
+            classes::TARGET_ARRAY_FILTER => context.owner(),
+            classes::EXPR_CLASS_73E1C5F0
+                if native_fields(config, &["m_entity", fields::EXPR_FIELD_A8D12F28]) =>
+            {
                 let area = self.config(child(config, "m_entity"), context, nested)?;
                 let Value::Entity(area) = area else {
                     return Ok(Value::Bool(false));
@@ -655,8 +705,8 @@ impl Evaluator {
                     return Ok(Value::Bool(false));
                 }
                 let unavailable = || EvalError::UnsupportedConfig(class.into());
-                let operand = child(config, "m_A8D12F28");
-                let subject = if helpers::class(operand) == Some("STU_FC99C77E")
+                let operand = child(config, fields::EXPR_FIELD_A8D12F28);
+                let subject = if helpers::class(operand) == Some(classes::NATIVE_ACTOR_ANGLES)
                     && !child(operand, "m_hardPoint").is_null()
                 {
                     // A named attachment must never fall back to the eye or body origin.
@@ -692,7 +742,7 @@ impl Evaluator {
                         .ok_or_else(unavailable)?,
                 )
             }
-            "STU_DDA8672F" => {
+            classes::EXPR_CLASS_DDA8672F => {
                 // Safe/clear relocation position query for `m_entity` (with optional
                 // vertical offset `m_A0A9191D` and boolean flag `m_7AAD9FA8`).
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
@@ -700,11 +750,11 @@ impl Evaluator {
                     config,
                     &[
                         "m_entity",
-                        "m_7AAD9FA8",
-                        "m_81759372",
-                        "m_A0A9191D",
-                        "m_BE6570AD",
-                        "m_F1E0CCF7",
+                        fields::EXPR_FIELD_7AAD9FA8,
+                        fields::EXPR_FIELD_81759372,
+                        fields::EXPR_FIELD_A0A9191D,
+                        fields::EXPR_FIELD_BE6570AD,
+                        fields::EXPR_FIELD_F1E0CCF7,
                     ],
                 ) {
                     return Err(unsupported());
@@ -717,7 +767,7 @@ impl Evaluator {
                 let Some(mut pos) = context.authored_position(entity) else {
                     return Err(EvalError::UnavailableEntityPosition(entity));
                 };
-                let offset_cfg = child(config, "m_A0A9191D");
+                let offset_cfg = child(config, fields::EXPR_FIELD_A0A9191D);
                 if !offset_cfg.is_null() {
                     if let Value::Float(dy) = self.config(offset_cfg, context, nested)? {
                         if dy.is_finite() {
@@ -727,7 +777,7 @@ impl Evaluator {
                 }
                 Value::Vector(pos)
             }
-            "STU_00A07297" => {
+            classes::EXPR_CLASS_00A07297 => {
                 // Zero-field boolean match/HUD-suppression predicate (checked negated
                 // `!STU_00A07297` before emitting stuck/callout vars and game messages):
                 // false during normal live gameplay.
@@ -736,20 +786,21 @@ impl Evaluator {
                 }
                 Value::Bool(false)
             }
-            "STU_7B0DDB87" => {
+            classes::EXPR_CLASS_7B0DDB87 => {
                 // Unlock-has-target-tag predicate (e.g. cosmetic skin/weapon tag check):
                 // returns false when no unlock override table is attached to the host.
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
-                if !native_fields(config, &["m_unlock", "m_88B0050A"]) {
+                if !native_fields(config, &["m_unlock", fields::EXPR_FIELD_88B0050A]) {
                     return Err(unsupported());
                 }
-                let tag = orpheus_runtime::format::asset_guid(child(config, "m_88B0050A"))
-                    .ok_or_else(unsupported)?;
+                let tag =
+                    orpheus_runtime::format::asset_guid(child(config, fields::EXPR_FIELD_88B0050A))
+                        .ok_or_else(unsupported)?;
                 let unlock = child(config, "m_unlock");
                 if tag == 0 || !unlock.is_object() {
                     return Err(unsupported());
                 }
-                if unlock["$"].as_str() == Some("STU_F90D3CCC") {
+                if unlock["$"].as_str() == Some(classes::EXPR_CLASS_F90D3CCC) {
                     Value::Bool(false)
                 } else {
                     match self.config(unlock, context, nested)? {
@@ -758,7 +809,7 @@ impl Evaluator {
                     }
                 }
             }
-            "STU_25ECB55F" => {
+            classes::EXPR_CLASS_25ECB55F => {
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
                 let (tag, entity) = native_target_tag_operand(config).ok_or_else(unsupported)?;
                 match self.config(entity, context, nested)? {
@@ -790,7 +841,7 @@ impl Evaluator {
                     _ => return Err(unsupported()),
                 }
             }
-            "STU_AC829876" => {
+            classes::CONFIG_VAR_ASSET_TAG => {
                 return match self.entity_filter(config, context, nested) {
                     Err(error @ EvalError::UnsupportedConfig(_)) => match context.native(config) {
                         Some(value @ Value::Bool(_)) => Ok(value),
@@ -803,11 +854,11 @@ impl Evaluator {
                     result => result,
                 };
             }
-            "STU_383710EE" if native_shape(config, class, Some("m_entity")) => {
+            classes::EXPR_CLASS_383710EE if native_shape(config, class, Some("m_entity")) => {
                 let _entity = self.config(child(config, "m_entity"), context, nested)?;
                 Value::Float(0.0)
             }
-            "STU_1ED4F039" if native_shape(config, class, Some("m_entity")) => {
+            classes::EXPR_CLASS_1ED4F039 if native_shape(config, class, Some("m_entity")) => {
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
                 let Value::Entity(entity) =
                     self.config(child(config, "m_entity"), context, nested)?
@@ -819,14 +870,19 @@ impl Evaluator {
                     OnFire::NoStats => initial,
                 }
             }
-            "STU_4A101787" | "STU_E95A9C77" | "STU_555DD49F"
+            classes::NATIVE_ACTOR_STATUS
+            | classes::EXPR_CLASS_E95A9C77
+            | classes::EXPR_CLASS_555DD49F
                 if native_shape(config, class, None) =>
             {
                 // The retail classes share a native evaluator that writes a typed false.
                 Value::Bool(false)
             }
-            "STU_A58C1E63" | "STU_53F4CA65" => {
-                if !native_fields(config, &["m_source", "m_target", "m_AFBBE9C3"]) {
+            classes::STATUS_ENTITY_ARG_WRAPPER | classes::EXPR_CLASS_53F4CA65 => {
+                if !native_fields(
+                    config,
+                    &["m_source", "m_target", fields::EXPR_FIELD_AFBBE9C3],
+                ) {
                     return Err(EvalError::UnsupportedConfig(class.into()));
                 }
                 if let Some(value) = context.native(config) {
@@ -845,12 +901,12 @@ impl Evaluator {
                     Value::Entity(0),
                 )?;
                 let option = self.scalar_config(
-                    child(config, "m_AFBBE9C3"),
+                    child(config, fields::EXPR_FIELD_AFBBE9C3),
                     context,
                     nested,
                     Value::Bool(false),
                 )?;
-                let relation = if class == "STU_53F4CA65" {
+                let relation = if class == classes::EXPR_CLASS_53F4CA65 {
                     context.entities_friendly(
                         entity_scalar(&source),
                         entity_scalar(&target),
@@ -865,12 +921,12 @@ impl Evaluator {
                 };
                 Value::Bool(relation.ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?)
             }
-            "STU_00707E1E" => {
-                if !native_shape(config, class, Some("m_00903303")) {
+            classes::EXPR_CLASS_00707E1E => {
+                if !native_shape(config, class, Some(fields::NPC_QUERY_PARAM_A)) {
                     return Err(EvalError::UnsupportedConfig(class.into()));
                 }
                 let selected = self.scalar_config(
-                    child(config, "m_00903303"),
+                    child(config, fields::NPC_QUERY_PARAM_A),
                     context,
                     nested,
                     Value::Entity(0),
@@ -882,11 +938,22 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 )
             }
-            "STU_F76C486C" | "STU_F7262B36" | "STU_0AC15F78" | "STU_DB742151" => {
+            classes::EXPR_CLASS_F76C486C
+            | classes::EXPR_CLASS_F7262B36
+            | classes::EXPR_CLASS_0AC15F78
+            | classes::NATIVE_ACTOR_HEALTH_RATIO => {
                 let (relation, operand) = match class {
-                    "STU_F76C486C" => (EntityRelation::OwningController, "m_D63CBEC2"),
-                    "STU_F7262B36" => (EntityRelation::CurrentPossessor, "m_801B298F"),
-                    "STU_DB742151" => (EntityRelation::AiControlEntity, "m_entity"),
+                    classes::EXPR_CLASS_F76C486C => (
+                        EntityRelation::OwningController,
+                        fields::EXPR_FIELD_D63CBEC2,
+                    ),
+                    classes::EXPR_CLASS_F7262B36 => (
+                        EntityRelation::CurrentPossessor,
+                        fields::EXPR_FIELD_801B298F,
+                    ),
+                    classes::NATIVE_ACTOR_HEALTH_RATIO => {
+                        (EntityRelation::AiControlEntity, "m_entity")
+                    }
                     _ => (EntityRelation::PossessedBody, "m_entity"),
                 };
                 if !native_shape(config, class, Some(operand)) {
@@ -902,8 +969,8 @@ impl Evaluator {
                     .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?;
                 Value::Entity(related)
             }
-            "STU_CB3CA9A2" => self.ray_clearance_distance(config, context, nested)?,
-            "STU_0340A42A" => {
+            classes::EXPR_CLASS_CB3CA9A2 => self.ray_clearance_distance(config, context, nested)?,
+            classes::NATIVE_NPC_TARGET => {
                 if !native_shape(config, class, Some("m_entity")) {
                     return Err(EvalError::UnsupportedConfig(class.into()));
                 }
@@ -931,19 +998,28 @@ impl Evaluator {
                 }
                 Value::Entity(participant)
             }
-            "STU_2B2E2F6D" => {
+            classes::STATUS_ATTACH_SOURCE_EXPR => {
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
-                if !native_fields(config, &["m_81A364DE", "m_7BDB02D1"]) {
+                if !native_fields(
+                    config,
+                    &[
+                        fields::STATUS_ATTACH_SOURCE_INNER,
+                        fields::EXPR_FIELD_7BDB02D1,
+                    ],
+                ) {
                     return Err(unsupported());
                 }
-                let relation = match child(config, "m_7BDB02D1").as_u64() {
+                let relation = match child(config, fields::EXPR_FIELD_7BDB02D1).as_u64() {
                     Some(0) => EntityRelation::CreatorBody,
                     Some(1) => EntityRelation::ScriptReferenceEntity,
                     Some(2) => EntityRelation::ScriptOriginalSourceEntity,
                     _ => return Err(unsupported()),
                 };
-                let Value::Entity(entity) =
-                    self.config(child(config, "m_81A364DE"), context, nested)?
+                let Value::Entity(entity) = self.config(
+                    child(config, fields::STATUS_ATTACH_SOURCE_INNER),
+                    context,
+                    nested,
+                )?
                 else {
                     return Err(unsupported());
                 };
@@ -967,13 +1043,20 @@ impl Evaluator {
                     .ok_or_else(unsupported)?;
                 Value::Entity(related)
             }
-            "STU_967463AB" => {
+            classes::NATIVE_HARDPOINT_QUERY => {
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
-                if !native_fields(config, &["m_92D12BE6", "m_C8655030"]) {
+                if !native_fields(
+                    config,
+                    &[fields::ABILITY_TARGET_OPERAND, fields::NPC_QUERY_PARAM_C],
+                ) {
                     return Err(unsupported());
                 }
-                let owner = config.get("m_92D12BE6").ok_or_else(unsupported)?;
-                let definition = config.get("m_C8655030").ok_or_else(unsupported)?;
+                let owner = config
+                    .get(fields::ABILITY_TARGET_OPERAND)
+                    .ok_or_else(unsupported)?;
+                let definition = config
+                    .get(fields::NPC_QUERY_PARAM_C)
+                    .ok_or_else(unsupported)?;
                 let Value::Asset(definition) =
                     self.scalar_config(definition, context, nested, Value::Asset(0))?
                 else {
@@ -991,9 +1074,11 @@ impl Evaluator {
                     _ => return Err(unsupported()),
                 }
             }
-            "STU_E68F6FB0" | "STU_E72F6348" if native_shape(config, class, Some("m_entity")) => {
+            classes::EXPR_CLASS_E68F6FB0 | classes::NATIVE_EQUIPPED_COSMETIC
+                if native_shape(config, class, Some("m_entity")) =>
+            {
                 let operand = child(config, "m_entity");
-                let target = if class == "STU_E72F6348" {
+                let target = if class == classes::NATIVE_EQUIPPED_COSMETIC {
                     if let Some(value @ Value::Bool(_)) = context.native(config) {
                         return Ok(value);
                     }
@@ -1008,9 +1093,14 @@ impl Evaluator {
                     _ => false,
                 })
             }
-            "STU_A37A910D" if native_fields(config, &["m_152B6961", "m_A60150E2"]) => {
+            classes::EXPR_CLASS_A37A910D
+                if native_fields(
+                    config,
+                    &[fields::EXPR_FIELD_152B6961, fields::EXPR_FIELD_A60150E2],
+                ) =>
+            {
                 let entity = self.config_with_initial(
-                    child(config, "m_152B6961"),
+                    child(config, fields::EXPR_FIELD_152B6961),
                     context,
                     nested,
                     Value::Entity(0),
@@ -1019,20 +1109,26 @@ impl Evaluator {
                     Some(Value::Entity(id)) => *id,
                     _ => 0,
                 };
-                let slot = self.authored_value(child(config, "m_A60150E2"), context, nested)?;
+                let slot = self.authored_value(
+                    child(config, fields::EXPR_FIELD_A60150E2),
+                    context,
+                    nested,
+                )?;
                 Value::Entity(
                     context
                         .linked_entity(entity, to_int(&slot, 0) as u32)
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 )
             }
-            "STU_D3EB8D87" if native_shape(config, class, Some("m_00903303")) => {
+            classes::NATIVE_MATCH_FLAG
+                if native_shape(config, class, Some(fields::NPC_QUERY_PARAM_A)) =>
+            {
                 if let Some(value) = context.native(config) {
                     value
                 } else {
                     let unsupported = || EvalError::UnsupportedConfig(class.into());
                     let Value::Entity(entity) =
-                        self.config(child(config, "m_00903303"), context, nested)?
+                        self.config(child(config, fields::NPC_QUERY_PARAM_A), context, nested)?
                     else {
                         return Err(unsupported());
                     };
@@ -1043,7 +1139,7 @@ impl Evaluator {
                     })
                 }
             }
-            "STU_65ABFCCC" if native_shape(config, class, Some("m_target")) => {
+            classes::NATIVE_ACTOR_VELOCITY if native_shape(config, class, Some("m_target")) => {
                 if let Some(value) = context.native(config) {
                     return Ok(value);
                 }
@@ -1058,7 +1154,7 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 ))
             }
-            "STU_60146072" if native_shape(config, class, Some("m_entity")) => {
+            classes::EXPR_CLASS_60146072 if native_shape(config, class, Some("m_entity")) => {
                 match self.config(child(config, "m_entity"), context, nested)? {
                     Value::Entity(entity) if valid_entity(entity) => Value::Float(
                         context
@@ -1069,9 +1165,12 @@ impl Evaluator {
                     _ => return Err(EvalError::UnsupportedConfig(class.into())),
                 }
             }
-            "STU_CD7F3617" if native_fields(config, &["m_entity", "m_B350E4FD"]) => {
+            classes::EXPR_CLASS_CD7F3617
+                if native_fields(config, &["m_entity", fields::EXPR_FIELD_B350E4FD]) =>
+            {
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
-                if self.config(child(config, "m_B350E4FD"), context, nested)? != Value::Bool(false)
+                if self.config(child(config, fields::EXPR_FIELD_B350E4FD), context, nested)?
+                    != Value::Bool(false)
                 {
                     return Err(unsupported());
                 }
@@ -1083,30 +1182,36 @@ impl Evaluator {
                     _ => return Err(unsupported()),
                 }
             }
-            "STU_F1C45C59" | "STU_005D99E6"
-                if native_fields(config, &["m_entity", "m_7E8B666C", "m_7BE02F89"])
-                    && child(config, "m_7BE02F89").is_null() =>
+            classes::EXPR_CLASS_F1C45C59 | classes::EXPR_CLASS_005D99E6
+                if native_fields(
+                    config,
+                    &[
+                        "m_entity",
+                        fields::EXPR_FIELD_7E8B666C,
+                        fields::EXPR_FIELD_7BE02F89,
+                    ],
+                ) && child(config, fields::EXPR_FIELD_7BE02F89).is_null() =>
             {
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
-                let selector = child(config, "m_7E8B666C");
+                let selector = child(config, fields::EXPR_FIELD_7E8B666C);
                 let kind = match (
                     child(selector, "$").as_str(),
-                    child(selector, "m_7E8B666C").as_u64(),
+                    child(selector, fields::EXPR_FIELD_7E8B666C).as_u64(),
                 ) {
-                    (Some("STU_297E1A30"), Some(0)) => PoolKind::Health,
-                    (Some("STU_297E1A30"), Some(1)) => PoolKind::Armour,
+                    (Some(classes::EXPR_CLASS_297E1A30), Some(0)) => PoolKind::Health,
+                    (Some(classes::EXPR_CLASS_297E1A30), Some(1)) => PoolKind::Armour,
                     _ => return Err(unsupported()),
                 };
                 let health = match self.config(child(config, "m_entity"), context, nested)? {
                     Value::Entity(entity) if valid_entity(entity) => context
-                        .body_health(entity, Some(kind), class == "STU_005D99E6")
+                        .body_health(entity, Some(kind), class == classes::EXPR_CLASS_005D99E6)
                         .ok_or_else(unsupported)?,
                     Value::Entity(_) | Value::Null => 0.0,
                     _ => return Err(unsupported()),
                 };
                 Value::Float(health)
             }
-            "STU_9B7648C3" if native_shape(config, class, Some("m_entity")) => {
+            classes::EXPR_CLASS_9B7648C3 if native_shape(config, class, Some("m_entity")) => {
                 let target = self.scalar_config(
                     child(config, "m_entity"),
                     context,
@@ -1130,7 +1235,7 @@ impl Evaluator {
                     }
                 }
             }
-            "STU_32E6E4D8" | "STU_7D7D2470" => {
+            classes::DUPLICATE_TARGET_STATE | classes::DUPLICATE_LIFECYCLE_STATE => {
                 let target = child(config, "m_entity");
                 let value = self.config(target, context, nested)?;
                 let health = match &value {
@@ -1142,17 +1247,23 @@ impl Evaluator {
                     }
                     _ => first_scalar(&value)
                         .and_then(|value| {
-                            health_amount(target, value, None, class == "STU_7D7D2470", context)
+                            health_amount(
+                                target,
+                                value,
+                                None,
+                                class == classes::DUPLICATE_LIFECYCLE_STATE,
+                                context,
+                            )
                         })
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 };
                 Value::Float(health)
             }
-            "STU_9D240539" => {
+            classes::EXPR_CLASS_9D240539 => {
                 let _entity = self.config(child(config, "m_entity"), context, nested)?;
                 Value::Null
             }
-            "STU_C1F83245" => {
+            classes::EXPR_CLASS_C1F83245 => {
                 let target = child(config, "m_entity");
                 let value = self.config(target, context, nested)?;
                 let entity = match first_scalar(&value) {
@@ -1168,8 +1279,9 @@ impl Evaluator {
                     .unwrap_or([0.0; 3]);
                 Value::Vector(pos)
             }
-            "STU_D0E0DA18" => {
-                let value = self.config(child(config, "m_3ABD589C"), context, nested)?;
+            classes::EXPR_CLASS_D0E0DA18 => {
+                let value =
+                    self.config(child(config, fields::EXPR_FIELD_3ABD589C), context, nested)?;
                 let angles = match value {
                     Value::Vector(v) if v.iter().all(|a| a.is_finite()) => {
                         let len = v[0].hypot(v[1]).hypot(v[2]);
@@ -1187,7 +1299,7 @@ impl Evaluator {
                 };
                 Value::Vector(angles)
             }
-            "STU_93DCDDFD"
+            classes::EXPR_CLASS_93DCDDFD
                 if native_fields(config, &["m_entity", "m_resourceKey"])
                     && child(config, "m_resourceKey").is_null() =>
             {
@@ -1208,7 +1320,7 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 )
             }
-            "STU_ABE57332" if native_shape(config, class, Some("m_entity")) => {
+            classes::EXPR_CLASS_ABE57332 if native_shape(config, class, Some("m_entity")) => {
                 if let Some(value) = context.native(config) {
                     return Ok(value);
                 }
@@ -1219,21 +1331,36 @@ impl Evaluator {
                 };
                 Value::Float(scale)
             }
-            "STU_783B4CF0"
-                if !child(config, "m_7BE02F89").is_null()
-                    && native_fields(config, &["m_entity", "m_7E8B666C", "m_7BE02F89"])
-                    && native_shape(child(config, "m_entity"), "STU_B5A0CAF0", None) =>
+            classes::EXPR_CLASS_783B4CF0
+                if !child(config, fields::EXPR_FIELD_7BE02F89).is_null()
+                    && native_fields(
+                        config,
+                        &[
+                            "m_entity",
+                            fields::EXPR_FIELD_7E8B666C,
+                            fields::EXPR_FIELD_7BE02F89,
+                        ],
+                    )
+                    && native_shape(
+                        child(config, "m_entity"),
+                        classes::TARGET_ARRAY_FILTER,
+                        None,
+                    ) =>
             {
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
-                let selector = child(config, "m_7E8B666C");
-                let kind = child(selector, "m_7E8B666C").as_u64();
-                if !native_shape(selector, "STU_297E1A30", Some("m_7E8B666C"))
-                    || !matches!(kind, Some(1 | 2))
+                let selector = child(config, fields::EXPR_FIELD_7E8B666C);
+                let kind = child(selector, fields::EXPR_FIELD_7E8B666C).as_u64();
+                if !native_shape(
+                    selector,
+                    classes::EXPR_CLASS_297E1A30,
+                    Some(fields::EXPR_FIELD_7E8B666C),
+                ) || !matches!(kind, Some(1 | 2))
                 {
                     return Err(unsupported());
                 }
                 let identifier =
-                    named_shield_identifier(child(config, "m_7BE02F89")).ok_or_else(unsupported)?;
+                    named_shield_identifier(child(config, fields::EXPR_FIELD_7BE02F89))
+                        .ok_or_else(unsupported)?;
                 let amount = if kind == Some(1) {
                     context.temporary_armour_current(identifier)
                 } else {
@@ -1242,221 +1369,9 @@ impl Evaluator {
                 .ok_or_else(unsupported)?;
                 Value::Float(rounded(amount))
             }
-            "STU_783B4CF0" | "STU_68883EAC" => {
-                let unsupported = || EvalError::UnsupportedConfig(class.into());
-                let shield_id = child(config, "m_7BE02F89");
-                let empty_shield_id = shield_id.is_null()
-                    || (self::class(shield_id) == Some("STUConfigVarIdentifier")
-                        && native_fields(shield_id, &["m_identifier", "m_resourceKey"])
-                        && child(shield_id, "m_identifier").is_null()
-                        && child(shield_id, "m_resourceKey").is_null());
-                if !native_fields(config, &["m_entity", "m_7E8B666C", "m_7BE02F89"])
-                    || !empty_shield_id
-                {
-                    return Err(unsupported());
-                }
-                let selector = child(config, "m_7E8B666C");
-                let kind = if selector.is_null() {
-                    PoolKind::Health
-                } else {
-                    if !native_shape(selector, "STU_297E1A30", Some("m_7E8B666C")) {
-                        return Err(unsupported());
-                    }
-                    match child(selector, "m_7E8B666C").as_i64() {
-                        Some(0) => PoolKind::Health,
-                        Some(1) => PoolKind::Armour,
-                        Some(2) => PoolKind::Shields,
-                        _ => return Err(unsupported()),
-                    }
-                };
-                let target = child(config, "m_entity");
-                let value = self.config(target, context, nested)?;
-                let health =
-                    health_amount(target, &value, Some(kind), class == "STU_68883EAC", context)
-                        .ok_or_else(unsupported)?;
-                Value::Float(rounded(health))
-            }
-            "STU_FDBB0B67" => {
-                let target = child(config, "m_entity");
-                let entity = match self.config(target, context, nested)? {
-                    Value::Entity(entity) => entity,
-                    Value::Null => 0,
-                    _ => return Err(EvalError::UnsupportedConfig(class.into())),
-                };
-                if entity == 0 || entity & 0x1fff_ffff == 0x1fff_ffff {
-                    return Err(EvalError::UnsupportedConfig(class.into()));
-                }
-                let scale = context
-                    .body_scale(entity)
-                    .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?;
-                Value::Float(scale)
-            }
-            "STU_88687E54" => {
-                // Over-pit / no-ground-below-point check (used by Doomfist Meteor Strike
-                // `0x0C51:109`): true when NO terrain lies within `m_83C99CE5` meters
-                // beneath `m_A8D12F28`, so `0x0C51:111`/`116` take the normal landing
-                // teleport (`9`) and crater VFX/audio (`18`) on solid ground while
-                // `0x0C51:115` takes the pit plunge (`114`) over bottomless pits.
-                let origin = match self.scalar_config(
-                    child(config, "m_A8D12F28"),
-                    context,
-                    nested,
-                    Value::Null,
-                )? {
-                    Value::Vector(pos) if pos.iter().all(|c| c.is_finite()) => Some(pos),
-                    Value::Entity(e) if valid_entity(e) => context.authored_position(e),
-                    _ => None,
-                };
-                let max_dist_cfg = child(config, "m_83C99CE5");
-                let max_dist = if max_dist_cfg.is_null() {
-                    None
-                } else {
-                    match self.scalar_config(max_dist_cfg, context, nested, Value::Null)? {
-                        Value::Float(d) if d.is_finite() && d > 0.0 => Some(d),
-                        Value::Integer(d) if d > 0 => Some(d as f64),
-                        Value::Null => None,
-                        _ => {
-                            return Err(EvalError::MalformedConfig(
-                                "invalid pit check ray distance",
-                            ));
-                        }
-                    }
-                };
-                let over_pit = origin.zip(max_dist).is_some_and(|(pos, dist)| {
-                    context
-                        .spatial_ray_cast(pos, [0.0, -1.0, 0.0], dist)
-                        .is_some_and(|hit| hit.is_none())
-                });
-                Value::Bool(over_pit)
-            }
-            "STU_8985E00A" if native_shape(config, class, None) => {
-                context.native(config).unwrap_or_else(|| context.owner())
-            }
-            "STU_108E49CC" if native_shape(config, class, Some("m_entity")) => {
-                let _entity = self.config(child(config, "m_entity"), context, nested)?;
-                context.native(config).unwrap_or(Value::Bool(false))
-            }
-            "STU_BD82DDBE" if native_shape(config, class, None) => {
-                context.native(config).unwrap_or(Value::Bool(false))
-            }
-            "STU_295F1CDE" if native_shape(config, class, None) => {
-                // 104319 CC9A80/C1BBB0: barrier health multiplier for this actor's ruleset.
-                self.charge()?;
-                match context.optional_ruleset(0x254b) {
-                    None | Some(Value::Null) => Value::Float(1.0),
-                    Some(value @ (Value::Integer(_) | Value::Float(_)))
-                        if rounded(to_float(&value)).is_finite() =>
-                    {
-                        Value::Float(rounded(to_float(&value)))
-                    }
-                    _ => {
-                        return Err(EvalError::MalformedConfig(
-                            "invalid barrier health multiplier",
-                        ));
-                    }
-                }
-            }
-            "STU_3832D36C" => {
-                if let Some((source, id)) = ruleset_member(value) {
-                    let subject = self.config(source, context, nested)?;
-                    if let Value::Entity(entity) = &subject {
-                        if let Some(rule) = context.entity_ruleset(*entity, id) {
-                            return Ok(rule);
-                        }
-                    }
-                    // Hosts without scoped rule data retain their member-value
-                    // interpretation, without evaluating the entity source twice.
-                    let key = entity_member(&subject, &Value::Integer(i64::from(id)), context)?;
-                    return Ok(u32::try_from(to_int(&key, 0))
-                        .ok()
-                        .map_or(Value::Null, |key| context.ruleset(key)));
-                }
-                let key = match dynamic(value)? {
-                    Some(variable) => Some(variable.id),
-                    None => u32::try_from(to_int(&self.config(value, context, nested)?, 0)).ok(),
-                };
-                key.map_or(Value::Null, |key| context.ruleset(key))
-            }
-            "STU_91EFD5B1" => {
-                let value = self.config(value, context, nested)?;
-                if value == Value::Null {
-                    self.config(child(config, "m_default"), context, nested)?
-                } else {
-                    value
-                }
-            }
-            "STU_3ACE35FB" => {
-                let Some(variable) = dynamic(child(config, "m_E50CF556"))? else {
-                    return Ok(Value::Bool(false));
-                };
-                let priority = stack_priority(child(config, "m_012B7AF7"))?;
-                let top = context
-                    .would_stack_to_top(variable, priority)
-                    .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?;
-                Value::Bool(top)
-            }
-            "STU_45EDF12D" if child(config, "m_key").is_null() => {
-                let container = self.config(child(config, "m_814F8EC3"), context, nested)?;
-                let value = self.config(value, context, nested)?;
-                Value::Bool(contains(&container, &value))
-            }
-            "STU_7197C080" => {
-                let base = to_float(&self.config(child(config, "m_01AFADB6"), context, nested)?);
-                let least = to_float(&self.config(child(config, "m_EA70ACC2"), context, nested)?);
-                let scalar = child(config, "m_69A20070");
-                let scalar = if scalar.is_null() {
-                    1.0
-                } else {
-                    to_float(&self.config(scalar, context, nested)?)
-                };
-                let product = rounded(base * scalar);
-                Value::Float(if product > least { product } else { least })
-            }
-            "STU_94E489DB" => {
-                let _pos = self.config(child(config, "m_position"), context, nested)?;
-                let _rad = self.config(child(config, "m_radius"), context, nested)?;
-                context.native(config).unwrap_or(Value::Null)
-            }
-            "STU_A77AC2AC" | "STU_A3DEF368" if native_shape(config, class, None) => {
-                match context.native(config) {
-                    Some(value) => value,
-                    None if !context.strict() => {
-                        context.note_tolerated_config(class);
-                        Value::Null
-                    }
-                    None => return Err(EvalError::UnsupportedConfig(class.into())),
-                }
-            }
             _ => {
-                if let Some(field) = resource_field(class) {
-                    return Ok(Value::Asset(resource(child(config, field)).unwrap_or(0)));
-                }
-                if fields.contains_key("m_resourceKey") {
-                    if let Some(guid) = fields
-                        .iter()
-                        .filter(|(key, _)| key.as_str() != "m_resourceKey")
-                        .filter_map(|(_, value)| resource(value))
-                        .find(|&guid| guid != 0)
-                    {
-                        return Ok(Value::Asset(guid));
-                    }
-                }
-                if let Some(value) = context.native(config) {
-                    return Ok(value);
-                }
-                if matches!(class, "STU_4FC9D3E1" | "STU_7DCA538E" | "STU_0340A42A")
-                    && context.native_uses_initial(config)
-                {
-                    return Ok(initial);
-                }
-                match class {
-                    "STU_CC623180" => Value::Bool(true),  // IsHUDEnabled
-                    "STU_98E9109B" => Value::Bool(false), // CustomGameLogicEnabled
-                    "STU_F9F1DB8A" => Value::Bool(false), // Spectator/team-color flag
-                    "STU_5E75FF05" => Value::Integer(0),  // ReticleType
-                    "STU_C76C63AF" => Value::Float(0.0),  // ReticleNumericSetting
-                    _ => return Err(EvalError::UnsupportedConfig(class.into())),
-                }
+                return self
+                    .config_value_fallback(config, fields, class, value, nested, context, initial);
             }
         };
         Ok(result)

@@ -1,5 +1,6 @@
 //! StateScript virtual machine execution, scheduling, abilities, and node dispatch.
 
+use crate::schema::{classes, fields};
 use std::{
     collections::{BTreeMap, HashSet},
     sync::Arc,
@@ -235,10 +236,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if !schema.is_null() {
                 if !matches!(
                     field(schema, "$").as_str(),
-                    Some("STUStatescriptSchema" | "STU_77990ED7")
-                ) || (!field(schema, "m_89EAAC40").is_null()
-                    && (field(schema, "$").as_str() != Some("STU_77990ED7")
-                        || field(schema, "m_89EAAC40").as_str().and_then(parse_guid)
+                    Some("STUStatescriptSchema" | classes::VM_CLASS_77990ED7)
+                ) || (!field(schema, fields::VM_FIELD_89EAAC40).is_null()
+                    && (field(schema, "$").as_str() != Some(classes::VM_CLASS_77990ED7)
+                        || field(schema, fields::VM_FIELD_89EAAC40)
+                            .as_str()
+                            .and_then(parse_guid)
                             != Some(0x0580_0000_0000_0000 | u64::from(graph))))
                 {
                     self.report(site, Issue::UnsupportedField("played graph schema"));
@@ -257,7 +260,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         if config.is_null() {
                             continue;
                         }
-                        let identifier_config = field(row, "m_0D09D2D9");
+                        let identifier_config = field(row, fields::HEALTH_POOL_DESCRIPTOR);
                         if identifier_config.is_null() {
                             continue;
                         }
@@ -466,13 +469,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if edge.pressed {
             let mut recheck = Vec::new();
             for condition in &self.graph(id).nodes {
-                if condition.class != "STU_7DEB522D" || !condition.runs_on_server() {
+                if condition.class != classes::NODE_CLASS_7DEB522D || !condition.runs_on_server() {
                     continue;
                 }
                 if self.logical_button_id(id, condition, None) != Some(edge.button) {
                     continue;
                 }
-                for target in array_field(&condition.fields, "m_122DF0CA") {
+                for target in array_field(&condition.fields, fields::VM_FIELD_122DF0CA) {
                     if let Some(raw) = target.as_u64().and_then(|value| u16::try_from(value).ok()) {
                         recheck.push(raw);
                     }
@@ -524,7 +527,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> bool {
         self.button_is_blocked(button)
             && !self
-                .evaluate(key.instance, node, field(&node.fields, "m_53C4B6A6"), None)
+                .evaluate(
+                    key.instance,
+                    node,
+                    field(&node.fields, fields::GRAPH_FIELD_53C4B6A6),
+                    None,
+                )
                 .is_some_and(|value| truthy(&value))
     }
 
@@ -535,7 +543,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> bool {
         !self.machine.owner_dead
             || self
-                .evaluate(id, node, field(&node.fields, "m_5AE05408"), None)
+                .evaluate(
+                    id,
+                    node,
+                    field(&node.fields, fields::GRAPH_FIELD_5AE05408),
+                    None,
+                )
                 .is_some_and(|value| truthy(&value))
     }
 
@@ -642,7 +655,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let buffer = buffer.filter(|press| button == Some(press.button));
         let blocked = button.is_some_and(|button| self.logical_button_blocked(key, node, button))
             || !self.logical_button_allows_press(key.instance, node);
-        let duration = field(&node.fields, "m_246438AD");
+        let duration = field(&node.fields, fields::GRAPH_FIELD_246438AD);
         let early = if let Some(press) = buffer.filter(|_| !duration.is_null() && !blocked) {
             let waited = ((self.machine.now_ms - press.time_ms) as f64 / 1000.0) as f32;
             self.evaluate(key.instance, node, duration, None)
@@ -661,7 +674,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 && (button.is_some_and(|button| self.logical_button_blocked(key, node, button))
                     || !self.logical_button_allows_press(key.instance, node)));
         let require_fresh_press = self
-            .evaluate(key.instance, node, field(&node.fields, "m_4B925089"), None)
+            .evaluate(
+                key.instance,
+                node,
+                field(&node.fields, fields::VM_FIELD_4B925089),
+                None,
+            )
             .is_some_and(|value| truthy(&value));
         let held = !require_fresh_press && !blocked && self.button_held(key, node);
         let buffered = early && !blocked;
@@ -738,9 +756,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             down,
         };
         let (previous, edge) = if down {
-            ("m_1C9EF058", "m_onGoingDownPlug")
+            (fields::GRAPH_FIELD_1C9EF058, "m_onGoingDownPlug")
         } else {
-            ("m_80AF45FB", "m_onComingUpPlug")
+            (fields::GRAPH_FIELD_80AF45FB, "m_onComingUpPlug")
         };
         self.exit_subgraph(key.instance, node, previous, depth + 1)?;
         if !self.logical_button_stage_is_current(key, stage) {
@@ -802,9 +820,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 .state(usize::from(key.raw))
                 .expect("logical button state");
             let path = if stage.down {
-                "m_80AF45FB"
+                fields::GRAPH_FIELD_80AF45FB
             } else {
-                "m_1C9EF058"
+                fields::GRAPH_FIELD_1C9EF058
             };
             let follow = |vm: &mut Self| {
                 vm.follow(key.instance, node, path, Some(key), depth)
@@ -832,11 +850,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Option<[u8; 3]> {
         let mut buttons = [0; 3];
-        for (button, field_name) in
-            buttons
-                .iter_mut()
-                .zip(["m_A5F1A77B", "m_A368407D", "m_8CBD15DA"])
-        {
+        for (button, field_name) in buttons.iter_mut().zip([
+            fields::VM_FIELD_A5F1A77B,
+            fields::VM_FIELD_A368407D,
+            fields::VM_FIELD_8CBD15DA,
+        ]) {
             let value = self.evaluate(key.instance, node, field(&node.fields, field_name), None)?;
             *button = u8::try_from(script_expr::to_int(&value, 0)).ok()?;
         }
@@ -864,7 +882,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             .map_or(0, |state| state.activation)
             .wrapping_add(u16::from(!active));
         let now = self.machine.now_ms;
-        let retain_ms = match field(&node.fields, "m_246438AD") {
+        let retain_ms = match field(&node.fields, fields::GRAPH_FIELD_246438AD) {
             early if early.is_null() => None,
             early => self
                 .evaluate(key.instance, node, early, None)
@@ -903,7 +921,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         button: u8,
         retain: bool,
     ) -> bool {
-        let early = field(&node.fields, "m_246438AD");
+        let early = field(&node.fields, fields::GRAPH_FIELD_246438AD);
         let window = if early.is_null() {
             0.0
         } else {
@@ -1027,7 +1045,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             flags &= !ABILITY_HELD;
             self.set_ability_flags(key, flags);
         }
-        let keep_held = field(&node.fields, "m_755F9921");
+        let keep_held = field(&node.fields, fields::VM_FIELD_755F9921);
         if hold == 0
             || (!keep_held.is_null()
                 && self
@@ -1043,8 +1061,8 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         } else if !self.effective_button_held(hold) {
             return self.stop_ability(key, node, depth);
         }
-        if !self.ability_condition(key, node, "m_F495731F")
-            || !self.ability_stack_allows(key, node, "m_343E99EE")
+        if !self.ability_condition(key, node, fields::VM_FIELD_F495731F)
+            || !self.ability_stack_allows(key, node, fields::VM_FIELD_343E99EE)
         {
             self.stop_ability(key, node, depth)?;
         }
@@ -1075,10 +1093,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             return Ok(());
         }
         if self.cooldown_remaining(key) > 0.0
-            || !self.ability_condition(key, node, "m_150F0D92")
-            || !self.ability_condition(key, node, "m_F495731F")
-            || !self.ability_stack_allows(key, node, "m_3C0EB4A6")
-            || !self.ability_stack_allows(key, node, "m_5E561E77")
+            || !self.ability_condition(key, node, fields::VM_FIELD_150F0D92)
+            || !self.ability_condition(key, node, fields::VM_FIELD_F495731F)
+            || !self.ability_stack_allows(key, node, fields::VM_FIELD_3C0EB4A6)
+            || !self.ability_stack_allows(key, node, fields::SHAPE_FIELD_5E561E77)
         {
             return Ok(());
         }
@@ -1108,13 +1126,14 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 return Ok(());
             }
         };
-        let priority = match script_expr::stack_priority(field(&node.fields, "m_5E561E77")) {
-            Ok(priority) => priority,
-            Err(error) => {
-                self.report(self.site(id, node), Issue::Expression(error));
-                return Ok(());
-            }
-        };
+        let priority =
+            match script_expr::stack_priority(field(&node.fields, fields::SHAPE_FIELD_5E561E77)) {
+                Ok(priority) => priority,
+                Err(error) => {
+                    self.report(self.site(id, node), Issue::Expression(error));
+                    return Ok(());
+                }
+            };
         if self.state(key).and_then(|state| state.linked_variable) == Some(target) {
             self.report(
                 self.site(id, node),
@@ -1151,13 +1170,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let flags = self.ability_flags(key).expect("active ability");
         self.set_ability_flags(key, flags | ABILITY_RUNNING);
-        self.ability_vars(id, node, "m_EF3C5C73")?;
-        self.follow(id, node, "m_B969AFC9", Some(key), depth)?;
+        self.ability_vars(id, node, fields::VM_FIELD_EF3C5C73)?;
+        self.follow(id, node, fields::VM_FIELD_B969AFC9, Some(key), depth)?;
         if self
             .ability_flags(key)
             .is_some_and(|flags| flags & ABILITY_RUNNING != 0)
         {
-            self.follow(id, node, "m_4E22B5C4", Some(key), depth)?;
+            self.follow(id, node, fields::VM_FIELD_4E22B5C4, Some(key), depth)?;
         }
         Ok(())
     }
@@ -1177,9 +1196,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         };
         let id = key.instance;
         self.set_ability_flags(key, flags & !ABILITY_RUNNING);
-        self.exit_subgraph(id, node, "m_B969AFC9", depth + 1)?;
-        self.follow(id, node, "m_6EEEC0AA", Some(key), depth)?;
-        self.ability_vars(id, node, "m_19899EAC")
+        self.exit_subgraph(id, node, fields::VM_FIELD_B969AFC9, depth + 1)?;
+        self.follow(id, node, fields::VM_FIELD_6EEEC0AA, Some(key), depth)?;
+        self.ability_vars(id, node, fields::VM_FIELD_19899EAC)
     }
 
     pub(in crate::script_init) fn unlink_ability_stack(
@@ -1234,7 +1253,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if (self.machine.cooldown_scale - 1.0).abs() > 1e-9 && self.machine.cooldown_scale > 0.0 {
             rate = (f64::from(rate) / self.machine.cooldown_scale) as f32;
         }
-        let scalar = field(&node.fields, "m_F7CAF887");
+        let scalar = field(&node.fields, fields::VM_FIELD_F7CAF887);
         if !scalar.is_null() {
             let Some(value) = self.evaluate(id, node, scalar, None) else {
                 return Ok(());

@@ -718,14 +718,14 @@ fn project(
         Family::Blink => {}
         Family::NoneU8 => {
             fields.insert(
-                "m_B4802CE3",
-                Value::Integer(vm.integer("m_B4802CE3", 0)?).into(),
+                crate::schema::fields::CODEC_FIELD_B4802CE3,
+                Value::Integer(vm.integer(crate::schema::fields::CODEC_FIELD_B4802CE3, 0)?).into(),
             );
         }
         Family::NoneU16 => {
             fields.insert(
-                "m_AE2D8911",
-                Value::Integer(vm.integer("m_AE2D8911", 0)?).into(),
+                crate::schema::fields::CODEC_FIELD_AE2D8911,
+                Value::Integer(vm.integer(crate::schema::fields::CODEC_FIELD_AE2D8911, 0)?).into(),
             );
         }
         Family::FlaggedValue => {
@@ -742,8 +742,8 @@ fn project(
         }
         Family::Time16S64 => {
             fields.insert(
-                "m_0007BF47",
-                Value::Integer(vm.integer("m_0007BF47", 0)?).into(),
+                crate::schema::fields::CODEC_FIELD_0007BF47,
+                Value::Integer(vm.integer(crate::schema::fields::CODEC_FIELD_0007BF47, 0)?).into(),
             );
             fields.insert("time", Value::Integer(vm.integer("time", 0)?).into());
         }
@@ -1003,8 +1003,8 @@ fn project_two_vectors_s64(
     vm: &Vm<'_>,
 ) -> Result<(), PayloadError> {
     fields.insert(
-        "m_0007BF47",
-        Value::Integer(vm.integer("m_0007BF47", 0)?).into(),
+        crate::schema::fields::CODEC_FIELD_0007BF47,
+        Value::Integer(vm.integer(crate::schema::fields::CODEC_FIELD_0007BF47, 0)?).into(),
     );
     fields.insert("a", Value::Bool(vm.flag("a")).into());
     let has_vectors = vm.flag("b");

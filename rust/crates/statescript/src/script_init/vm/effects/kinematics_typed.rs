@@ -9,7 +9,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         if let Some(speed_scale) = self
-            .evaluate(id, node, field(&node.fields, "m_2166C07A"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_2166C07A),
+                None,
+            )
             .and_then(pool_number)
             .filter(|s| s.is_finite() && *s > 0.0)
         {
@@ -40,7 +45,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let site = self.site(id, node);
         let vertical_speed = self
-            .evaluate(id, node, field(&node.fields, "m_7E678A84"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_7E678A84),
+                None,
+            )
             .and_then(pool_number)
             .filter(|v| v.is_finite() && *v > 0.0)
             .unwrap_or_else(|| {
@@ -98,7 +108,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let id = key.instance;
-        if let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_26DA7CF8")) {
+        if let Ok(Some(output)) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::EFFECT_FIELD_26DA7CF8,
+        )) {
             self.write(source_key(id, output), Value::Bool(false))?;
         }
         self.tick_wall_collision_detector(key, node)?;
@@ -115,20 +128,35 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let site = self.site(id, node);
         let Some(max_angle_deg) = self
-            .evaluate(id, node, field(&node.fields, "m_87A4D0AD"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_87A4D0AD),
+                None,
+            )
             .and_then(pool_number)
             .filter(|a| a.is_finite() && *a > 0.0 && *a < 90.0)
         else {
             return Ok(());
         };
         let Some(probe_dist) = self
-            .evaluate(id, node, field(&node.fields, "m_3A5CB679"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_3A5CB679),
+                None,
+            )
             .and_then(pool_number)
             .filter(|d| d.is_finite() && *d > 0.0)
         else {
             return Ok(());
         };
-        let dir = match self.evaluate(id, node, field(&node.fields, "m_B1003775"), None) {
+        let dir = match self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_B1003775),
+            None,
+        ) {
             Some(Value::Vector(v))
                 if v.iter().all(|c| c.is_finite()) && v[0].hypot(v[2]) > 1e-4 =>
             {
@@ -177,7 +205,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
         }
-        if let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_26DA7CF8")) {
+        if let Ok(Some(output)) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::EFFECT_FIELD_26DA7CF8,
+        )) {
             self.write(source_key(id, output), Value::Bool(wall_hit))?;
         }
         Ok(())
@@ -252,21 +283,35 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let id = key.instance;
         let site = self.site(id, node);
         let Some(min_y) = self
-            .evaluate(id, node, field(&node.fields, "m_2A7E6E17"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_2A7E6E17),
+                None,
+            )
             .and_then(pool_number)
             .filter(|v| v.is_finite())
         else {
             return Ok(());
         };
-        let stay_under_roof = match self.evaluate(id, node, field(&node.fields, "m_4999D53A"), None)
-        {
+        let stay_under_roof = match self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_4999D53A),
+            None,
+        ) {
             Some(Value::Bool(b)) => b,
             Some(Value::Integer(i)) => i != 0,
             Some(Value::Float(f)) => f > 0.5,
             _ => false,
         };
         let max_climb_height = self
-            .evaluate(id, node, field(&node.fields, "m_62F6795F"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_62F6795F),
+                None,
+            )
             .and_then(pool_number)
             .filter(|v| v.is_finite() && *v >= 0.0)
             .unwrap_or(0.0);
@@ -303,7 +348,12 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             self.post(id, Event::Finish(key.raw))?;
             return Ok(());
         }
-        let target_pt = match self.evaluate(id, node, field(&node.fields, "m_2A7E6E17"), None) {
+        let target_pt = match self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_2A7E6E17),
+            None,
+        ) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => Some(v),
             _ => None,
         };

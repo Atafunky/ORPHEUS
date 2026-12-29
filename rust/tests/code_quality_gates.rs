@@ -2366,48 +2366,42 @@ fn zero_raw_stu_hash_literals_outside_statescript_and_assets() {
     }
 
     let root = repo_root();
-    let crates = [
-        "sim",
-        "physics",
-        "collision",
-        "wire",
-        "lobby",
-        "bnet",
-        "core",
-    ];
     let mut violations = Vec::new();
-    for crate_name in crates {
-        let src_dir = root.join("rust/crates").join(crate_name).join("src");
-        let mut files = Vec::new();
-        collect_files_with_ext(&src_dir, "rs", &mut files);
-        for path in files {
-            let Ok(content) = fs::read_to_string(&path) else {
-                continue;
-            };
-            if is_test_source(&path, &content) {
-                continue;
-            }
-            let rel = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            if rel.contains("/script_init_host_tests/") {
-                continue;
-            }
-            for (line_no, trimmed, code) in production_code_lines(&content) {
-                if contains_raw_stu_hash_literal(&code) {
-                    violations.push(format!(
-                        "{rel}:{line_no}: forbidden raw STU/m hash literal (use orpheus_statescript::schema::*) -> {trimmed}"
-                    ));
-                }
+    let mut files = Vec::new();
+    for dir in all_workspace_src_dirs(root) {
+        collect_files_with_ext(&dir, "rs", &mut files);
+    }
+    for path in files {
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if is_test_source(&path, &content) {
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel.starts_with("rust/crates/stu/src/")
+            || rel.starts_with("rust/crates/assets/src/")
+            || (rel.starts_with("rust/crates/statescript/src/") && rel.contains("/compile/"))
+            || rel.contains("/script_init_host_tests/")
+        {
+            continue;
+        }
+        for (line_no, trimmed, code) in production_code_lines(&content) {
+            if contains_raw_stu_hash_literal(&code) {
+                violations.push(format!(
+                    "{rel}:{line_no}: forbidden raw STU/m hash literal (allowed only in orpheus-stu, orpheus-assets, or statescript/**/compile/) -> {trimmed}"
+                ));
             }
         }
     }
     violations.sort();
     assert!(
         violations.is_empty(),
-        "Gate 25 violations (raw STU_XXXXXXXX / m_XXXXXXXX literals outside statescript::schema & assets):\n{}",
+        "Gate 25 violations (raw STU_XXXXXXXX / m_XXXXXXXX literals outside stu, assets, or statescript/**/compile/):\n{}",
         violations.join("\n")
     );
 }

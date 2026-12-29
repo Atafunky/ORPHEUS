@@ -1,40 +1,7 @@
-use std::sync::OnceLock;
+use crate::schema::{classes, fields};
 
 use super::{helpers::*, *};
-
-#[derive(serde::Deserialize)]
-struct WheelSlots {
-    emote: [String; 4],
-    voice: [String; 4],
-    spray: [String; 4],
-}
-
-fn wheel_slot(class: &str, action: Value) -> Option<i64> {
-    static SLOTS: OnceLock<Option<WheelSlots>> = OnceLock::new();
-    let slots = SLOTS
-        .get_or_init(|| serde_json::from_str(include_str!("../wheel_slots.json")).ok())
-        .as_ref()?;
-    let actions = match class {
-        "STU_3E7F59D8" => &slots.emote,
-        "STU_955C40AE" => &slots.voice,
-        "STU_2E708EC1" => &slots.spray,
-        _ => return None,
-    };
-    let action = match &action {
-        Value::Asset(action) => *action,
-        Value::Array(items) => match items.as_slice() {
-            [Value::Asset(action)] => *action,
-            _ => return Some(-1),
-        },
-        _ => return Some(-1),
-    };
-    Some(
-        actions
-            .iter()
-            .position(|guid| orpheus_runtime::format::parse_guid(guid) == Some(action))
-            .map_or(-1, |slot| slot as i64),
-    )
-}
+use direction_queries::wheel_slot;
 
 pub(super) struct Fold {
     count: usize,
@@ -148,7 +115,9 @@ pub(super) struct Evaluator {
     pub(super) in_native: bool,
 }
 
+mod config_var_fallback;
 mod config_vars;
+mod direction_queries;
 mod entity_filter;
 mod spatial_bytecode;
 
@@ -181,7 +150,7 @@ impl Evaluator {
             });
         }
         self.steps += 1;
-        if native_shape(config, "STU_06610EBC", Some("m_configVars")) {
+        if native_shape(config, classes::CONFIG_VAR_ENTITY_REF, Some("m_configVars")) {
             if let Some(children) = child(config, "m_configVars").as_array() {
                 for config in children {
                     self.collect_group(config, context, depth + 1, out)?;
@@ -270,7 +239,12 @@ impl Evaluator {
         depth: usize,
     ) -> Result<Value, EvalError> {
         let mut items = Vec::new();
-        self.collect_group(child(config, "m_814F8EC3"), context, depth, &mut items)?;
+        self.collect_group(
+            child(config, fields::CART_TRACKING_PARAM_B),
+            context,
+            depth,
+            &mut items,
+        )?;
         let condition = child(config, "m_condition");
         let mut filtered = Vec::with_capacity(items.len());
         for item in items {
@@ -298,22 +272,22 @@ impl Evaluator {
         let entity =
             self.scalar_config(child(config, "m_entity"), context, depth, Value::Entity(0))?;
         let vector = match self.scalar_config(
-            child(config, "m_64E06CA4"),
+            child(config, fields::EXPR_FIELD_64E06CA4),
             context,
             depth,
             Value::Vector([0.0; 3]),
         )? {
             Value::Vector(v) => v,
             Value::Null => [0.0; 3],
-            _ => return Err(EvalError::MalformedConfig("STU_588FF314 vector operand")),
+            _ => return Err(EvalError::MalformedConfig("vector rotate operand")),
         };
         let to_world = truthy(&self.scalar_config(
-            child(config, "m_1FDD7084"),
+            child(config, fields::EXPR_FIELD_1FDD7084),
             context,
             depth,
             Value::Bool(false),
         )?);
-        let include_position = child(config, "m_AEE599AA").as_u64() == Some(1);
+        let include_position = child(config, fields::EXPR_FIELD_AEE599AA).as_u64() == Some(1);
         let forward_raw = match entity {
             Value::Entity(id) if valid_entity(id) => context.authored_forward(id),
             _ => None,
@@ -375,7 +349,12 @@ impl Evaluator {
         depth: usize,
     ) -> Result<Value, EvalError> {
         let mut items = Vec::new();
-        self.collect_group(child(config, "m_814F8EC3"), context, depth, &mut items)?;
+        self.collect_group(
+            child(config, fields::CART_TRACKING_PARAM_B),
+            context,
+            depth,
+            &mut items,
+        )?;
         let count = items.len();
         self.folds.push(Fold {
             count,
@@ -385,7 +364,8 @@ impl Evaluator {
         });
         let result = (|| {
             if count != 0 {
-                let value = self.config(child(config, "m_418D9D9D"), context, depth)?;
+                let value =
+                    self.config(child(config, fields::EXPR_FIELD_418D9D9D), context, depth)?;
                 self.folds.last_mut().expect("active fold").value = value;
             }
             for (index, item) in items.into_iter().enumerate() {
@@ -394,14 +374,18 @@ impl Evaluator {
                 fold.index = index;
                 fold.item = Some(item);
                 let initial = fold.value.clone();
-                let value =
-                    self.config_with_initial(child(config, "m_C239F989"), context, depth, initial)?;
+                let value = self.config_with_initial(
+                    child(config, fields::EXPR_FIELD_C239F989),
+                    context,
+                    depth,
+                    initial,
+                )?;
                 self.folds.last_mut().expect("active fold").value = value;
             }
             let fold = self.folds.last_mut().expect("active fold");
             fold.index = count;
             fold.item = None;
-            let result = child(config, "m_8054375D");
+            let result = child(config, fields::EXPR_FIELD_8054375D);
             if result.is_null() {
                 Ok(std::mem::replace(&mut fold.value, Value::Null))
             } else {
@@ -456,14 +440,16 @@ impl Evaluator {
         context: &mut dyn Context,
         depth: usize,
     ) -> Result<Value, EvalError> {
-        let unsupported = || EvalError::UnsupportedConfig("STU_7757D403".into());
+        let unsupported = || EvalError::UnsupportedConfig(classes::EXPR_CLASS_7757D403.into());
         if !native_fields(config, &["m_configVars"]) {
             return Err(unsupported());
         }
         let mut pairs = Vec::new();
         for row in array_field(config, "m_configVars")? {
             self.charge()?;
-            if class(row) != Some("STU_98DD1872") || !native_fields(row, &["m_key", "m_value"]) {
+            if class(row) != Some(classes::EXPR_CLASS_98DD1872)
+                || !native_fields(row, &["m_key", "m_value"])
+            {
                 return Err(unsupported());
             }
             let value = self.scalar_config(child(row, "m_value"), context, depth, Value::Null)?;
@@ -529,12 +515,14 @@ impl Evaluator {
                     self.charge()?;
                     fallback
                 }
-                Some("STU_06610EBC") if scalar => {
+                Some(classes::CONFIG_VAR_ENTITY_REF) if scalar => {
                     if depth >= MAX_CONFIG_DEPTH {
                         return Err(EvalError::NestingExceeded);
                     }
-                    if !native_shape(config, "STU_06610EBC", Some("m_configVars")) {
-                        return Err(EvalError::UnsupportedConfig("STU_06610EBC".into()));
+                    if !native_shape(config, classes::CONFIG_VAR_ENTITY_REF, Some("m_configVars")) {
+                        return Err(EvalError::UnsupportedConfig(
+                            classes::CONFIG_VAR_ENTITY_REF.into(),
+                        ));
                     }
                     self.charge()?;
                     array_field(config, "m_configVars")?.first()
@@ -593,7 +581,9 @@ impl Evaluator {
         let value = child(config, "m_value");
         let nested = depth + 1;
         let result = match class {
-            "STU_CC53F52B" | "STU_7BE6D76D" | "STU_40AC5AE4"
+            classes::EXPR_CLASS_CC53F52B
+            | classes::EXPR_CLASS_7BE6D76D
+            | classes::EXPR_CLASS_40AC5AE4
                 if native_shape(config, class, Some("m_entity")) =>
             {
                 let target = self.scalar_config(
@@ -606,7 +596,7 @@ impl Evaluator {
                     Some(Value::Entity(entity)) => *entity,
                     _ => 0,
                 };
-                let axis = if class == "STU_CC53F52B" {
+                let axis = if class == classes::EXPR_CLASS_CC53F52B {
                     BodyAngle::Yaw
                 } else {
                     BodyAngle::Pitch
@@ -624,16 +614,16 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 }
             }
-            "STU_309B0570"
-                if native_fields(config, &["m_entity", "m_5B94EDB8"])
-                    && (child(config, "m_5B94EDB8").is_null()
+            classes::EXPR_CLASS_309B0570
+                if native_fields(config, &["m_entity", fields::EXPR_FIELD_5B94EDB8])
+                    && (child(config, fields::EXPR_FIELD_5B94EDB8).is_null()
                         || (native_shape(
-                            child(config, "m_5B94EDB8"),
+                            child(config, fields::EXPR_FIELD_5B94EDB8),
                             "STUConfigVarBool",
                             Some("m_value"),
                         ) && matches!(
-                            child(child(config, "m_5B94EDB8"), "m_value"),
-                            Json::Bool(false) | Json::Number(_) if child(child(config, "m_5B94EDB8"), "m_value").as_u64() == Some(0) || child(child(config, "m_5B94EDB8"), "m_value").as_bool() == Some(false)
+                            child(child(config, fields::EXPR_FIELD_5B94EDB8), "m_value"),
+                            Json::Bool(false) | Json::Number(_) if child(child(config, fields::EXPR_FIELD_5B94EDB8), "m_value").as_u64() == Some(0) || child(child(config, fields::EXPR_FIELD_5B94EDB8), "m_value").as_bool() == Some(false)
                         ))) =>
             {
                 let target = self.scalar_config(
@@ -660,8 +650,10 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 }
             }
-            "STU_A753DC79" if native_shape(config, class, Some("m_74A2248F")) => {
-                let hash = child(config, "m_74A2248F");
+            classes::EXPR_CLASS_A753DC79
+                if native_shape(config, class, Some(fields::EXPR_FIELD_74A2248F)) =>
+            {
+                let hash = child(config, fields::EXPR_FIELD_74A2248F);
                 let key = hash
                     .as_i64()
                     .map(|key| key as u32)
@@ -675,7 +667,7 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 }
             }
-            "STU_7BD2CA19"
+            classes::NATIVE_ENCOUNTER_QUERY
                 if native_shape(config, class, Some("m_resourceKey"))
                     && child(config, "m_resourceKey").is_null() =>
             {
@@ -693,15 +685,21 @@ impl Evaluator {
                 }
             }
             "STUConfigVarDynamic" => context.variable(dynamic(config)?.expect("dynamic class")),
-            "STU_4BD39CFD" if native_fields(config, &["m_index", "m_814F8EC3"]) => {
+            classes::EXPR_CLASS_4BD39CFD
+                if native_fields(config, &["m_index", fields::CART_TRACKING_PARAM_B]) =>
+            {
                 let index = self.config(child(config, "m_index"), context, nested)?;
                 let index = match index {
                     Value::Array(items) => items.into_iter().next().unwrap_or(Value::Null),
                     value => value,
                 };
                 let index = to_int(&index, 0);
-                let container = child(config, "m_814F8EC3");
-                let values = if native_shape(container, "STU_06610EBC", Some("m_configVars")) {
+                let container = child(config, fields::CART_TRACKING_PARAM_B);
+                let values = if native_shape(
+                    container,
+                    classes::CONFIG_VAR_ENTITY_REF,
+                    Some("m_configVars"),
+                ) {
                     let mut values = Vec::new();
                     self.collect_group(container, context, nested, &mut values)?;
                     Value::Array(values)
@@ -773,8 +771,8 @@ impl Evaluator {
             }
             // Blink / teleport effect descriptor (`STUStatescriptStateBlinkEffect`):
             // holds `m_58D56DD4` (`STUConfigVarEffect`) and optional `m_3E3E203A` (owner entity).
-            "STU_B8F4347B" => {
-                let eff = child(config, "m_58D56DD4");
+            classes::EXPR_CLASS_B8F4347B => {
+                let eff = child(config, fields::EXPR_FIELD_58D56DD4);
                 if !eff.is_null() {
                     self.config(eff, context, nested)?
                 } else {
@@ -783,9 +781,9 @@ impl Evaluator {
             }
             // Entity collision/capsule radius query (`STU_F7FD94F9(m_A83C2C26 | m_entity)`).
             // Used in Reinhardt Charge/Pin, Doomfist Rocket Punch (`0x0D06:17,156,157`), and melee reach math.
-            "STU_F7FD94F9" => {
+            classes::EXPR_CLASS_F7FD94F9 => {
                 let target_cfg = {
-                    let primary = child(config, "m_A83C2C26");
+                    let primary = child(config, fields::EXPR_FIELD_A83C2C26);
                     if !primary.is_null() {
                         primary
                     } else {
@@ -798,7 +796,7 @@ impl Evaluator {
                 Value::Float(if valid { 0.55 } else { 0.0 })
             }
             // Entity UP vector (`STU_D32169F6(m_entity)`, 39x across Sigma/Doomfist/heroes).
-            "STU_D32169F6" => {
+            classes::EXPR_CLASS_D32169F6 => {
                 let _entity = self.scalar_config(
                     child(config, "m_entity"),
                     context,
@@ -809,9 +807,17 @@ impl Evaluator {
             }
             // Transform world vector `m_5E57229B` into the local frame of forward vector
             // `m_794397AC` (`STU_9B5656C5`, 91x including Soldier: 76 Tactical Visor).
-            "STU_9B5656C5" => {
-                let vec_a = vector(&self.config(child(config, "m_5E57229B"), context, nested)?);
-                let vec_b = vector(&self.config(child(config, "m_794397AC"), context, nested)?);
+            classes::EXPR_CLASS_9B5656C5 => {
+                let vec_a = vector(&self.config(
+                    child(config, fields::EXPR_FIELD_5E57229B),
+                    context,
+                    nested,
+                )?);
+                let vec_b = vector(&self.config(
+                    child(config, fields::EXPR_FIELD_794397AC),
+                    context,
+                    nested,
+                )?);
                 let len_b = magnitude(vec_b);
                 if len_b <= EPSILON {
                     Value::Vector([0.0; 3])
@@ -842,15 +848,22 @@ impl Evaluator {
             }
             // Rotate vector `m_CFEC5F76` by `m_ED584F48` degrees around axis `m_220789B0`
             // or cardinal axis `m_C3681302` (`STU_DADD0A1D`, Mei Ice Wall rotation).
-            "STU_DADD0A1D" => {
-                let v = vector(&self.config(child(config, "m_CFEC5F76"), context, nested)?);
-                let angle_deg =
-                    to_float(&self.config(child(config, "m_ED584F48"), context, nested)?);
-                let axis_cfg = child(config, "m_220789B0");
+            classes::EXPR_CLASS_DADD0A1D => {
+                let v = vector(&self.config(
+                    child(config, fields::EXPR_FIELD_CFEC5F76),
+                    context,
+                    nested,
+                )?);
+                let angle_deg = to_float(&self.config(
+                    child(config, fields::EXPR_FIELD_ED584F48),
+                    context,
+                    nested,
+                )?);
+                let axis_cfg = child(config, fields::EXPR_FIELD_220789B0);
                 let raw_axis = if !axis_cfg.is_null() {
                     vector(&self.config(axis_cfg, context, nested)?)
                 } else {
-                    match child(config, "m_C3681302").as_u64() {
+                    match child(config, fields::EXPR_FIELD_C3681302).as_u64() {
                         Some(0) => [1.0, 0.0, 0.0],
                         Some(2) => [0.0, 0.0, 1.0],
                         _ => [0.0, 1.0, 0.0],
@@ -876,9 +889,14 @@ impl Evaluator {
                 }
             }
             // Array IndexOf (`STU_9FA47317(m_814F8EC3, m_153EC56B)` -> index or -1).
-            "STU_9FA47317" => {
-                let array_val = self.config(child(config, "m_814F8EC3"), context, nested)?;
-                let needle = self.config(child(config, "m_153EC56B"), context, nested)?;
+            classes::EXPR_CLASS_9FA47317 => {
+                let array_val = self.config(
+                    child(config, fields::CART_TRACKING_PARAM_B),
+                    context,
+                    nested,
+                )?;
+                let needle =
+                    self.config(child(config, fields::EXPR_FIELD_153EC56B), context, nested)?;
                 let idx = match array_val {
                     Value::Array(items) => items
                         .iter()
@@ -888,27 +906,40 @@ impl Evaluator {
                 };
                 Value::Integer(idx)
             }
-            "STU_BD2D717B" if native_shape(config, class, Some("m_B257A3A4")) => {
-                Value::Bool(integer(child(config, "m_B257A3A4"))? != 0)
+            classes::EXPR_CLASS_BD2D717B
+                if native_shape(config, class, Some(fields::EXPR_FIELD_B257A3A4)) =>
+            {
+                Value::Bool(integer(child(config, fields::EXPR_FIELD_B257A3A4))? != 0)
             }
-            "STU_8529C204" if native_fields(config, &["m_out_Var", "m_value"]) => {
+            classes::EXPR_CLASS_8529C204 if native_fields(config, &["m_out_Var", "m_value"]) => {
                 self.config(child(config, "m_value"), context, nested)?
             }
-            "STU_0762B33A"
+            classes::EXPR_CLASS_0762B33A
                 if native_fields(
                     config,
-                    &["m_32B00625", "m_3661BC45", "m_5023B9B0", "m_E26E5E09"],
+                    &[
+                        fields::EXPR_FIELD_32B00625,
+                        fields::EXPR_FIELD_3661BC45,
+                        fields::EXPR_FIELD_5023B9B0,
+                        fields::EXPR_FIELD_E26E5E09,
+                    ],
                 ) =>
             {
                 self.clamp_direction(config, context, nested)?
             }
             // Build 104319 selects the failed base evaluator for this class;
             // a fresh destination remains null and the operand is never read.
-            "STU_B40ACFBA" if native_fields(config, &["m_52EA7AB9"]) => Value::Null,
+            classes::EXPR_CLASS_B40ACFBA
+                if native_fields(config, &[fields::EXPR_FIELD_52EA7AB9]) =>
+            {
+                Value::Null
+            }
             "STUConfigVarLogicalButton" => {
                 Value::Integer(integer(child(config, "m_logicalButton"))?)
             }
-            "STU_A2A35433" if native_fields(config, &["m_entity", "m_logicalButton"]) => {
+            classes::EXPR_CLASS_A2A35433
+                if native_fields(config, &["m_entity", "m_logicalButton"]) =>
+            {
                 let target = self.scalar_config(
                     child(config, "m_entity"),
                     context,
@@ -936,15 +967,17 @@ impl Evaluator {
                         .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
                 )
             }
-            "STU_BD6CC023" if native_shape(config, class, Some("m_6CE7A900")) => {
-                let team = child(config, "m_6CE7A900");
+            classes::PRESENTATION_HUD_ATTACHMENT
+                if native_shape(config, class, Some(fields::EXPR_FIELD_6CE7A900)) =>
+            {
+                let team = child(config, fields::EXPR_FIELD_6CE7A900);
                 Value::Integer(if team.is_null() {
                     0
                 } else {
                     i64::from(integer(team)? as i32)
                 })
             }
-            "STU_47703870" if native_shape(config, class, Some("m_team")) => {
+            classes::EXPR_CLASS_47703870 if native_shape(config, class, Some("m_team")) => {
                 let team = self.config(child(config, "m_team"), context, nested)?;
                 let team = to_int(&team, -1);
                 let viewer = context
@@ -952,15 +985,17 @@ impl Evaluator {
                     .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?;
                 Value::Bool(viewer >= 0 && team >= 0 && i64::from(viewer) != team)
             }
-            "STU_038C32E8" if native_shape(config, class, Some("m_3CE40E49")) => {
-                let variant = child(config, "m_3CE40E49");
+            classes::EXPR_CLASS_038C32E8
+                if native_shape(config, class, Some(fields::EXPR_FIELD_3CE40E49)) =>
+            {
+                let variant = child(config, fields::EXPR_FIELD_3CE40E49);
                 Value::Integer(if variant.is_null() {
                     0
                 } else {
                     i64::from(integer(variant)? as i32)
                 })
             }
-            "STU_ED807E07" if native_shape(config, class, Some("m_entity")) => {
+            classes::NATIVE_ABILITY_TARGET if native_shape(config, class, Some("m_entity")) => {
                 let target = self.scalar_config(
                     child(config, "m_entity"),
                     context,
@@ -981,7 +1016,9 @@ impl Evaluator {
                     _ => Value::Float(0.0),
                 }
             }
-            "STU_082FA44E" if native_fields(config, &["m_entity", "m_DBF61E9A"]) => {
+            classes::NATIVE_TUNING_LOOKUP
+                if native_fields(config, &["m_entity", fields::NATIVE_PARAM]) =>
+            {
                 let target = self.scalar_config(
                     child(config, "m_entity"),
                     context,
@@ -1002,7 +1039,7 @@ impl Evaluator {
                     _ => Value::Float(0.0),
                 }
             }
-            "STU_D289FA32" if native_shape(config, class, Some("m_team")) => {
+            classes::EXPR_CLASS_D289FA32 if native_shape(config, class, Some("m_team")) => {
                 let Value::Integer(team @ 0..=4) =
                     self.config(child(config, "m_team"), context, nested)?
                 else {
@@ -1014,22 +1051,27 @@ impl Evaluator {
                 Value::Integer(i64::from(count))
             }
             // The body bindings and expression constants use this explicit null operand.
-            "STU_92CA44CC"
+            classes::EXPR_CLASS_92CA44CC
                 if fields.get("m_value") == Some(&Json::Null)
-                    && !json_truthy(child(config, "m_EE729DCB")) =>
+                    && !json_truthy(child(config, fields::CONFIG_VAR_MODIFIER)) =>
             {
                 Value::Null
             }
-            "STU_58AA0A3B" => {
+            classes::EXPR_CLASS_58AA0A3B => {
                 // The native predicate tests whether the child produced a non-null value tag.
                 Value::Bool(self.config(value, context, nested)? != Value::Null)
             }
-            "STU_06610EBC" if native_shape(config, class, Some("m_configVars")) => {
+            classes::CONFIG_VAR_ENTITY_REF if native_shape(config, class, Some("m_configVars")) => {
                 let mut items = Vec::new();
                 self.collect_group(config, context, nested, &mut items)?;
                 Value::Array(items)
             }
-            "STU_6EDA44A7" if native_fields(config, &["m_entity", "m_BD631144", "m_height"]) => {
+            classes::EXPR_CLASS_6EDA44A7
+                if native_fields(
+                    config,
+                    &["m_entity", fields::EXPR_FIELD_BD631144, "m_height"],
+                ) =>
+            {
                 let target = self.scalar_config(
                     child(config, "m_entity"),
                     context,
@@ -1051,7 +1093,11 @@ impl Evaluator {
                     (0.0, 1.0)
                 };
                 let (rx, rz) = (fz, -fx);
-                let offset = match self.config(child(config, "m_BD631144"), context, nested)? {
+                let offset = match self.config(
+                    child(config, fields::EXPR_FIELD_BD631144),
+                    context,
+                    nested,
+                )? {
                     Value::Vector(v) => v,
                     _ => [0.0; 3],
                 };
@@ -1061,13 +1107,22 @@ impl Evaluator {
                     rounded(origin[2] + rz * offset[0] + fz * offset[2]),
                 ])
             }
-            "STU_EB216A0B"
+            classes::NATIVE_ON_FIRE_METRIC
                 if native_fields(
                     config,
-                    &["m_filter", "m_9C7BD8B8", "m_B486603E", "m_8B2A4DF3"],
-                ) && ["m_9C7BD8B8", "m_B486603E", "m_8B2A4DF3"]
-                    .iter()
-                    .all(|key| child(config, key).is_null())
+                    &[
+                        "m_filter",
+                        fields::ENTITY_FILTER_OWNER_MODE,
+                        fields::ENTITY_FILTER_SORT,
+                        fields::ENTITY_FILTER_MAX_RANGE,
+                    ],
+                ) && [
+                    fields::ENTITY_FILTER_OWNER_MODE,
+                    fields::ENTITY_FILTER_SORT,
+                    fields::ENTITY_FILTER_MAX_RANGE,
+                ]
+                .iter()
+                .all(|key| child(config, key).is_null())
                     && context
                         .scene_filter_policy(child(config, "m_filter"))
                         .is_some_and(|policy| {
@@ -1089,18 +1144,33 @@ impl Evaluator {
                 }
                 Value::Array(selected)
             }
-            "STU_B3E67A36" | "STU_EB216A0B"
+            classes::NATIVE_CHARGE_EFFECT_PARAMS | classes::NATIVE_ON_FIRE_METRIC
                 if native_fields(
                     config,
-                    &["m_filter", "m_9C7BD8B8", "m_B486603E", "m_8B2A4DF3"],
+                    &[
+                        "m_filter",
+                        fields::ENTITY_FILTER_OWNER_MODE,
+                        fields::ENTITY_FILTER_SORT,
+                        fields::ENTITY_FILTER_MAX_RANGE,
+                    ],
                 ) && !child(config, "m_filter").is_null()
-                    && (class == "STU_EB216A0B" || child(config, "m_B486603E").is_null())
-                    && child(config, "m_8B2A4DF3").is_null()
-                    && (child(child(config, "m_filter"), "m_9C7BD8B8").is_null()
-                        && (target_tag_config(child(config, "m_9C7BD8B8")).is_some()
-                            || (class == "STU_EB216A0B"
-                                && target_tag_config(child(config, "m_B486603E")).is_some()))
-                        || child(config, "m_9C7BD8B8").is_null()
+                    && (class == classes::NATIVE_ON_FIRE_METRIC
+                        || child(config, fields::ENTITY_FILTER_SORT).is_null())
+                    && child(config, fields::ENTITY_FILTER_MAX_RANGE).is_null()
+                    && (child(child(config, "m_filter"), fields::ENTITY_FILTER_OWNER_MODE)
+                        .is_null()
+                        && (target_tag_config(child(
+                            config,
+                            fields::ENTITY_FILTER_OWNER_MODE,
+                        ))
+                        .is_some()
+                            || (class == classes::NATIVE_ON_FIRE_METRIC
+                                && target_tag_config(child(
+                                    config,
+                                    fields::ENTITY_FILTER_SORT,
+                                ))
+                                .is_some()))
+                        || child(config, fields::ENTITY_FILTER_OWNER_MODE).is_null()
                             && context
                                 .scene_filter_policy(child(config, "m_filter"))
                                 .is_some_and(|policy| {
@@ -1110,17 +1180,25 @@ impl Evaluator {
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
                 let mut filter = child(config, "m_filter").clone();
                 // This supported scene query uses the source's literal required-tag layout.
-                if !child(config, "m_9C7BD8B8").is_null()
-                    && ["m_B486603E", "m_8B2A4DF3", "m_C1903771"]
-                        .iter()
-                        .any(|field| !child(&filter, field).is_null())
+                if !child(config, fields::ENTITY_FILTER_OWNER_MODE).is_null()
+                    && [
+                        fields::ENTITY_FILTER_SORT,
+                        fields::ENTITY_FILTER_MAX_RANGE,
+                        fields::EXPR_FIELD_C1903771,
+                    ]
+                    .iter()
+                    .any(|field| !child(&filter, field).is_null())
                 {
                     return Err(unsupported());
                 }
-                if !child(config, "m_9C7BD8B8").is_null() {
-                    filter["m_9C7BD8B8"] = child(config, "m_9C7BD8B8").clone();
-                } else if class == "STU_EB216A0B" && !child(config, "m_B486603E").is_null() {
-                    filter["m_B486603E"] = child(config, "m_B486603E").clone();
+                if !child(config, fields::ENTITY_FILTER_OWNER_MODE).is_null() {
+                    filter[fields::ENTITY_FILTER_OWNER_MODE] =
+                        child(config, fields::ENTITY_FILTER_OWNER_MODE).clone();
+                } else if class == classes::NATIVE_ON_FIRE_METRIC
+                    && !child(config, fields::ENTITY_FILTER_SORT).is_null()
+                {
+                    filter[fields::ENTITY_FILTER_SORT] =
+                        child(config, fields::ENTITY_FILTER_SORT).clone();
                 }
                 let candidates = context.combat_targets(config).ok_or_else(unsupported)?;
                 let mut selected = 0;
@@ -1143,22 +1221,27 @@ impl Evaluator {
                 }
                 Value::Entity(selected)
             }
-            "STU_B3E67A36" | "STU_EB216A0B"
+            classes::NATIVE_CHARGE_EFFECT_PARAMS | classes::NATIVE_ON_FIRE_METRIC
                 if native_fields(
                     config,
-                    &["m_filter", "m_9C7BD8B8", "m_B486603E", "m_8B2A4DF3"],
+                    &[
+                        "m_filter",
+                        fields::ENTITY_FILTER_OWNER_MODE,
+                        fields::ENTITY_FILTER_SORT,
+                        fields::ENTITY_FILTER_MAX_RANGE,
+                    ],
                 ) && child(config, "m_filter").is_null()
-                    && child(config, "m_8B2A4DF3").is_null() =>
+                    && child(config, fields::ENTITY_FILTER_MAX_RANGE).is_null() =>
             {
                 if let Some(value) = context.native(config) {
                     return Ok(value);
                 }
-                let primary = child(config, "m_9C7BD8B8");
-                let required = child(config, "m_B486603E");
+                let primary = child(config, fields::ENTITY_FILTER_OWNER_MODE);
+                let required = child(config, fields::ENTITY_FILTER_SORT);
                 let operand = match (primary.is_null(), required.is_null()) {
                     (false, true) => primary,
                     (true, false) => required,
-                    (false, false) if class == "STU_B3E67A36" => {
+                    (false, false) if class == classes::NATIVE_CHARGE_EFFECT_PARAMS => {
                         let unsupported = || EvalError::UnsupportedConfig(class.into());
                         let Value::Asset(tag) = self.config(primary, context, nested)? else {
                             return Err(unsupported());
@@ -1185,7 +1268,7 @@ impl Evaluator {
                 match self.config(operand, context, nested)? {
                     Value::Asset(tag) if tag >> 48 == 0x0d60 => {
                         if let Some(targets) = context.live_tag_targets(tag) {
-                            if class == "STU_B3E67A36" {
+                            if class == classes::NATIVE_CHARGE_EFFECT_PARAMS {
                                 return Ok(Value::Entity(targets.into_iter().next().unwrap_or(0)));
                             }
                             let mut values = Vec::new();
@@ -1200,7 +1283,7 @@ impl Evaluator {
                             .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?;
                         Value::Entity(entity)
                     }
-                    value if class == "STU_EB216A0B" && !primary.is_null() => value,
+                    value if class == classes::NATIVE_ON_FIRE_METRIC && !primary.is_null() => value,
                     _ => return Err(EvalError::UnsupportedConfig(class.into())),
                 }
             }
@@ -1230,7 +1313,7 @@ impl Evaluator {
                         .ok_or(unavailable)?,
                 )
             }
-            "STU_2200A66D" => {
+            classes::EXPR_CLASS_2200A66D => {
                 let operand = native_entity_operand(config, class).ok_or(
                     EvalError::MalformedConfig("expected one native direction entity operand"),
                 )?;
@@ -1260,15 +1343,18 @@ impl Evaluator {
                 )
             }
             // projectile-body anchor used by destination clearance and placed explosives.
-            "STU_0F9E2904" => {
-                if !native_fields(config, &["m_81A364DE"]) {
+            classes::EXPR_CLASS_0F9E2904 => {
+                if !native_fields(config, &[fields::STATUS_ATTACH_SOURCE_INNER]) {
                     return Err(EvalError::MalformedConfig(
                         "expected one body anchor operand",
                     ));
                 }
                 self.charge()?;
-                let Value::Entity(entity) =
-                    self.config(child(config, "m_81A364DE"), context, nested)?
+                let Value::Entity(entity) = self.config(
+                    child(config, fields::STATUS_ATTACH_SOURCE_INNER),
+                    context,
+                    nested,
+                )?
                 else {
                     return Err(EvalError::MalformedConfig("expected a bound entity"));
                 };
@@ -1282,7 +1368,7 @@ impl Evaluator {
                         .ok_or(EvalError::UnavailableEntityPosition(entity))?,
                 )
             }
-            "STU_8CBDD81C" => {
+            classes::EXPR_CLASS_8CBDD81C => {
                 let operand = native_entity_operand(config, class).ok_or(
                     EvalError::MalformedConfig("expected one native body position operand"),
                 )?;
@@ -1300,7 +1386,7 @@ impl Evaluator {
                         .ok_or(EvalError::UnavailableEntityPosition(entity))?,
                 )
             }
-            "STU_21A13145" => {
+            classes::EXPR_CLASS_21A13145 => {
                 let operand = native_entity_operand(config, class).ok_or(
                     EvalError::MalformedConfig("expected one native eye position entity operand"),
                 )?;
@@ -1318,7 +1404,7 @@ impl Evaluator {
                         .ok_or(EvalError::UnavailableBodyEyePosition(entity))?,
                 )
             }
-            "STU_719E45B8" => {
+            classes::EXPR_CLASS_719E45B8 => {
                 let Some((entity, hardpoint)) = fields
                     .get("m_entity")
                     .zip(fields.get("m_hardPoint"))
@@ -1378,105 +1464,10 @@ impl Evaluator {
                     .ok_or(EvalError::UnavailableStackAdmission)?;
                 Value::Bool(admitted)
             }
-            "STU_71A87E92" if native_shape(config, class, Some("m_entity")) => {
-                if let Some(value) = context.native(config) {
-                    return Ok(value);
-                }
-                let value = self.config(child(config, "m_entity"), context, nested)?;
-                match first_scalar(&value) {
-                    None | Some(Value::Entity(0) | Value::Null) => initial,
-                    Some(Value::Entity(entity)) => Value::Vector(
-                        context
-                            .known_position(*entity)
-                            .or_else(|| context.authored_position(*entity))
-                            .filter(|point| point.iter().all(|axis| axis.is_finite()))
-                            .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?,
-                    ),
-                    Some(Value::Vector(point)) if point.iter().all(|axis| axis.is_finite()) => {
-                        if *point == [0.0; 3] {
-                            initial
-                        } else {
-                            Value::Vector(*point)
-                        }
-                    }
-                    _ => return Err(EvalError::UnsupportedConfig(class.into())),
-                }
-            }
-            "STU_66F3B89E" if native_shape(config, class, Some("m_entity")) => {
-                let entity = self.config(child(config, "m_entity"), context, nested)?;
-                let Some(Value::Entity(entity)) = first_scalar(&entity) else {
-                    return Ok(Value::Null);
-                };
-                let [x, _, z] = context
-                    .forward(*entity)
-                    .ok_or(EvalError::UnavailableEntityDirection(*entity))?;
-                let planar = x.hypot(z);
-                if !planar.is_finite() || planar == 0.0 {
-                    return Err(EvalError::UnavailableEntityDirection(*entity));
-                }
-                // The authored right vector uses body yaw, independent of pitch.
-                Value::Vector([rounded(z / planar), 0.0, rounded(-x / planar)])
-            }
-            "STU_021D01CD" | "STU_C8C4C20D" | "STU_40AC5AE4"
-                if native_shape(config, class, Some("m_entity")) =>
-            {
-                if let Some(value) = context.native(config) {
-                    return Ok(value);
-                }
-                let value = self.config(child(config, "m_entity"), context, nested)?;
-                let Some(Value::Entity(entity)) = first_scalar(&value) else {
-                    // The native transform lookup has no entity for a position literal.
-                    return Ok(Value::Null);
-                };
-                if class == "STU_40AC5AE4" {
-                    // GetViewPitch, as reconstructed by the 104319 scene
-                    // reference (driver 40AC5AE4): the entity's pitch in
-                    // degrees, straight from its mover pose.
-                    let pitch = context
-                        .pitch(*entity)
-                        .filter(|degrees| degrees.is_finite())
-                        .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?;
-                    return Ok(Value::Float(rounded(pitch)));
-                }
-                let forward = context
-                    .forward(*entity)
-                    .filter(|point| point.iter().all(|axis| axis.is_finite()))
-                    .ok_or_else(|| EvalError::UnsupportedConfig(class.into()))?;
-                if class == "STU_021D01CD" {
-                    Value::Vector(forward)
-                } else {
-                    // CF3510, as reconstructed by the 104319 scene reference.
-                    let [x, _, z] = forward;
-                    Value::Float(if x == 0.0 && z <= 0.0 {
-                        0.0
-                    } else {
-                        rounded(rounded(x.atan2(z)) * rounded(180.0 / std::f64::consts::PI))
-                    })
-                }
-            }
-            "STU_B113D362" if native_fields(config, &["m_7C831A8D", "m_C0EDD7EC"]) => {
-                let radians = |value: &Value| {
-                    rounded(to_float(value) * rounded(std::f64::consts::PI / 180.0))
-                };
-                let yaw = radians(&self.config(child(config, "m_7C831A8D"), context, nested)?);
-                let pitch = radians(&self.config(child(config, "m_C0EDD7EC"), context, nested)?);
-                let (sin_yaw, cos_yaw) = yaw.sin_cos();
-                let (sin_pitch, cos_pitch) = pitch.sin_cos();
-                Value::Vector([
-                    rounded(rounded(sin_yaw) * rounded(cos_pitch)),
-                    -rounded(sin_pitch),
-                    rounded(rounded(cos_yaw) * rounded(cos_pitch)),
-                ])
-            }
-            "STUConfigVarAnimCategory"
-                if fields.get("m_category") == Some(&Json::Null)
-                    && child(config, "m_resourceKey").is_null() =>
-            {
-                Value::Null
-            }
             _ => {
-                return self
-                    .config_value_extended(config, fields, class, value, nested, context, initial);
+                return self.config_value_direction_queries(
+                    config, fields, class, value, nested, context, initial,
+                );
             }
         };
         Ok(result)

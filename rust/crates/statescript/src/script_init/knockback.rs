@@ -27,14 +27,18 @@ impl Knockback {
         parent: Option<&Json>,
         evaluate: &mut impl FnMut(&Json) -> Result<Value, EvalError>,
     ) -> Option<Self> {
-        let base_horizontal =
-            authored_number(modify_health.get("m_E33EFEE1"), 0.0, evaluate).ok()? as f32;
+        let base_horizontal = authored_number(
+            modify_health.get(crate::schema::fields::KNOCKBACK_BASE_HORIZONTAL),
+            0.0,
+            evaluate,
+        )
+        .ok()? as f32;
         let radial_horizontal = modify_health
-            .get("m_792F0B4D")
+            .get(crate::schema::fields::VM_FIELD_792F0B4D)
             .filter(|v| !v.is_null())
             .or_else(|| {
                 parent
-                    .and_then(|p| p.get("m_792F0B4D"))
+                    .and_then(|p| p.get(crate::schema::fields::VM_FIELD_792F0B4D))
                     .filter(|v| !v.is_null())
             })
             .and_then(|v| authored_number(Some(v), 0.0, evaluate).ok())
@@ -45,10 +49,14 @@ impl Knockback {
         } else {
             base_horizontal
         };
-        let base_upward =
-            authored_number(modify_health.get("m_10399AE7"), 0.0, evaluate).ok()? as f32;
+        let base_upward = authored_number(
+            modify_health.get(crate::schema::fields::KNOCKBACK_UPWARD),
+            0.0,
+            evaluate,
+        )
+        .ok()? as f32;
         let vertical_override = modify_health
-            .get("m_583C208B")
+            .get(crate::schema::fields::KNOCKBACK_UPWARD_FLOOR)
             .filter(|v| !v.is_null())
             .and_then(|v| authored_number(Some(v), 0.0, evaluate).ok())
             .map(|v| v as f32)
@@ -74,8 +82,18 @@ impl Knockback {
                     return None;
                 }
                 let radius = authored_number(row.get("m_radius"), 0.0, evaluate).ok()? as f32;
-                let horizontal = authored_number(row.get("m_579D7CFF"), 0.0, evaluate).ok()? as f32;
-                let upward = authored_number(row.get("m_10399AE7"), 0.0, evaluate).ok()? as f32;
+                let horizontal = authored_number(
+                    row.get(crate::schema::fields::KNOCKBACK_RING_HORIZONTAL),
+                    0.0,
+                    evaluate,
+                )
+                .ok()? as f32;
+                let upward = authored_number(
+                    row.get(crate::schema::fields::KNOCKBACK_UPWARD),
+                    0.0,
+                    evaluate,
+                )
+                .ok()? as f32;
                 if !radius.is_finite()
                     || radius < 0.0
                     || !horizontal.is_finite()

@@ -97,7 +97,13 @@ impl Evaluator {
         depth: usize,
     ) -> Result<Value, EvalError> {
         let mut angles = [[0.0; 2]; 2];
-        for (field, limit_basis) in ["m_32B00625", "m_3661BC45"].into_iter().zip(&mut angles) {
+        for (field, limit_basis) in [
+            crate::schema::fields::EXPR_FIELD_32B00625,
+            crate::schema::fields::EXPR_FIELD_3661BC45,
+        ]
+        .into_iter()
+        .zip(&mut angles)
+        {
             let Value::Vector([x, y, z]) = self.config(child(config, field), context, depth)?
             else {
                 return Ok(Value::Null);
@@ -119,13 +125,13 @@ impl Evaluator {
 
         let limits = [
             self.scalar_config(
-                child(config, "m_5023B9B0"),
+                child(config, crate::schema::fields::EXPR_FIELD_5023B9B0),
                 context,
                 depth,
                 Value::Float(0.0),
             )?,
             self.scalar_config(
-                child(config, "m_E26E5E09"),
+                child(config, crate::schema::fields::EXPR_FIELD_E26E5E09),
                 context,
                 depth,
                 Value::Float(0.0),
@@ -323,8 +329,16 @@ impl Evaluator {
         context: &mut dyn Context,
         depth: usize,
     ) -> Result<Value, EvalError> {
-        let start = self.segment_endpoint(child(config, "m_B4FC39B6"), context, depth)?;
-        let end = self.segment_endpoint(child(config, "m_FCC616FC"), context, depth)?;
+        let start = self.segment_endpoint(
+            child(config, crate::schema::fields::EXPR_FIELD_B4FC39B6),
+            context,
+            depth,
+        )?;
+        let end = self.segment_endpoint(
+            child(config, crate::schema::fields::EXPR_FIELD_FCC616FC),
+            context,
+            depth,
+        )?;
         let delta = [end[0] - start[0], end[1] - start[1], end[2] - start[2]];
         let length = (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt();
         if !length.is_finite() || length <= 1e-6 {

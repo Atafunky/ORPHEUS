@@ -103,12 +103,16 @@ fn read_metadata(path: &Path) -> io::Result<Option<EntityMetadata>> {
         return Err(invalid("expected a DragonML component map"));
     }
     let component92 = map
-        .map(|map| only_child(map, |node| node.has_tag_name("STU_76AF64F0")))
+        .map(|map| {
+            only_child(map, |node| {
+                node.has_tag_name(orpheus_stu::schema::classes::TARGET_TAG_MAP_ENTRY)
+            })
+        })
         .transpose()?
         .flatten();
     let component92_present = if let Some(entry) = component92 {
         named_field(entry, "dragon:value")?
-            .filter(|node| node.has_tag_name("STU_76AF64F0"))
+            .filter(|node| node.has_tag_name(orpheus_stu::schema::classes::TARGET_TAG_MAP_ENTRY))
             .ok_or_else(|| invalid("expected a component 92 value"))?;
         true
     } else {

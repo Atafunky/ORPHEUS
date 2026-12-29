@@ -11,11 +11,13 @@ impl Vm<'_, '_, '_> {
         node: &Node,
         site: Site,
     ) -> Result<(), InitFault> {
-        let Some(Value::Vector(point)) = script_expr::lvalue(field(&node.fields, "m_30710B76"))
-            .ok()
-            .flatten()
-            .map(|target| self.machine.value(source_key(key.instance, target), None))
-        else {
+        let Some(Value::Vector(point)) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::EFFECT_FIELD_30710B76,
+        ))
+        .ok()
+        .flatten()
+        .map(|target| self.machine.value(source_key(key.instance, target), None)) else {
             return Ok(());
         };
         let origin = self.world.position(site.entity).unwrap_or(point);
@@ -334,20 +336,23 @@ impl Vm<'_, '_, '_> {
                             for (idx, listener_entry) in listener_params.iter().take(2).enumerate()
                             {
                                 let param_guid = listener_entry
-                                    .get("m_B5051BCE")
+                                    .get(crate::schema::fields::MODE_PLACEMENT_BINDING)
                                     .and_then(Json::as_str)
                                     .or_else(|| {
-                                        listener_entry.get("m_0D09D2D9").and_then(Json::as_str)
+                                        listener_entry
+                                            .get(crate::schema::fields::HEALTH_POOL_DESCRIPTOR)
+                                            .and_then(Json::as_str)
                                     });
                                 if let Some(param_key) = sender_params
                                     .iter()
                                     .find(|e| {
                                         param_guid.is_some()
-                                            && e.get("m_B5051BCE").and_then(Json::as_str)
+                                            && e.get(crate::schema::fields::MODE_PLACEMENT_BINDING)
+                                                .and_then(Json::as_str)
                                                 == param_guid
                                     })
                                     .and_then(|e| {
-                                        e.get("m_B5051BCE")
+                                        e.get(crate::schema::fields::MODE_PLACEMENT_BINDING)
                                             .and_then(asset_guid)
                                             .map(|g| (g & 0xFFFF_FFFF) as u32)
                                     })
@@ -383,9 +388,19 @@ impl Vm<'_, '_, '_> {
         node: &Node,
         depth: usize,
     ) -> Result<(), InitFault> {
-        let unlock = self.evaluate(key.instance, node, field(&node.fields, "m_E441DC25"), None);
+        let unlock = self.evaluate(
+            key.instance,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_E441DC25),
+            None,
+        );
         let reach = self
-            .evaluate(key.instance, node, field(&node.fields, "m_7F47658A"), None)
+            .evaluate(
+                key.instance,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_7F47658A),
+                None,
+            )
             .as_ref()
             .map_or(0.0, script_expr::to_float);
         let placement = match unlock {
@@ -414,9 +429,9 @@ impl Vm<'_, '_, '_> {
             state.kind = StateKind::SprayPlacement(placement);
         }
         let plug = if placement.is_some() {
-            "m_A39D2005"
+            crate::schema::fields::EFFECT_FIELD_A39D2005
         } else {
-            "m_9254FB21"
+            crate::schema::fields::EFFECT_FIELD_9254FB21
         };
         self.follow(key.instance, node, plug, Some(key), depth)?;
         if placement.is_none() {
@@ -431,7 +446,7 @@ impl Vm<'_, '_, '_> {
         key: StateKey,
         node: &Node,
     ) -> Result<(), InitFault> {
-        if node.class == "STU_C3CA88AA" {
+        if node.class == crate::schema::classes::EFFECT_CLASS_C3CA88AA {
             return self.refresh_capsule_placement(key, node);
         }
         let id = key.instance;
@@ -447,8 +462,14 @@ impl Vm<'_, '_, '_> {
         };
         let direction = match self
             .evaluate(id, node, field(&node.fields, "m_direction"), None)
-            .or_else(|| self.evaluate(id, node, field(&node.fields, "m_7BA28FCB"), None))
-        {
+            .or_else(|| {
+                self.evaluate(
+                    id,
+                    node,
+                    field(&node.fields, crate::schema::fields::EFFECT_FIELD_7BA28FCB),
+                    None,
+                )
+            }) {
             Some(Value::Vector(v)) if v.iter().all(|c| c.is_finite()) => {
                 let len = v[0].hypot(v[1]).hypot(v[2]);
                 if len > 1e-4 {
@@ -472,15 +493,25 @@ impl Vm<'_, '_, '_> {
                 .unwrap_or([0.0, 0.0, 1.0]),
         };
         let now_valid = match node.class.as_str() {
-            "STU_6C7C71D8" => {
+            crate::schema::classes::EFFECT_CLASS_6C7C71D8 => {
                 // Wall wing-span probe: `m_692B766F` = total flanking pillar count (e.g. 4),
                 // `m_8CAE4EBD` = half-span distance, `m_182435FB` / `m_2B8E9543` = +dir / -dir float counts.
                 let _total_flanks = self
-                    .evaluate(id, node, field(&node.fields, "m_692B766F"), None)
+                    .evaluate(
+                        id,
+                        node,
+                        field(&node.fields, crate::schema::fields::EFFECT_FIELD_692B766F),
+                        None,
+                    )
                     .and_then(pool_number)
                     .filter(|v| v.is_finite() && *v > 0.0);
                 let Some(half_span) = self
-                    .evaluate(id, node, field(&node.fields, "m_8CAE4EBD"), None)
+                    .evaluate(
+                        id,
+                        node,
+                        field(&node.fields, crate::schema::fields::EFFECT_FIELD_8CAE4EBD),
+                        None,
+                    )
                     .and_then(pool_number)
                     .filter(|v| v.is_finite() && *v > 0.1)
                 else {
@@ -519,8 +550,14 @@ impl Vm<'_, '_, '_> {
                 let pos_dist = pos_hit.map_or(half_span, |h| h.distance.clamp(0.0, half_span));
                 let neg_dist = neg_hit.map_or(half_span, |h| h.distance.clamp(0.0, half_span));
                 for (fname, val) in [
-                    ("m_182435FB", Value::Float(pos_dist)),
-                    ("m_2B8E9543", Value::Float(neg_dist)),
+                    (
+                        crate::schema::fields::EFFECT_FIELD_182435FB,
+                        Value::Float(pos_dist),
+                    ),
+                    (
+                        crate::schema::fields::EFFECT_FIELD_2B8E9543,
+                        Value::Float(neg_dist),
+                    ),
                 ] {
                     if let Ok(Some(out_var)) = script_expr::lvalue(field(&node.fields, fname)) {
                         let target_key = source_key(id, out_var);
@@ -531,11 +568,16 @@ impl Vm<'_, '_, '_> {
                 }
                 true
             }
-            "STU_41484EE1" => {
+            crate::schema::classes::EFFECT_CLASS_41484EE1 => {
                 // Vertical pillar clearance probe: `m_AB733228` = input max height,
                 // `m_179FED70` = output unobstructed height float.
                 let Some(max_height) = self
-                    .evaluate(id, node, field(&node.fields, "m_AB733228"), None)
+                    .evaluate(
+                        id,
+                        node,
+                        field(&node.fields, crate::schema::fields::EFFECT_FIELD_AB733228),
+                        None,
+                    )
                     .and_then(pool_number)
                     .filter(|v| v.is_finite() && *v > 0.1)
                 else {
@@ -557,7 +599,10 @@ impl Vm<'_, '_, '_> {
                     })
                     .flatten();
                 let clear_height = hit.map_or(max_height, |h| h.distance.clamp(0.0, max_height));
-                if let Ok(Some(out_var)) = script_expr::lvalue(field(&node.fields, "m_179FED70")) {
+                if let Ok(Some(out_var)) = script_expr::lvalue(field(
+                    &node.fields,
+                    crate::schema::fields::EFFECT_FIELD_179FED70,
+                )) {
                     let target_key = source_key(id, out_var);
                     let val = Value::Float(clear_height);
                     if !same(&self.machine.value(target_key, None), &val) {
@@ -567,14 +612,17 @@ impl Vm<'_, '_, '_> {
                 clear_height > 0.1
             }
             _ => {
-                let Some(range) = ["m_BA42208A", "m_5154A0FD", "m_width"]
-                    .iter()
-                    .find_map(|f| {
-                        self.evaluate(id, node, field(&node.fields, f), None)
-                            .and_then(pool_number)
-                    })
-                    .filter(|r| r.is_finite() && *r > 0.5)
-                else {
+                let Some(range) = [
+                    crate::schema::fields::EFFECT_FIELD_BA42208A,
+                    crate::schema::fields::EFFECT_FIELD_5154A0FD,
+                    "m_width",
+                ]
+                .iter()
+                .find_map(|f| {
+                    self.evaluate(id, node, field(&node.fields, f), None)
+                        .and_then(pool_number)
+                })
+                .filter(|r| r.is_finite() && *r > 0.5) else {
                     return Ok(());
                 };
                 let hit = self
@@ -654,11 +702,26 @@ impl Vm<'_, '_, '_> {
                     }
                 };
                 for (fname, val) in [
-                    ("m_B747F285", Value::Vector(pt)),
-                    ("m_264326B3", Value::Vector(pt)),
-                    ("m_9AC8B314", Value::Vector(norm)),
-                    ("m_1EB0DDDA", Value::Bool(valid)),
-                    ("m_CC27E08A", Value::Bool(valid)),
+                    (
+                        crate::schema::fields::EFFECT_FIELD_B747F285,
+                        Value::Vector(pt),
+                    ),
+                    (
+                        crate::schema::fields::EFFECT_FIELD_264326B3,
+                        Value::Vector(pt),
+                    ),
+                    (
+                        crate::schema::fields::EFFECT_FIELD_9AC8B314,
+                        Value::Vector(norm),
+                    ),
+                    (
+                        crate::schema::fields::EFFECT_FIELD_1EB0DDDA,
+                        Value::Bool(valid),
+                    ),
+                    (
+                        crate::schema::fields::EFFECT_FIELD_CC27E08A,
+                        Value::Bool(valid),
+                    ),
                 ] {
                     if let Ok(Some(out_var)) = script_expr::lvalue(field(&node.fields, fname)) {
                         let target_key = source_key(id, out_var);
@@ -695,16 +758,35 @@ impl Vm<'_, '_, '_> {
             Some(StateKind::PlacementCast { valid: true })
         );
         match node.class.as_str() {
-            "STU_43DB06B1" => {
+            crate::schema::classes::EFFECT_CLASS_43DB06B1 => {
                 if valid {
-                    self.follow(id, node, "m_F6955E81", Some(key), depth)?;
+                    self.follow(
+                        id,
+                        node,
+                        crate::schema::fields::EFFECT_FIELD_F6955E81,
+                        Some(key),
+                        depth,
+                    )?;
                 } else {
-                    self.follow(id, node, "m_425337C6", Some(key), depth)?;
+                    self.follow(
+                        id,
+                        node,
+                        crate::schema::fields::EFFECT_FIELD_425337C6,
+                        Some(key),
+                        depth,
+                    )?;
                 }
             }
-            "STU_6C7C71D8" | "STU_41484EE1" => {
+            crate::schema::classes::EFFECT_CLASS_6C7C71D8
+            | crate::schema::classes::EFFECT_CLASS_41484EE1 => {
                 // Cascade unconditionally so unobstructed flanking pillars still spawn.
-                self.follow(id, node, "m_9B77AA38", Some(key), depth)?;
+                self.follow(
+                    id,
+                    node,
+                    crate::schema::fields::EFFECT_FIELD_9B77AA38,
+                    Some(key),
+                    depth,
+                )?;
             }
             _ => {}
         }
@@ -716,19 +798,49 @@ impl Vm<'_, '_, '_> {
         let id = key.instance;
         let site = self.site(id, node);
         // 104319 C3CA88AA samples its authored anchor, never the owner's aim ray.
-        let point = self.evaluate(id, node, field(&node.fields, "m_69232622"), None);
+        let point = self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_69232622),
+            None,
+        );
         let height = self
-            .evaluate(id, node, field(&node.fields, "m_21A537D3"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_21A537D3),
+                None,
+            )
             .and_then(pool_number);
         let radius = self
-            .evaluate(id, node, field(&node.fields, "m_69DB3949"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_69DB3949),
+                None,
+            )
             .and_then(pool_number);
         let offset = self
-            .evaluate(id, node, field(&node.fields, "m_D30B4E6C"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_D30B4E6C),
+                None,
+            )
             .and_then(pool_number);
-        let axis = self.evaluate(id, node, field(&node.fields, "m_3F349C3F"), None);
+        let axis = self.evaluate(
+            id,
+            node,
+            field(&node.fields, crate::schema::fields::EFFECT_FIELD_3F349C3F),
+            None,
+        );
         let allow_adjustment = self
-            .evaluate(id, node, field(&node.fields, "m_0BFDFD06"), None)
+            .evaluate(
+                id,
+                node,
+                field(&node.fields, crate::schema::fields::EFFECT_FIELD_0BFDFD06),
+                None,
+            )
             .is_some_and(|value| script_expr::truthy(&value));
         let upright = match axis {
             None | Some(Value::Null) => true,
@@ -768,12 +880,18 @@ impl Vm<'_, '_, '_> {
             _ => None,
         };
         if let Some(point) = destination {
-            if let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_CC27E08A")) {
+            if let Ok(Some(output)) = script_expr::lvalue(field(
+                &node.fields,
+                crate::schema::fields::EFFECT_FIELD_CC27E08A,
+            )) {
                 self.write(source_key(id, output), Value::Vector(point))?;
             }
         }
         let valid = destination.is_some();
-        if let Ok(Some(output)) = script_expr::lvalue(field(&node.fields, "m_264326B3")) {
+        if let Ok(Some(output)) = script_expr::lvalue(field(
+            &node.fields,
+            crate::schema::fields::EFFECT_FIELD_264326B3,
+        )) {
             self.write(source_key(id, output), Value::Bool(valid))?;
         }
         if let Some(state) = self.state_mut(key) {
