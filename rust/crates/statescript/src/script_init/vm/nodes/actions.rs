@@ -256,6 +256,15 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     self.follow(id, node, "m_outPlug", None, depth)?;
                     return Ok(true);
                 }
+                // 104319 presentation/continuation actions:
+                // - `STU_C817414F`: screen/HUD color overlay trigger (`m_1C413B73: [STU_8BD0ACB3]`, Junk Tire G563[102,104,106]).
+                // - `STU_6643BD32`: empty pass-through continuation (Ana G2974[59]).
+                // - `STU_EACF8DFB`: dynamic-var presentation trigger (`m_D7DDEEAD`, Ana G2974[60]).
+                // - `STU_54414124`: UI/weapon cadence hint (`m_2CF22C22`, `m_8769922E`, `m_C19A378A`, Hog G576[15]).
+                "STU_C817414F" | "STU_6643BD32" | "STU_EACF8DFB" | "STU_54414124" => {
+                    self.follow(id, node, "m_outPlug", caller, depth)?;
+                    return Ok(true);
+                }
                 "STU_A90C5991" | "STU_A1DF3B2D" | "STU_D6EB7F8D" | "STU_74B41EA0"
                 | "STU_3218BAEB" | "STU_5EAA04BB" | "STU_DC33334B" | "STU_9D4A25D1"
                 | "STU_7EBA8E5E" | "STU_6E18DEA0" => {

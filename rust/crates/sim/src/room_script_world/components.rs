@@ -340,6 +340,7 @@ impl ScriptSubjectComponent {
 pub(crate) struct BlinkSweepState {
     pub(crate) step_delta: [f64; 3],
     pub(crate) remaining_ticks: u32,
+    pub(crate) next_frame: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -419,6 +420,7 @@ pub(crate) struct ScriptTagsAndModsComponent {
     pub(crate) spawned_possessables: BTreeMap<u32, u64>,
     pub(crate) pending_body_swap: Option<u64>,
     pub(crate) knockback_scale: Option<f64>,
+    pub(crate) model_suppressed: bool,
 }
 
 /// Maximum queued scripted motions per entity before backpressure rejects new entries.

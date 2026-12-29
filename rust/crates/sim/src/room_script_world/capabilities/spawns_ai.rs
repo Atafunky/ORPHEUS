@@ -53,7 +53,7 @@ impl WorldSpawnsAi for RoomScriptWorld<'_> {
                     || (entities.iter().all(|&e| e == site.entity)
                         && entities
                             .iter()
-                            .all(|&e| dynamic_definitions::exists(self.world, e) != Some(false))))
+                            .all(|&e| dynamic_definitions::exists(self.world, e) == Some(true))))
             {
                 for &entity in entities {
                     dynamic_definitions::retire(self.world, entity);
@@ -138,26 +138,55 @@ impl WorldSpawnsAi for RoomScriptWorld<'_> {
         facing: [f64; 3],
     ) -> Option<PlacementProbeSpawn> {
         let source_graph = self.graphs().graph(site.graph)?;
-        let source_node = source_graph.node(site.node?)?;
-        let message_id = source_node.game_message_id()?;
-        let param_entries = source_node.fields.get("m_params")?.as_array()?;
-        let mut variables = Variables::new();
-        let mut vectors = [point, facing].into_iter();
-        for entry in param_entries {
-            let key = entry
-                .get("m_0D09D2D9")
-                .and_then(Json::as_u64)
-                .map(|v| v as u32)?;
-            if let Some(vec_val) = vectors.next() {
-                variables.insert(key, Value::Vector(vec_val));
+        let (message_id, listener_params) = source_graph.nodes.iter().find_map(|node| {
+            if node.class != "STUStatescriptEntryGameMessage" {
+                return None;
             }
-        }
-        let probe_graph = self.graphs().find_graph(|graph| {
-            graph.nodes.iter().any(|node| {
-                node.class == "STUStatescriptActionSendGameMessage"
-                    && node.game_message_id() == Some(message_id)
-            })
+            let msg = node.game_message_id()?;
+            let params = node.fields.get("m_params")?.as_array()?;
+            if params.len() < 2 {
+                return None;
+            }
+            Some((msg, params))
         })?;
+        let (probe_graph, sender_node) = self
+            .graphs()
+            .find_graph(|graph| {
+                graph.nodes.iter().any(|node| {
+                    node.class == "STUStatescriptActionSendGameMessage"
+                        && node.game_message_id() == Some(message_id)
+                })
+            })
+            .and_then(|graph| {
+                let sender = graph.nodes.iter().find(|node| {
+                    node.class == "STUStatescriptActionSendGameMessage"
+                        && node.game_message_id() == Some(message_id)
+                })?;
+                Some((graph, sender))
+            })?;
+        let sender_params = sender_node.fields.get("m_params")?.as_array()?;
+        let mut variables = Variables::new();
+        let vectors = [point, facing];
+        for (idx, listener_entry) in listener_params.iter().take(2).enumerate() {
+            let param_guid = listener_entry
+                .get("m_B5051BCE")
+                .and_then(Json::as_str)
+                .or_else(|| listener_entry.get("m_0D09D2D9").and_then(Json::as_str));
+            let key = sender_params
+                .iter()
+                .find(|entry| {
+                    let g = entry.get("m_B5051BCE").and_then(Json::as_str);
+                    param_guid.is_some() && g == param_guid
+                })
+                .and_then(|entry| {
+                    entry
+                        .get("m_value")
+                        .and_then(|v| v.get("m_identifier"))
+                        .and_then(Json::as_u64)
+                })
+                .map(|v| v as u32)?;
+            variables.insert(key, Value::Vector(vectors[idx]));
+        }
         Some(PlacementProbeSpawn {
             graph: probe_graph.index,
             variables,

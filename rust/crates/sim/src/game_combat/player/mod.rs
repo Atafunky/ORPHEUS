@@ -337,6 +337,7 @@ impl PlayerBodyState {
             entity: self.id.entity,
             generation: Some(self.id.generation),
             kind: ActorKind::Player,
+            hero_guid: Some(self.hero),
             team: self.team,
             position: pose.position,
             velocity: pose.velocity,

@@ -701,7 +701,9 @@ impl OwnerBodyRuntime for SyntheticOwner {
     fn advance(&mut self, command: Command, _mover: &Mover, _step: BodyStep) -> io::Result<()> {
         if let Some((_, shot)) = self
             .hitscan_fault
+            .as_ref()
             .filter(|(frame, _)| *frame == command.frame)
+            .cloned()
         {
             self.queued_hitscan = Some(shot);
             return Err(io::Error::other("fixture owner input fault"));

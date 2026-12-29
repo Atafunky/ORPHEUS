@@ -23,6 +23,7 @@ pub struct PeerStream {
 impl PeerStream {
     pub fn new(socket: TcpStream, stopping: Arc<AtomicBool>) -> io::Result<Self> {
         socket.set_nonblocking(false)?;
+        socket.set_nodelay(true)?;
         socket.set_read_timeout(Some(IO_POLL))?;
         socket.set_write_timeout(Some(IO_POLL))?;
         Ok(Self {

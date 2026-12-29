@@ -404,6 +404,7 @@ impl StockBotScript {
                     spawned_possessables: BTreeMap::new(),
                     pending_body_swap: None,
                     knockback_scale: None,
+                    model_suppressed: false,
                 },
                 ScriptMotionOutboxComponent::default(),
                 ScriptAiControlComponent::default(),

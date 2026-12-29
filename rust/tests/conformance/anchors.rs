@@ -872,6 +872,17 @@ pub fn find_clear_duel_pair_at(
     for sp in &prepared.map().spawns {
         seeds.push(sp.position);
     }
+    let probe_body: Option<u64> = seeds.first().and_then(|&seed| {
+        prepared
+            .heroes()
+            .heroes()
+            .filter_map(|hero| {
+                let mover = prepared.player_spawn_mover_at(hero.body, 0, seed, 0).ok()?;
+                Some((hero.body, mover.capsule().0))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(body, _)| body)
+    });
 
     for seed in seeds {
         let GroundQuery::Walkable(a_hit) = walkable_ground(
@@ -919,6 +930,27 @@ pub fn find_clear_duel_pair_at(
                 if clear_ray(spot_a[1] + 1.5, spot_b[1] + 1.5)
                     && clear_ray(spot_a[1] + 1.5, spot_b[1] + 0.65)
                 {
+                    let mover_ok = probe_body.is_none_or(|body| {
+                        let skin = orpheus::contact_triangle::SKIN;
+                        let clear_at = |team: u8, feet: [f64; 3]| -> bool {
+                            let Ok(mover) = prepared.player_spawn_mover_at(body, team, feet, 0)
+                            else {
+                                return false;
+                            };
+                            let mut probe = mover.placement_probe();
+                            let orig = probe.capsule_pose().position;
+                            matches!(probe.relocate_if_clear(orig, &[]), Ok(true))
+                                || matches!(
+                                    probe
+                                        .relocate_if_clear([orig[0], orig[1] + skin, orig[2]], &[]),
+                                    Ok(true)
+                                )
+                        };
+                        clear_at(0, spot_a) && clear_at(1, spot_b)
+                    });
+                    if !mover_ok {
+                        continue;
+                    }
                     return Some((
                         [spot_a[0] as f32, spot_a[1] as f32, spot_a[2] as f32],
                         [spot_b[0] as f32, spot_b[1] as f32, spot_b[2] as f32],

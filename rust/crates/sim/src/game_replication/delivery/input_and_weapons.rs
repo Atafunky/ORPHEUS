@@ -481,13 +481,13 @@ impl WorldDelivery {
             }
             Some(HeroSelectAction::OpenOrClose(wanted)) if message.entity == self.owner => {
                 if self.near_practice_console(scene) {
-                    // The console swaps the training partner, never the
-                    // player's own hero: keep (or put) the own picker closed.
-                    if wanted != Some(false) {
-                        scene.simulation_mut().cycle_practice_target_hero(tick);
-                    }
+                    // The console opens/closes the training-partner picker,
+                    // never the player's own hero picker.
+                    self.practice_target_picker_open =
+                        wanted.unwrap_or(!self.practice_target_picker_open);
                     let hero = self.assembly_choice.or(self.body.map(|body| body.hero));
                     self.queue_controller(scene, tick, false, hero)?;
+                    self.sync_target_console(scene, tick)?;
                     return Ok(());
                 }
                 let in_spawn_room = self
@@ -512,9 +512,11 @@ impl WorldDelivery {
             }
             Some(HeroSelectAction::OpenTargetHero) if self.near_practice_console(scene) => {
                 self.practice_target_picker_open = true;
+                self.sync_target_console(scene, tick)?;
             }
             Some(HeroSelectAction::CloseTargetHero) => {
                 self.practice_target_picker_open = false;
+                self.sync_target_console(scene, tick)?;
             }
             Some(HeroSelectAction::TargetHero { hero, confirmed }) => {
                 self.practice_target_picker_open = false;
@@ -525,6 +527,7 @@ impl WorldDelivery {
                             .set_practice_target_hero(hero.guid, tick);
                     }
                 }
+                self.sync_target_console(scene, tick)?;
             }
             _ => {}
         }

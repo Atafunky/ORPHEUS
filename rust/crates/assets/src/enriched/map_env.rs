@@ -19,7 +19,11 @@ use crate::{Install, Output, Result, guid_hex};
 
 const MAP_HEADER_TYPE: u16 = 0x09F;
 const GAMEMODE_TYPE: u16 = 0x0C5;
+const LIGHT_KIND: u8 = 7;
+const AREA_KIND: u8 = 8;
 const ENTITY_KIND: u8 = 9;
+const ROOM_VISIBILITY_GRAPH: u32 = 0x0D73;
+const ROOM_SIGN_GRAPH: u32 = 0x00F6;
 const HEALTH_PACK_MEGA_DEF: u64 = 0x0400_0000_0000_0FC2;
 const HEALTH_PACK_MINI_DEF: u64 = 0x0400_0000_0000_0FC3;
 
@@ -52,12 +56,14 @@ const VAR_JUMP_PAD_RADIUS: u64 = 0x0D80_0000_0000_01A6;
 pub(super) struct PlaceableRecord {
     pub(super) uuid: [u8; 16],
     pub(super) definition: u64,
+    pub(super) client_id: u16,
     pub(super) position: [f32; 3],
     pub(super) scale: [f32; 3],
     pub(super) rotation: [f32; 4],
     pub(super) rail_start: Option<[u8; 16]>,
     pub(super) rail_curve: Option<[[f32; 3]; 3]>,
     pub(super) graph_floats: HashMap<u64, f64>,
+    pub(super) graph_bools: HashMap<u32, HashMap<u32, bool>>,
 }
 
 #[derive(Clone, Debug)]
@@ -114,9 +120,12 @@ pub(super) fn entity_placeables_raw(data: &[u8]) -> Vec<PlaceableRecord> {
         let qy = f32::from_le_bytes(data[body + 52..body + 56].try_into().expect("four bytes"));
         let qz = f32::from_le_bytes(data[body + 56..body + 60].try_into().expect("four bytes"));
         let qw = f32::from_le_bytes(data[body + 60..body + 64].try_into().expect("four bytes"));
+        let client_id =
+            u16::from_le_bytes(data[body + 104..body + 106].try_into().expect("two bytes"));
         let comp_count =
             u32::from_le_bytes(data[body + 64..body + 68].try_into().expect("four bytes")) as usize;
         let mut graph_floats = HashMap::new();
+        let mut graph_bools: HashMap<u32, HashMap<u32, bool>> = HashMap::new();
         let mut rail_start = None;
         let mut rail_curve = None;
         let f32_at =
@@ -175,11 +184,16 @@ pub(super) fn entity_placeables_raw(data: &[u8]) -> Vec<PlaceableRecord> {
             let Some(inst) = asset.instance(STU_STATESCRIPT_INSTANCE_DATA) else {
                 continue;
             };
-            if let Some(Value::Array(binds)) = inst.stored(0x6D10_093E) {
+            for field_hash in [0x6D10_093Eu32, 0x84D0_983Bu32] {
+                let Some(Value::Array(binds)) = inst.stored(field_hash) else {
+                    continue;
+                };
                 for bind in binds {
                     let Some(bind_obj) = asset.resolve(bind) else {
                         continue;
                     };
+                    let graph_idx = (bind_obj.guid("m_graph") & 0xFFFF_FFFF) as u32;
+                    let mut bools = HashMap::new();
                     if let Some(Value::Array(entries)) = bind_obj.stored(0x1EB5_A024) {
                         for se in entries {
                             let Some(se_obj) = asset.resolve(se) else {
@@ -200,8 +214,20 @@ pub(super) fn entity_placeables_raw(data: &[u8]) -> Vec<PlaceableRecord> {
                                         graph_floats.insert(var_id, *f);
                                     }
                                 }
+                            } else if let Some(val) = val_obj.stored(0x07DD_813E) {
+                                let flag = match val {
+                                    Value::UInt(u) => Some(*u != 0),
+                                    Value::Int(i) => Some(*i != 0),
+                                    _ => None,
+                                };
+                                if let Some(b) = flag {
+                                    bools.insert((var_id & 0xFFFF_FFFF) as u32, b);
+                                }
                             }
                         }
+                    }
+                    if graph_idx != 0 {
+                        graph_bools.entry(graph_idx).or_default().extend(bools);
                     }
                 }
             }
@@ -209,16 +235,110 @@ pub(super) fn entity_placeables_raw(data: &[u8]) -> Vec<PlaceableRecord> {
         out.push(PlaceableRecord {
             uuid,
             definition,
+            client_id,
             position: [x, y, z],
             scale: [sx, sy, sz],
             rotation: [qx, qy, qz, qw],
             rail_start,
             rail_curve,
             graph_floats,
+            graph_bools,
         });
         pos = next_pos;
     }
     out
+}
+
+fn count_chunk_kind(data: &[u8], target_kind: u8) -> u32 {
+    if data.len() < 12 {
+        return 0;
+    }
+    let count = u32::from_le_bytes(data[0..4].try_into().expect("four bytes")) as usize;
+    let offset = u32::from_le_bytes(data[8..12].try_into().expect("four bytes")) as usize;
+    let mut pos = offset;
+    let mut found = 0u32;
+    for _ in 0..count {
+        if pos + 24 > data.len() {
+            break;
+        }
+        let kind = data[pos + 19];
+        let size =
+            u32::from_le_bytes(data[pos + 20..pos + 24].try_into().expect("four bytes")) as usize;
+        if size < 24 || pos + size > data.len() {
+            break;
+        }
+        if kind == target_kind {
+            found += 1;
+        }
+        pos = match pos.checked_add(size) {
+            Some(next) => next,
+            None => break,
+        };
+    }
+    found
+}
+
+fn read_map_first_entity(install: &Install, map_guid: u64) -> u32 {
+    let idx = map_guid & 0xFFFF_FFFF;
+    let lights = install
+        .game()
+        .read(0x0DD0_0009_0000_0000 | idx)
+        .map_or(0, |b| count_chunk_kind(&b, LIGHT_KIND));
+    let areas = install
+        .game()
+        .read(0x0DD0_000A_0000_0000 | idx)
+        .map_or(0, |b| count_chunk_kind(&b, AREA_KIND));
+    lights.saturating_add(areas)
+}
+
+fn derive_spawn_room_visuals(
+    first_entity: u32,
+    placeables: &[PlaceableRecord],
+    def_graph_cache: &HashMap<u64, Vec<u64>>,
+) -> Vec<JsonValue> {
+    let mut visuals = Vec::new();
+    let mut seen = HashSet::new();
+    for (idx, rec) in placeables.iter().enumerate() {
+        if rec.client_id != 0 {
+            continue;
+        }
+        let def_graphs = def_graph_cache
+            .get(&rec.definition)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let has_def_graph = |target: u32| {
+            def_graphs
+                .iter()
+                .any(|&g| (g & 0xFFFF_FFFF) as u32 == target)
+        };
+        let graph =
+            if rec.graph_bools.contains_key(&ROOM_SIGN_GRAPH) || has_def_graph(ROOM_SIGN_GRAPH) {
+                ROOM_SIGN_GRAPH
+            } else if rec.graph_bools.contains_key(&ROOM_VISIBILITY_GRAPH)
+                || has_def_graph(ROOM_VISIBILITY_GRAPH)
+            {
+                ROOM_VISIBILITY_GRAPH
+            } else {
+                continue;
+            };
+        let placeable = first_entity.saturating_add(idx as u32);
+        if !seen.insert(placeable) {
+            continue;
+        }
+        let flags = rec.graph_bools.get(&graph);
+        let flag = |var: u32| flags.and_then(|m| m.get(&var).copied()).unwrap_or(false);
+        let hidden0 = flag(0x0877) || flag(0x2A13);
+        let hidden1 = flag(0x0878) || flag(0x2A12);
+        if hidden0 && hidden1 {
+            continue;
+        }
+        visuals.push(json!({
+            "placeable": placeable,
+            "graph": graph,
+            "hidden": [hidden0, hidden1],
+        }));
+    }
+    visuals
 }
 
 pub(super) fn read_map_entity_placeables(install: &Install, map_guid: u64) -> Vec<PlaceableRecord> {
@@ -778,6 +898,7 @@ fn build_map_entry(
     lethal_obbs: Vec<JsonValue>,
     player_respawns: Vec<JsonValue>,
     moving_platforms: Vec<JsonValue>,
+    spawn_room_visuals: Vec<JsonValue>,
     jump_pad_specs: &HashMap<u64, Option<JumpPadSpec>>,
 ) -> Option<JsonValue> {
     let mut packs: Vec<JsonValue> = Vec::new();
@@ -835,6 +956,7 @@ fn build_map_entry(
         && lethal_obbs.is_empty()
         && player_respawns.is_empty()
         && moving_platforms.is_empty()
+        && spawn_room_visuals.is_empty()
     {
         return None;
     }
@@ -854,6 +976,12 @@ fn build_map_entry(
         map_obj.insert(
             "moving_platforms".into(),
             JsonValue::Array(moving_platforms),
+        );
+    }
+    if !spawn_room_visuals.is_empty() {
+        map_obj.insert(
+            "spawn_room_visuals".into(),
+            JsonValue::Array(spawn_room_visuals),
         );
     }
     Some(JsonValue::Object(map_obj))
@@ -905,12 +1033,17 @@ pub(super) fn derive_map_environment(install: &Install) -> Result<Output> {
         .collect();
     let per_map =
         crate::parallel::parallel_map_ordered(&map_entries, |_idx, &(map_guid, header)| {
+            let mut source_map_guid = header.map_guid;
             let mut placeables = read_map_entity_placeables(install, header.map_guid);
             if placeables.is_empty() && header.base_map != 0 {
                 if let Some(base_header) = headers_by_map.get(&header.base_map) {
                     placeables = read_map_entity_placeables(install, base_header.map_guid);
+                    if !placeables.is_empty() {
+                        source_map_guid = base_header.map_guid;
+                    }
                 }
             }
+            let first_entity = read_map_first_entity(install, source_map_guid);
 
             let mut def_graph_cache: HashMap<u64, Vec<u64>> = HashMap::new();
             let mut def_floats_cache: HashMap<u64, HashMap<u64, f64>> = HashMap::new();
@@ -961,11 +1094,15 @@ pub(super) fn derive_map_environment(install: &Install) -> Result<Output> {
                 }
             }
 
+            let spawn_room_visuals =
+                derive_spawn_room_visuals(first_entity, &placeables, &def_graph_cache);
+
             build_map_entry(
                 &placeables,
                 lethal_obbs,
                 player_respawns,
                 moving_platforms,
+                spawn_room_visuals,
                 &jump_pad_cache,
             )
             .map(|entry| (guid_hex(map_guid), entry))
@@ -993,12 +1130,14 @@ mod tests {
         let placeables = vec![PlaceableRecord {
             uuid: [0; 16],
             definition: 0x0400_0000_0000_9001,
+            client_id: 0,
             position: [1.0, 2.0, 3.0],
             scale: [1.0, 1.0, 1.0],
             rotation: [0.0, s, 0.0, s],
             rail_start: None,
             rail_curve: None,
             graph_floats: HashMap::new(),
+            graph_bools: HashMap::new(),
         }];
         let mut pads = HashMap::new();
         pads.insert(
@@ -1009,8 +1148,15 @@ mod tests {
             }),
         );
 
-        let entry =
-            build_map_entry(&placeables, Vec::new(), Vec::new(), Vec::new(), &pads).unwrap();
+        let entry = build_map_entry(
+            &placeables,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            &pads,
+        )
+        .unwrap();
         assert_eq!(entry["jump_pads"][0]["radius"], json!(2.2));
         assert_eq!(entry["jump_pads"][0]["velocity"], json!([6.0, 12.0, 0.0]));
     }
@@ -1026,22 +1172,26 @@ mod tests {
             PlaceableRecord {
                 uuid: [0; 16],
                 definition: 0x0400_0000_0000_9001,
+                client_id: 0,
                 position: [0.0, 0.0, 0.0],
                 scale: [1.0, 1.0, 1.0],
                 rotation: [0.0, 0.0, 0.0, 1.0],
                 rail_start: None,
                 rail_curve: None,
                 graph_floats: overrides_a,
+                graph_bools: HashMap::new(),
             },
             PlaceableRecord {
                 uuid: [0; 16],
                 definition: 0x0400_0000_0000_9001,
+                client_id: 0,
                 position: [10.0, 0.0, 0.0],
                 scale: [1.0, 1.0, 1.0],
                 rotation: [0.0, 0.0, 0.0, 1.0],
                 rail_start: None,
                 rail_curve: None,
                 graph_floats: overrides_b,
+                graph_bools: HashMap::new(),
             },
         ];
         let mut pads = HashMap::new();
@@ -1052,8 +1202,15 @@ mod tests {
                 local_velocity: [0.0, 10.0, 0.0],
             }),
         );
-        let entry =
-            build_map_entry(&placeables, Vec::new(), Vec::new(), Vec::new(), &pads).unwrap();
+        let entry = build_map_entry(
+            &placeables,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            &pads,
+        )
+        .unwrap();
         assert_eq!(entry["jump_pads"][0]["radius"], json!(1.25));
         assert_eq!(entry["jump_pads"][0]["velocity"], json!([0.0, 23.5, 0.0]));
         assert_eq!(entry["jump_pads"][1]["radius"], json!(2.0));
@@ -1068,32 +1225,38 @@ mod tests {
             PlaceableRecord {
                 uuid: [0; 16],
                 definition: 0x0400_0000_0000_7001,
+                client_id: 0,
                 position: [0.0, 0.0, 0.0],
                 scale: [1.0; 3],
                 rotation: [0.0, 0.0, 0.0, 1.0],
                 rail_start: Some(wp0_id),
                 rail_curve: None,
                 graph_floats: HashMap::new(),
+                graph_bools: HashMap::new(),
             },
             PlaceableRecord {
                 uuid: wp0_id,
                 definition: 0x0400_0000_0000_7002,
+                client_id: 0,
                 position: [0.0, 2.0, 0.0],
                 scale: [1.0; 3],
                 rotation: [0.0, 0.0, 0.0, 1.0],
                 rail_start: None,
                 rail_curve: Some([[0.0, 2.0, 0.0], [0.0, 2.0, 0.0], [0.0, 2.0, 0.0]]),
                 graph_floats: HashMap::new(),
+                graph_bools: HashMap::new(),
             },
             PlaceableRecord {
                 uuid: wp1_id,
                 definition: 0x0400_0000_0000_7002,
+                client_id: 0,
                 position: [0.0, 8.0, 0.0],
                 scale: [1.0; 3],
                 rotation: [0.0, 0.0, 0.0, 1.0],
                 rail_start: None,
                 rail_curve: None,
                 graph_floats: HashMap::new(),
+                graph_bools: HashMap::new(),
             },
         ];
         assert_eq!(collect_rail_waypoints(&placeables, wp0_id), vec![1, 2]);
@@ -1132,32 +1295,38 @@ mod tests {
             PlaceableRecord {
                 uuid: [1u8; 16],
                 definition: 0x0400_0000_0000_7001,
+                client_id: 0,
                 position: [0.0, 0.0, 0.0],
                 scale: [1.0; 3],
                 rotation: [0.0, 0.0, 0.0, 1.0],
                 rail_start: Some(wp0_id),
                 rail_curve: None,
                 graph_floats: HashMap::new(),
+                graph_bools: HashMap::new(),
             },
             PlaceableRecord {
                 uuid: wp0_id,
                 definition: 0x0400_0000_0000_7002,
+                client_id: 0,
                 position: [0.0, 2.0, 0.0],
                 scale: [1.0; 3],
                 rotation: [0.0, 0.0, 0.0, 1.0],
                 rail_start: None,
                 rail_curve: Some([[0.0, 2.0, 0.0], [0.0, 4.0, 0.0], [0.0, 6.0, 0.0]]),
                 graph_floats: HashMap::new(),
+                graph_bools: HashMap::new(),
             },
             PlaceableRecord {
                 uuid: wp1_id,
                 definition: 0x0400_0000_0000_7002,
+                client_id: 0,
                 position: [0.0, 8.0, 0.0],
                 scale: [1.0; 3],
                 rotation: [0.0, 0.0, 0.0, 1.0],
                 rail_start: None,
                 rail_curve: None,
                 graph_floats: HashMap::new(),
+                graph_bools: HashMap::new(),
             },
         ];
         let a = collect_rail_waypoints(&placeables, wp0_id);

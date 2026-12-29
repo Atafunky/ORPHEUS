@@ -232,6 +232,11 @@ fn build_all(install: &Install) -> Result<BuiltMaps> {
             None,
         )?;
         let (room_placeables, scene_placeables, target_console) = practice_room_placeables(parsed);
+        let managed_room_placeables: HashSet<u32> = room_placeables
+            .iter()
+            .filter_map(|row| row.get("placeable").and_then(Json::as_u64))
+            .filter_map(|id| u32::try_from(id).ok())
+            .collect();
         if !room_placeables.is_empty() {
             entry.insert(
                 "practice_room_placeables".into(),
@@ -245,12 +250,13 @@ fn build_all(install: &Install) -> Result<BuiltMaps> {
             entry.insert("hero_target_console".into(), console);
         }
         collect_objective_placement_graphs(&entry, parsed, &def_cache, &mut graph_roots);
+        let mut practice_scene_candidates: BTreeMap<u32, u32> = BTreeMap::new();
         if let Some(mirrored) = entry.get("mirrored").and_then(Json::as_array) {
             for val in mirrored {
-                let Some(placeable) = val.as_u64() else {
+                let Some(placeable) = val.as_u64().and_then(|v| u32::try_from(v).ok()) else {
                     continue;
                 };
-                let Some(offset) = (placeable as u32).checked_sub(parsed.first_entity) else {
+                let Some(offset) = placeable.checked_sub(parsed.first_entity) else {
                     continue;
                 };
                 let Some(entity) = parsed.entities.get(offset as usize) else {
@@ -263,6 +269,81 @@ fn build_all(install: &Install) -> Result<BuiltMaps> {
                 for &graph in graph_vars(&entity.components).keys() {
                     graph_roots.insert(graph);
                 }
+                if entity.client_id == 0
+                    && !managed_room_placeables.contains(&placeable)
+                    && !def_cache.movers.contains(&def_idx)
+                {
+                    if let Some(&model_idx) = def_cache.models.get(&def_idx) {
+                        practice_scene_candidates.insert(placeable, model_idx);
+                    }
+                }
+            }
+        }
+        if !practice_scene_candidates.is_empty() {
+            let needed_models: BTreeSet<u32> =
+                practice_scene_candidates.values().copied().collect();
+            let model_guids: Vec<u64> = needed_models
+                .iter()
+                .map(|&idx| guid_from_parts(MODEL_TYPE, u64::from(idx)))
+                .collect();
+            let mut practice_model_shapes: HashMap<u32, Vec<Json>> = HashMap::new();
+            for (guid, res) in install.game().read_all(&model_guids) {
+                let bytes = res.map_err(|e| {
+                    asset_error(format!("practice scene model {}: {e}", guid_name(guid)))
+                })?;
+                let shapes = prop_shapes::model_shapes(&bytes, prop_shapes::ALL_CATEGORIES)
+                    .map_err(|e| {
+                        asset_error(format!("practice scene model {}: {e}", guid_name(guid)))
+                    })?;
+                if shapes
+                    .iter()
+                    .any(|shape| shape.participates_in(prop_shapes::MOVER))
+                {
+                    practice_model_shapes.insert(
+                        (guid & 0xFFFF_FFFF) as u32,
+                        shapes
+                            .iter()
+                            .map(prop_shapes::ModelShape::to_json)
+                            .collect(),
+                    );
+                }
+            }
+            let mut scene_collisions = Map::new();
+            let mut scene_models = Map::new();
+            for &mode in &p_header.modes {
+                let allowed: HashSet<u64> =
+                    mode_ids.get(&mode).into_iter().flatten().copied().collect();
+                let mut rows = Vec::new();
+                for (&placeable, &model) in &practice_scene_candidates {
+                    let Some(shapes) = practice_model_shapes.get(&model) else {
+                        continue;
+                    };
+                    let entity = &parsed.entities[(placeable - parsed.first_entity) as usize];
+                    if entity.identifier != 0 && !allowed.contains(&entity.identifier) {
+                        continue;
+                    }
+                    scene_models
+                        .entry(model.to_string())
+                        .or_insert_with(|| Json::Array(shapes.clone()));
+                    rows.push(json!({
+                        "placeable": placeable,
+                        "model": model,
+                        "translation": entity.position.map(f64::from),
+                        "rotation": entity.rotation.map(f64::from),
+                        "scale": entity.scale.map(f64::from),
+                    }));
+                }
+                if !rows.is_empty() {
+                    let mode_key = guid_hex(guid_from_parts(GAMEMODE_TYPE, u64::from(mode)));
+                    scene_collisions.insert(mode_key, Json::Array(rows));
+                }
+            }
+            if !scene_collisions.is_empty() {
+                entry.insert(
+                    "scene_collision_by_mode".into(),
+                    Json::Object(scene_collisions),
+                );
+                entry.insert("scene_collision_models".into(), Json::Object(scene_models));
             }
         }
         combined_maps.insert(guid_hex(PRACTICE_RANGE_MAP), Json::Object(entry));

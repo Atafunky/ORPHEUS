@@ -158,6 +158,23 @@ impl RoomSimulation {
             .map_or(crate::room_membership::ModeFacts::default(), |round| {
                 round.membership_objective()
             });
+        let needs_spatial = self.spatial().spatial_frame.is_none()
+            || self
+                .spatial()
+                .spatial_frame
+                .as_ref()
+                .is_some_and(|(sf_frame, sf)| {
+                    *sf_frame != frame
+                        || self
+                            .actors_index()
+                            .players_by_wire
+                            .keys()
+                            .any(|wire| sf.actor_hero(*wire).is_none())
+                });
+        if needs_spatial {
+            self.spatial_mut().spatial_frame = None;
+            self.prepare_spatial_frame(frame)?;
+        }
         let spatial = self
             .spatial()
             .spatial_frame

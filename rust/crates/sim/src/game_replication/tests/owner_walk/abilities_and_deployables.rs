@@ -57,6 +57,7 @@ fn prepared_venom_mine_without_target_geometry_is_not_hit_by_hitscan() {
                         critical: 1.0,
                         falloff: None,
                     },
+                    knockback: None,
                 },
                 ShotContext {
                     team,
@@ -190,6 +191,7 @@ fn prepared_venom_mine_hostile_hitscan_destroys_it_without_poison_and_replaces_s
                     critical: 1.0,
                     falloff: None,
                 },
+                knockback: None,
             },
             ShotContext {
                 team: 1,

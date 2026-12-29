@@ -248,6 +248,7 @@ fn serves_physics_navigation_and_script_overlays_read_only() {
                 actors: vec![Actor {
                     entity: 0xc000_1000,
                     generation: None,
+                    hero_guid: None,
                     kind: ActorKind::Bot,
                     team: 1,
                     position: [1.0, 0.0, 2.0],

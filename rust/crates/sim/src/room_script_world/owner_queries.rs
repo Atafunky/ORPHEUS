@@ -172,37 +172,17 @@ impl RoomScriptWorld<'_> {
             forward
         };
         let delta = [dir[0] * distance, 0.0, dir[2] * distance];
-        let ticks = if duration_secs.is_finite() && duration_secs > 0.0 {
-            (duration_secs / crate::game_clock::TICK_PERIOD.as_secs_f64())
-                .round()
-                .max(1.0) as u32
+        let server_only = self.owner_is_server_only_site(site);
+        let _ = duration_secs;
+        let Some(displacement) = (if server_only {
+            SweptDisplacement::new(delta)
         } else {
-            1
-        };
-        let (first_delta, remainder) = if ticks > 1 {
-            let step_delta = delta.map(|c| c / f64::from(ticks));
-            (
-                step_delta,
-                Some(super::components::BlinkSweepState {
-                    step_delta,
-                    remaining_ticks: ticks - 1,
-                }),
-            )
-        } else {
-            (delta, None)
-        };
-        let Some(displacement) = SweptDisplacement::new(first_delta) else {
+            SweptDisplacement::new_predicted(delta)
+        }) else {
             return false;
         };
-        let queued =
-            self.owner_queue_scripted_motion(site, frame, ScriptedMotion::Sweep(displacement))
-                == Some(true);
-        if queued {
-            if let Some(pose) = self.pose_mut() {
-                pose.blink_sweep = remainder;
-            }
-        }
-        queued
+        self.owner_queue_scripted_motion(site, frame, ScriptedMotion::Sweep(displacement))
+            == Some(true)
     }
 
     pub(super) fn owner_queue_scripted_motion(
@@ -592,10 +572,14 @@ impl RoomScriptWorld<'_> {
                 .clamp(-16_384, 16_384),
             ..Command::default()
         });
-        let relation = match filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0) {
-            1 => 1,
-            2 => 2,
-            _ if filter.get("m_89831602").and_then(Json::as_u64) == Some(1) => 2,
+        let relation = match (
+            filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0),
+            filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0),
+        ) {
+            (1, _) => 1,
+            (2, _) => 2,
+            (_, f) if (f & 1) != 0 && (f & 2) == 0 => 2,
+            (_, f) if (f & 2) != 0 && (f & 1) == 0 => 1,
             _ => 0,
         };
         let owner = self.owner_input()?;
@@ -688,8 +672,10 @@ impl RoomScriptWorld<'_> {
         let has_tag_filter = !filter.get("m_8B2A4DF3").is_none_or(Json::is_null);
         let excludes_self = filter.get("m_27CF71D5").and_then(Json::as_u64) == Some(1);
         let relation = match (team_mode, hostile_flag) {
-            (1, 0) => 1u64,
-            (2, _) | (_, 1) => 2u64,
+            (1, _) => 1u64,
+            (2, _) => 2u64,
+            (_, f) if (f & 1) != 0 && (f & 2) == 0 => 2u64,
+            (_, f) if (f & 2) != 0 && (f & 1) == 0 => 1u64,
             _ => 0u64,
         };
         let any_mask = filter.get("m_84065FD1").and_then(Json::as_u64).unwrap_or(0);
@@ -710,9 +696,11 @@ impl RoomScriptWorld<'_> {
             })
         {
             if (any_mask | all_mask | exclude_mask) != 0 {
-                let flags = self
-                    .ecs_entity_filter_flags(site, candidate.entity)
-                    .unwrap_or(crate::match_scene::HERO_BIT);
+                let flags = frame
+                    .actor_filter_flags(candidate.entity)
+                    .or_else(|| self.ecs_entity_filter_flags(site, candidate.entity))
+                    .unwrap_or(crate::match_scene::HERO_BIT)
+                    | 0x40;
                 if !((any_mask == 0 || any_mask == 0x3fff_ffff || (flags & any_mask) != 0)
                     && (flags & all_mask) == all_mask
                     && (flags & exclude_mask) == 0)
@@ -783,8 +771,9 @@ impl RoomScriptWorld<'_> {
             .iter()
             .filter(|c| c.entity != sub.entity)
             .filter(|c| match (team_mode, hostile_flag) {
-                (1, 0) => own_team.is_some() && c.team == own_team,
-                (2, _) | (_, 1) => own_team.is_none() || c.team != own_team,
+                (1, f) if (f & 1) == 0 => own_team.is_some() && c.team == own_team,
+                (2, _) => own_team.is_none() || c.team != own_team,
+                (_, f) if (f & 1) != 0 && (f & 2) == 0 => own_team.is_none() || c.team != own_team,
                 (0, 0) if filter_mask == 20 => own_team.is_none() || c.team != own_team,
                 _ => true,
             })
@@ -1222,8 +1211,10 @@ impl RoomScriptWorld<'_> {
         let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
         let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
         let relation = match (team_mode, hostile_flag) {
-            (1, 0) => 1u64,
-            (2, _) | (_, 1) => 2u64,
+            (1, _) => 1u64,
+            (2, _) => 2u64,
+            (_, f) if (f & 1) != 0 && (f & 2) == 0 => 2u64,
+            (_, f) if (f & 2) != 0 && (f & 1) == 0 => 1u64,
             _ => 0u64,
         };
         let any_mask = filter.get("m_84065FD1").and_then(Json::as_u64).unwrap_or(0);
@@ -1272,9 +1263,11 @@ impl RoomScriptWorld<'_> {
                 continue;
             }
             if (any_mask | all_mask | exclude_mask) != 0 {
-                let flags = self
-                    .ecs_entity_filter_flags(site, candidate.entity)
-                    .unwrap_or(crate::match_scene::HERO_BIT);
+                let flags = frame
+                    .actor_filter_flags(candidate.entity)
+                    .or_else(|| self.ecs_entity_filter_flags(site, candidate.entity))
+                    .unwrap_or(crate::match_scene::HERO_BIT)
+                    | 0x40;
                 if !((any_mask == 0 || any_mask == 0x3fff_ffff || (flags & any_mask) != 0)
                     && (flags & all_mask) == all_mask
                     && (flags & exclude_mask) == 0)

@@ -180,20 +180,27 @@ impl RoomScriptWorld<'_> {
         };
         let target_pose = frame.actor_target_pose(site.entity, pose.position);
         let dir = direction_for_angles(pose.movement.yaw, pose.movement.pitch);
-        let Some(reach) = self
+        let node_opt = self
             .graphs()
             .graph(site.graph)
-            .and_then(|g| site.node.and_then(|pos| g.node(pos)))
+            .and_then(|g| site.node.and_then(|pos| g.node(pos)));
+        let Some(reach) = node_opt
             .and_then(|n| {
                 n.field("m_range.m_value")
                     .or_else(|| n.field("m_distance.m_value"))
                     .or_else(|| n.field("m_radius.m_value"))
+                    .or_else(|| n.field("m_6386E7B4.m_value"))
                     .and_then(Json::as_f64)
             })
             .filter(|&r| r.is_finite() && r > 0.0)
         else {
             return LandingSelection::Invalid;
         };
+        let is_surface_wall_selector = node_opt.is_some_and(|n| {
+            n.class == "STU_4C96470A"
+                && n.field("m_60B6AF94.m_value").and_then(Json::as_f64) == Some(0.0)
+                && n.field("m_33C8E790.m_value").and_then(Json::as_f64) == Some(0.0)
+        });
         let vm_frame = pose.movement.frame.unwrap_or(0);
         let max_slope_cos = pose
             .mover_settings
@@ -201,6 +208,30 @@ impl RoomScriptWorld<'_> {
             .to_radians()
             .clamp(0.0, 1.5707845)
             .cos();
+        if is_surface_wall_selector {
+            let probe = match frame.ray_cast(site, vm_frame, origin, dir, reach).flatten() {
+                Some(hit) if hit.normal[1] >= max_slope_cos => hit.point,
+                Some(hit) => {
+                    let backoff = if hit.normal[1] < 0.5 { 0.95 } else { 0.35 };
+                    [
+                        hit.point[0] + hit.normal[0] * backoff,
+                        hit.point[1] + hit.normal[1] * backoff,
+                        hit.point[2] + hit.normal[2] * backoff,
+                    ]
+                }
+                None => crate::static_ray::along(origin, dir, reach),
+            };
+            let down_origin = [probe[0], probe[1] + target_pose.eye, probe[2]];
+            return match frame
+                .ray_cast(site, vm_frame, down_origin, [0.0, -1.0, 0.0], reach * 2.0)
+                .flatten()
+            {
+                Some(floor) if floor.normal[1] >= max_slope_cos => {
+                    LandingSelection::Point(floor.point)
+                }
+                _ => LandingSelection::Invalid,
+            };
+        }
         let step_up = pose.mover_settings.step_up.max(0.1);
         let radius = target_pose.radius.max(0.1);
         let height = target_pose.height.max(radius * 2.0);
@@ -913,13 +944,6 @@ impl RoomScriptWorld<'_> {
         {
             return None;
         }
-        if matches!(relation, EntityRelation::OwningController)
-            && self
-                .spatial_frame()
-                .is_some_and(|frame| frame.is_unowned_body(entity) || frame.is_retired(entity))
-        {
-            return Some(0);
-        }
         let pose = self.pose()?;
         let host = crate::entity_script_host::EntityHostIdentity {
             body: sub.entity,
@@ -935,6 +959,13 @@ impl RoomScriptWorld<'_> {
             sub.in_transfer_startup,
         ) {
             return Some(resolved);
+        }
+        if matches!(relation, EntityRelation::OwningController)
+            && self
+                .spatial_frame()
+                .is_some_and(|frame| frame.is_unowned_body(entity) || frame.is_retired(entity))
+        {
+            return Some(0);
         }
         match relation {
             EntityRelation::OwningController => self.spatial_frame()?.actor_owner(entity),

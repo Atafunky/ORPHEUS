@@ -172,6 +172,7 @@ impl WorldDelivery {
             controller_skins: false,
             controller_allow_select: true,
             controller_select_locked: false,
+            controller_target_console: None,
             mode: Stream::new(GAME_MODE_ENTITY),
             custom_mode_view: None,
             payload_mode_view: None,
@@ -280,6 +281,9 @@ impl WorldDelivery {
         self.controller_skins = false;
         self.controller_allow_select = true;
         self.controller_select_locked = false;
+        self.controller_target_console = None;
+        self.practice_target_picker_open = false;
+        self.practice_console_pos = None;
         self.mode = Stream::new(GAME_MODE_ENTITY);
         self.mode_phase_frame = 0;
         self.select_open = true;

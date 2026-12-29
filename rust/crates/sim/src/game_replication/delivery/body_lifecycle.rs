@@ -610,6 +610,9 @@ impl WorldDelivery {
                 .simulation_mut()
                 .spawn_player_body_with_voice(state, spawn_voice)?;
         }
+        if let Err(err) = scene.simulation_mut().step_room_membership(tick) {
+            self.record_diagnostic(format!("room membership on spawn: {err}"));
+        }
         self.controller = controller;
         self.generation = generation;
         self.bodies.insert(entity, (generation, Lifetime::Live));
@@ -728,6 +731,19 @@ impl WorldDelivery {
                         Some(MatchPhase::Waiting | MatchPhase::Assemble)
                     ))
         };
+        let target_console = (scene.map().hero_target_console.is_some()
+            && scene.controller().has_target_console())
+        .then(|| {
+            let picker_body = if self.practice_target_picker_open {
+                self.body.map_or(0, |b| b.id.entity)
+            } else {
+                0
+            };
+            (
+                picker_body,
+                scene.simulation().practice_target_hero().unwrap_or(0),
+            )
+        });
         Ok(ControllerFrame {
             select_open: open,
             skins: assembling,
@@ -742,6 +758,7 @@ impl WorldDelivery {
                 || open != self.select_open,
             objective: scene.hero_select_objective(self.viewer_team),
             select_locked: self.select_lock_wanted(scene),
+            target_console,
             ..ControllerFrame::default()
         })
     }
@@ -761,6 +778,45 @@ impl WorldDelivery {
     pub(in crate::game_replication) fn note_controller_full(&mut self, frame: ControllerFrame<'_>) {
         self.controller_allow_select = !frame.disallow_select;
         self.controller_select_locked = frame.select_locked;
+        self.controller_target_console = frame.target_console;
+    }
+
+    pub(in crate::game_replication) fn sync_target_console(
+        &mut self,
+        scene: &PreparedScene,
+        tick: u32,
+    ) -> io::Result<()> {
+        if scene.map().hero_target_console.is_none()
+            || !scene.controller().has_target_console()
+            || self.controller.latest_data() == 0
+            || self.controller.data_in_flight()
+        {
+            return Ok(());
+        }
+        let picker_body = if self.practice_target_picker_open {
+            self.body.map_or(0, |b| b.id.entity)
+        } else {
+            0
+        };
+        let target_hero = scene.simulation().practice_target_hero().unwrap_or(0);
+        let desired = Some((picker_body, target_hero));
+        if desired == self.controller_target_console {
+            return Ok(());
+        }
+        let command_frame = self.command_ack(tick);
+        let chunk = self
+            .controller
+            .reliable_owner_delta(command_frame, |cmfd| {
+                scene
+                    .controller()
+                    .target_console_delta(cmfd, picker_body, target_hero)
+                    .and_then(|delta| delta.ok_or(crate::script_wire::WireError::SlotOutOfRange))
+            })
+            .map_err(invalid)?;
+        self.controller_target_console = desired;
+        self.push(Record::script(chunk, !self.select_open));
+        self.remove_stale();
+        Ok(())
     }
 
     pub(in crate::game_replication) fn sync_select_lock(
@@ -827,18 +883,22 @@ impl WorldDelivery {
         Ok(())
     }
 
-    pub(in crate::game_replication) fn near_practice_console(&self, scene: &PreparedScene) -> bool {
+    pub(in crate::game_replication) fn near_practice_console_at(&self, pos: [f64; 3]) -> bool {
         let Some(console) = self.practice_console_pos else {
             return false;
         };
+        (pos[0] - console[0]).hypot(pos[2] - console[2]) <= 2.2
+            && (pos[1] - console[1]).abs() <= 2.0
+    }
+
+    pub(in crate::game_replication) fn near_practice_console(&self, scene: &PreparedScene) -> bool {
         let Some(body) = self.body else {
             return false;
         };
         let Some(pos) = scene.simulation().player_position(body.id.entity) else {
             return false;
         };
-        (pos[0] - console[0]).hypot(pos[2] - console[2]) <= 2.2
-            && (pos[1] - console[1]).abs() <= 2.0
+        self.near_practice_console_at(pos)
     }
 
     pub(in crate::game_replication) fn sync_allow_select(

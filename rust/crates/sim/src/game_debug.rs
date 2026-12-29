@@ -80,6 +80,23 @@ pub struct Snapshot {
 
 #[cfg(any(test, feature = "inspector", feature = "test-support"))]
 #[derive(Serialize)]
+pub struct ActorsSnapshot {
+    pub tick: u32,
+    pub rooms: Vec<ActorsRoom>,
+    pub truncated: bool,
+}
+
+#[cfg(any(test, feature = "inspector", feature = "test-support"))]
+#[derive(Serialize)]
+pub struct ActorsRoom {
+    pub id: String,
+    pub map: String,
+    pub sim_tick: u32,
+    pub actors: Vec<Actor>,
+}
+
+#[cfg(any(test, feature = "inspector", feature = "test-support"))]
+#[derive(Serialize)]
 pub struct RoomFault {
     pub room: String,
     pub stage: &'static str,
@@ -499,6 +516,8 @@ pub struct Actor {
     pub entity: u32,
     pub generation: Option<u64>,
     pub kind: ActorKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hero_guid: Option<u64>,
     pub team: u8,
     pub position: [f64; 3],
     pub velocity: [f64; 3],

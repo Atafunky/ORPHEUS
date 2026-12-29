@@ -37,6 +37,7 @@ pub(crate) struct RoomMembership {
 struct PublicationComponent {
     subject: Entity,
     vm: Component,
+    frame: Option<u32>,
 }
 
 impl PublicationComponent {
@@ -62,7 +63,11 @@ impl PublicationComponent {
             &mut RoomScriptWorld::new(ecs, subject),
             MAX_INIT_WORK,
         )?;
-        Ok(Self { subject, vm })
+        Ok(Self {
+            subject,
+            vm,
+            frame: None,
+        })
     }
 
     fn sample(
@@ -74,7 +79,12 @@ impl PublicationComponent {
     ) -> Result<Vec<RoomPublication>, InitFault> {
         let mut host = RoomScriptWorld::new(ecs, self.subject);
         self.vm.reconcile_room_publications(incoming, &mut host)?;
-        self.vm.advance_frame(frame, &mut host)?;
+        if self.frame.is_none_or(|previous| frame > previous) {
+            self.vm.advance_frame(frame, &mut host)?;
+            self.frame = Some(frame);
+        } else {
+            self.vm.run_now(&mut host)?;
+        }
         Ok(self
             .vm
             .room_publications(&mut host)?
@@ -271,11 +281,17 @@ impl RoomMembership {
     }
 }
 
+/// Client-side game message emitted by a body's spawn-room prompt state
+/// (`STU_BD02E168` -> `STU_38EE1100`) to show the "Press H to Change Hero"
+/// UX presenter on the player's controller (`0x2951`).
+const SPAWN_ROOM_PROMPT_MSG: u64 = 0x0240_0000_0000_0725;
+
 /// A dedicated private root on the actual owner body, paced by the room clock.
 pub(crate) struct BodyMembership {
     vm: Component,
     frame: u32,
     qualification: Variable,
+    prompt: Option<(u32, u16)>,
 }
 
 impl BodyMembership {
@@ -298,6 +314,7 @@ impl BodyMembership {
         let Some(binding) = BodyBinding::find(graph) else {
             return Ok(None);
         };
+        let prompt = binding.prompt_state.map(|state| (graph.index, state));
         let mut vm = Component::start_with_public_schema(
             Arc::clone(graphs),
             entity,
@@ -317,6 +334,7 @@ impl BodyMembership {
             vm,
             frame,
             qualification: binding.qualification,
+            prompt,
         }))
     }
 
@@ -326,6 +344,12 @@ impl BodyMembership {
             .and_then(|snapshot| snapshot.instances.keys().next())
             .and_then(|&instance| self.vm.resolved_variable(instance, self.qualification))
             == Some(Value::Bool(true))
+    }
+
+    /// Networked `(graph, state)` of the spawn-room hero-change prompt host
+    /// (`STU_BD02E168`) while this body is qualified inside a friendly spawn room.
+    pub(crate) fn spawn_room_prompt(&self) -> Option<(u32, u16)> {
+        self.qualified().then_some(self.prompt).flatten()
     }
 
     pub(crate) fn advance(
@@ -532,10 +556,29 @@ struct BodyBinding {
     topic: u64,
     nodes: Nodes,
     qualification: Variable,
+    prompt_state: Option<u16>,
 }
 
 impl BodyBinding {
     fn find(graph: &Graph) -> Option<Self> {
+        let remote = graph.remote_positions();
+        let prompt_state = (0..graph.states.len()).find_map(|raw| {
+            let node = graph.state(raw)?;
+            if node.class != "STU_BD02E168" || !remote.contains(&node.pos) {
+                return None;
+            }
+            let sends_prompt = node
+                .field("m_5B10D01F.m_FF3DAF1E")
+                .and_then(serde_json::Value::as_array)?
+                .iter()
+                .filter_map(serde_json::Value::as_u64)
+                .filter_map(|child| graph.state(child as usize))
+                .any(|child| {
+                    child.class == "STU_38EE1100"
+                        && child.literal_game_message_id() == Some(SPAWN_ROOM_PROMPT_MSG)
+                });
+            sends_prompt.then(|| u16::try_from(raw).ok()).flatten()
+        });
         graph
             .nodes
             .iter()
@@ -573,6 +616,7 @@ impl BodyBinding {
                     topic,
                     nodes,
                     qualification,
+                    prompt_state,
                 })
             })
     }

@@ -806,12 +806,15 @@ return {
     Ok(out_path)
 }
 
-pub(crate) fn read_first_player_actor_full(
+pub(crate) type PlayerActorWithTick = (u64, [f32; 3], [f32; 3], String, u32);
+
+pub(crate) fn read_first_player_actor_with_tick(
     debug_addr: SocketAddrV4,
-) -> Option<(u64, [f32; 3], [f32; 3], String)> {
-    let state = LockstepClient::get_rust_state(debug_addr).ok()?;
+) -> Option<PlayerActorWithTick> {
+    let state = LockstepClient::get_rust_actors(debug_addr).ok()?;
     for room in state["rooms"].as_array()? {
         let room_hex = room["id"].as_str()?.to_owned();
+        let sim_tick = room["sim_tick"].as_u64().unwrap_or(0) as u32;
         if let Some(actors) = room["actors"].as_array() {
             for actor in actors {
                 if actor["kind"].as_str() == Some("player") {
@@ -834,13 +837,19 @@ pub(crate) fn read_first_player_actor_full(
                                 ]
                             })
                             .unwrap_or([0.0; 3]);
-                        return Some((ent, p, vel, room_hex));
+                        return Some((ent, p, vel, room_hex, sim_tick));
                     }
                 }
             }
         }
     }
     None
+}
+
+pub(crate) fn read_first_player_actor_full(
+    debug_addr: SocketAddrV4,
+) -> Option<(u64, [f32; 3], [f32; 3], String)> {
+    read_first_player_actor_with_tick(debug_addr).map(|(e, p, v, h, _)| (e, p, v, h))
 }
 
 pub(crate) fn read_room_pets(debug_addr: SocketAddrV4) -> Vec<serde_json::Value> {
@@ -906,6 +915,24 @@ pub(crate) fn teleport_and_clear(
     ult_percent: Option<f64>,
     reset_cooldowns: bool,
 ) -> Result<[f32; 3], String> {
+    teleport_and_clear_entity(
+        debug_addr,
+        lua_path,
+        tgt,
+        ult_percent,
+        reset_cooldowns,
+        None,
+    )
+}
+
+pub(crate) fn teleport_and_clear_entity(
+    debug_addr: SocketAddrV4,
+    lua_path: &Path,
+    tgt: [f32; 3],
+    ult_percent: Option<f64>,
+    reset_cooldowns: bool,
+    target_entity: Option<u32>,
+) -> Result<[f32; 3], String> {
     let ult_line = ult_percent
         .map(|u| format!("table.insert(actions, {{ kind = \"set_ult_charge\", entity = p.entity, percent = {u:.1} }})\n"))
         .unwrap_or_default();
@@ -914,32 +941,42 @@ pub(crate) fn teleport_and_clear(
     } else {
         ""
     };
+    let select_player = if let Some(ent) = target_entity {
+        format!(
+            "local p = nil\n    for _, pl in ipairs(ctx.players) do\n      if pl ~= nil and pl.entity == {ent} then p = pl break end\n    end"
+        )
+    } else {
+        "local p = ctx.players[1]".to_owned()
+    };
     let tp_lua = format!(
-        "local did_extra = false\nreturn {{\n  abi = 2,\n  info = {{ name = \"P5 Teleport\", version = \"1.0\" }},\n  on_tick = function(ctx, dt)\n    local p = ctx.players[1]\n    if p == nil or p.entity == nil or p.entity == 0 or not p.alive then return {{}} end\n    local actions = {{}}\n    local dx = p.position[1] - ({:.4})\n    local dy = p.position[2] - ({:.4})\n    local dz = p.position[3] - ({:.4})\n    if dx * dx + dy * dy + dz * dz > 0.25 then\n      table.insert(actions, {{ kind = \"teleport\", entity = p.entity, position = {{ {:.4}, {:.4}, {:.4} }} }})\n    end\n    if not did_extra then\n      did_extra = true\n      {ult_line}{cd_line}    end\n    return actions\n  end\n}}\n",
+        "local did_extra = false\nreturn {{\n  abi = 2,\n  info = {{ name = \"P5 Teleport\", version = \"1.0\" }},\n  on_tick = function(ctx, dt)\n    {select_player}\n    if p == nil or p.entity == nil or p.entity == 0 or not p.alive then return {{}} end\n    local actions = {{}}\n    local dx = p.position[1] - ({:.4})\n    local dy = p.position[2] - ({:.4})\n    local dz = p.position[3] - ({:.4})\n    if dx * dx + dy * dy + dz * dz > 0.25 then\n      table.insert(actions, {{ kind = \"teleport\", entity = p.entity, position = {{ {:.4}, {:.4}, {:.4} }} }})\n    end\n    if not did_extra then\n      did_extra = true\n      {ult_line}{cd_line}    end\n    return actions\n  end\n}}\n",
         tgt[0], tgt[1], tgt[2], tgt[0], tgt[1], tgt[2]
     );
     fs::write(lua_path, tp_lua).map_err(|e| format!("write tp lua: {e}"))?;
     reload_mods(debug_addr)?;
+    let read_target = || {
+        if let Some(ent) = target_entity {
+            crate::l3_client::read_actor_by_entity(debug_addr, ent).map(|(p, _, _)| p)
+        } else {
+            read_first_player_actor_full(debug_addr).map(|(_, p, _, _)| p)
+        }
+    };
     let deadline = Instant::now() + Duration::from_secs(12);
     let cur_p = loop {
-        if let Some((_, pos, _, _)) = read_first_player_actor_full(debug_addr) {
+        if let Some(pos) = read_target() {
             if dist3(pos, tgt) < 0.55 {
                 break pos;
             }
         }
         if Instant::now() >= deadline {
-            break read_first_player_actor_full(debug_addr)
-                .map(|(_, p, _, _)| p)
-                .unwrap_or(tgt);
+            break read_target().unwrap_or(tgt);
         }
         std::thread::sleep(Duration::from_millis(80));
     };
     std::thread::sleep(Duration::from_millis(40));
     clear_mod_to_noop(debug_addr, lua_path)?;
     std::thread::sleep(Duration::from_millis(450));
-    let actual_pos = read_first_player_actor_full(debug_addr)
-        .map(|(_, p, _, _)| p)
-        .unwrap_or(cur_p);
+    let actual_pos = read_target().unwrap_or(cur_p);
     let err = dist3(actual_pos, tgt);
     if err >= 2.0 {
         return Err(format!(
@@ -1061,11 +1098,45 @@ pub(crate) fn separate_predicted_mover_with_ms(
     cands: &[u64],
     pause_ms: u64,
 ) -> Result<SeparatedMover, String> {
+    separate_predicted_mover_with_ms_at(
+        sampler,
+        pid,
+        debug_addr,
+        lockstep,
+        lua_path,
+        cands,
+        pause_ms,
+        [54.565_f32, 1.0, 42.148],
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn separate_predicted_mover_with_ms_at(
+    sampler: &ReadOnlyProcessSampler,
+    pid: u32,
+    debug_addr: SocketAddrV4,
+    lockstep: &LockstepClient,
+    lua_path: &Path,
+    cands: &[u64],
+    pause_ms: u64,
+    open_spot: [f32; 3],
+    target_entity: Option<u32>,
+) -> Result<SeparatedMover, String> {
     let attempts = [pause_ms, pause_ms.max(320), pause_ms.max(400)];
     let mut last_err = String::new();
     for (idx, ms) in attempts.into_iter().enumerate() {
-        match separate_predicted_mover_once(sampler, pid, debug_addr, lockstep, lua_path, cands, ms)
-        {
+        match separate_predicted_mover_once(
+            sampler,
+            pid,
+            debug_addr,
+            lockstep,
+            lua_path,
+            cands,
+            ms,
+            open_spot,
+            target_entity,
+        ) {
             Ok(res) => return Ok(res),
             Err(err) if err.starts_with("G2_PRED_EMPTY") && idx + 1 < attempts.len() => {
                 eprintln!(
@@ -1089,6 +1160,7 @@ pub(crate) fn separate_predicted_mover_with_ms(
     Err(last_err)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn separate_predicted_mover_once(
     sampler: &ReadOnlyProcessSampler,
     pid: u32,
@@ -1097,9 +1169,11 @@ fn separate_predicted_mover_once(
     lua_path: &Path,
     cands: &[u64],
     pause_ms: u64,
+    open_spot: [f32; 3],
+    target_entity: Option<u32>,
 ) -> Result<SeparatedMover, String> {
-    let open_spot = [54.565_f32, 1.0, 42.148];
-    let base_s = teleport_and_clear(debug_addr, lua_path, open_spot, None, false)?;
+    let base_s =
+        teleport_and_clear_entity(debug_addr, lua_path, open_spot, None, false, target_entity)?;
     let min_exact = cands.len().div_ceil(4).max(1);
     let mut probe = Vec::new();
     let mut base_c = Vec::new();
@@ -1207,8 +1281,9 @@ fn separate_predicted_mover_once(
         }
         let _ = (guard.release_key(VK_W, SC_W)).ok();
     }
-    let after_s = read_first_player_actor_full(debug_addr)
-        .map(|(_, p, _, _)| p)
+    let after_s = target_entity
+        .and_then(|ent| crate::l3_client::read_actor_by_entity(debug_addr, ent).map(|(p, _, _)| p))
+        .or_else(|| read_first_player_actor_full(debug_addr).map(|(_, p, _, _)| p))
         .unwrap_or(base_s);
     let paused_server_xz = dist_xz(base_s, after_s);
     lockstep.resume()?;
@@ -1438,6 +1513,7 @@ pub(crate) struct MultiCandTrace {
     pub(crate) addrs: Vec<u64>,
     pub(crate) client_samples: Vec<Vec<(u32, [f32; 3])>>,
     pub(crate) server_samples: Vec<(u32, [f32; 3])>,
+    pub(crate) server_meta: Vec<(u32, u64, u32, [f32; 3])>,
     pub(crate) server_start: [f32; 3],
     pub(crate) server_end: [f32; 3],
     pub(crate) server_peak_dy: f32,
@@ -1507,6 +1583,7 @@ pub(crate) fn record_closed_loop_trace_with_opts(
     }
     let mut client_samples: Vec<Vec<(u32, [f32; 3])>> = vec![Vec::new(); addrs.len()];
     let mut server_samples: Vec<(u32, [f32; 3])> = Vec::new();
+    let mut server_meta: Vec<(u32, u64, u32, [f32; 3])> = Vec::new();
     let mut server_peak_dy = 0.0_f32;
     let mut server_peak_xz = 0.0_f32;
 
@@ -1517,10 +1594,13 @@ pub(crate) fn record_closed_loop_trace_with_opts(
         for tick in 0..ticks {
             let elapsed_ms = t0.elapsed().as_millis() as u64;
             on_ms(elapsed_ms, &mut guard);
-            if let Some((_, sp, _, _)) = read_first_player_actor_full(sess.debug_addr) {
+            if let Some((_, sp, vel, _, sim_tick)) =
+                read_first_player_actor_with_tick(sess.debug_addr)
+            {
                 server_peak_dy = server_peak_dy.max(sp[1] - s0[1]);
                 server_peak_xz = server_peak_xz.max(dist_xz(s0, sp));
                 server_samples.push((tick, sp));
+                server_meta.push((tick, elapsed_ms, sim_tick, vel));
             }
             for (i, &addr) in addrs.iter().enumerate() {
                 if let Ok(mut cp) = sess.sampler.read_vec3(addr) {
@@ -1554,6 +1634,7 @@ pub(crate) fn record_closed_loop_trace_with_opts(
         addrs,
         client_samples,
         server_samples,
+        server_meta,
         server_start: s0,
         server_end,
         server_peak_dy,

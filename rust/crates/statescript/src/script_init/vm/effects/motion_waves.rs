@@ -1139,13 +1139,19 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         let site = self.site(id, node);
         let stat = asset_guid(field(&node.fields, "m_60703B1E")).unwrap_or(0);
         let multiplicative = field(&node.fields, "m_41B10FF2").as_u64() == Some(1);
-        let Some(value) = self
-            .evaluate(id, node, field(&node.fields, "m_50530EAB"), None)
-            .and_then(pool_number)
-            .filter(|v| v.is_finite())
-        else {
-            self.report(site, Issue::UnsupportedField("combat mod value"));
-            return Ok(());
+        let val_field = field(&node.fields, "m_50530EAB");
+        let value = if val_field.is_null() {
+            if multiplicative { 1.0 } else { 0.0 }
+        } else {
+            let Some(v) = self
+                .evaluate(id, node, val_field, None)
+                .and_then(pool_number)
+                .filter(|v| v.is_finite())
+            else {
+                self.report(site, Issue::UnsupportedField("combat mod value"));
+                return Ok(());
+            };
+            v
         };
         // `m_941C56C2` marks 50%-capped DR filters (Nano Boost, Take a Breather, Ironclad,
         // Fortify), not CC immunity. True CC immunity comes from `STU_C5D842D8`.

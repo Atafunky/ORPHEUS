@@ -464,6 +464,11 @@ impl Server {
                 options.room_control = Some(control);
                 options.host_console = Some(console);
             }
+            let actors_worker = Arc::clone(&worker);
+            options.actors = Some(Box::new(move || {
+                let snapshot = actors_worker.debug_actors_snapshot()?;
+                serde_json::to_vec(&snapshot).map_err(io::Error::other)
+            }));
             Some(DebugHttp::bind_with_options(
                 port,
                 geometry,

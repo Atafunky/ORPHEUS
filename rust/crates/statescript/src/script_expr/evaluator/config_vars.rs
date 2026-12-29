@@ -692,6 +692,72 @@ impl Evaluator {
                         .ok_or_else(unavailable)?,
                 )
             }
+            "STU_DDA8672F" => {
+                // Safe/clear relocation position query for `m_entity` (with optional
+                // vertical offset `m_A0A9191D` and boolean flag `m_7AAD9FA8`).
+                let unsupported = || EvalError::UnsupportedConfig(class.into());
+                if !native_fields(
+                    config,
+                    &[
+                        "m_entity",
+                        "m_7AAD9FA8",
+                        "m_81759372",
+                        "m_A0A9191D",
+                        "m_BE6570AD",
+                        "m_F1E0CCF7",
+                    ],
+                ) {
+                    return Err(unsupported());
+                }
+                let entity = match self.config(child(config, "m_entity"), context, nested)? {
+                    Value::Entity(entity) if valid_entity(entity) => entity,
+                    Value::Entity(_) | Value::Null => return Ok(Value::Null),
+                    _ => return Err(unsupported()),
+                };
+                let Some(mut pos) = context.authored_position(entity) else {
+                    return Err(EvalError::UnavailableEntityPosition(entity));
+                };
+                let offset_cfg = child(config, "m_A0A9191D");
+                if !offset_cfg.is_null() {
+                    if let Value::Float(dy) = self.config(offset_cfg, context, nested)? {
+                        if dy.is_finite() {
+                            pos[1] += dy;
+                        }
+                    }
+                }
+                Value::Vector(pos)
+            }
+            "STU_00A07297" => {
+                // Zero-field boolean match/HUD-suppression predicate (checked negated
+                // `!STU_00A07297` before emitting stuck/callout vars and game messages):
+                // false during normal live gameplay.
+                if !native_fields(config, &[]) {
+                    return Err(EvalError::UnsupportedConfig(class.into()));
+                }
+                Value::Bool(false)
+            }
+            "STU_7B0DDB87" => {
+                // Unlock-has-target-tag predicate (e.g. cosmetic skin/weapon tag check):
+                // returns false when no unlock override table is attached to the host.
+                let unsupported = || EvalError::UnsupportedConfig(class.into());
+                if !native_fields(config, &["m_unlock", "m_88B0050A"]) {
+                    return Err(unsupported());
+                }
+                let tag = orpheus_runtime::format::asset_guid(child(config, "m_88B0050A"))
+                    .ok_or_else(unsupported)?;
+                let unlock = child(config, "m_unlock");
+                if tag == 0 || !unlock.is_object() {
+                    return Err(unsupported());
+                }
+                if unlock["$"].as_str() == Some("STU_F90D3CCC") {
+                    Value::Bool(false)
+                } else {
+                    match self.config(unlock, context, nested)? {
+                        Value::Null | Value::Asset(0) => Value::Bool(false),
+                        _ => return Err(unsupported()),
+                    }
+                }
+            }
             "STU_25ECB55F" => {
                 let unsupported = || EvalError::UnsupportedConfig(class.into());
                 let (tag, entity) = native_target_tag_operand(config).ok_or_else(unsupported)?;

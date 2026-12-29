@@ -164,12 +164,14 @@ pub(super) fn registered_state_for_subject(
                 .and_then(|slot| graph.remote_node(slot))
                 .is_some_and(|linked| linked.pos == node.pos)
     };
-    // The static form has only the protected-entity rule. A phase-model rule
-    // or any other configured field needs its own verified consumer.
+    // The static form has only the protected-entity rule. The phase-ability form
+    // (`m_7E42F868=1, m_D82DB14B=1, m_DFD8E2EA=1`, e.g. Moira Fade) also suppresses
+    // the actor model while active so it cannot be targeted or damaged.
     let suppresses_model = node.class == "STU_33A46033"
         && has_remote_state_slot()
         && flag("m_7E42F868", true)
-        && registered_state_fields(node, "m_7E42F868");
+        && (registered_state_fields(node, "m_7E42F868")
+            || (flag("m_D82DB14B", true) && flag("m_DFD8E2EA", true)));
     let class = match node.class.as_str() {
         "STU_9935FBC8"
             if has_remote_state_slot()

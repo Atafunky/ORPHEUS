@@ -237,6 +237,10 @@ enum Request {
     Debug {
         reply: mpsc::SyncSender<io::Result<game_debug::Snapshot>>,
     },
+    #[cfg(feature = "inspector")]
+    DebugActors {
+        reply: mpsc::SyncSender<io::Result<game_debug::ActorsSnapshot>>,
+    },
     #[cfg(any(test, feature = "inspector"))]
     DebugControl {
         id: MatchId,
@@ -663,6 +667,21 @@ impl GameService {
                 mpsc::RecvTimeoutError::Timeout => io::Error::new(
                     io::ErrorKind::TimedOut,
                     "game worker did not return a debug snapshot",
+                ),
+                mpsc::RecvTimeoutError::Disconnected => stopped(),
+            })?
+    }
+
+    #[cfg(feature = "inspector")]
+    pub(crate) fn debug_actors_snapshot(&self) -> io::Result<game_debug::ActorsSnapshot> {
+        let (reply, receive) = mpsc::sync_channel(1);
+        self.enqueue(Request::DebugActors { reply })?;
+        receive
+            .recv_timeout(DEBUG_WAIT)
+            .map_err(|error| match error {
+                mpsc::RecvTimeoutError::Timeout => io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "game worker did not return an actors snapshot",
                 ),
                 mpsc::RecvTimeoutError::Disconnected => stopped(),
             })?

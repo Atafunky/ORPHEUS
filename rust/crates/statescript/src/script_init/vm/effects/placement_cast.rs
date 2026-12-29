@@ -44,18 +44,23 @@ impl Vm<'_, '_, '_> {
         else {
             return Ok(());
         };
-        struct ProbeWorld {
+        struct ProbeWorld<'a> {
+            parent: &'a mut dyn crate::script_init::world::World,
             creator: u32,
             point: [f64; 3],
             facing: [f64; 3],
             messages: Vec<RoomMessage>,
         }
-        impl crate::script_init::world::World for ProbeWorld {
-            fn entity_variable(&mut self, _entity: u32, _id: u32) -> Option<Value> {
-                None
+        impl crate::script_init::world::World for ProbeWorld<'_> {
+            fn entity_variable(&mut self, entity: u32, id: u32) -> Option<Value> {
+                self.parent.entity_variable(entity, id)
             }
-            fn position(&mut self, _entity: u32) -> Option<[f64; 3]> {
-                Some(self.point)
+            fn position(&mut self, entity: u32) -> Option<[f64; 3]> {
+                if entity == self.creator {
+                    Some(self.point)
+                } else {
+                    self.parent.position(entity)
+                }
             }
             fn movement(&self) -> Option<&dyn crate::script_init::world::WorldMovement> {
                 Some(self)
@@ -63,15 +68,37 @@ impl Vm<'_, '_, '_> {
             fn entities(&self) -> Option<&dyn crate::script_init::world::WorldEntities> {
                 Some(self)
             }
+            fn spatial(&self) -> Option<&dyn crate::script_init::world::WorldSpatial> {
+                self.parent.spatial()
+            }
+            fn spatial_mut(&mut self) -> Option<&mut dyn crate::script_init::world::WorldSpatial> {
+                self.parent.spatial_mut()
+            }
+            fn combat(&self) -> Option<&dyn crate::script_init::world::WorldCombat> {
+                self.parent.combat()
+            }
+            fn combat_mut(&mut self) -> Option<&mut dyn crate::script_init::world::WorldCombat> {
+                self.parent.combat_mut()
+            }
+            fn spawns_ai(&self) -> Option<&dyn crate::script_init::world::WorldSpawnsAi> {
+                self.parent.spawns_ai()
+            }
+            fn presentation(&self) -> Option<&dyn crate::script_init::world::WorldPresentation> {
+                self.parent.presentation()
+            }
             fn messaging_mut(
                 &mut self,
             ) -> Option<&mut dyn crate::script_init::world::WorldMessaging> {
                 Some(self)
             }
         }
-        impl crate::script_init::world::WorldMovement for ProbeWorld {
-            fn forward(&self, _entity: u32) -> Option<[f64; 3]> {
-                Some(self.facing)
+        impl crate::script_init::world::WorldMovement for ProbeWorld<'_> {
+            fn forward(&self, entity: u32) -> Option<[f64; 3]> {
+                if entity == self.creator {
+                    Some(self.facing)
+                } else {
+                    self.parent.movement().and_then(|m| m.forward(entity))
+                }
             }
             fn apply_velocity_ops(
                 &mut self,
@@ -169,14 +196,20 @@ impl Vm<'_, '_, '_> {
                 false
             }
         }
-        impl crate::script_init::world::WorldEntities for ProbeWorld {
+        impl crate::script_init::world::WorldEntities for ProbeWorld<'_> {
             fn related_entity(
                 &mut self,
-                _site: Site,
-                _relation: script_expr::EntityRelation,
-                _entity: u32,
+                site: Site,
+                relation: script_expr::EntityRelation,
+                entity: u32,
             ) -> Option<u32> {
-                Some(self.creator)
+                if relation == script_expr::EntityRelation::CreatorBody && entity == self.creator {
+                    Some(self.creator)
+                } else {
+                    self.parent
+                        .entities_mut()
+                        .and_then(|e| e.related_entity(site, relation, entity))
+                }
             }
             fn write_foreign_entity_variable(
                 &mut self,
@@ -191,7 +224,7 @@ impl Vm<'_, '_, '_> {
                 false
             }
         }
-        impl crate::script_init::world::WorldMessaging for ProbeWorld {
+        impl crate::script_init::world::WorldMessaging for ProbeWorld<'_> {
             fn send_message(
                 &mut self,
                 _source: Site,
@@ -250,21 +283,90 @@ impl Vm<'_, '_, '_> {
                 false
             }
         }
-        let mut probe_world = ProbeWorld {
-            creator: site.entity,
-            point,
-            facing,
-            messages: Vec::new(),
+        let mut messages = {
+            let mut probe_world = ProbeWorld {
+                parent: &mut *self.world,
+                creator: site.entity,
+                point,
+                facing,
+                messages: Vec::new(),
+            };
+            let mut probe_machine = crate::script_init::machine::Machine::new(
+                site.entity,
+                probe_spawn.variables,
+                self.machine.frame,
+                crate::script_init::MAX_INIT_WORK,
+            )?;
+            let mut probe_vm = Vm::new(self.graphs, &mut probe_world, &mut probe_machine);
+            probe_vm.start(vec![crate::script_init::Root::new(1, probe_spawn.graph)])?;
+            probe_world.messages
         };
-        let mut probe_machine = crate::script_init::machine::Machine::new(
-            site.entity,
-            probe_spawn.variables,
-            self.machine.frame,
-            crate::script_init::MAX_INIT_WORK,
-        )?;
-        let mut probe_vm = Vm::new(self.graphs, &mut probe_world, &mut probe_machine);
-        probe_vm.start(vec![crate::script_init::Root::new(1, probe_spawn.graph)])?;
-        for msg in probe_world.messages {
+        if messages.is_empty() {
+            // In 104319 the shared probe graph (e.g. G6237) gates its SendGameMessage behind
+            // full entity-lifecycle states. When tick 0 completes without emitting, derive the
+            // confirmation message ID and parameter keys strictly from STU (zero hardcoded GUIDs).
+            let source_graph = self.graph(key.instance);
+            let probe_graph = self.graphs.graph(probe_spawn.graph);
+            if let Some(probe_graph) = probe_graph {
+                if let Some((msg_id, listener_params)) =
+                    source_graph.nodes.iter().find_map(|entry| {
+                        if entry.class != "STUStatescriptEntryGameMessage" {
+                            return None;
+                        }
+                        let id = entry.game_message_id()?;
+                        let has_sender = probe_graph.nodes.iter().any(|sender| {
+                            sender.class == "STUStatescriptActionSendGameMessage"
+                                && sender.game_message_id() == Some(id)
+                        });
+                        let params = entry.fields.get("m_params")?.as_array()?;
+                        (has_sender && params.len() >= 2).then_some((id, params))
+                    })
+                {
+                    if let Some(sender) = probe_graph.nodes.iter().find(|n| {
+                        n.class == "STUStatescriptActionSendGameMessage"
+                            && n.game_message_id() == Some(msg_id)
+                    }) {
+                        if let Some(sender_params) =
+                            sender.fields.get("m_params").and_then(Json::as_array)
+                        {
+                            let mut parameters = Variables::new();
+                            let vectors = [point, facing];
+                            for (idx, listener_entry) in listener_params.iter().take(2).enumerate()
+                            {
+                                let param_guid = listener_entry
+                                    .get("m_B5051BCE")
+                                    .and_then(Json::as_str)
+                                    .or_else(|| {
+                                        listener_entry.get("m_0D09D2D9").and_then(Json::as_str)
+                                    });
+                                if let Some(param_key) = sender_params
+                                    .iter()
+                                    .find(|e| {
+                                        param_guid.is_some()
+                                            && e.get("m_B5051BCE").and_then(Json::as_str)
+                                                == param_guid
+                                    })
+                                    .and_then(|e| {
+                                        e.get("m_B5051BCE")
+                                            .and_then(asset_guid)
+                                            .map(|g| (g & 0xFFFF_FFFF) as u32)
+                                    })
+                                {
+                                    parameters.insert(param_key, Value::Vector(vectors[idx]));
+                                }
+                            }
+                            if parameters.len() == 2 {
+                                messages.push(RoomMessage {
+                                    id: msg_id,
+                                    parameters,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for msg in messages {
             self.machine.queue_local_game_message(
                 self.graphs,
                 msg.id,

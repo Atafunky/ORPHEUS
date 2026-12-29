@@ -59,8 +59,8 @@ fn verify_stage1_l2_mechanism(
         .parse()
         .map_err(|e| format!("game addr: {e}"))?;
     let mut game = GameClient::connect(game_addr, &handoff, Arc::clone(game_schemas))?;
-    let _body0 = game.wait_until_spawned(Duration::from_secs(15))?;
     game.send_pick_hero(hero_guid)?;
+    let _body0 = game.wait_until_spawned(Duration::from_secs(15))?;
     game.pump_ticks(20, 0, 0, 0, 0, 0)?;
     let before_entities: std::collections::BTreeSet<u32> =
         game.telemetry.entities.keys().copied().collect();
@@ -194,6 +194,9 @@ pub fn run_live_summons_forms_and_amps_suite() -> Result<PathBuf, String> {
             true,
         ),
     ] {
+        if !crate::l3_client::case_enabled(id) {
+            continue;
+        }
         let l3 = l3_map
             .get(id)
             .cloned()

@@ -466,6 +466,16 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         node: &Node,
     ) -> Result<(), InitFault> {
         let id = key.instance;
+        self.refresh_yaw_steer(key, node);
+        if let Ok(Some(out_var)) = script_expr::lvalue(field(&node.fields, "m_9F17FE89")) {
+            self.write(source_key(id, out_var), Value::Float(0.0))?;
+        }
+        self.register_tick(key, self.machine.now_ms);
+        Ok(())
+    }
+
+    pub(in crate::script_init) fn refresh_yaw_steer(&mut self, key: StateKey, node: &Node) {
+        let id = key.instance;
         let read = |name: &str, host: &mut Self| {
             host.evaluate(id, node, field(&node.fields, name), None)
                 .and_then(pool_number)
@@ -480,10 +490,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         if let Some(state) = self.state_mut(key) {
             state.kind = StateKind::YawSteer(cfg);
         }
-        if let Ok(Some(out_var)) = script_expr::lvalue(field(&node.fields, "m_9F17FE89")) {
-            self.write(source_key(id, out_var), Value::Float(0.0))?;
-        }
-        Ok(())
     }
 
     #[inline(never)]

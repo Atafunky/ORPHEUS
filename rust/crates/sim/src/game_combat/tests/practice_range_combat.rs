@@ -185,6 +185,7 @@ fn hitscan_pierces_and_breaks_breakable_placement_then_clears_projectile_sweeps(
             critical: 1.0,
             falloff: None,
         },
+        knockback: None,
     };
     let hit = room
         .hitscan(
@@ -382,6 +383,7 @@ fn live_room_interactive_props_authored_blast_breakables_and_pvp_objective() {
             critical: 1.0,
             falloff: None,
         },
+        knockback: None,
     };
     let _ = room
         .hitscan(

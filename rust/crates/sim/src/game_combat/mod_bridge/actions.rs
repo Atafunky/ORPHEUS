@@ -143,9 +143,11 @@ impl RoomSimulation {
                     if let Some(&ecs_entity) = self.actors_index().players_by_wire.get(&entity) {
                         if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(ecs_entity) {
                             state.mover.reset_motion_for_teleport();
-                            state
-                                .mover
-                                .force_scripted_motion(tick, ScriptedMotion::Teleport(reloc));
+                            let apply_frame = state.mover.pose().frame.unwrap_or(0);
+                            state.mover.force_scripted_motion(
+                                apply_frame,
+                                ScriptedMotion::Teleport(reloc),
+                            );
                             if let Some(runtime) = state.runtime.as_mut() {
                                 runtime.clear_recall_history();
                             }

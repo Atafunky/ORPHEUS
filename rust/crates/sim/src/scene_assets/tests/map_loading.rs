@@ -644,7 +644,7 @@ fn prepared_cassidy_fan_uses_authored_cone_and_falloff() {
             let PosedShot::Hitscan(shot) = shot else {
                 panic!("expected hitscan from the authored alternate fire");
             };
-            volley.push(*shot);
+            volley.push((*shot).clone());
             directions.insert(shot.direction.map(f64::to_bits));
             assert!(shot.direction[2] >= 6.0_f64.to_radians().cos() - 1e-6);
             assert_eq!(shot.hit.damage_at(15.0, false), 50.0);
@@ -675,7 +675,7 @@ fn prepared_cassidy_fan_uses_authored_cone_and_falloff() {
         let torso_radius = (target_pose.radius.max(0.25) * 0.94).max(0.24);
         let mut total = 0.0;
         let mut eliminated = false;
-        for mut shot in volley.iter().copied() {
+        for mut shot in volley.iter().cloned() {
             // Keep the authored spread. Translate the ray so that each round
             // goes through the torso and contacts it at the requested range.
             // This measures the full burst even if natural spread would miss.
@@ -689,7 +689,7 @@ fn prepared_cassidy_fan_uses_authored_cone_and_falloff() {
                 now: std::time::Duration::ZERO,
             };
             let hit = simulation
-                .hitscan(&queries, shot, context, |id| id == target)
+                .hitscan(&queries, shot.clone(), context, |id| id == target)
                 .unwrap();
             if eliminated {
                 assert!(hit.is_none());

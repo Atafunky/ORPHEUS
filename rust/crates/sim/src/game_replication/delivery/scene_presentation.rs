@@ -69,9 +69,7 @@ impl WorldDelivery {
                 |_entry| (true, None),
             )?;
         }
-        self.practice_console_pos = (scene.map().placeables.len() > 4)
-            .then(|| scene.map().hero_target_console.map(|c| c.position))
-            .flatten();
+        self.practice_console_pos = scene.map().hero_target_console.map(|c| c.position);
         let near_console = self.near_practice_console(scene);
         if self.practice_target_picker_open && !near_console {
             self.practice_target_picker_open = false;

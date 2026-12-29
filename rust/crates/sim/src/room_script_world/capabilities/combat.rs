@@ -252,12 +252,13 @@ impl WorldCombat for RoomScriptWorld<'_> {
 
     fn set_target_status(
         &mut self,
-        site: Site,
-        effect: u64,
-        targets: &[u32],
-        params: Variables,
+        _site: Site,
+        _effect: u64,
+        _targets: &[u32],
+        _params: Variables,
     ) -> bool {
-        self.ecs_set_target_aura(site, targets, effect, None, &params, 0)
+        // Defer to `set_target_aura` so `param` and `elapsed_ms` are preserved.
+        false
     }
 
     fn cooldown_rate_modifier(&self, site: Site) -> Option<f64> {

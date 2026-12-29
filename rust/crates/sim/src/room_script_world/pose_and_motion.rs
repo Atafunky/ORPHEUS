@@ -480,11 +480,15 @@ impl RoomScriptWorld<'_> {
             .get_mut::<super::components::ScriptPoseComponent>(entity)
             .and_then(|mut pose| {
                 let sweep = pose.blink_sweep.as_mut()?;
+                if frame < sweep.next_frame {
+                    return None;
+                }
                 let d = sweep.step_delta;
                 if sweep.remaining_ticks <= 1 {
                     pose.blink_sweep = None;
                 } else {
                     sweep.remaining_ticks -= 1;
+                    sweep.next_frame = frame.saturating_add(1);
                 }
                 Some(d)
             })
@@ -941,11 +945,11 @@ impl RoomScriptWorld<'_> {
                     ]);
                 }
             }
-            return self.spatial_frame()?.actor_unhardpointed_root_position(
-                self.graphs(),
-                entity,
-                hardpoint,
-            );
+            let frame = self.spatial_frame()?;
+            return frame
+                .actor_unhardpointed_root_position(self.graphs(), entity, hardpoint)
+                .or_else(|| frame.actor_hardpoint_position(self.graphs(), entity, hardpoint))
+                .or_else(|| frame.actor_aim_point(entity));
         }
         if self
             .vitals_comp()
@@ -997,18 +1001,15 @@ impl RoomScriptWorld<'_> {
                 }
             }
             let frame = self.spatial_frame()?;
-            if hardpoint == AIM_HARDPOINT {
-                if let Some(eye) = self_eye {
-                    frame.target_aim_direction(eye, entity)?;
-                }
-            }
             return frame
                 .actor_hardpoint_position(self.graphs(), entity, hardpoint)
                 .or_else(|| {
                     if hardpoint != AIM_HARDPOINT {
                         return None;
                     }
-                    frame.actor_aim_point(entity)
+                    self_eye
+                        .and_then(|eye| frame.target_aim_direction(eye, entity))
+                        .and_then(|_| frame.actor_aim_point(entity))
                 });
         }
         if self

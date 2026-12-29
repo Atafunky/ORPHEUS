@@ -7,8 +7,8 @@ use crate::{
     script_graph::{Graph, GraphStore, asset_guid, graph_asset_index},
     script_wire::{
         Binding, Bindings, Instance, InstanceVariableDelta, Layout, Value, Variables, WireError,
-        bound_owner_full, owner_state_delta_with_variables, owner_variable_delta,
-        owner_variable_delta_with_bindings, remote_full, subscript,
+        bound_owner_full, owner_instance_delta, owner_state_delta_with_variables,
+        owner_variable_delta, owner_variable_delta_with_bindings, remote_full, subscript,
     },
 };
 
@@ -18,6 +18,7 @@ const HIDE_ASSEMBLE: u32 = 8535;
 const OPEN_SELECT: u32 = 2438;
 const SELECT_SHOWN: u32 = 31435;
 pub(crate) const CURRENT_HERO: u32 = 940;
+const TARGET_PICKER_ENTITY: u32 = 25456;
 const PICKED: u32 = 2114;
 const PICKED_HERO: u32 = 13161;
 const OBJECTIVE_TEXT: u32 = 8975;
@@ -49,6 +50,15 @@ struct SelectLock {
     above: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct TargetConsoleLayout {
+    layout: Layout,
+    st_picker: StateSlot,
+    st_lock: StateSlot,
+    sync_slots: usize,
+    state_slots: usize,
+}
+
 /// Loaded layouts keep filtered owner positions separate from raw parent state IDs.
 #[derive(Clone, Copy, Debug)]
 pub struct Controller {
@@ -58,6 +68,7 @@ pub struct Controller {
     entry: Layout,
     hud: Option<Hud>,
     parent: Option<(Layout, StateSlot)>,
+    target_console: Option<TargetConsoleLayout>,
     allow: usize,
     allow_sync: usize,
     root_sync: usize,
@@ -88,6 +99,9 @@ pub struct ControllerFrame<'a> {
     pub confirmed_hero: Option<u64>,
     pub send_selection: bool,
     pub objective: Option<(u64, u8)>,
+    /// Target-hero console state `(picker_body, target_hero)` when the map
+    /// hosts a target-hero selector console.
+    pub target_console: Option<(u32, u64)>,
 }
 
 impl Controller {
@@ -108,6 +122,7 @@ impl Controller {
             entry: layout(723, 0),
             hud: None,
             parent: None,
+            target_console: None,
             allow: 0,
             allow_sync: 0,
             root_sync: 1,
@@ -141,6 +156,7 @@ impl Controller {
             entry: empty_layout,
             hud: None,
             parent: None,
+            target_console: None,
             allow: 0,
             allow_sync: 0,
             root_sync: 1,
@@ -284,6 +300,17 @@ impl Controller {
             .zip(root.presence_bit(4514))
             .zip(root.presence_bit(4515))
             .map(|((old_s, new_s), who_s)| (old_s, new_s, who_s));
+        let target_console = crate::pvp_mode::presentation::target_console_states(graphs)
+            .ok()
+            .and_then(|(tc, states)| {
+                Some(TargetConsoleLayout {
+                    layout: layout(tc).ok()?,
+                    st_picker: owner_slot(tc, states.picker_ux).ok()?,
+                    st_lock: owner_slot(tc, states.picker_lock).ok()?,
+                    sync_slots: tc.sync_vars.len(),
+                    state_slots: tc.states.len(),
+                })
+            });
         Ok(Self {
             root: layout(root)?,
             host: layout(host)?,
@@ -291,6 +318,7 @@ impl Controller {
             entry: layout(entry)?,
             hud,
             parent,
+            target_console,
             allow,
             allow_sync,
             root_sync: root.sync_vars.len(),
@@ -310,6 +338,16 @@ impl Controller {
 
     pub(crate) fn has_select_lock(&self) -> bool {
         self.select_lock.is_some()
+    }
+
+    pub(crate) fn has_target_console(&self) -> bool {
+        self.target_console.is_some()
+    }
+
+    fn target_console_id(&self) -> u16 {
+        let root_id = if self.parent.is_some() { 2 } else { 1 };
+        let entry_id = root_id + if self.hud.is_some() { 4 } else { 3 };
+        entry_id + 1
     }
 
     pub fn switch_notice_slots(&self) -> Option<(usize, usize, usize)> {
@@ -478,6 +516,25 @@ impl Controller {
         instances.extend([root, host, screen]);
         instances.extend(hud);
         instances.push(entry);
+        if let (Some(tc), Some((picker_body, target_hero))) =
+            (self.target_console, input.target_console)
+        {
+            let mut console = Instance::new(entry_id + 1, tc.layout, None);
+            // Keep picker UX and modal-lock states strictly inactive while
+            // closed (`picker_body == 0`) so `0x09DE` never interferes with
+            // HUD or hit-reacts during normal play.
+            if picker_body != 0 {
+                console.states.insert(tc.st_picker.wire, BitWriter::new());
+                console.states.insert(tc.st_lock.wire, BitWriter::new());
+            }
+            console
+                .variables
+                .insert(TARGET_PICKER_ENTITY, Value::Entity(picker_body));
+            console
+                .variables
+                .insert(CURRENT_HERO, Value::Asset(target_hero));
+            instances.push(console);
+        }
 
         bound_owner_full(
             command_frame,
@@ -485,6 +542,39 @@ impl Controller {
             &selection_variables(input),
             &self.select_lock_bindings(input.select_locked),
         )
+    }
+
+    /// Owner delta that opens (`picker_body != 0`) or closes (`picker_body == 0`)
+    /// the target-hero picker instance on the player controller.
+    pub(crate) fn target_console_delta(
+        &self,
+        command_frame: u32,
+        picker_body: u32,
+        target_hero: u64,
+    ) -> Result<Option<BitWriter>, WireError> {
+        let Some(tc) = self.target_console else {
+            return Ok(None);
+        };
+        let open = picker_body != 0;
+        let entity_vars = Variables::from([(TARGET_PICKER_ENTITY, Value::Entity(picker_body))]);
+        let instance_vars = Variables::from([
+            (TARGET_PICKER_ENTITY, Value::Entity(picker_body)),
+            (CURRENT_HERO, Value::Asset(target_hero)),
+        ]);
+        let mut states = BTreeMap::new();
+        states.insert(usize::from(tc.st_picker.index), open.then(BitWriter::new));
+        states.insert(usize::from(tc.st_lock.index), open.then(BitWriter::new));
+        owner_instance_delta(
+            command_frame,
+            self.target_console_id(),
+            tc.sync_slots,
+            tc.state_slots,
+            &entity_vars,
+            &Bindings::new(),
+            &instance_vars,
+            &states,
+        )
+        .map(Some)
     }
 
     pub(crate) fn allow_select_delta(

@@ -109,7 +109,7 @@ pub enum ModelShape {
 }
 
 impl ModelShape {
-    fn participates_in(&self, category: u16) -> bool {
+    pub(crate) fn participates_in(&self, category: u16) -> bool {
         match self {
             Self::Mesh { triangles, .. } => triangles.iter().any(|tri| tri.mask & category != 0),
             Self::Hull { mask, .. } | Self::Capsule { mask, .. } | Self::Sphere { mask, .. } => {

@@ -216,6 +216,11 @@ pub trait OwnerBodyRuntime: Send + Sync {
     fn has_room_membership(&self) -> bool {
         false
     }
+    /// Networked `(graph, state)` of the spawn-room hero-change prompt host
+    /// while this body is qualified inside a friendly spawn room.
+    fn spawn_room_prompt(&self) -> Option<(u32, u16)> {
+        None
+    }
     fn set_entity_variable(
         &mut self,
         _variable: u32,
@@ -354,6 +359,9 @@ pub trait OwnerBodyRuntime: Send + Sync {
     }
 
     fn is_recalling(&self) -> bool {
+        false
+    }
+    fn is_model_suppressed(&self) -> bool {
         false
     }
     fn clear_recall_history(&mut self) {}
@@ -591,6 +599,7 @@ pub struct WorldDelivery {
     controller_skins: bool,
     controller_allow_select: bool,
     controller_select_locked: bool,
+    controller_target_console: Option<(u32, u64)>,
     mode: Stream,
     custom_mode_view: Option<(MatchPhase, u32)>,
     payload_mode_view: Option<ProjectedSnapshot>,

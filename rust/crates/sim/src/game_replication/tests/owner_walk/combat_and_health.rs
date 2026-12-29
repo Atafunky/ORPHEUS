@@ -432,6 +432,7 @@ fn prepared_venom_mine_terminal_delivers_without_loss_or_double_action() {
                     critical: 1.0,
                     falloff: None,
                 },
+                knockback: None,
             },
             crate::game_combat::ShotContext {
                 team: 1,

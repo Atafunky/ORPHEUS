@@ -607,14 +607,27 @@ impl RoomSimulation {
         if !self.detach_aura_status_key(key) {
             return false;
         }
-        let Some(instance) = self.run_status_script(
-            target,
+        let uses_attach_target = self
+            .config()
+            .script_graphs
+            .as_ref()
+            .and_then(|(graphs, _)| graphs.graph(graph))
+            .is_some_and(|g| g.nodes.iter().any(|n| n.class == "STU_BB4AC733"));
+        let params = Variables::new();
+        let operation = if uses_attach_target {
+            StatusScriptOp::AttachTarget {
+                graph,
+                source,
+                parameters: &params,
+            }
+        } else {
             StatusScriptOp::Attach {
                 graph,
                 source,
                 parameters: None,
-            },
-        ) else {
+            }
+        };
+        let Some(instance) = self.run_status_script(target, operation) else {
             return false;
         };
         let order = self.alloc_ecs_order();

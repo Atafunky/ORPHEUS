@@ -784,6 +784,7 @@ fn queued_hitscan_settles_before_a_hero_or_skin_replacement() {
                         critical: 1.0,
                         falloff: None,
                     },
+                    knockback: None,
                 });
                 Ok(Some(Box::new(runtime)))
             }));
@@ -851,7 +852,7 @@ fn queued_hitscan_settles_before_a_hero_or_skin_replacement() {
             let hit = simulation
                 .hitscan(
                     &queries,
-                    *shot,
+                    shot.clone(),
                     ShotContext {
                         team: viewer.team,
                         quanta: RETAIL_QUANTA,
@@ -990,8 +991,9 @@ fn successful_hitscan_survives_owner_vm_fault_before_body_replacement() {
                         critical: 1.0,
                         falloff: None,
                     },
+                    knockback: None,
                 };
-                runtime.queued_hitscan = Some(shot);
+                runtime.queued_hitscan = Some(shot.clone());
                 runtime.hitscan_fault = Some((fault_frame, shot));
             }
             Ok(Some(Box::new(runtime)))

@@ -4087,6 +4087,168 @@ fn yaw_steer_applies_ad_steering_under_cinematic_aim_and_preserves_offset() {
         "holding D under YawSteer must decrease yaw: after_a={after_a}, after_d={}",
         mover.pose().yaw
     );
+    // Verify YawSteer also steers when cinematic_aim is None (e.g. Reinhardt Charge STU_C168636D).
+    mover.set_cinematic_aim(None);
+    mover.set_yaw_steer(None);
+    let anchor_yaw = 16_384;
+    mover.set_yaw_steer(Some(orpheus_statescript::script_init::YawSteerConfig {
+        max_rate_deg: 30.0,
+        accel_deg: 240.0,
+        decel_deg: 240.0,
+    }));
+    for frame in 61..=80u32 {
+        mover
+            .step(
+                &rays,
+                Command {
+                    frame,
+                    yaw: anchor_yaw,
+                    right: -127,
+                    ..Command::default()
+                },
+                0.016,
+                |_, _| {},
+            )
+            .unwrap();
+    }
+    let no_cam_a = mover.pose().yaw;
+    assert!(
+        no_cam_a > anchor_yaw,
+        "holding A under standalone YawSteer must increase yaw: anchor={anchor_yaw}, no_cam_a={no_cam_a}"
+    );
+    mover.set_yaw_steer(None);
+}
+
+#[test]
+fn apply_teleport_succeeds_under_low_ceiling_for_tall_capsule() {
+    use crate::{
+        collision_cache::{Mesh, Triangle},
+        contact_mesh::ContactMesh,
+        contact_world::{StaticGeometry, StaticShape},
+    };
+    let category = 0x18;
+    // Floor at y = 1.0, ceiling overhang at y = 3.45 (2.45m clearance for 2.3m tall hero).
+    // Old full-capsule lift to y = 1.0 + step_up + height snagged the ceiling; thin probe must pass.
+    let tris = [
+        [[-10.0, 1.0, -10.0], [-10.0, 1.0, 10.0], [10.0, 1.0, -10.0]],
+        [[-10.0, 1.0, 10.0], [10.0, 1.0, 10.0], [10.0, 1.0, -10.0]],
+        [
+            [-10.0, 3.45, -10.0],
+            [10.0, 3.45, -10.0],
+            [-10.0, 3.45, 10.0],
+        ],
+        [[-10.0, 3.45, 10.0], [10.0, 3.45, -10.0], [10.0, 3.45, 10.0]],
+    ];
+    let mesh = ContactMesh::new(
+        Mesh {
+            vertices: tris.iter().flatten().map(|p| p.map(|a| a as f32)).collect(),
+            triangles: vec![
+                Triangle {
+                    corners: [0, 1, 2],
+                    wings: [-1; 3],
+                    mask: category,
+                    surface: 0,
+                },
+                Triangle {
+                    corners: [3, 4, 5],
+                    wings: [-1; 3],
+                    mask: category,
+                    surface: 0,
+                },
+                Triangle {
+                    corners: [6, 7, 8],
+                    wings: [-1; 3],
+                    mask: category,
+                    surface: 0,
+                },
+                Triangle {
+                    corners: [9, 10, 11],
+                    wings: [-1; 3],
+                    mask: category,
+                    surface: 0,
+                },
+            ],
+        },
+        [1.0; 3],
+        category,
+    )
+    .unwrap();
+    let world = Arc::new(
+        ContactWorld::new(vec![
+            StaticShape::new(StaticGeometry::Mesh(Arc::new(mesh)), None).unwrap(),
+        ])
+        .unwrap(),
+    );
+    let settings = MoverSettings {
+        stand_height: 2.3,
+        ..MoverSettings::default()
+    };
+    let mut mover = Mover::new(settings, world, [0.0, 1.0, 0.0], 0, category).unwrap();
+    let reloc = orpheus_statescript::script_init::Relocation::new([2.0, 1.15, 2.0]).unwrap();
+    let moved = mover.apply_teleport(reloc, &[]).unwrap();
+    assert!(moved, "apply_teleport must succeed under low ceiling");
+    assert!((mover.pose().position[0] - 2.0).abs() < 0.05);
+    assert!((mover.pose().position[2] - 2.0).abs() < 0.05);
+    assert!((mover.pose().position[1] - 1.0).abs() < 0.2);
+}
+
+#[test]
+fn apply_teleport_slope_lift_succeeds_on_inclined_floor() {
+    use crate::{
+        collision_cache::{Mesh, Triangle},
+        contact_mesh::ContactMesh,
+        contact_world::{StaticGeometry, StaticShape},
+    };
+    let category = 0x18;
+    // 30-degree sloped ramp along +X: y = x * tan(30 deg)
+    let slope = 30.0_f64.to_radians().tan() as f32;
+    let mesh = ContactMesh::new(
+        Mesh {
+            vertices: vec![
+                [-10.0, -10.0 * slope, -10.0],
+                [-10.0, -10.0 * slope, 10.0],
+                [10.0, 10.0 * slope, 10.0],
+                [-10.0, -10.0 * slope, -10.0],
+                [10.0, 10.0 * slope, 10.0],
+                [10.0, 10.0 * slope, -10.0],
+            ],
+            triangles: vec![
+                Triangle {
+                    corners: [0, 1, 2],
+                    wings: [-1; 3],
+                    mask: category,
+                    surface: 0,
+                },
+                Triangle {
+                    corners: [3, 4, 5],
+                    wings: [-1; 3],
+                    mask: category,
+                    surface: 0,
+                },
+            ],
+        },
+        [1.0; 3],
+        category,
+    )
+    .unwrap();
+    let world = Arc::new(
+        ContactWorld::new(vec![
+            StaticShape::new(StaticGeometry::Mesh(Arc::new(mesh)), None).unwrap(),
+        ])
+        .unwrap(),
+    );
+    let settings = MoverSettings::default();
+    let mut mover = Mover::new(settings, world, [0.0, 1.0, 0.0], 0, category).unwrap();
+    let target_x = 3.0_f64;
+    let floor_y = target_x * f64::from(slope);
+    let reloc =
+        orpheus_statescript::script_init::Relocation::new([target_x, floor_y + 0.05, 0.0]).unwrap();
+    assert!(
+        mover.apply_teleport(reloc, &[]).unwrap(),
+        "apply_teleport must succeed on a walkable 30-degree slope using slope_lift"
+    );
+    assert!((mover.pose().position[0] - target_x).abs() < 0.05);
+    assert!(mover.pose().position[1] >= floor_y - 0.05);
 }
 
 #[test]

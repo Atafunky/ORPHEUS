@@ -163,6 +163,7 @@ fn settled_bot_weapon_damage_reaches_shooter_and_observer_delivery() {
                     critical: 1.0,
                     falloff: None,
                 },
+                knockback: None,
             },
             ShotContext {
                 team: 0,

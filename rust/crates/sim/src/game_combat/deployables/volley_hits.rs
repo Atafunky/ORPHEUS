@@ -108,8 +108,10 @@ pub(super) fn queue_deployable_volley_hits(
                 continue;
             }
             let team_ok = match (team_mode, hostile_flag) {
-                (1, 0) => candidate.team == team,
-                (2, _) | (_, 1) => candidate.team != team,
+                (1, _) => candidate.team == team,
+                (2, _) => candidate.team != team,
+                (_, f) if (f & 1) != 0 && (f & 2) == 0 => candidate.team != team,
+                (_, f) if (f & 2) != 0 && (f & 1) == 0 => candidate.team == team,
                 _ if amount > 0.0 => candidate.team == team,
                 _ => candidate.team != team,
             };

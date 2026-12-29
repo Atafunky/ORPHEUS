@@ -782,6 +782,11 @@ impl UdpRouter {
                 if reply.try_send(Ok(snapshot)).is_err() { /* receiver disconnected */ }
             }
             #[cfg(feature = "inspector")]
+            Request::DebugActors { reply } => {
+                let snapshot = self.debug_actors_snapshot();
+                if reply.try_send(Ok(snapshot)).is_err() { /* receiver disconnected */ }
+            }
+            #[cfg(feature = "inspector")]
             Request::DumpRepro { note, reply } => {
                 let result = self
                     .residents
@@ -1050,6 +1055,40 @@ impl UdpRouter {
                 digest: patrol_script::format_digest(&self.patrol_policy_digest),
             }),
             faults,
+        }
+    }
+
+    #[cfg(feature = "inspector")]
+    fn debug_actors_snapshot(&mut self) -> game_debug::ActorsSnapshot {
+        let ids: Vec<_> = self.residents.keys().copied().collect();
+        let mut rooms = BTreeMap::new();
+        let mut truncated = false;
+        let mut max_tick = FIRST_TICK;
+        for id in ids {
+            if rooms.len() == MAX_DEBUG_ROOMS {
+                truncated = true;
+                break;
+            }
+            if let Some(resident) = self.residents.get(&id) {
+                let (tx, rx) = mpsc::sync_channel(1);
+                if resident
+                    .tx
+                    .send(RoomCommand::DebugActors { reply: tx })
+                    .is_ok()
+                {
+                    if let Ok(Some((room, clipped, room_tick))) = rx.recv() {
+                        rooms.insert(id, room);
+                        truncated |= clipped;
+                        max_tick = max_tick.max(room_tick);
+                    }
+                }
+            }
+        }
+        self.reap_exited_rooms();
+        game_debug::ActorsSnapshot {
+            tick: max_tick,
+            rooms: rooms.into_values().collect(),
+            truncated,
         }
     }
 }

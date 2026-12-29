@@ -802,7 +802,7 @@ impl RoomScriptWorld<'_> {
         if self.npc_pair().is_some() {
             return self.npc_supports_static_model_protection(site);
         }
-        false
+        self.is_owner_site(site)
     }
 
     pub(super) fn ecs_spatial_binding_owner_available(&self, site: Site) -> Option<bool> {

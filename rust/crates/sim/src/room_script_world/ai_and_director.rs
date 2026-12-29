@@ -202,6 +202,12 @@ impl RoomScriptWorld<'_> {
         if self.npc_pair().is_some() {
             return self.npc_set_encounter_model_enabled(site, enabled);
         }
+        if self.is_owner_site(site) {
+            if let Some(tags) = self.tags_mods_mut() {
+                tags.model_suppressed = !enabled;
+                return true;
+            }
+        }
         false
     }
 

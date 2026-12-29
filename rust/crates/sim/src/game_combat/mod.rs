@@ -127,7 +127,7 @@ pub fn script_eye_position(_hero: u64, mover: &Mover) -> Option<[f64; 3]> {
     position.into_iter().all(f64::is_finite).then_some(position)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct PosedHitscan {
     pub source: u32,
     pub origin: [f64; 3],
@@ -136,6 +136,7 @@ pub struct PosedHitscan {
     pub shot_frame: u32,
     pub reach: f64,
     pub hit: HitDefinition,
+    pub knockback: Option<crate::script_init::Knockback>,
 }
 
 pub enum PosedShot {

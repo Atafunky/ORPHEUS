@@ -346,7 +346,7 @@ impl Mover {
     }
 
     pub fn set_cinematic_aim(&mut self, aim: Option<[i32; 2]>) {
-        if aim.is_none() {
+        if aim.is_none() && self.yaw_steer.is_none() {
             self.cinematic_yaw_offset_deg = 0.0;
             self.yaw_steer_rate_deg = 0.0;
         }
@@ -359,6 +359,10 @@ impl Mover {
     ) {
         if steer.is_none() {
             self.yaw_steer_rate_deg = 0.0;
+            self.yaw_steer_anchor = None;
+            if self.cinematic_aim.is_none() {
+                self.cinematic_yaw_offset_deg = 0.0;
+            }
         }
         self.yaw_steer = steer;
     }
@@ -701,6 +705,24 @@ impl Mover {
                     (self.cinematic_yaw_offset_deg * (65_536.0 / 360.0)).round() as i32;
                 command.yaw = aim[0].wrapping_add(offset_units) as i16 as i32;
                 command.pitch = aim[1];
+            } else if let Some(steer) = self.yaw_steer {
+                let anchor = *self.yaw_steer_anchor.get_or_insert(command.yaw);
+                let target_rate = -raw_right * steer.max_rate_deg.max(0.0);
+                let max_step = if target_rate.abs() < 1e-4 {
+                    steer.decel_deg.max(0.0) * dt
+                } else if target_rate.signum() != self.yaw_steer_rate_deg.signum()
+                    && self.yaw_steer_rate_deg.abs() > 1e-4
+                {
+                    steer.decel_deg.max(steer.accel_deg).max(0.0) * dt
+                } else {
+                    steer.accel_deg.max(0.0) * dt
+                };
+                let delta = (target_rate - self.yaw_steer_rate_deg).clamp(-max_step, max_step);
+                self.yaw_steer_rate_deg += delta;
+                self.cinematic_yaw_offset_deg += self.yaw_steer_rate_deg * dt;
+                let offset_units =
+                    (self.cinematic_yaw_offset_deg * (65_536.0 / 360.0)).round() as i32;
+                command.yaw = anchor.wrapping_add(offset_units) as i16 as i32;
             } else if let Some(aim) = self.authored_facing {
                 [command.yaw, command.pitch] = aim;
             } else {
@@ -785,21 +807,41 @@ impl Mover {
                 let before = self.pose.position;
                 match motion {
                     ScriptedMotion::Sweep(displacement) => {
-                        swept_actor_contact |=
+                        let actor_hit =
                             self.apply_swept_displacement(displacement, dt, blockers)?.0;
+                        swept_actor_contact |= actor_hit;
+                        let changed = self.pose.position != before;
+                        if displacement.is_predicted() {
+                            let requested = displacement.delta();
+                            let err_sq = (0..3).fold(0.0_f64, |acc, axis| {
+                                let actual = self.pose.position[axis] - before[axis];
+                                let d = actual - f64::from(requested[axis]);
+                                acc + d * d
+                            });
+                            scripted_motion_changed |= actor_hit || err_sq > 0.05 * 0.05;
+                        } else {
+                            scripted_motion_changed |= changed;
+                        }
+                        if changed {
+                            self.landing_recovery = None;
+                        }
                     }
                     ScriptedMotion::Relocate(relocation) => {
                         self.apply_relocation(relocation, blockers)?;
+                        let changed = self.pose.position != before;
+                        scripted_motion_changed |= changed;
+                        if changed {
+                            self.landing_recovery = None;
+                        }
                     }
                     ScriptedMotion::Teleport(relocation) => {
                         let moved = self.apply_teleport(relocation, blockers)?;
-                        scripted_motion_changed |= moved;
+                        let changed = self.pose.position != before || moved;
+                        scripted_motion_changed |= changed;
+                        if changed {
+                            self.landing_recovery = None;
+                        }
                     }
-                }
-                let changed = self.pose.position != before;
-                scripted_motion_changed |= changed;
-                if changed {
-                    self.landing_recovery = None;
                 }
             }
         }
@@ -1137,7 +1179,6 @@ impl Mover {
         } else {
             (displacement, [x, y, z])
         };
-        let max_slope = settings.max_slope.to_radians().clamp(0.0, 1.5707845).cos();
         let break_all = drive.is_some()
             || self
                 .modifiers
@@ -1146,11 +1187,12 @@ impl Mover {
                 > crate::mover_modifiers::CAP_TINY
             || self.mover_override.is_some();
         let (mut capsule_end, touching, actor_contact) = {
-            let m = self
-                .body
-                .move_capsule_against_breaking(displacement, dt, blockers, |n| {
-                    break_all || f64::from(n[1]) > max_slope
-                })?;
+            let m = if break_all {
+                self.body
+                    .move_capsule_against_breaking(displacement, dt, blockers, |_| true)?
+            } else {
+                self.body.move_capsule_against(displacement, dt, blockers)?
+            };
             (m.position, m.touching, m.actor_contact)
         };
         let planes = self.body.last_move_planes();

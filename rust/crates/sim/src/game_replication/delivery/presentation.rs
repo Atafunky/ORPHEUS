@@ -51,6 +51,17 @@ impl WorldDelivery {
                 wire
             }
         };
+        let target_console_overlay = self.practice_console_pos.and_then(|_| {
+            let pos = simulation.player_position(id.entity)?;
+            self.near_practice_console_at(pos).then(|| {
+                let picker_body = if self.practice_target_picker_open {
+                    id.entity
+                } else {
+                    0
+                };
+                (simulation.practice_target_hero(), picker_body)
+            })
+        });
         let (health, next) = {
             let Some(runtime) = simulation
                 .player_body_mut(id)
@@ -64,7 +75,13 @@ impl WorldDelivery {
                 .body_script
                 .as_mut()
                 .expect("checked body script")
-                .next_record(runtime, created, &references, &resolve);
+                .next_record(
+                    runtime,
+                    created,
+                    &references,
+                    &resolve,
+                    target_console_overlay,
+                );
             (health, next)
         };
         self.publish_owner_health(simulation, id, health);
@@ -188,6 +205,7 @@ impl WorldDelivery {
         let records = scene.initial_world(viewer)?;
         self.viewer_team = viewer.team;
         self.select_open = viewer.team != crate::room_primitives::SPECTATOR_TEAM;
+        self.practice_console_pos = scene.map().hero_target_console.map(|c| c.position);
         self.gate = scene
             .simulation()
             .junkenstein_gate()
@@ -429,6 +447,7 @@ impl WorldDelivery {
             }
             self.sync_allow_select(scene, tick)?;
             self.sync_select_lock(scene, tick)?;
+            self.sync_target_console(scene, tick)?;
         }
         self.queue_spawn_room_visuals(scene, team)?;
         self.queue_placed_scripts(scene)?;

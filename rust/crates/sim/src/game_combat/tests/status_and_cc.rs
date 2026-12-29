@@ -333,22 +333,26 @@ fn repeated_rifle_hits_retire_and_respawn_only_the_hit_bot() {
             critical: 2.0,
             falloff: None,
         },
+        knockback: None,
     };
     assert!(
-        bots.hitscan(&queries, shot, context, |_| false)
+        bots.hitscan(&queries, shot.clone(), context, |_| false)
             .unwrap()
             .is_none()
     );
     assert!(
-        bots.hitscan(&queries, shot, ShotContext { team: 1, ..context }, |_| {
-            true
-        })
+        bots.hitscan(
+            &queries,
+            shot.clone(),
+            ShotContext { team: 1, ..context },
+            |_| { true }
+        )
         .unwrap()
         .is_none()
     );
     for index in 0..5 {
         let result = bots
-            .hitscan(&queries, shot, context, |_| true)
+            .hitscan(&queries, shot.clone(), context, |_| true)
             .unwrap()
             .unwrap();
         let terminal = index == 4;
@@ -380,7 +384,7 @@ fn repeated_rifle_hits_retire_and_respawn_only_the_hit_bot() {
         assert_eq!(bots.bodies().unwrap().nth(slot).unwrap().dead, terminal);
     }
     assert!(
-        bots.hitscan(&queries, shot, context, |_| true)
+        bots.hitscan(&queries, shot.clone(), context, |_| true)
             .unwrap()
             .is_none()
     );
@@ -408,7 +412,7 @@ fn repeated_rifle_hits_retire_and_respawn_only_the_hit_bot() {
     context.tick = 1188;
     context.now = due;
     assert!(
-        bots.hitscan(&queries, shot, context, |_| true)
+        bots.hitscan(&queries, shot.clone(), context, |_| true)
             .unwrap()
             .is_none()
     );
@@ -418,7 +422,7 @@ fn repeated_rifle_hits_retire_and_respawn_only_the_hit_bot() {
         .unwrap();
     shot.command.frame = context.tick;
     assert!(
-        bots.hitscan(&queries, shot, context, |visible| visible == next)
+        bots.hitscan(&queries, shot.clone(), context, |visible| visible == next)
             .unwrap()
             .is_some()
     );
@@ -532,6 +536,7 @@ fn debug_physics_records_hitscan_rays_and_enforces_ring_cap() {
             critical: 2.0,
             falloff: None,
         },
+        knockback: None,
     };
 
     // 1) Hit bot target at (1, 0, 0).

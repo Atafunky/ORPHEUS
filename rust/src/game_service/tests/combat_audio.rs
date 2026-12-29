@@ -496,6 +496,7 @@ fn assert_native_received_damage(
                         critical: 1.0,
                         falloff: None,
                     },
+                    knockback: None,
                 },
                 ShotContext {
                     team: 0,
@@ -951,6 +952,7 @@ fn confirmed_headshot_cue_reaches_only_the_shooter_connection() {
                         critical: ray.multiplier,
                         falloff: None,
                     },
+                    knockback: None,
                 },
                 ShotContext {
                     team: 0,
@@ -1088,6 +1090,7 @@ fn assert_multikill_announcer_cues(voice: crate::combat_voice::CombatVoiceCatalo
                         critical: 1.0,
                         falloff: None,
                     },
+                    knockback: None,
                 },
                 ShotContext {
                     team: 0,
@@ -1254,6 +1257,7 @@ fn bot_hurt_and_death_voice_cues_honor_cooldown_and_bypass_on_elimination() {
                         critical,
                         falloff: None,
                     },
+                    knockback: None,
                 },
                 ShotContext {
                     team: 0,
@@ -1381,6 +1385,7 @@ fn player_hurt_voice_cue_emits_from_victim_on_hit() {
                     critical: 1.0,
                     falloff: None,
                 },
+                knockback: None,
             },
             ShotContext {
                 team: 0,

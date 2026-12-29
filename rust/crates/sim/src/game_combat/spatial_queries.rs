@@ -948,14 +948,36 @@ impl RoomSimulation {
             }
             return self.apply_bot_impact(shot.source, shot.shot_frame, context, &dot_impact);
         }
-        if self
+        let target_wire = impact.entity;
+        let hit_dist = path_distance + impact.distance;
+        let applied = if self
             .actors_index()
             .players_by_wire
-            .contains_key(&impact.entity)
+            .contains_key(&target_wire)
         {
-            return self.apply_player_impact(shot.source, shot.shot_frame, context, &impact);
+            self.apply_player_impact(shot.source, shot.shot_frame, context, &impact)?
+        } else {
+            self.apply_bot_impact(shot.source, shot.shot_frame, context, &impact)?
+        };
+        if applied.is_some() {
+            if let Some(kb) = &shot.knockback {
+                let kb_scale = self
+                    .spatial()
+                    .spatial_frame
+                    .as_ref()
+                    .and_then(|(_, frame)| frame.actor_knockback_scale(target_wire))
+                    .unwrap_or(1.0) as f32;
+                if let Some(delta) = kb.radial_delta(
+                    [shot.direction[0], shot.direction[2]],
+                    hit_dist,
+                    true,
+                    kb_scale,
+                ) {
+                    self.queue_combat_impulse(target_wire, context.tick, delta)?;
+                }
+            }
         }
-        self.apply_bot_impact(shot.source, shot.shot_frame, context, &impact)
+        Ok(applied)
     }
 
     #[cfg(test)]

@@ -702,6 +702,14 @@ impl MapCatalog {
                 .iter()
                 .map(|pack| pack.placeable)
                 .collect();
+            let scene_collision = entry
+                .scene_collision_by_mode
+                .get(&mode_guid)
+                .into_iter()
+                .flatten()
+                .filter(|row| placeables.contains(&row.placeable))
+                .cloned()
+                .collect();
             return Some(GameMap {
                 name: entry
                     .name
@@ -715,7 +723,7 @@ impl MapCatalog {
                 first_entity: entry.first_entity,
                 scene_placement_poses: Vec::new(),
                 tagged_placement_positions: entry.tagged_placements(mode_guid),
-                scene_collision: Vec::new(),
+                scene_collision,
                 spawn_room_script_placements: entry.spawn_room_script_placements(mode_guid),
                 spawns: if spawns.is_empty() {
                     GameMap::practice_range().spawns

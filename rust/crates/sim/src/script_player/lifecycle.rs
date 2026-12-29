@@ -494,6 +494,12 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
             .is_some_and(|membership| membership.qualified())
     }
 
+    fn spawn_room_prompt(&self) -> Option<(u32, u16)> {
+        self.room_membership
+            .as_ref()
+            .and_then(|membership| membership.spawn_room_prompt())
+    }
+
     fn receive_room_message(
         &mut self,
         sender: u32,
@@ -770,6 +776,10 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
 
     fn is_recalling(&self) -> bool {
         self.pose().recall_rewind.is_some()
+    }
+
+    fn is_model_suppressed(&self) -> bool {
+        self.tags_mods().model_suppressed
     }
 
     fn is_hacked(&self) -> bool {

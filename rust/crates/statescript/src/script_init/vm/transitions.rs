@@ -444,6 +444,13 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                     }
                     Some(StateKind::Ability { .. }) => self.activate_ability(key, 0)?,
                     Some(StateKind::ChaseVar) => self.tick_chase(key)?,
+                    Some(StateKind::YawSteer(_)) => {
+                        let node = self
+                            .graph(id)
+                            .state(usize::from(raw))
+                            .expect("yaw steer state");
+                        self.refresh_yaw_steer(key, node);
+                    }
                     Some(StateKind::Watch) => self.check_watch(key)?,
                     Some(StateKind::Observe { sampled_frame })
                         if sampled_frame < self.machine.frame =>

@@ -111,7 +111,11 @@ impl RoomSimulation {
                     ))
                 })
             {
-                if self.deployable(wire).is_none() {
+                let is_stuck = self
+                    .world
+                    .get::<AdmittedFlight>(entity)
+                    .is_some_and(|active| active.flight.is_stuck());
+                if !is_stuck && self.deployable(wire).is_none() {
                     outcomes.push(FlightOutcome::Ended {
                         token,
                         travelled,
@@ -133,13 +137,15 @@ impl RoomSimulation {
                     }
                     continue;
                 }
-                if self.deployable(wire).is_some_and(|dep| {
-                    dep.projectile_controller_stopped
-                        || dep.pull.as_ref().is_some_and(|pull| pull.requested)
-                }) || self
-                    .world
-                    .get::<AdmittedFlight>(entity)
-                    .is_some_and(|active| active.flight.is_parked())
+                if (!is_stuck
+                    && self.deployable(wire).is_some_and(|dep| {
+                        dep.projectile_controller_stopped
+                            || dep.pull.as_ref().is_some_and(|pull| pull.requested)
+                    }))
+                    || self
+                        .world
+                        .get::<AdmittedFlight>(entity)
+                        .is_some_and(|active| active.flight.is_parked())
                 {
                     // Keep the native alias alive while its stopped controller runs
                     // the authored post-flight effects and cleanup.

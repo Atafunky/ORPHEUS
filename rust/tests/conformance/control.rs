@@ -159,6 +159,129 @@ impl LockstepClient {
         }
         serde_json::from_str(&body).map_err(|e| format!("parse debug state: {e}"))
     }
+
+    pub fn get_rust_actors(addr: SocketAddrV4) -> Result<serde_json::Value, String> {
+        let (status, body) = http_json_request(addr, "GET", "/api/debug/v1/actors", None)?;
+        if status != 200 {
+            return Err(format!(
+                "GET /api/debug/v1/actors returned {status}: {body}"
+            ));
+        }
+        serde_json::from_str(&body).map_err(|e| format!("parse debug actors: {e}"))
+    }
+}
+
+/// Persistent HTTP/1.1 keep-alive poller for `/api/debug/v1/actors`.
+pub struct ActorsKeepAliveClient {
+    addr: SocketAddrV4,
+    stream: Option<TcpStream>,
+    req: Vec<u8>,
+}
+
+impl ActorsKeepAliveClient {
+    pub fn new(addr: SocketAddrV4) -> Self {
+        let req = format!(
+            "GET /api/debug/v1/actors HTTP/1.1\r\n\
+             Host: {addr}\r\n\
+             Origin: http://{addr}\r\n\
+             Connection: keep-alive\r\n\r\n"
+        )
+        .into_bytes();
+        Self {
+            addr,
+            stream: None,
+            req,
+        }
+    }
+
+    fn connect(&mut self) -> Result<&mut TcpStream, String> {
+        if self.stream.is_none() {
+            let stream = TcpStream::connect_timeout(&self.addr.into(), Duration::from_secs(2))
+                .map_err(|e| format!("keep-alive connect {}: {e}", self.addr))?;
+            let _ = (stream.set_nodelay(true)).ok();
+            let _ = (stream.set_read_timeout(Some(Duration::from_secs(2)))).ok();
+            let _ = (stream.set_write_timeout(Some(Duration::from_secs(2)))).ok();
+            self.stream = Some(stream);
+        }
+        Ok(self.stream.as_mut().expect("stream initialized"))
+    }
+
+    fn fetch_once(&mut self) -> Result<serde_json::Value, String> {
+        let _ = self.connect()?;
+        let stream = self.stream.as_mut().expect("stream initialized");
+        stream
+            .write_all(&self.req)
+            .map_err(|e| format!("keep-alive write: {e}"))?;
+        let mut buf = Vec::with_capacity(1024);
+        let mut chunk = [0u8; 1024];
+        let head_end = loop {
+            let n = stream
+                .read(&mut chunk)
+                .map_err(|e| format!("keep-alive read head: {e}"))?;
+            if n == 0 {
+                return Err("keep-alive eof in head".to_owned());
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                break pos + 4;
+            }
+        };
+        let head = std::str::from_utf8(&buf[..head_end])
+            .map_err(|e| format!("keep-alive header utf8: {e}"))?;
+        let status_line = head.lines().next().unwrap_or("");
+        let status = status_line
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse::<u16>().ok())
+            .ok_or_else(|| format!("invalid HTTP status line '{status_line}'"))?;
+        let content_len = head
+            .lines()
+            .find_map(|line| {
+                let (k, v) = line.split_once(':')?;
+                k.trim()
+                    .eq_ignore_ascii_case("content-length")
+                    .then(|| v.trim().parse::<usize>().ok())
+                    .flatten()
+            })
+            .ok_or_else(|| "missing Content-Length header".to_owned())?;
+        let should_close = head.lines().any(|line| {
+            line.split_once(':').is_some_and(|(k, v)| {
+                k.trim().eq_ignore_ascii_case("connection")
+                    && v.trim().eq_ignore_ascii_case("close")
+            })
+        });
+        let total = head_end + content_len;
+        while buf.len() < total {
+            let n = stream
+                .read(&mut chunk)
+                .map_err(|e| format!("keep-alive read body: {e}"))?;
+            if n == 0 {
+                return Err("keep-alive eof in body".to_owned());
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        if should_close {
+            self.stream = None;
+        }
+        if status != 200 {
+            let text = String::from_utf8_lossy(&buf[head_end..total]);
+            return Err(format!(
+                "GET /api/debug/v1/actors returned {status}: {text}"
+            ));
+        }
+        serde_json::from_slice(&buf[head_end..total])
+            .map_err(|e| format!("parse keep-alive actors: {e}"))
+    }
+
+    pub fn get_actors(&mut self) -> Result<serde_json::Value, String> {
+        match self.fetch_once() {
+            Ok(val) => Ok(val),
+            Err(_) => {
+                self.stream = None;
+                self.fetch_once()
+            }
+        }
+    }
 }
 
 pub fn step_client_locked_tick(

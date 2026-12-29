@@ -389,6 +389,7 @@ fn deflect_hitscan_resolves_the_aimed_third_actor_and_obeys_walls() {
                         loadout: Some(0x0b40_0000_0000_0234),
                         falloff: None,
                     },
+                    knockback: None,
                 },
                 ShotContext {
                     team: 1,

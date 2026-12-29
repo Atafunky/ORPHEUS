@@ -638,6 +638,7 @@ impl RoomSimulation {
         {
             if runtime.target_tags().presence(INVULNERABLE_TAG) == Some(true)
                 || runtime.is_recalling()
+                || runtime.is_model_suppressed()
                 || runtime.combat_modifiers().1 <= 0.001
             {
                 return true;
@@ -932,19 +933,42 @@ impl RoomSimulation {
                         .iter()
                         .find(|n| n.class == "STUStatescriptActionPlayScript")
                         .and_then(|n| {
-                            crate::script_graph::asset_guid(&n.fields["m_graph"]["m_graph"])
+                            crate::script_graph::asset_guid(&n.fields["m_script"]["m_graph"])
+                                .or_else(|| {
+                                    crate::script_graph::asset_guid(&n.fields["m_graph"]["m_graph"])
+                                })
                                 .or_else(|| crate::script_graph::asset_guid(&n.fields["m_graph"]))
                         })
-                        .and_then(|guid| self.config().status_scripts.graph_for(guid))
+                        .and_then(|guid| {
+                            self.config().status_scripts.graph_for(guid).or_else(|| {
+                                (guid >> 48 == 0x0580)
+                                    .then_some(guid as u32)
+                                    .filter(|&idx| store.graph(idx).is_some())
+                            })
+                        })
                         .unwrap_or(graph_id);
                     let Some(freeze_secs) = stun_secs.or_else(|| {
                         store.graph(freeze_graph_id).and_then(|fg| {
-                            fg.nodes.iter().find_map(|n| {
-                                (n.class == "STUStatescriptStateWait")
-                                    .then(|| n.field("m_timeout.m_value").and_then(|v| v.as_f64()))
-                                    .flatten()
-                                    .filter(|&s| s.is_finite() && s > 0.0)
-                            })
+                            fg.nodes
+                                .iter()
+                                .find_map(|n| {
+                                    (n.class == "STUStatescriptStateWait")
+                                        .then(|| {
+                                            n.field("m_timeout.m_value").and_then(|v| v.as_f64())
+                                        })
+                                        .flatten()
+                                        .filter(|&s| s.is_finite() && s > 0.0)
+                                })
+                                .or_else(|| {
+                                    fg.nodes.iter().find_map(|n| {
+                                        (n.class == "STUStatescriptActionSetVar")
+                                            .then(|| {
+                                                n.field("m_value.m_value").and_then(|v| v.as_f64())
+                                            })
+                                            .flatten()
+                                            .filter(|&s| s.is_finite() && s > 0.0 && s <= 10.0)
+                                    })
+                                })
                         })
                     }) else {
                         return;
@@ -1020,8 +1044,9 @@ impl RoomSimulation {
             return;
         }
 
-        let has_heal_modifier = graph.nodes.iter().any(|n| {
-            n.fields
+        let node_has_in_heal_mod = |n: &crate::script_graph::Node| {
+            let has_action_mod = n
+                .fields
                 .get("m_BC5E91CF")
                 .and_then(serde_json::Value::as_array)
                 .is_some_and(|arr| {
@@ -1031,8 +1056,24 @@ impl RoomSimulation {
                             Some("STU_9AF0FA80" | "STU_D8CC6B10")
                         )
                     })
-                })
-        });
+                });
+            let has_combat_mod_in_heal = n.class == "STUStatescriptStateCombatModFilter"
+                && n.field("m_60703B1E")
+                    .and_then(crate::script_graph::asset_guid)
+                    == Some(0x0d80_0000_0000_031a);
+            has_action_mod || has_combat_mod_in_heal
+        };
+        let has_direct_heal_mod = graph.nodes.iter().any(node_has_in_heal_mod);
+        let has_heal_modifier = has_direct_heal_mod
+            || graph.nodes.iter().any(|n| {
+                // Follow one-hop `STUStatescriptActionPlayScript` dispatchers (e.g. Ana Bio-Nade
+                // `G3185` -> ally heal-boost `G2969` / enemy anti-heal `G3186`).
+                n.class == "STUStatescriptActionPlayScript"
+                    && crate::script_graph::asset_guid(&n.fields["m_script"]["m_graph"])
+                        .filter(|&guid| guid >> 48 == 0x0580)
+                        .and_then(|guid| store.graph(guid as u32))
+                        .is_some_and(|child| child.nodes.iter().any(node_has_in_heal_mod))
+            });
         if has_heal_modifier {
             let ticks = secs_to_ticks(4.0);
             let until = tick.saturating_add(ticks);
@@ -1042,7 +1083,7 @@ impl RoomSimulation {
                 effect_guid,
                 tick,
                 ticks,
-            );
+            ) && has_direct_heal_mod;
             if let Some(mut entry) = self.actor_status_mut(target_wire) {
                 if is_ally {
                     // The recipient graph owns both the modifier and its native
@@ -1357,125 +1398,8 @@ impl RoomSimulation {
     }
 }
 
-/// Inspect a retail effect wrapper graph for a `STUStatescriptActionPlayScript`
-/// overriding the authored stun/control duration variable (`0x0D800000000000D7`).
-pub(crate) fn extract_chill_stack_params(graph: &crate::script_graph::Graph) -> Option<(u32, u8)> {
-    let decay_secs = graph.nodes.iter().find_map(|node| {
-        (node.class == "STUStatescriptStateWait")
-            .then(|| node.field("m_timeout.m_value").and_then(|v| v.as_f64()))
-            .flatten()
-            .filter(|&s| s.is_finite() && s > 0.0)
-    })?;
-    let decay_ticks = (decay_secs / crate::game_clock::TICK_PERIOD.as_secs_f64())
-        .ceil()
-        .max(1.0) as u32;
-    let threshold = graph.nodes.iter().find_map(|node| {
-        if node.class != "STUStatescriptStateBooleanSwitch" {
-            return None;
-        }
-        node.fields
-            .pointer("/m_condition/m_expression/m_D99EF254")
-            .and_then(serde_json::Value::as_array)
-            .and_then(|arr| arr.iter().find_map(serde_json::Value::as_f64))
-            .filter(|&v| v.is_finite() && v >= 1.0 && v <= f64::from(u8::MAX))
-            .map(|v| v.round() as u8)
-    })?;
-    Some((decay_ticks, threshold))
-}
-
-pub(crate) fn extract_wrapper_stun_seconds(
-    graphs: &crate::script_graph::GraphStore,
-    mode: u64,
-    wrapper_graph: u32,
-) -> Option<f64> {
-    struct ModeVarContext<'a> {
-        graphs: &'a crate::script_graph::GraphStore,
-        mode: u64,
-    }
-    impl crate::script_expr::Context for ModeVarContext<'_> {
-        fn native(&mut self, config: &serde_json::Value) -> Option<crate::script_wire::Value> {
-            if config.get("$").and_then(serde_json::Value::as_str) == Some("STU_A3DEF368") {
-                return Some(crate::script_wire::Value::Entity(
-                    crate::script_runtime::GAME_MODE_ENTITY,
-                ));
-            }
-            None
-        }
-        fn entity_member(&mut self, entity: u32, id: u32) -> Option<crate::script_wire::Value> {
-            if entity != crate::script_runtime::GAME_MODE_ENTITY {
-                return None;
-            }
-            let vars = self.graphs.mode_variables(self.mode)?;
-            Some(vars.get(&id).copied().map_or(
-                crate::script_wire::Value::Bool(false),
-                crate::script_wire::Value::from,
-            ))
-        }
-    }
-
-    const DURATION_VAR_GUID: u64 = 0x0d80_0000_0000_00d7;
-    let graph = graphs.graph(wrapper_graph)?;
-    let mut ctx = ModeVarContext { graphs, mode };
-    for node in &graph.nodes {
-        if node.class != "STUStatescriptActionPlayScript" {
-            continue;
-        }
-        let Some(spec) = node.field("m_69F4B52C.m_6525E98B") else {
-            continue;
-        };
-        let Some(rows) = spec.get("m_1EB5A024").and_then(|v| v.as_array()) else {
-            continue;
-        };
-        for row in rows {
-            if crate::script_graph::asset_guid(row.get("m_0D09D2D9")?) == Some(DURATION_VAR_GUID) {
-                let value_cfg = row.get("m_value")?;
-                if let Ok(val) = crate::script_expr::evaluate(value_cfg, &mut ctx) {
-                    let secs = match val {
-                        crate::script_wire::Value::Float(v) => v,
-                        crate::script_wire::Value::Integer(v) => v as f64,
-                        _ => 0.0,
-                    };
-                    if secs.is_finite() && secs > 0.0 {
-                        return Some(secs);
-                    }
-                }
-                // Fall back to the target graph's public schema default for `DURATION_VAR_GUID`.
-                if let Some(target_idx) = spec
-                    .get("m_graph")
-                    .and_then(crate::script_graph::asset_guid)
-                    .and_then(crate::script_graph::graph_asset_index)
-                {
-                    if let Some(entries) = graphs
-                        .graph(target_idx)
-                        .and_then(|g| g.fields.get("m_publicSchema"))
-                        .and_then(|s| s.get("m_entries"))
-                        .and_then(|e| e.as_array())
-                    {
-                        for entry in entries {
-                            if crate::script_graph::asset_guid(entry.get("m_0D09D2D9")?)
-                                == Some(DURATION_VAR_GUID)
-                            {
-                                if let Ok(val) =
-                                    crate::script_expr::evaluate(entry.get("m_value")?, &mut ctx)
-                                {
-                                    let secs = match val {
-                                        crate::script_wire::Value::Float(v) => v,
-                                        crate::script_wire::Value::Integer(v) => v as f64,
-                                        _ => 0.0,
-                                    };
-                                    if secs.is_finite() && secs > 0.0 {
-                                        return Some(secs);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    None
-}
+mod extractors;
+pub(crate) use extractors::{extract_chill_stack_params, extract_wrapper_stun_seconds};
 
 #[cfg(test)]
 mod tests;

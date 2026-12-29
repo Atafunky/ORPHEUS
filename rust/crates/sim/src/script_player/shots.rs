@@ -472,6 +472,9 @@ impl PlayerBodyRuntime {
                 return None;
             }
             let hit_policy = crate::game_hitscan::HitTargetPolicy::from_authored(hit_config);
+            let knockback = hit_config
+                .get("m_modifyHealth")
+                .and_then(|mh| crate::script_init::Knockback::from_authored(mh, &mut evaluate));
             let reach = node.field("m_FEC435C6").unwrap_or(&Json::Null);
             let reach = if reach.is_null() {
                 0.0
@@ -487,6 +490,7 @@ impl PlayerBodyRuntime {
                     shot_frame: shot.frame,
                     reach,
                     hit,
+                    knockback: knockback.clone(),
                 });
                 if hit_policy.affects_allies
                     || hit_policy.healing

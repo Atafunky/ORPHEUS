@@ -204,8 +204,10 @@ impl EntityScriptHost {
         let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
         let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
         match (team_mode, hostile_flag) {
-            (1, 0) => candidate_team == own_team,
-            (2, _) | (_, 1) => candidate_team != own_team,
+            (1, _) => candidate_team == own_team,
+            (2, _) => candidate_team != own_team,
+            (_, f) if (f & 1) != 0 && (f & 2) == 0 => candidate_team != own_team,
+            (_, f) if (f & 2) != 0 && (f & 1) == 0 => candidate_team == own_team,
             _ if default_hostile => candidate_team != own_team,
             _ => true,
         }
@@ -224,8 +226,10 @@ impl EntityScriptHost {
         let team_mode = filter.get("m_66747E7D").and_then(Json::as_u64).unwrap_or(0);
         let hostile_flag = filter.get("m_89831602").and_then(Json::as_u64).unwrap_or(0);
         let relation = match (team_mode, hostile_flag) {
-            (1, 0) => 1u64,
-            (2, _) | (_, 1) => 2u64,
+            (1, _) => 1u64,
+            (2, _) => 2u64,
+            (_, f) if (f & 1) != 0 && (f & 2) == 0 => 2u64,
+            (_, f) if (f & 2) != 0 && (f & 1) == 0 => 1u64,
             _ => 0u64,
         };
         let team_ok = match relation {

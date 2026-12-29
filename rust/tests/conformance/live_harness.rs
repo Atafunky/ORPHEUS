@@ -463,6 +463,16 @@ impl HybridLiveRig {
     /// Spawn a `playtest` `orpheus.exe` custom room, launch 1 hidden `Overwatch.exe`,
     /// and connect `roles.len()` controllable pure-Rust Wire peers into the same room.
     pub fn start(seed: u64, roles: &[WirePeerRole]) -> Result<Self, String> {
+        Self::start_with_options(seed, roles, None)
+    }
+
+    /// Variant of [`Self::start`] allowing a Lua mod script to be mounted on startup
+    /// (for deterministic anchor placement, ult charging, and Stage 2 probes).
+    pub fn start_with_options(
+        seed: u64,
+        roles: &[WirePeerRole],
+        mod_script: Option<PathBuf>,
+    ) -> Result<Self, String> {
         use std::net::SocketAddr;
         use std::sync::Arc;
         use std::time::{Duration, Instant};
@@ -499,7 +509,7 @@ impl HybridLiveRig {
             ServerKind::CurrentRust,
             &runtime_dir,
             &SpawnOptions {
-                mod_script: None,
+                mod_script,
                 enable_lockstep: true,
             },
             &[("ORPHEUS_AUTO_JOIN_CUSTOM", "1")],

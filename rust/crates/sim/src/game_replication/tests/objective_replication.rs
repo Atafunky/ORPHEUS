@@ -309,6 +309,7 @@ fn owner_and_observer_share_one_authoritative_room_body() {
                     critical: 1.0,
                     falloff: None,
                 },
+                knockback: None,
             },
             ShotContext {
                 team: 1,
@@ -577,6 +578,7 @@ fn death_and_respawn_preserve_friendly_passthrough_and_hostile_blocking() {
                     critical: 1.0,
                     falloff: None,
                 },
+                knockback: None,
             },
             ctx,
             |_| true,

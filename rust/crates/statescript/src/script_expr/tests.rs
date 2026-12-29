@@ -5247,3 +5247,59 @@ fn entity_id_selectors_keep_creator_reference_and_original_source_distinct() {
         );
     }
 }
+
+#[test]
+fn step1_config_vars_unlock_tag_hud_suppression_and_safe_relocation() {
+    struct PosContext;
+    impl Context for PosContext {
+        fn owner(&mut self) -> Value {
+            Value::Entity(0xa000_0101)
+        }
+        fn authored_position(&mut self, entity: u32) -> Option<[f64; 3]> {
+            (entity == 0xa000_0101).then_some([10.0, 2.0, -4.0])
+        }
+    }
+    let mut ctx = PosContext;
+
+    // STU_7B0DDB87 (unlock-has-target-tag)
+    let unlock_pred = json!({
+        "$": "STU_7B0DDB87",
+        "m_unlock": { "$": "STU_F90D3CCC" },
+        "m_88B0050A": "0x0D80000000000123"
+    });
+    assert_eq!(evaluate(&unlock_pred, &mut ctx), Ok(Value::Bool(false)));
+    let mut unlock_bad = unlock_pred.clone();
+    unlock_bad["m_extra"] = Json::Null;
+    assert_eq!(
+        evaluate(&unlock_bad, &mut ctx),
+        Err(EvalError::UnsupportedConfig("STU_7B0DDB87".into()))
+    );
+
+    // STU_00A07297 (zero-field boolean HUD/match suppression predicate)
+    let suppress_pred = json!({ "$": "STU_00A07297", "m_EE729DCB": 0 });
+    assert_eq!(evaluate(&suppress_pred, &mut ctx), Ok(Value::Bool(false)));
+    let mut suppress_bad = suppress_pred.clone();
+    suppress_bad["m_extra"] = Json::Null;
+    assert_eq!(
+        evaluate(&suppress_bad, &mut ctx),
+        Err(EvalError::UnsupportedConfig("STU_00A07297".into()))
+    );
+
+    // STU_DDA8672F (safe relocation position query with optional vertical offset)
+    let reloc = json!({
+        "$": "STU_DDA8672F",
+        "m_entity": { "$": "STU_B5A0CAF0" },
+        "m_7AAD9FA8": { "$": "STUConfigVarBool", "m_value": 1 },
+        "m_A0A9191D": { "$": "STUConfigVarFloat", "m_value": 0.5 }
+    });
+    assert_eq!(
+        evaluate(&reloc, &mut ctx),
+        Ok(Value::Vector([10.0, 2.5, -4.0]))
+    );
+    let mut reloc_bad = reloc.clone();
+    reloc_bad["m_unknown"] = Json::Null;
+    assert_eq!(
+        evaluate(&reloc_bad, &mut ctx),
+        Err(EvalError::UnsupportedConfig("STU_DDA8672F".into()))
+    );
+}

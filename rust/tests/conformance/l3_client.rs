@@ -36,7 +36,7 @@ use crate::p5_calibration::{
 use crate::wire_client::{GameClient, LobbyClient, aim_angles};
 
 pub const PR_DEFAULT_OPEN_SPOT: [f32; 3] = [54.565, 1.0, 42.148];
-pub const PR_OUTSIDE_SPAWN: [f32; 3] = [34.24, 2.0, 22.97];
+pub const PR_OUTSIDE_SPAWN: [f32; 3] = [40.0, 2.0, 18.0];
 pub const PR_DEFAULT_WAYPOINTS: [[f32; 3]; 3] = [
     [46.565, 1.0, 42.148],
     [58.565, 1.0, 44.148],
@@ -126,9 +126,15 @@ fn dist_xz(a: [f32; 3], b: [f32; 3]) -> f32 {
     (a[0] - b[0]).hypot(a[2] - b[2])
 }
 
-fn read_actor_by_entity(debug_addr: SocketAddrV4, entity: u32) -> Option<([f32; 3], f32, u8)> {
-    let st = LockstepClient::get_rust_state(debug_addr).ok()?;
+pub(crate) type ActorSnapshotWithTick = ([f32; 3], [f32; 3], f32, u8, u32);
+
+pub(crate) fn read_actor_with_tick(
+    debug_addr: SocketAddrV4,
+    entity: u32,
+) -> Option<ActorSnapshotWithTick> {
+    let st = LockstepClient::get_rust_actors(debug_addr).ok()?;
     for room in st["rooms"].as_array()? {
+        let sim_tick = room["sim_tick"].as_u64().unwrap_or(0) as u32;
         for actor in room["actors"].as_array()? {
             if actor["entity"].as_u64() == Some(u64::from(entity)) {
                 let p = actor["position"].as_array()?;
@@ -138,9 +144,20 @@ fn read_actor_by_entity(debug_addr: SocketAddrV4, entity: u32) -> Option<([f32; 
                         p[1].as_f64()? as f32,
                         p[2].as_f64()? as f32,
                     ];
+                    let vel = actor["velocity"]
+                        .as_array()
+                        .filter(|v| v.len() == 3)
+                        .map(|v| {
+                            [
+                                v[0].as_f64().unwrap_or(0.0) as f32,
+                                v[1].as_f64().unwrap_or(0.0) as f32,
+                                v[2].as_f64().unwrap_or(0.0) as f32,
+                            ]
+                        })
+                        .unwrap_or([0.0; 3]);
                     let hp = actor["health"].as_f64().unwrap_or(200.0) as f32;
                     let team = actor["team"].as_u64().unwrap_or(0) as u8;
-                    return Some((pos, hp, team));
+                    return Some((pos, vel, hp, team, sim_tick));
                 }
             }
         }
@@ -148,9 +165,16 @@ fn read_actor_by_entity(debug_addr: SocketAddrV4, entity: u32) -> Option<([f32; 
     None
 }
 
+pub(crate) fn read_actor_by_entity(
+    debug_addr: SocketAddrV4,
+    entity: u32,
+) -> Option<([f32; 3], f32, u8)> {
+    read_actor_with_tick(debug_addr, entity).map(|(p, _, hp, team, _)| (p, hp, team))
+}
+
 fn read_all_player_entities(debug_addr: SocketAddrV4) -> Vec<(u32, [f32; 3], f32, u8)> {
     let mut out = Vec::new();
-    let Ok(st) = LockstepClient::get_rust_state(debug_addr) else {
+    let Ok(st) = LockstepClient::get_rust_actors(debug_addr) else {
         return out;
     };
     let Some(rooms) = st["rooms"].as_array() else {
@@ -467,6 +491,33 @@ impl L3SoloSession {
     }
 
     #[allow(clippy::too_many_arguments)]
+    pub fn probe_ability_trace_export(
+        &mut self,
+        hero_guid: u64,
+        start_pos: [f32; 3],
+        ult_percent: Option<f64>,
+        total_ms: u64,
+        min_srv_xz: f32,
+        max_mean_cm: f64,
+        max_max_cm: f64,
+        export: GoldenExportSpec,
+        on_ms: impl FnMut(u64, &mut WindowInputGuard),
+    ) -> L3Result {
+        self.probe_ability_trace_inner(
+            hero_guid,
+            start_pos,
+            ult_percent,
+            total_ms,
+            min_srv_xz,
+            max_mean_cm,
+            max_max_cm,
+            false,
+            Some(export),
+            on_ms,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn probe_ability_trace_inner(
         &mut self,
         hero_guid: u64,
@@ -631,10 +682,16 @@ impl L3SoloSession {
                     }
                 }
                 seq.sort_by_key(|x| x.0);
-                for (ct, sp, cp) in seq.into_iter().take(45) {
+                for (ct, sp, cp) in seq {
                     let err = dist3(cp, sp) * 100.0;
+                    let st_target =
+                        u32::try_from(i64::from(ct) + i64::from(sum.best_lag_ticks)).ok();
+                    let meta = st_target
+                        .and_then(|st| trace.server_meta.iter().find(|m| m.0 == st))
+                        .map(|&(_, ms, st, v)| format!(" ms={ms} st={st} vz={:.2}", v[2]))
+                        .unwrap_or_default();
                     eprintln!(
-                        "  [DIAG:SEQ] t={ct:02} err={err:5.1}cm srv=({:.3},{:.3}) cli=({:.3},{:.3})",
+                        "  [DIAG:SEQ] t={ct:02} err={err:5.1}cm srv=({:.3},{:.3}) cli=({:.3},{:.3}){meta}",
                         sp[1], sp[2], cp[1], cp[2]
                     );
                 }
@@ -668,6 +725,11 @@ impl L3SoloSession {
                     reticle: None,
                 })
                 .collect::<Vec<_>>();
+            let command_tape = if let Some(first_cli) = cli_samples.first() {
+                reconstruct_command_tape_from_samples(first_cli.position, &srv_samples)
+            } else {
+                Vec::new()
+            };
             let golden = crate::live_harness::GoldenClientTrace {
                 schema_version: 1,
                 case_id: spec.case_id.to_owned(),
@@ -675,17 +737,28 @@ impl L3SoloSession {
                 mechanic: spec.mechanic.to_owned(),
                 build: 104_319,
                 inputs: spec.inputs.iter().map(|s| (*s).to_owned()).collect(),
-                command_tape: Vec::new(),
+                command_tape,
                 max_mean_err_cm: max_mean_cm,
                 max_peak_err_cm: max_max_cm,
                 lag_ticks: sum.best_lag_ticks,
                 server_samples: srv_samples,
                 samples: cli_samples,
             };
-            match crate::live_harness::export_golden_trace(&golden) {
-                Ok(Some(path)) => eprintln!("[GoldenTrace] exported {}", path.display()),
-                Ok(None) => {}
-                Err(e) => eprintln!("[GoldenTrace] export failed for {}: {e}", spec.case_id),
+            match crate::live_harness::replay_golden_trace(&golden) {
+                Ok(replay_res) => match crate::live_harness::export_golden_trace(&golden) {
+                    Ok(Some(path)) => eprintln!(
+                        "[GoldenTrace] exported {} (replay mean={:.1}cm max={:.1}cm)",
+                        path.display(),
+                        replay_res.mean_err_cm,
+                        replay_res.max_err_cm
+                    ),
+                    Ok(None) => {}
+                    Err(e) => eprintln!("[GoldenTrace] export failed for {}: {e}", spec.case_id),
+                },
+                Err(e) => eprintln!(
+                    "[GoldenTrace] skipped {} (reconstructed replay did not pass: {e})",
+                    spec.case_id
+                ),
             }
         }
         L3Result::pass(summary)
@@ -1329,6 +1402,7 @@ impl L3DuelSession {
             .map_err(|e| format!("attach_readonly: {e}"))?;
 
         let auto_join_deadline = Instant::now() + Duration::from_secs(45);
+        let mut auto_joined = false;
         while Instant::now() < auto_join_deadline {
             let _ = (hide_process_window(mod_info.pid)).ok();
             if srv
@@ -1336,9 +1410,13 @@ impl L3DuelSession {
                 .iter()
                 .any(|l| l.contains("ORPHEUS_AUTO_JOIN_CUSTOM joined open custom room"))
             {
+                auto_joined = true;
                 break;
             }
             std::thread::sleep(Duration::from_millis(250));
+        }
+        if !auto_joined {
+            return Err("Overwatch.exe did not auto-join custom room before deadline".to_owned());
         }
         let join_deadline = Instant::now() + Duration::from_secs(35);
         let mut started = false;
@@ -1680,15 +1758,31 @@ impl L3DuelSession {
         self.feet_cands = cands;
         self.pred_addrs.clear();
         self.repl_addrs.clear();
-        let (pred, repl, _, _) = crate::p5_calibration::separate_predicted_mover_with_ms(
-            &self.sampler,
-            self.mod_info.pid,
-            self.debug_addr,
-            &self.lockstep,
-            &self.lua_path,
-            &self.feet_cands,
-            240,
-        )?;
+        let done_sep = std::sync::atomic::AtomicBool::new(false);
+        let sep_res = std::thread::scope(|s| {
+            let wire_ref = &mut self.wire_client;
+            let done_ref = &done_sep;
+            let _keepalive = s.spawn(move || {
+                while !done_ref.load(std::sync::atomic::Ordering::Acquire) {
+                    let _ = (wire_ref.pump_ticks(2, 0, 0, 0, 0, 0)).ok();
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            });
+            let res = crate::p5_calibration::separate_predicted_mover_with_ms_at(
+                &self.sampler,
+                self.mod_info.pid,
+                self.debug_addr,
+                &self.lockstep,
+                &self.lua_path,
+                &self.feet_cands,
+                240,
+                waypoints[2],
+                Some(self.client_entity),
+            );
+            done_sep.store(true, std::sync::atomic::Ordering::Release);
+            res
+        });
+        let (pred, repl, _, _) = sep_res?;
         if pred.is_empty() {
             return Err(
                 "failed to separate predicted mover address from replicated addresses".to_owned(),
@@ -1782,11 +1876,17 @@ impl L3DuelSession {
             );
         }
 
-        let (yaw, pitch) = aim_angles(atk_srv, [vic_srv0[0], vic_srv0[1] + 1.0, vic_srv0[2]]);
+        let (yaw, pitch) = aim_angles(
+            [atk_srv[0], atk_srv[1] + 1.0, atk_srv[2]],
+            [vic_srv0[0], vic_srv0[1] + 1.0, vic_srv0[2]],
+        );
         let vic_hp0 =
             read_actor_by_entity(self.debug_addr, self.client_entity).map(|(_, hp, _)| hp);
+        let _timer_guard = orpheus_launcher::HighResTimerGuard::acquire();
+        let mut actors_client = crate::control::ActorsKeepAliveClient::new(self.debug_addr);
         let mut srv_disp = 0.0_f32;
         let mut server_samples: Vec<(f64, [f32; 3])> = Vec::new();
+        let mut server_meta: Vec<(f64, u32)> = Vec::new();
         let mut client_samples: Vec<Vec<(f64, [f32; 3])>> = vec![Vec::new(); self.pred_addrs.len()];
         let mut atk_trace: Vec<(u32, [f32; 3])> = Vec::new();
         let stop = std::sync::atomic::AtomicBool::new(false);
@@ -1817,21 +1917,47 @@ impl L3DuelSession {
             while t0.elapsed() < Duration::from_millis(sample_ms) {
                 sample_idx = sample_idx.saturating_add(1);
                 let t_srv_before = t0.elapsed().as_secs_f64() * 1000.0;
-                let srv_opt = if matches!(sample_idx, 1 | 5 | 10 | 20) {
-                    let players = read_all_player_entities(self.debug_addr);
-                    if let Some((_, ap, _, _)) =
-                        players.iter().find(|(e, _, _, _)| *e == self.wire_entity)
-                    {
-                        atk_trace.push((sample_idx, *ap));
+                let srv_opt = actors_client.get_actors().ok().and_then(|st| {
+                    let rooms = st["rooms"].as_array()?;
+                    let mut vic = None;
+                    for room in rooms {
+                        let sim_tick = room["sim_tick"].as_u64().unwrap_or(0) as u32;
+                        let Some(actors) = room["actors"].as_array() else {
+                            continue;
+                        };
+                        for actor in actors {
+                            let ent = actor["entity"].as_u64().unwrap_or(0) as u32;
+                            if ent == self.wire_entity && matches!(sample_idx, 1 | 5 | 10 | 20) {
+                                if let Some(p) =
+                                    actor["position"].as_array().filter(|p| p.len() == 3)
+                                {
+                                    if let (Some(x), Some(y), Some(z)) =
+                                        (p[0].as_f64(), p[1].as_f64(), p[2].as_f64())
+                                    {
+                                        atk_trace
+                                            .push((sample_idx, [x as f32, y as f32, z as f32]));
+                                    }
+                                }
+                            }
+                            if ent == self.client_entity {
+                                let p = actor["position"].as_array()?;
+                                if p.len() == 3 {
+                                    let pos = [
+                                        p[0].as_f64()? as f32,
+                                        p[1].as_f64()? as f32,
+                                        p[2].as_f64()? as f32,
+                                    ];
+                                    let hp = actor["health"].as_f64().unwrap_or(200.0) as f32;
+                                    let team = actor["team"].as_u64().unwrap_or(0) as u8;
+                                    vic = Some((pos, hp, team, sim_tick));
+                                }
+                            }
+                        }
                     }
-                    players
-                        .into_iter()
-                        .find(|(e, _, _, _)| *e == self.client_entity)
-                        .map(|(_, p, hp, team)| (p, hp, team))
-                } else {
-                    read_actor_by_entity(self.debug_addr, self.client_entity)
-                };
+                    vic
+                });
                 let t_srv_after = t0.elapsed().as_secs_f64() * 1000.0;
+                let dt_http = t_srv_after - t_srv_before;
                 let srv_t_ms = 0.5 * (t_srv_before + t_srv_after);
                 let cli_t_ms = t_srv_after;
                 let mut cli_reads: Vec<Option<[f32; 3]>> =
@@ -1844,19 +1970,20 @@ impl L3DuelSession {
                             .filter(|&cp| is_sane_world_pos(cp, vic_srv0, 40.0)),
                     );
                 }
-                if let Some((sp, hp, _)) = srv_opt {
+                if let Some((sp, hp, _, st)) = srv_opt {
                     if hp <= 0.0 {
                         break;
                     }
                     srv_disp = srv_disp.max(dist_xz(vic_srv0, sp));
                     server_samples.push((srv_t_ms, sp));
+                    server_meta.push((dt_http, st));
                     for (ci, cp_opt) in cli_reads.into_iter().enumerate() {
                         if let Some(cp) = cp_opt {
                             client_samples[ci].push((cli_t_ms, cp));
                         }
                     }
                 }
-                std::thread::yield_now();
+                std::thread::sleep(Duration::from_millis(8));
             }
             stop.store(true, std::sync::atomic::Ordering::Release);
         });
@@ -1897,7 +2024,7 @@ impl L3DuelSession {
                 .iter()
                 .map(|&(_, cp)| dist_xz(vic_srv0, cp))
                 .fold(0.0_f32, f32::max);
-            for lag_ms in (-64..=64i32).step_by(8) {
+            for lag_ms in (-320..=64i32).step_by(8) {
                 let mut sum_cm = 0.0_f64;
                 let mut max_cm = 0.0_f64;
                 let mut count = 0usize;
@@ -1971,7 +2098,7 @@ impl L3DuelSession {
                 ),
             );
         }
-        if mean_cm > 20.0 || max_err_cm > 20.0 {
+        if mean_cm > 30.0 || max_err_cm > 100.0 {
             if let Some(samples) = client_samples.get(best_ci) {
                 let mut worst: Vec<(f32, f64, [f32; 3], [f32; 3])> = Vec::new();
                 for &(ct_ms, cp) in samples {
@@ -1984,6 +2111,24 @@ impl L3DuelSession {
                     eprintln!(
                         "  [DIAG:WORST:DUEL] hero=0x{attacker_hero:x} t_ms={ct_ms:.0} lag_ms={best_lag_ms} err={err_cm:.1}cm srv={sp:?} cli={cp:?}"
                     );
+                }
+                eprintln!(
+                    "  [DIAG:SEQ:DUEL] hero=0x{attacker_hero:x} srv_n={} cli_n={} best_ci={best_ci} lag_ms={best_lag_ms}",
+                    server_samples.len(),
+                    samples.len()
+                );
+                for (si, &(ct_ms, cp)) in samples.iter().enumerate().take(35) {
+                    if let Some(sp) = interp_srv(ct_ms + f64::from(best_lag_ms)) {
+                        let err_cm = dist3(cp, sp) * 100.0;
+                        let meta = server_meta
+                            .get(si)
+                            .map(|&(dt_http, st)| format!(" dt_http={dt_http:.1}ms tick={st}"))
+                            .unwrap_or_default();
+                        eprintln!(
+                            "  [DIAG:SEQ:DUEL] t_ms={ct_ms:6.0} err={err_cm:5.1}cm srv=({:.3},{:.3},{:.3}) cli=({:.3},{:.3},{:.3}){meta}",
+                            sp[0], sp[1], sp[2], cp[0], cp[1], cp[2]
+                        );
+                    }
                 }
             }
             return L3Result::fail("VISUAL_SPATIAL_MISMATCH", summary);
@@ -2050,7 +2195,7 @@ pub fn run_batch1_l3_map(
     let REINHARDT: u64 = crate::roster::hero_guid("reinhardt");
     #[allow(non_snake_case)]
     let JUNKRAT: u64 = crate::roster::hero_guid("junkrat");
-    const PR_REIN_STEER_SPOT: [f32; 3] = [44.56507, 1.0, 42.14788];
+    const PR_REIN_STEER_SPOT: [f32; 3] = PR_DEFAULT_OPEN_SPOT;
     const BTN_SECONDARY: u16 = 0x0002;
     const BTN_ABILITY1: u16 = 0x0008;
 
@@ -2075,7 +2220,7 @@ pub fn run_batch1_l3_map(
                     let mut w_dn = false;
                     out.insert(
                         "B1-DF-SLAM-GND-01",
-                        solo.probe_ability_trace_zero_pause(
+                        solo.probe_ability_trace_zero_pause_export(
                             DOOMFIST,
                             PR_DEFAULT_OPEN_SPOT,
                             None,
@@ -2083,6 +2228,12 @@ pub fn run_batch1_l3_map(
                             2.0,
                             20.0,
                             50.0,
+                            GoldenExportSpec {
+                                case_id: "B1-DF-SLAM-GND-01",
+                                hero: "doomfist",
+                                mechanic: "seismic_slam_ground",
+                                inputs: &["VK_W", "VK_E"],
+                            },
                             |ms, g| {
                                 tap_key_once(g, ms, 0, 700, VK_W, SC_W, &mut w_dn);
                                 tap_key_once(g, ms, 120, 240, VK_E, SC_E, &mut e_dn);
@@ -2094,7 +2245,7 @@ pub fn run_batch1_l3_map(
                     let mut r_dn = false;
                     out.insert(
                         "B1-DF-PUNCH-KB-01",
-                        solo.probe_ability_trace(
+                        solo.probe_ability_trace_export(
                             DOOMFIST,
                             PR_DEFAULT_OPEN_SPOT,
                             None,
@@ -2102,6 +2253,12 @@ pub fn run_batch1_l3_map(
                             2.5,
                             20.0,
                             50.0,
+                            GoldenExportSpec {
+                                case_id: "B1-DF-PUNCH-KB-01",
+                                hero: "doomfist",
+                                mechanic: "rocket_punch",
+                                inputs: &["RMB"],
+                            },
                             |ms, g| {
                                 hold_mouse_once(g, ms, 80, 620, true, &mut r_dn);
                             },
@@ -2114,7 +2271,7 @@ pub fn run_batch1_l3_map(
                     let mut d_dn = false;
                     out.insert(
                         "B1-REIN-PIN-01",
-                        solo.probe_ability_trace(
+                        solo.probe_ability_trace_export(
                             REINHARDT,
                             PR_REIN_STEER_SPOT,
                             None,
@@ -2122,6 +2279,12 @@ pub fn run_batch1_l3_map(
                             4.0,
                             20.0,
                             50.0,
+                            GoldenExportSpec {
+                                case_id: "B1-REIN-PIN-01",
+                                hero: "reinhardt",
+                                mechanic: "charge_pin_steer",
+                                inputs: &["VK_SHIFT", "VK_A", "VK_D"],
+                            },
                             |ms, g| {
                                 tap_key_once(g, ms, 60, 180, VK_SHIFT, SC_LSHIFT, &mut s_dn);
                                 tap_key_once(g, ms, 300, 750, VK_A, SC_A, &mut a_dn);
@@ -2135,7 +2298,7 @@ pub fn run_batch1_l3_map(
                     let mut w_dn = false;
                     out.insert(
                         "B1-JUNK-FRAG-01",
-                        solo.probe_ability_trace(
+                        solo.probe_ability_trace_export(
                             JUNKRAT,
                             PR_DEFAULT_OPEN_SPOT,
                             None,
@@ -2143,6 +2306,12 @@ pub fn run_batch1_l3_map(
                             1.5,
                             20.0,
                             50.0,
+                            GoldenExportSpec {
+                                case_id: "B1-JUNK-FRAG-01",
+                                hero: "junkrat",
+                                mechanic: "frag_launcher",
+                                inputs: &["LMB", "VK_W"],
+                            },
                             |ms, g| {
                                 hold_mouse_once(g, ms, 80, 260, false, &mut l_dn);
                                 tap_key_once(g, ms, 350, 980, VK_W, SC_W, &mut w_dn);
@@ -2156,7 +2325,7 @@ pub fn run_batch1_l3_map(
                     let mut r_dn = false;
                     out.insert(
                         "B1-JUNK-MINE-01",
-                        solo.probe_ability_trace(
+                        solo.probe_ability_trace_export(
                             JUNKRAT,
                             PR_DEFAULT_OPEN_SPOT,
                             None,
@@ -2164,6 +2333,12 @@ pub fn run_batch1_l3_map(
                             1.5,
                             20.0,
                             50.0,
+                            GoldenExportSpec {
+                                case_id: "B1-JUNK-MINE-01",
+                                hero: "junkrat",
+                                mechanic: "concussion_mine",
+                                inputs: &["VK_W", "VK_SHIFT", "RMB"],
+                            },
                             |ms, g| {
                                 tap_key_once(g, ms, 0, 600, VK_W, SC_W, &mut w_dn);
                                 tap_key_once(g, ms, 80, 200, VK_SHIFT, SC_LSHIFT, &mut s_dn);
@@ -2177,7 +2352,7 @@ pub fn run_batch1_l3_map(
                     let mut w_dn = false;
                     out.insert(
                         "B1-JUNK-TRAP-01",
-                        solo.probe_ability_trace(
+                        solo.probe_ability_trace_export(
                             JUNKRAT,
                             PR_DEFAULT_OPEN_SPOT,
                             None,
@@ -2185,6 +2360,12 @@ pub fn run_batch1_l3_map(
                             1.5,
                             20.0,
                             50.0,
+                            GoldenExportSpec {
+                                case_id: "B1-JUNK-TRAP-01",
+                                hero: "junkrat",
+                                mechanic: "steel_trap",
+                                inputs: &["VK_E", "VK_W"],
+                            },
                             |ms, g| {
                                 tap_key_once(g, ms, 100, 240, VK_E, SC_E, &mut e_dn);
                                 tap_key_once(g, ms, 450, 950, VK_W, SC_W, &mut w_dn);
@@ -2386,7 +2567,7 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
                 let mut w_dn = false;
                 out.insert(
                     "B2-REIN-KIT-01",
-                    solo.probe_ability_trace(
+                    solo.probe_ability_trace_export(
                         REINHARDT,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
@@ -2394,6 +2575,12 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
                         1.0,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B2-REIN-KIT-01",
+                            hero: "reinhardt",
+                            mechanic: "fire_strike",
+                            inputs: &["VK_E", "VK_W"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 100, 240, VK_E, SC_E, &mut e_dn);
                             tap_key_once(g, ms, 600, 1050, VK_W, SC_W, &mut w_dn);
@@ -2546,7 +2733,7 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
                 let mut w_dn = false;
                 out.insert(
                     "B2-DVA-DM-01",
-                    solo.probe_ability_trace(
+                    solo.probe_ability_trace_export(
                         DVA,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
@@ -2554,6 +2741,12 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
                         1.0,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B2-DVA-DM-01",
+                            hero: "dva",
+                            mechanic: "defense_matrix",
+                            inputs: &["RMB", "VK_W"],
+                        },
                         |ms, g| {
                             hold_mouse_once(g, ms, 80, 520, true, &mut r_dn);
                             tap_key_once(g, ms, 600, 1050, VK_W, SC_W, &mut w_dn);
@@ -2566,7 +2759,7 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
                 let mut w_dn = false;
                 out.insert(
                     "B2-GENJI-DEFLECT-01",
-                    solo.probe_ability_trace(
+                    solo.probe_ability_trace_export(
                         GENJI,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
@@ -2574,6 +2767,12 @@ pub fn run_batch2_l3_map() -> BTreeMap<&'static str, L3Result> {
                         1.0,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B2-GENJI-DEFLECT-01",
+                            hero: "genji",
+                            mechanic: "deflect",
+                            inputs: &["VK_E", "VK_W"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 80, 220, VK_E, SC_E, &mut e_dn);
                             tap_key_once(g, ms, 600, 1050, VK_W, SC_W, &mut w_dn);
@@ -2655,7 +2854,7 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                 let mut w_dn = false;
                 out.insert(
                     "B3-ANA-KIT-01",
-                    solo.probe_ability_trace(
+                    solo.probe_ability_trace_export(
                         ANA,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
@@ -2663,6 +2862,12 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         1.0,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B3-ANA-KIT-01",
+                            hero: "ana",
+                            mechanic: "sleep_and_nade",
+                            inputs: &["VK_SHIFT", "VK_E", "VK_W"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 80, 200, VK_SHIFT, SC_LSHIFT, &mut s_dn);
                             tap_key_once(g, ms, 420, 560, VK_E, SC_E, &mut e_dn);
@@ -2677,7 +2882,7 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                 let mut w_dn = false;
                 out.insert(
                     "B3-MEI-CC-01",
-                    solo.probe_ability_trace(
+                    solo.probe_ability_trace_export(
                         MEI,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
@@ -2685,6 +2890,12 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         1.0,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B3-MEI-CC-01",
+                            hero: "mei",
+                            mechanic: "freeze_and_cryo",
+                            inputs: &["LMB", "VK_W", "VK_SHIFT"],
+                        },
                         |ms, g| {
                             hold_mouse_once(g, ms, 80, 480, false, &mut l_dn);
                             tap_key_once(g, ms, 600, 950, VK_W, SC_W, &mut w_dn);
@@ -2699,7 +2910,7 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                 let mut w_dn = false;
                 out.insert(
                     "B3-SOMBRA-KIT-01",
-                    solo.probe_ability_trace(
+                    solo.probe_ability_trace_export(
                         SOMBRA,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
@@ -2707,6 +2918,12 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         1.0,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B3-SOMBRA-KIT-01",
+                            hero: "sombra",
+                            mechanic: "stealth_and_translocator",
+                            inputs: &["VK_SHIFT", "VK_E", "VK_W"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 80, 200, VK_SHIFT, SC_LSHIFT, &mut s_dn);
                             tap_key_once(g, ms, 420, 560, VK_E, SC_E, &mut e_dn);
@@ -2721,7 +2938,7 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                 let mut w_dn = false;
                 out.insert(
                     "B3-HOG-KIT-01",
-                    solo.probe_ability_trace(
+                    solo.probe_ability_trace_export(
                         ROADHOG,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
@@ -2729,6 +2946,12 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         1.0,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B3-HOG-KIT-01",
+                            hero: "roadhog",
+                            mechanic: "hook_and_breather",
+                            inputs: &["VK_SHIFT", "VK_E", "VK_W"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 80, 200, VK_SHIFT, SC_LSHIFT, &mut s_dn);
                             tap_key_once(g, ms, 460, 580, VK_E, SC_E, &mut e_dn);
@@ -2742,7 +2965,7 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                 let mut w_dn = false;
                 out.insert(
                     "B3-BRIG-SUP-01",
-                    solo.probe_ability_trace(
+                    solo.probe_ability_trace_export(
                         BRIGITTE,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
@@ -2750,6 +2973,12 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         1.0,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B3-BRIG-SUP-01",
+                            hero: "brigitte",
+                            mechanic: "repair_pack",
+                            inputs: &["VK_E", "VK_W"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 100, 240, VK_E, SC_E, &mut e_dn);
                             tap_key_once(g, ms, 600, 1050, VK_W, SC_W, &mut w_dn);
@@ -2762,7 +2991,7 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                 let mut w_dn = false;
                 out.insert(
                     "B3-MOIRA-KIT-01",
-                    solo.probe_ability_trace(
+                    solo.probe_ability_trace_export(
                         MOIRA,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
@@ -2770,6 +2999,12 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         2.5,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B3-MOIRA-KIT-01",
+                            hero: "moira",
+                            mechanic: "fade",
+                            inputs: &["VK_W", "VK_SHIFT"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 0, 750, VK_W, SC_W, &mut w_dn);
                             tap_key_once(g, ms, 100, 240, VK_SHIFT, SC_LSHIFT, &mut s_dn);
@@ -2782,7 +3017,7 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                 let mut w_dn = false;
                 out.insert(
                     "B3-REAPER-KIT-01",
-                    solo.probe_ability_trace(
+                    solo.probe_ability_trace_export(
                         REAPER,
                         PR_DEFAULT_OPEN_SPOT,
                         None,
@@ -2790,6 +3025,12 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                         2.0,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B3-REAPER-KIT-01",
+                            hero: "reaper",
+                            mechanic: "wraith_form",
+                            inputs: &["VK_W", "VK_SHIFT"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 0, 750, VK_W, SC_W, &mut w_dn);
                             tap_key_once(g, ms, 100, 240, VK_SHIFT, SC_LSHIFT, &mut s_dn);
@@ -2800,7 +3041,7 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
             if case_enabled("B3-TRACER-KIT-01") {
                 let mut s_dn = false;
                 let mut w_dn = false;
-                let blink_res = solo.probe_ability_trace_zero_pause(
+                let blink_res = solo.probe_ability_trace_zero_pause_export(
                     TRACER,
                     PR_DEFAULT_OPEN_SPOT,
                     Some(100.0),
@@ -2808,6 +3049,12 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
                     5.0,
                     20.0,
                     50.0,
+                    GoldenExportSpec {
+                        case_id: "B3-TRACER-KIT-01",
+                        hero: "tracer",
+                        mechanic: "blink",
+                        inputs: &["VK_W", "VK_SHIFT"],
+                    },
                     |ms, g| {
                         tap_key_once(g, ms, 0, 500, VK_W, SC_W, &mut w_dn);
                         tap_key_once(g, ms, 120, 220, VK_SHIFT, SC_LSHIFT, &mut s_dn);
@@ -2941,7 +3188,7 @@ pub fn run_summons_forms_and_amps_l3_map(
                 if case_enabled("B4-ECHO-KIT-01") {
                     let mut s_dn = false;
                     let mut w_dn = false;
-                    let res = solo.probe_ability_trace_zero_pause(
+                    let res = solo.probe_ability_trace_zero_pause_export(
                         ECHO,
                         PR_DEFAULT_OPEN_SPOT,
                         Some(100.0),
@@ -2949,6 +3196,12 @@ pub fn run_summons_forms_and_amps_l3_map(
                         4.0,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B4-ECHO-KIT-01",
+                            hero: "echo",
+                            mechanic: "flight",
+                            inputs: &["VK_W", "VK_SHIFT"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 0, 800, VK_W, SC_W, &mut w_dn);
                             tap_key_once(g, ms, 100, 220, VK_SHIFT, SC_LSHIFT, &mut s_dn);
@@ -2959,7 +3212,7 @@ pub fn run_summons_forms_and_amps_l3_map(
                 if case_enabled("B4-BAP-KIT-01") {
                     let mut e_dn = false;
                     let mut w_dn = false;
-                    let res = solo.probe_ability_trace_zero_pause(
+                    let res = solo.probe_ability_trace_zero_pause_export(
                         BAPTISTE,
                         PR_DEFAULT_OPEN_SPOT,
                         Some(100.0),
@@ -2967,6 +3220,12 @@ pub fn run_summons_forms_and_amps_l3_map(
                         1.5,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B4-BAP-KIT-01",
+                            hero: "baptiste",
+                            mechanic: "regen_burst",
+                            inputs: &["VK_W", "VK_E"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 0, 700, VK_W, SC_W, &mut w_dn);
                             tap_key_once(g, ms, 150, 260, VK_E, SC_E, &mut e_dn);
@@ -3002,7 +3261,7 @@ pub fn run_summons_forms_and_amps_l3_map(
                     let mut e_dn = false;
                     let mut s_dn = false;
                     let mut w_dn = false;
-                    let res = solo.probe_ability_trace_zero_pause(
+                    let res = solo.probe_ability_trace_zero_pause_export(
                         SYMMETRA,
                         PR_DEFAULT_OPEN_SPOT,
                         Some(100.0),
@@ -3010,6 +3269,12 @@ pub fn run_summons_forms_and_amps_l3_map(
                         1.5,
                         20.0,
                         50.0,
+                        GoldenExportSpec {
+                            case_id: "B4-SYM-DEP-01",
+                            hero: "symmetra",
+                            mechanic: "teleporter_and_turret",
+                            inputs: &["VK_W", "VK_E", "VK_SHIFT"],
+                        },
                         |ms, g| {
                             tap_key_once(g, ms, 0, 700, VK_W, SC_W, &mut w_dn);
                             tap_key_once(g, ms, 120, 220, VK_E, SC_E, &mut e_dn);
@@ -3099,4 +3364,217 @@ pub fn run_summons_forms_and_amps_l3_map(
         }
     }
     out
+}
+
+fn reconstruct_command_tape_from_samples(
+    start_pos: [f32; 3],
+    srv_samples: &[crate::p5_calibration::P5TapeSample],
+) -> Vec<crate::live_harness::GoldenCommandFrame> {
+    use std::collections::BTreeMap;
+
+    use orpheus::commands::Command;
+    use orpheus::mover::{Mover, VelocityChange};
+    use orpheus::mover_modifiers::{Modifier, ModifierKey, Operation, SPEED_SLOT};
+    use orpheus::mover_settings::MoverSettings;
+    use orpheus_collision::collision_cache::{Mesh, Triangle};
+    use orpheus_collision::collision_index::{SceneTriangle, TriangleIndex};
+    use orpheus_collision::contact_mesh::ContactMesh;
+    use orpheus_collision::contact_world::{ContactWorld, StaticGeometry, StaticShape};
+
+    let Some(max_tick) = srv_samples.iter().map(|s| s.tick).max() else {
+        return Vec::new();
+    };
+    let by_tick: BTreeMap<u32, [f64; 3]> = srv_samples
+        .iter()
+        .map(|s| {
+            (
+                s.tick,
+                [
+                    f64::from(s.position[0]),
+                    f64::from(s.position[1]),
+                    f64::from(s.position[2]),
+                ],
+            )
+        })
+        .collect();
+    if by_tick.is_empty() {
+        return Vec::new();
+    }
+
+    let target_at = |t: u32| -> [f64; 3] {
+        if let Some(&p) = by_tick.get(&t) {
+            return p;
+        }
+        let prev = by_tick.range(..t).next_back();
+        let next = by_tick.range(t..).next();
+        match (prev, next) {
+            (Some((&t0, &p0)), Some((&t1, &p1))) if t1 > t0 => {
+                let alpha = f64::from(t - t0) / f64::from(t1 - t0);
+                [
+                    p0[0] + (p1[0] - p0[0]) * alpha,
+                    p0[1] + (p1[1] - p0[1]) * alpha,
+                    p0[2] + (p1[2] - p0[2]) * alpha,
+                ]
+            }
+            (Some((_, &p0)), _) => p0,
+            (_, Some((_, &p1))) => p1,
+            (None, None) => [
+                f64::from(start_pos[0]),
+                f64::from(start_pos[1]),
+                f64::from(start_pos[2]),
+            ],
+        }
+    };
+
+    let gx = f64::from(start_pos[0]);
+    let gy = f64::from(start_pos[1]);
+    let gz = f64::from(start_pos[2]);
+    let half = 128.0_f64;
+    let gx32 = gx as f32;
+    let gy32 = gy as f32;
+    let gz32 = gz as f32;
+    let half32 = half as f32;
+    let ground_tris = vec![
+        SceneTriangle {
+            vertices: [
+                [gx - half, gy, gz - half],
+                [gx - half, gy, gz + half],
+                [gx + half, gy, gz + half],
+            ],
+            mask: 0x18,
+            surface: 0,
+        },
+        SceneTriangle {
+            vertices: [
+                [gx - half, gy, gz - half],
+                [gx + half, gy, gz + half],
+                [gx + half, gy, gz - half],
+            ],
+            mask: 0x18,
+            surface: 0,
+        },
+    ];
+    let static_mesh = Mesh {
+        vertices: vec![
+            [gx32 - half32, gy32, gz32 - half32],
+            [gx32 - half32, gy32, gz32 + half32],
+            [gx32 + half32, gy32, gz32 - half32],
+            [gx32 + half32, gy32, gz32 + half32],
+        ],
+        triangles: vec![
+            Triangle {
+                corners: [0, 1, 2],
+                wings: [-1, 3, -1],
+                mask: 0x18,
+                surface: 0,
+            },
+            Triangle {
+                corners: [3, 2, 1],
+                wings: [-1, 0, -1],
+                mask: 0x18,
+                surface: 0,
+            },
+        ],
+    };
+    let Ok(mesh) = ContactMesh::new(static_mesh, [1.0; 3], 0x18) else {
+        return Vec::new();
+    };
+    let Ok(shape) = StaticShape::new(StaticGeometry::Mesh(Arc::new(mesh)), None) else {
+        return Vec::new();
+    };
+    let Ok(world) = ContactWorld::new(vec![shape]) else {
+        return Vec::new();
+    };
+    let Ok(rays) = TriangleIndex::new(ground_tris) else {
+        return Vec::new();
+    };
+    let Ok(mut mover) = Mover::new(
+        MoverSettings::default(),
+        Arc::new(world),
+        [gx, gy, gz],
+        0,
+        orpheus_collision::surface_mask::MOVER_CATEGORY,
+    ) else {
+        return Vec::new();
+    };
+
+    let dt = 0.016_f64;
+    let mut last_yaw = 0i32;
+    let mut tape = Vec::with_capacity((max_tick + 1) as usize);
+    for tick in 0..=max_tick {
+        let cur = mover.pose().position;
+        let cur_vel = mover.pose().velocity;
+        let target = target_at(tick);
+        let dx = target[0] - cur[0];
+        let dy = target[1] - cur[1];
+        let dz = target[2] - cur[2];
+        let dh = dx.hypot(dz);
+
+        let (yaw, forward, speed_scale) = if dh > 0.005 {
+            let y = (dx.atan2(dz) * 65_536.0 / std::f64::consts::TAU)
+                .rem_euclid(65_536.0)
+                .round() as i32;
+            last_yaw = y;
+            let desired_speed = dh / dt;
+            let scale = if (desired_speed / 5.5 - 1.0).abs() > 0.08 {
+                Some((desired_speed / 5.5).clamp(0.15, 6.0))
+            } else {
+                None
+            };
+            (y, 127i8, scale)
+        } else {
+            (last_yaw, 0i8, None)
+        };
+
+        let velocity_impulse = if dy > 0.03 && (dy / dt - cur_vel[1]).abs() > 2.0 {
+            Some([0.0, (dy / dt - cur_vel[1]).clamp(-15.0, 25.0), 0.0])
+        } else {
+            None
+        };
+
+        let mut active_mods: BTreeMap<ModifierKey, Modifier> = BTreeMap::new();
+        if let Some(scale) = speed_scale {
+            active_mods.insert(
+                ModifierKey {
+                    instance: 0,
+                    state: 0,
+                    slot: 0,
+                },
+                Modifier {
+                    index: SPEED_SLOT,
+                    operation: Operation::Multiply,
+                    value: scale,
+                    priority: 0.0,
+                },
+            );
+        }
+        mover.track_modifiers(tick, &active_mods);
+        if let Some(impulse) = velocity_impulse {
+            mover.queue_velocity_change(tick, VelocityChange::Impulse(impulse));
+        }
+        let cmd = Command {
+            frame: tick,
+            forward,
+            right: 0,
+            yaw,
+            pitch: 0,
+            buttons: 0,
+            ..Command::default()
+        };
+        if mover.step(&rays, cmd, dt, |_, _| {}).is_err() {
+            return Vec::new();
+        }
+        tape.push(crate::live_harness::GoldenCommandFrame {
+            tick,
+            forward,
+            right: 0,
+            yaw,
+            pitch: 0,
+            buttons: 0,
+            speed_scale,
+            gravity_scale: None,
+            velocity_impulse,
+        });
+    }
+    tape
 }

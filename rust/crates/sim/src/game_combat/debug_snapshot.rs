@@ -78,7 +78,10 @@ impl RoomSimulation {
                 let (_, in_dmg, _, in_heal, cc) = r.combat_modifiers();
                 (in_dmg, in_heal, cc)
             });
-        let recalling = player.runtime.as_ref().is_some_and(|r| r.is_recalling());
+        let recalling = player
+            .runtime
+            .as_ref()
+            .is_some_and(|r| r.is_recalling() || r.is_model_suppressed());
         let hacked_from_vm = player.runtime.as_ref().is_some_and(|r| r.is_hacked());
         let deflect = player.runtime.as_ref().and_then(|r| {
             r.deflect_state().map(|d| DebugDeflectState {
@@ -100,6 +103,7 @@ impl RoomSimulation {
             entity: player.id.entity,
             generation: Some(player.id.generation),
             kind: ActorKind::Player,
+            hero_guid: Some(player.hero),
             team: player.team,
             position: pose.position,
             velocity: pose.velocity,

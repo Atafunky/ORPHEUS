@@ -161,7 +161,15 @@ impl Node {
             "m_1C2A9945" if aimed_filter => matches!(value.as_u64(), Some(0 | 1)),
             "m_0297060F" | "m_08285CD6" | "m_1C2A9945" | "m_2BBEEAB8" | "m_32AFE9AA"
             | "m_95FFC3C5" | "m_E4A295CE" => value.as_u64() == Some(1),
+            "m_43478CAD" if aimed_filter => matches!(value.as_u64(), Some(0 | 3)),
             "m_43478CAD" => value.as_u64() == Some(3),
+            "m_24A4AB8A" if aimed_filter => {
+                value.is_null() || crate::script_expr::dynamic(value).ok().flatten().is_some()
+            }
+            "m_E474FFD6" | "m_8CBE558B" if aimed_filter => {
+                value.is_null() || value["$"] == "STUConfigVarBool"
+            }
+            "m_8D13DD07" | "m_2F5FAF65" if aimed_filter => neutral_flag(value),
             "m_05BE62DD" | "m_3D667CE3" | "m_84E5DE4E" | "m_8A2905A0" | "m_8DCA77B6"
             | "m_A30B383E" | "m_C39691D9" | "m_D45E22FA" | "m_DD792FF0" | "m_filter"
             | "m_radius" => true,
@@ -203,14 +211,24 @@ impl Node {
             return None;
         }
         let filter = f.get("m_filter")?;
-        let team_mode = filter["m_27CF71D5"].as_u64().unwrap_or(0);
+        let raw_team_mode = filter["m_27CF71D5"].as_u64().unwrap_or(0);
+        let filter_relation = filter["m_89831602"].as_u64().unwrap_or(0);
+        let team_mode = if raw_team_mode != 0 {
+            raw_team_mode
+        } else if aimed_filter && (filter_relation & 1) != 0 {
+            2
+        } else if aimed_filter && filter_relation == 6 {
+            1
+        } else {
+            0
+        };
+        let relation_ok = if eye_heading.is_some() && !aimed_filter {
+            filter_relation == 0
+        } else {
+            matches!(filter_relation, 1 | 4 | 6)
+        };
         if filter["$"] != "STUConfigVarFilter"
-            || filter["m_89831602"]
-                != if eye_heading.is_some() && !aimed_filter {
-                    0
-                } else {
-                    4
-                }
+            || !relation_ok
             || !filter.as_object()?.iter().all(|(key, value)| {
                 matches!(
                     key.as_str(),
@@ -254,8 +272,10 @@ impl Node {
             }
             Some(config)
         };
-        let ranking = f.get("m_84E5DE4E")?;
-        if ranking["$"] != "STU_B61DA2A5" || !ranking["m_503F0304"].is_array() {
+        let ranking = f.get("m_84E5DE4E").unwrap_or(&Json::Null);
+        if !ranking.is_null()
+            && (ranking["$"] != "STU_B61DA2A5" || !ranking["m_503F0304"].is_array())
+        {
             return None;
         }
         let origin = &self.fields["m_8DCA77B6"];

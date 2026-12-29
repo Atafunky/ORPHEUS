@@ -349,7 +349,10 @@ impl RoomSimulation {
                 })
                 .or_else(|| {
                     let (graphs, _) = self.deployable_graphs()?;
-                    let [radius, height] = graphs.bodies().get(&definition)?.mover_capsule?;
+                    let [radius, height] = graphs
+                        .entity_body(definition)
+                        .or_else(|| graphs.bodies().get(&definition))?
+                        .mover_capsule?;
                     Some((
                         [radius as f32, (height * 0.5) as f32, radius as f32],
                         height * 0.5,

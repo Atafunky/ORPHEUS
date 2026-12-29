@@ -474,9 +474,23 @@ impl RoomSpatialFrame {
             let target = self.actor_target_pose(candidate.entity, candidate.position);
             let [bottom, top] = target.segment();
             let centre_y = 0.5 * (bottom[1] + top[1]);
+            // Project the aim ray onto the target's capsule axis [bottom, top] so
+            // cylindrical/narrow beams (e.g. Moira Biotic Grasp) match head/torso/legs
+            // instead of missing when the eye-height offset exceeds the radius at midpoint.
+            let seg_y = if check_cone {
+                let dx = target.feet[0] - origin[0];
+                let dz = target.feet[2] - origin[2];
+                let planar_proj = dx * forward[0] + dz * forward[2];
+                let denom = (1.0 - forward[1] * forward[1]).max(1e-6);
+                let mid_y_rel = centre_y - origin[1];
+                let t_best = (planar_proj + forward[1] * mid_y_rel) / denom;
+                (origin[1] + forward[1] * t_best).clamp(bottom[1], top[1])
+            } else {
+                centre_y
+            };
             let delta = [
                 target.feet[0] - origin[0],
-                centre_y - origin[1],
+                seg_y - origin[1],
                 target.feet[2] - origin[2],
             ];
             let distance = crate::static_ray::norm(delta);
@@ -1122,6 +1136,7 @@ impl RoomSimulation {
                     entity: bot.entity,
                     generation: None,
                     kind: ActorKind::Bot,
+                    hero_guid: (bot.spawn.hero != 0).then_some(bot.spawn.hero),
                     team: bot.spawn.team,
                     position: bot.position,
                     velocity: bot.velocity,

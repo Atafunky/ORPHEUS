@@ -820,9 +820,10 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 ) {
                     StateKind::EmptyTargets
                 } else if registration.shape(
-                    !field(&node.fields, "m_08285CD6").is_null()
-                        && (field(&node.fields, "m_08285CD6").as_i64() != Some(0)
-                            || !field(&node.fields, "m_8A2905A0").is_null())
+                    (field(&node.fields, "m_08285CD6")
+                        .as_i64()
+                        .is_some_and(|v| v != 0)
+                        || !field(&node.fields, "m_8A2905A0").is_null())
                         && field(&node.fields, "m_762A56C0").is_null()
                         && field(&node.fields, "m_A30B383E").is_null()
                         && (!field(&node.fields, "m_8DCA77B6").is_null()
@@ -890,10 +891,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 }
             }
             "STU_431F3FCC" => {
-                if node.server_only {
-                    // Server-only aura marker without client visual payload.
-                    StateKind::Plain
-                } else if node.is_state()
+                if node.is_state()
                     && node
                         .field("m_A76A8CF6.m_A76A8CF6")
                         .and_then(asset_guid)
@@ -1190,6 +1188,21 @@ fn classify_generic_player_state(node: &Node) -> Option<StateKind> {
         "STU_7CB2AE01" | "STU_913C09E4" | "STU_AEBCA9BA" | "STU_D74BF5C8" | "STU_EDA8D10B" => {
             StateKind::SpatialQuery
         }
+        // 104319 base lifecycle state (`m_64C3E07E` entity ref; e.g. Brig G3812[59], Ana G5986[11], Tracer G26[56]).
+        "STU_F08E1453" | "STU_87621906" => StateKind::Plain,
+        // 104319 status/HUD presentation states:
+        // - `STU_F4876F8D`: screen/color overlay (`m_1C413B73: [STU_8BD0ACB3]`, Junk Tire G563[99], Moira G4103[70,71], Reaper G68[51,53,55]).
+        // - `STU_7D71FDF3`: target status marker (`m_BBBF2499: STU_0C963938`, Brig G3812[56]).
+        // - `STU_757BBC46`: networked target status value (`m_40AF7E2D`, `m_target`, Brig G3812[64]).
+        // - `STU_0DB9E66B`: target status timer/float (`m_43B917C6`, `m_CABF569E`, Ana G2975[5]).
+        // - `STU_30667BB6`: countdown/status flag (`m_3016B9A1`, Hog G456[147,211]).
+        // - `STU_94DAAA8C`: anim-curve status weight (`m_0CD88782: STUAnimCurve`, Ana Nade G5986[19]).
+        "STU_F4876F8D" | "STU_7D71FDF3" | "STU_757BBC46" | "STU_0DB9E66B" | "STU_30667BB6"
+        | "STU_94DAAA8C" => StateKind::StatusVisualEffect,
+        // 104319 AI tactic configuration states carrying `m_A60150E2` (e.g. Sym/turret probe G6237).
+        "STU_200B27C5" | "STU_55F72184" | "STU_632B74B9" | "STU_724DFBC6" | "STU_93088159"
+        | "STU_AF1A4047" | "STU_B17E88C9" | "STU_D3CDCF04" | "STU_D52B9026" | "STU_E0D2F3AA"
+        | "STU_E834E718" | "STU_F4BBA185" => StateKind::Plain,
         _ => return None,
     };
     Some(kind)

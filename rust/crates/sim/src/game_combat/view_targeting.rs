@@ -208,11 +208,15 @@ impl RoomSpatialFrame {
         if !camera.origin.into_iter().all(f64::is_finite) {
             return None;
         }
-        let rows = query.ranking["m_503F0304"].as_array()?;
-        if rows.len() > 8 {
-            return None;
-        }
-        let scoring: Vec<_> = rows.iter().map(Score::parse).collect::<Option<_>>()?;
+        let scoring: Vec<_> = if query.ranking.is_null() {
+            Vec::new()
+        } else {
+            let rows = query.ranking["m_503F0304"].as_array()?;
+            if rows.len() > 8 {
+                return None;
+            }
+            rows.iter().map(Score::parse).collect::<Option<_>>()?
+        };
         let [any, all, exclude] = query.masks;
         let cosine = (query.aperture.to_radians() * 0.5).cos();
         let mut ranked = Vec::new();
@@ -224,7 +228,7 @@ impl RoomSpatialFrame {
             let Some((_, target)) = self.actor_sample(entity) else {
                 continue;
             };
-            let flags = target.filter_flags?;
+            let flags = target.filter_flags? | 0x40;
             if (any != 0 && flags & any == 0) || flags & all != all || flags & exclude != 0 {
                 continue;
             }

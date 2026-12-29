@@ -142,10 +142,22 @@ pub struct MovementSample {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SweptDisplacement {
     delta: [f32; 3],
+    predicted: bool,
 }
 
 impl SweptDisplacement {
     pub fn new(delta: [f64; 3]) -> Option<Self> {
+        Self::build(delta, false)
+    }
+
+    /// Construct a client-predicted swept displacement (e.g. `server_only = 0`
+    /// Blink). The server still collides it normally, and only opens an owner
+    /// correction window if the sweep is clipped or hits another actor.
+    pub fn new_predicted(delta: [f64; 3]) -> Option<Self> {
+        Self::build(delta, true)
+    }
+
+    fn build(delta: [f64; 3], predicted: bool) -> Option<Self> {
         const MAX_DISTANCE: f64 = 32.0;
         let length = delta.into_iter().fold(0.0_f64, f64::hypot);
         if !length.is_finite() || length <= 0.0 || length > MAX_DISTANCE {
@@ -155,11 +167,16 @@ impl SweptDisplacement {
         let length = delta
             .into_iter()
             .fold(0.0_f64, |length, axis| length.hypot(f64::from(axis)));
-        (length.is_finite() && length > 0.0 && length <= MAX_DISTANCE).then_some(Self { delta })
+        (length.is_finite() && length > 0.0 && length <= MAX_DISTANCE)
+            .then_some(Self { delta, predicted })
     }
 
     pub fn delta(self) -> [f32; 3] {
         self.delta
+    }
+
+    pub fn is_predicted(self) -> bool {
+        self.predicted
     }
 }
 

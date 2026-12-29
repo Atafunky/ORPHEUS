@@ -21,6 +21,11 @@ use crate::{
 mod bindings;
 #[path = "presentation_control.rs"]
 pub(crate) mod control;
+#[path = "presentation_practice.rs"]
+mod practice;
+pub(crate) use practice::{
+    practice_target_console, practice_target_pedestal, target_console_states,
+};
 
 use self::bindings::ModeBindings;
 
@@ -1324,40 +1329,6 @@ pub(crate) fn room_visual(
     };
     let mut out = ProjectedSnapshot::scene(entry.entity, entity);
     out.mount(1, graph, None, values, [plain(state)])
-        .map_err(invalid)?;
-    Ok(out)
-}
-
-pub(crate) fn practice_target_console(
-    graphs: &GraphStore,
-    placeable: u32,
-    target_hero: Option<u64>,
-    picker_body: u32,
-    near_console: bool,
-) -> io::Result<ProjectedSnapshot> {
-    let graph = practice_console_graph(graphs)?;
-    let mut out = ProjectedSnapshot::scene(MAP_ENTITY_BIT | placeable, Variables::new());
-    let vars = Variables::from([
-        (25456, Value::Entity(picker_body)),
-        (940, Value::Asset(target_hero.unwrap_or(0))),
-    ]);
-    let mut states = vec![plain(1), plain(22)];
-    if picker_body != 0 {
-        states.extend([plain(30), plain(31), plain(33)]);
-    } else if near_console {
-        states.extend([plain(31), plain(32)]);
-    }
-    out.mount(1, graph, None, vars, states).map_err(invalid)?;
-    Ok(out)
-}
-
-pub(crate) fn practice_target_pedestal(
-    graphs: &GraphStore,
-    placeable: u32,
-) -> io::Result<ProjectedSnapshot> {
-    let graph = practice_pedestal_graph(graphs)?;
-    let mut out = ProjectedSnapshot::scene(MAP_ENTITY_BIT | placeable, Variables::new());
-    out.mount(1, graph, None, Variables::new(), [plain(0)])
         .map_err(invalid)?;
     Ok(out)
 }

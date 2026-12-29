@@ -316,12 +316,14 @@ pub(in crate::scene_assets::tests) fn verify_normal_cassidy_damage_and_charge(
                         now: std::time::Duration::from_millis(u64::from(command.frame) * 16),
                     };
                     assert!(
-                        room.hitscan(&queries, *shot, context, |_| false)
+                        room.hitscan(&queries, (*shot).clone(), context, |_| false)
                             .unwrap()
                             .is_none(),
                         "unacknowledged target received damage"
                     );
-                    let hit = room.hitscan(&queries, *shot, context, |_| true).unwrap();
+                    let hit = room
+                        .hitscan(&queries, (*shot).clone(), context, |_| true)
+                        .unwrap();
                     if killed {
                         assert!(hit.is_none(), "dead Boss received another hit");
                         continue;

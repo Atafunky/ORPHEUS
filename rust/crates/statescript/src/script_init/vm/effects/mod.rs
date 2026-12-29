@@ -56,7 +56,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         id: u16,
         node: &Node,
     ) -> Option<f64> {
-        self.evaluate(id, node, field(&node.fields, "m_95F1FB0B"), None)
+        let period_field = field(&node.fields, "m_95F1FB0B");
+        if period_field.is_null() {
+            return Some(1.0);
+        }
+        self.evaluate(id, node, period_field, None)
             .and_then(pool_number)
             .filter(|period| period.is_finite() && *period > 0.0)
     }
@@ -299,7 +303,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
         for value in targets {
             self.spend("contact effect target")?;
             let Value::Entity(entity) = value else {
-                if matches!(value, Value::Null | Value::Integer(0)) {
+                if matches!(value, Value::Null | Value::Integer(0) | Value::Bool(false)) {
                     continue;
                 }
                 self.report(site, Issue::UnsupportedField("contact effect target"));
@@ -1151,33 +1155,57 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             }
         };
         let angle_field = field(&node.fields, "m_A30B383E");
-        let candidates = if !angle_field.is_null() || cylinder_radius > 0.0 {
-            let angle = if angle_field.is_null() {
-                0.0
-            } else {
-                let Some(angle) = self
-                    .evaluate(id, node, angle_field, None)
-                    .and_then(pool_number)
-                    .filter(|a| (0.0..=360.0).contains(a))
-                else {
-                    self.report(site, Issue::UnsupportedField("cone target angle"));
-                    return self.publish_tracked_targets(key, node, Vec::new());
-                };
-                angle
+        let angle = if angle_field.is_null() {
+            None
+        } else {
+            let Some(angle) = self
+                .evaluate(id, node, angle_field, None)
+                .and_then(pool_number)
+                .filter(|a| (0.0..=360.0).contains(a))
+            else {
+                self.report(site, Issue::UnsupportedField("cone target angle"));
+                return self.publish_tracked_targets(key, node, Vec::new());
             };
-            let yaw_deg = self
-                .evaluate(id, node, field(&node.fields, "m_D45E22FA"), None)
-                .and_then(pool_number)
-                .filter(|v| v.is_finite());
-            let pitch_deg = self
-                .evaluate(id, node, field(&node.fields, "m_E46A19A3"), None)
-                .and_then(pool_number)
-                .filter(|v| v.is_finite());
+            Some(angle)
+        };
+        let yaw_deg = self
+            .evaluate(id, node, field(&node.fields, "m_D45E22FA"), None)
+            .and_then(pool_number)
+            .filter(|v| v.is_finite());
+        let pitch_deg = self
+            .evaluate(id, node, field(&node.fields, "m_E46A19A3"), None)
+            .and_then(pool_number)
+            .filter(|v| v.is_finite());
+        let use_cone = cylinder_radius > 0.0
+            || yaw_deg.is_some()
+            || pitch_deg.is_some()
+            || angle.is_some_and(|a| a < 360.0);
+        let candidates = if use_cone {
+            let angle = angle.unwrap_or(0.0);
+            let cone_offset = if local_space && offset != [0.0; 3] {
+                if let Some(fwd) = self.world.movement().and_then(|w| w.forward(origin)) {
+                    let hlen = fwd[0].hypot(fwd[2]);
+                    if hlen > 1e-6 {
+                        let (fx, fz) = (fwd[0] / hlen, fwd[2] / hlen);
+                        [
+                            offset[0] * fz + offset[2] * fx,
+                            offset[1],
+                            -offset[0] * fx + offset[2] * fz,
+                        ]
+                    } else {
+                        offset
+                    }
+                } else {
+                    offset
+                }
+            } else {
+                offset
+            };
             let Some(candidates) = self.world.spatial().and_then(|__w| {
                 __w.cone_targets_with_sight_origin(
                     site,
                     origin,
-                    offset,
+                    cone_offset,
                     radius,
                     angle,
                     cylinder_radius,
@@ -1396,75 +1424,6 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 site,
                 Issue::UnsupportedField("Summoner beam damage service"),
             );
-        }
-        Ok(())
-    }
-
-    #[inline(never)]
-    pub(in crate::script_init) fn begin_deflect(
-        &mut self,
-        key: StateKey,
-        node: &Node,
-    ) -> Result<(), InitFault> {
-        let id = key.instance;
-        let site = self.site(id, node);
-        let reflect = field(&node.fields, "m_8B251D53").as_u64() != Some(1);
-        let Some(half_angle_deg) = self
-            .evaluate(id, node, field(&node.fields, "m_025D0C39"), None)
-            .and_then(pool_number)
-            .filter(|a| a.is_finite() && *a > 0.0 && *a <= 180.0)
-        else {
-            self.report(site, Issue::UnsupportedField("deflect half angle"));
-            return Ok(());
-        };
-        let (mut range, mut width) = (0.0_f64, 0.0_f64);
-        if let Some(boxes) = node.field("m_boxes").and_then(|v| v.as_array()) {
-            for b in boxes {
-                for (k, is_max) in [("m_CBA118B2", false), ("m_AEF67365", true)] {
-                    if let Some(val) = b.get(k).and_then(|c| self.evaluate(id, node, c, None)) {
-                        match val {
-                            Value::Vector(v) => {
-                                width = width.max(v[0].abs()).max(v[1].abs());
-                                if is_max || v[2] > 0.0 {
-                                    range = range.max(v[2]);
-                                }
-                            }
-                            other => {
-                                if let Some(x) =
-                                    pool_number(other).filter(|x| x.is_finite() && *x > 0.0)
-                                {
-                                    if is_max {
-                                        width = width.max(x);
-                                    } else {
-                                        range = range.max(x);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if let Some(state) = self.state_mut(key) {
-            state.kind = StateKind::DeflectProjectiles {
-                reflect,
-                half_angle_deg,
-                range,
-                width,
-            };
-        }
-        if !self.world.combat_mut().is_some_and(|__w| {
-            __w.set_deflect_state(
-                site,
-                Some(crate::script_init::DeflectState {
-                    reflect,
-                    half_angle_deg,
-                    range,
-                    width,
-                }),
-            )
-        }) {
-            self.report(site, Issue::UnsupportedField("deflect state service"));
         }
         Ok(())
     }

@@ -916,9 +916,7 @@ impl RoomSimulation {
         rays: &crate::collision_index::TriangleIndex,
     ) -> Result<(), CombatError> {
         let now_secs = now.as_secs_f64();
-        #[cfg_attr(feature = "lua-mods", allow(unused_mut))]
         let mut interact_positions = Vec::new();
-        #[cfg_attr(feature = "lua-mods", allow(unused_mut))]
         let mut melee_centers = Vec::new();
         #[cfg(feature = "lua-mods")]
         let mut button_edges = Vec::new();
@@ -1005,7 +1003,6 @@ impl RoomSimulation {
                     if (pressed != 0 || released != 0) && state.alive() {
                         #[cfg(feature = "lua-mods")]
                         button_edges.push((wire, pressed, released));
-                        #[cfg(not(feature = "lua-mods"))]
                         if (has_props || has_practice_target) && pressed != 0 {
                             if pressed & crate::room_primitives::INTERACT_BUTTON_BIT != 0 {
                                 interact_positions.push(pose.position);

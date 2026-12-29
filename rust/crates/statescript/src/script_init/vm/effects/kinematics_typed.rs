@@ -39,36 +39,54 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
     ) -> Result<(), InitFault> {
         let id = key.instance;
         let site = self.site(id, node);
-        let Some(vertical_speed) = self
+        let vertical_speed = self
             .evaluate(id, node, field(&node.fields, "m_7E678A84"), None)
             .and_then(pool_number)
             .filter(|v| v.is_finite() && *v > 0.0)
-        else {
-            return Ok(());
-        };
+            .unwrap_or_else(|| {
+                // `STU_C1BA7545` in 104319 omits `m_7E678A84`; derive vertical flight speed
+                // from the active movement speed multiplier applied on flight begin.
+                let mult = self
+                    .machine
+                    .movement_modifiers
+                    .get(&ModifierKey {
+                        instance: id,
+                        state: key.raw,
+                        slot: 0,
+                    })
+                    .map_or(1.0, |m| m.value);
+                (5.5 * mult).max(5.5)
+            });
         let rise = self.effective_button_held(crate::script_runtime::LOGICAL_BUTTON_JUMP);
         let descend = self.effective_button_held(12);
+        let elapsed_ms = self
+            .state(key)
+            .map_or(0, |s| self.machine.now_ms.saturating_sub(s.start_ms));
         let vy = if rise && !descend {
-            vertical_speed
+            Some(vertical_speed)
         } else if descend && !rise {
-            -vertical_speed
+            Some(-vertical_speed)
+        } else if elapsed_ms >= 350 {
+            Some(0.0)
         } else {
-            0.0
+            None
         };
-        if !{
-            let __arg1 = self.machine.frame;
-            self.world.movement_mut().is_some_and(|__w| {
-                __w.apply_velocity_ops(
-                    site,
-                    __arg1,
-                    &[crate::script_init::VelocityOp::SetSpeed {
-                        axis: crate::script_init::VelocityAxis::Vertical,
-                        value: vy,
-                    }],
-                )
-            })
-        } {
-            self.report(site, Issue::UnsupportedField("velocity ops service"));
+        if let Some(vy) = vy {
+            if !{
+                let __arg1 = self.machine.frame;
+                self.world.movement_mut().is_some_and(|__w| {
+                    __w.apply_velocity_ops(
+                        site,
+                        __arg1,
+                        &[crate::script_init::VelocityOp::SetSpeed {
+                            axis: crate::script_init::VelocityAxis::Vertical,
+                            value: vy,
+                        }],
+                    )
+                })
+            } {
+                self.report(site, Issue::UnsupportedField("velocity ops service"));
+            }
         }
         Ok(())
     }
@@ -138,7 +156,11 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             if hlen > 1e-4 {
                 let unit = [fwd[0] / hlen, 0.0, fwd[2] / hlen];
                 let eff_dist = probe_dist.max(geom.radius);
-                let origin = [pos[0], pos[1] + geom.step_down.max(0.0) + 0.1, pos[2]];
+                let origin = [
+                    pos[0],
+                    pos[1] + geom.step_down.max(0.0) + geom.radius + geom.segment * 0.5,
+                    pos[2],
+                ];
                 if let Some(Some(hit)) = {
                     let __arg1 = self.machine.frame;
                     self.world
@@ -146,7 +168,7 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                         .and_then(|__w| __w.spatial_ray_cast(site, __arg1, origin, unit, eff_dist))
                 } {
                     let nhlen = hit.normal[0].hypot(hit.normal[2]);
-                    if nhlen > 1e-4 {
+                    if hit.normal[1] < 0.45 && nhlen > 1e-4 {
                         let cos_inc = -(unit[0] * hit.normal[0] + unit[2] * hit.normal[2]) / nhlen;
                         if cos_inc >= max_angle_deg.to_radians().cos() {
                             wall_hit = true;

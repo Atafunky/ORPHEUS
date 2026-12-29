@@ -602,6 +602,31 @@ pub fn owner_state_delta_with_variables(
     bindings: &Bindings,
     states: &BTreeMap<usize, Option<BitWriter>>,
 ) -> Result<BitWriter, WireError> {
+    owner_instance_delta(
+        command_frame,
+        id,
+        sync_slots,
+        state_slots,
+        entity,
+        bindings,
+        &Variables::new(),
+        states,
+    )
+}
+
+/// An owner delta that updates entity variables, instance variables, and raw
+/// state slots of an existing instance in one reliable frame.
+#[allow(clippy::too_many_arguments)]
+pub fn owner_instance_delta(
+    command_frame: u32,
+    id: u16,
+    sync_slots: usize,
+    state_slots: usize,
+    entity: &Variables,
+    bindings: &Bindings,
+    instance_variables: &Variables,
+    states: &BTreeMap<usize, Option<BitWriter>>,
+) -> Result<BitWriter, WireError> {
     if command_frame == 0 {
         return Err(WireError::ZeroCommandFrame);
     }
@@ -627,7 +652,7 @@ pub fn owner_state_delta_with_variables(
             body.bit(false);
         }
     }
-    variable_list(&mut body, &Variables::new(), ValueEncoding::Compact)?;
+    variable_list(&mut body, instance_variables, ValueEncoding::Compact)?;
     if state_slots > 8 {
         let groups: Vec<_> = (0..state_slots)
             .step_by(8)

@@ -93,6 +93,69 @@ pub fn validate_body_baselines(runtime: &dyn OwnerBodyRuntime, entity: u32) -> i
     Ok(())
 }
 
+/// Reserved non-colliding owner-body overlay instance IDs for client-side
+/// UX prompt hosts (`STU_BD02E168`) driven by room membership / placed console.
+const SPAWN_ROOM_PROMPT_INSTANCE: u16 = 200;
+const TARGET_CONSOLE_OVERLAY_INSTANCE: u16 = 201;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct OwnerBodyOverlays {
+    pub(super) spawn_room_prompt: Option<(u32, u16)>,
+    pub(super) target_console: Option<(Option<u64>, u32)>,
+}
+
+fn apply_owner_overlays(
+    snapshot: &mut ProjectedSnapshot,
+    graphs: &crate::script_graph::GraphStore,
+    overlays: OwnerBodyOverlays,
+) -> io::Result<()> {
+    if let Some((graph_id, state)) = overlays.spawn_room_prompt {
+        if !snapshot.has_instance(SPAWN_ROOM_PROMPT_INSTANCE) {
+            if let Some(graph) = graphs.graph(graph_id) {
+                snapshot
+                    .mount(
+                        SPAWN_ROOM_PROMPT_INSTANCE,
+                        graph,
+                        None,
+                        crate::script_wire::Variables::new(),
+                        [(state, crate::script_codecs::StatePayload::new())],
+                    )
+                    .map_err(invalid)?;
+            }
+        }
+    }
+    if let Some((target_hero, picker_body)) = overlays.target_console {
+        if !snapshot.has_instance(TARGET_CONSOLE_OVERLAY_INSTANCE) {
+            if let Ok((graph, console_states)) =
+                crate::pvp_mode::presentation::target_console_states(graphs)
+            {
+                let vars = crate::script_wire::Variables::from([
+                    (25456, crate::script_wire::Value::Entity(picker_body)),
+                    (
+                        940,
+                        crate::script_wire::Value::Asset(target_hero.unwrap_or(0)),
+                    ),
+                ]);
+                let mut states = Vec::with_capacity(2);
+                if picker_body == 0 {
+                    states.push((
+                        console_states.prompt_ux,
+                        crate::script_codecs::StatePayload::new(),
+                    ));
+                }
+                states.push((
+                    console_states.suppress_h,
+                    crate::script_codecs::StatePayload::new(),
+                ));
+                snapshot
+                    .mount(TARGET_CONSOLE_OVERLAY_INSTANCE, graph, None, vars, states)
+                    .map_err(invalid)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 impl BodyScript {
     pub(super) fn new(
         body: Body,
@@ -439,6 +502,7 @@ impl BodyScript {
         created: bool,
         references: &scripted_projectiles::ProjectileReferences,
         resolve: &impl Fn(u32) -> u32,
+        target_console_overlay: Option<(Option<u64>, u32)>,
     ) -> io::Result<Option<(Record, Option<u32>)>> {
         if !created {
             return Ok(None);
@@ -447,10 +511,15 @@ impl BodyScript {
         let snapshot = runtime
             .snapshot()
             .ok_or_else(|| invalid("body VM is unavailable"))?;
+        let overlays = OwnerBodyOverlays {
+            spawn_room_prompt: runtime.spawn_room_prompt(),
+            target_console: target_console_overlay,
+        };
         let (chunk, kind) = if self.stream.last() == 0 {
             let mut snapshot = encoder.project(snapshot, View::Owner).map_err(invalid)?;
             snapshot.map_entity_references(|id| references.resolve(id));
             snapshot.resolve_entity_values(resolve);
+            apply_owner_overlays(&mut snapshot, encoder.graphs, overlays)?;
             (
                 encoder
                     .queue_full_replaying_callouts(&mut self.stream, &snapshot)
@@ -477,6 +546,7 @@ impl BodyScript {
             let mut snapshot = encoder.project_next(snapshot, base).map_err(invalid)?;
             snapshot.map_entity_references(|id| references.resolve(id));
             snapshot.resolve_entity_values(resolve);
+            apply_owner_overlays(&mut snapshot, encoder.graphs, overlays)?;
             if same_frame_refresh && &snapshot == self.stream.latest_snapshot().unwrap_or(base) {
                 return Ok(None);
             }

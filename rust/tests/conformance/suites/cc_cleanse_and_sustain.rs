@@ -853,6 +853,15 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
         let pos1 = query_actor_val(dbg, h_body).map(|a| actor_pos(&a));
         let wraith_moved = pos0.zip(pos1).is_some_and(|(a, b)| dist_xz(a, b) > 0.5);
 
+        // Wait for Wraith Form (3.0s = 187.5 ticks; 30 already elapsed) to finish
+        // before triggering Death Blossom (Q), because Wraith Form blocks Ultimate.
+        pump_ticks_pair(
+            &mut host,
+            &mut guest,
+            175,
+            (0, 0, 0, yaw_h, pitch_h),
+            (0, 0, 0, 0, 0),
+        )?;
         // Phase 2: Death Blossom (Q) damages nearby enemy.
         let g_hp0 = query_actor_val(dbg, g_body)
             .and_then(|a| a["health"].as_f64())
@@ -933,7 +942,7 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
         let exp_after = query_explosions(dbg).len();
         // Wait past the 3s Recall history window since Lua spawn teleport before testing Blink+Recall
         pump_ticks_pair(&mut host, &mut guest, 95, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
-        // Verify right-strafe Blink direction (yaw=0 -> forward=+Z, right=-X)
+        // Verify right-strafe Blink direction (yaw=32768 -> forward=-Z, right=+X, open lane on Hollywood)
         let p_before = query_actor_val(dbg, h_body)
             .map(|a| actor_pos(&a))
             .unwrap_or(hp);
@@ -941,22 +950,22 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             &mut host,
             &mut guest,
             4,
-            (BTN_ABILITY1, 127, 0, 0, 0),
+            (BTN_ABILITY1, 127, 0, 32768, 0),
             (0, 0, 0, 0, 0),
         )?;
         pump_ticks_pair(
             &mut host,
             &mut guest,
             10,
-            (0, 127, 0, 0, 0),
+            (0, 127, 0, 32768, 0),
             (0, 0, 0, 0, 0),
         )?;
         let p_after = query_actor_val(dbg, h_body)
             .map(|a| actor_pos(&a))
             .unwrap_or(p_before);
         let dx = p_after[0] - p_before[0];
-        let blink_right_ok = dx < -4.0;
-        // Recall (E) 鈥?rewind toward pre-Blink position
+        let blink_right_ok = dx > 4.0;
+        // Recall (E) — rewind toward pre-Blink position (1.25s = 78 ticks; wait 100).
         pump_ticks_pair(
             &mut host,
             &mut guest,
@@ -964,7 +973,7 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             (BTN_ABILITY2, 0, 0, 0, 0),
             (0, 0, 0, 0, 0),
         )?;
-        pump_ticks_pair(&mut host, &mut guest, 70, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
+        pump_ticks_pair(&mut host, &mut guest, 100, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
         let p_recalled = query_actor_val(dbg, h_body)
             .map(|a| actor_pos(&a))
             .unwrap_or(p_after);

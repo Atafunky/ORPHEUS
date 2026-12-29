@@ -174,19 +174,18 @@ impl Mover {
         }
         let active = *self.effective_base();
         let max_slope_cos = active.max_slope.to_radians().clamp(0.0, 1.5707845).cos();
-        let (radius, segment) = crate::mover_ground::capsule(&active, self.posture.crouched());
-        let lift = pogo(&active, self.posture.crouched()) as f32 + self.posture.spring_offset();
-        let top = (feet[1] + active.step_down) as f32;
-        let bottom = (feet[1] - active.step_down) as f32;
+        let skin = orpheus_collision::contact_triangle::SKIN;
+        let start_y = (feet[1] + active.step_up.max(0.25)) as f32;
+        let end_y = (feet[1] - active.stand_height.max(active.step_down)) as f32;
         if let Some(hit) = self
             .body
             .world()
             .scene_sweep_with_breakables(
                 orpheus_collision::contact_gjk::sweep::MeshProbe {
-                    points: &[[0.0, radius, 0.0], [0.0, segment + radius, 0.0]],
-                    radius,
-                    start: [feet[0] as f32, top + lift, feet[2] as f32],
-                    end: [feet[0] as f32, bottom + lift, feet[2] as f32],
+                    points: &[[0.0, 0.0, 0.0]],
+                    radius: skin,
+                    start: [feet[0] as f32, start_y, feet[2] as f32],
+                    end: [feet[0] as f32, end_y, feet[2] as f32],
                     category: self.category,
                 },
                 self.body.breakables(),
@@ -194,15 +193,31 @@ impl Mover {
             .map_err(HullContactError::PointSetSize)?
         {
             if f64::from(hit.hit.normal[1]) > max_slope_cos {
-                let hit_y = f64::from(top) + f64::from(bottom - top) * f64::from(hit.hit.fraction);
-                let grounded_feet = [feet[0], snap(hit_y), feet[2]];
-                if self
-                    .body
-                    .relocate_if_clear(self.capsule_origin(grounded_feet), blockers)?
-                {
-                    self.pose.position = grounded_feet;
-                    self.pose.velocity = [0.0; 3];
-                    return Ok(true);
+                // Thin vertical probe avoids snagging a tall capsule on low ceilings/overhangs
+                // while resolving the floor surface beneath `feet`.
+                let floor_y = f64::from(start_y)
+                    + f64::from(end_y - start_y) * f64::from(hit.hit.fraction)
+                    - f64::from(skin);
+                let body_radius = if self.posture.crouched() {
+                    active.crouch_radius
+                } else {
+                    active.stand_radius
+                };
+                let slope_lift = body_radius * (1.0 / f64::from(hit.hit.normal[1]) - 1.0).max(0.0);
+                for candidate_y in [
+                    snap(floor_y),
+                    snap(floor_y + f64::from(skin)),
+                    snap(floor_y + slope_lift + f64::from(skin)),
+                ] {
+                    let grounded_feet = [feet[0], candidate_y, feet[2]];
+                    if self
+                        .body
+                        .relocate_if_clear(self.capsule_origin(grounded_feet), blockers)?
+                    {
+                        self.pose.position = grounded_feet;
+                        self.pose.velocity = [0.0; 3];
+                        return Ok(true);
+                    }
                 }
             }
         }

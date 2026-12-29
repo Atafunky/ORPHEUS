@@ -23,10 +23,10 @@ const BTN_ULTIMATE: u16 = 0x0020;
 
 // Inside spawn room (used for open-ground abilities)
 const PR_OPEN_SPOT: [f32; 3] = [54.565, 1.0, 42.148];
-// Verified Practice Range anchor OUTSIDE all 3 spawn room trigger boxes
-const PR_OUTSIDE_SPAWN: [f32; 3] = [34.24, 2.0, 22.97];
+// Verified Practice Range anchor OUTSIDE all 3 spawn room trigger boxes and clear of bots
+const PR_OUTSIDE_SPAWN: [f32; 3] = [40.0, 2.0, 18.0];
 // Open 20m -X lane with both +Z and -Z clearance for Reinhardt Charge steering
-const PR_REIN_STEER_SPOT: [f32; 3] = [44.56507, 1.0, 42.14788];
+const PR_REIN_STEER_SPOT: [f32; 3] = PR_OPEN_SPOT;
 
 struct CaseResult {
     id: &'static str,
