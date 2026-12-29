@@ -362,27 +362,37 @@ impl PlayerBodyState {
             deflect: None,
             damage_blocked: 0.0,
             script_active: self.runtime.is_some(),
+            ult_charge: self
+                .runtime
+                .as_deref()
+                .map(|r| r.ult_charge_percent() as f32),
+            buttons: self.last_buttons,
             last_contact_clip: None,
         }
     }
 
-    fn advance_fields(&mut self, tick: u32) -> (Vec<HealingPulse>, Vec<ProjectileToken>, f64) {
+    fn advance_fields(
+        &mut self,
+        tick: u32,
+    ) -> (Vec<HealingPulse>, Vec<ProjectileToken>, Vec<u32>, f64) {
         if self.runtime.is_none() {
-            return (Vec::new(), Vec::new(), 0.0);
+            return (Vec::new(), Vec::new(), Vec::new(), 0.0);
         }
         let mut pulses = Vec::new();
         let mut expired_tokens = Vec::new();
+        let mut expired_deployables = Vec::new();
         self.fields.retain_mut(|(token, field)| {
             let (pulse, expired) = field.advance(tick);
             pulses.extend(pulse);
             if expired {
                 expired_tokens.push(*token);
+                expired_deployables.extend(field.spawned_deployables.iter().map(|&(_, dep)| dep));
             }
             !expired
         });
         let pose = self.target_pose();
         let healed = self.heal(HealingPulse::total_at(&pulses, pose));
-        (pulses, expired_tokens, healed)
+        (pulses, expired_tokens, expired_deployables, healed)
     }
 
     fn receive_damage_with_options(
@@ -431,12 +441,67 @@ impl RoomSimulation {
         owner: BodyId,
         tick: u32,
     ) -> Option<(Vec<HealingPulse>, Vec<ProjectileToken>)> {
-        let (pulses, expired_tokens, healed) = self.player_body_mut(owner)?.advance_fields(tick);
+        let (pulses, expired_tokens, expired_deployables, healed) =
+            self.player_body_mut(owner)?.advance_fields(tick);
+        for dep_wire in expired_deployables {
+            if self.remove_deployable_entity(dep_wire).is_some() {
+                Arc::make_mut(&mut self.actors_index_mut().retired_entity_ids).insert(dep_wire);
+                self.events_mut().retired_enemies.push(dep_wire);
+            }
+        }
         self.record_health_applied(owner.entity, owner.entity, healed, false, None);
         if healed > 0.0 {
             self.deliver_applied_heal(owner.entity, owner.entity, healed);
         }
         Some((pulses, expired_tokens))
+    }
+
+    pub fn sync_player_field_deployables(
+        &mut self,
+        owner: BodyId,
+        confirmed_parents: &[(ProjectileToken, u32)],
+        skin_guid: u64,
+        tick: u32,
+    ) {
+        let Some((team, to_spawn)) = self.player_body(owner).map(|state| {
+            let mut to_spawn = Vec::new();
+            for (token, field) in &state.fields {
+                if field.presentation(tick).is_none() {
+                    continue;
+                }
+                for &(confirmed_token, parent_wire) in confirmed_parents {
+                    if confirmed_token == *token
+                        && !field
+                            .spawned_deployables
+                            .iter()
+                            .any(|&(p, _)| p == parent_wire)
+                    {
+                        to_spawn.push((*token, parent_wire, field.definition, field.centre()));
+                    }
+                }
+            }
+            (state.team, to_spawn)
+        }) else {
+            return;
+        };
+        for (token, parent_wire, definition, centre) in to_spawn {
+            let Some(dep_wire) = self.spawn_attached_deployable(
+                owner.entity,
+                team,
+                definition,
+                parent_wire,
+                skin_guid,
+                centre,
+                tick,
+            ) else {
+                continue;
+            };
+            if let Some(state) = self.player_body_mut(owner) {
+                if let Some((_, field)) = state.fields.iter_mut().find(|(t, _)| *t == token) {
+                    field.spawned_deployables.push((parent_wire, dep_wire));
+                }
+            }
+        }
     }
 
     pub fn next_player_generation(&self, owner: u32, floor: u64) -> io::Result<u64> {
@@ -908,8 +973,18 @@ impl RoomSimulation {
                 vitals.clear_named_pools();
             }
         }
-        state.fields.clear();
+        let retired_deps: Vec<u32> = state
+            .fields
+            .drain(..)
+            .flat_map(|(_, field)| field.spawned_deployables.into_iter().map(|(_, dep)| dep))
+            .collect();
         state.launches.clear();
+        for dep_wire in retired_deps {
+            if self.remove_deployable_entity(dep_wire).is_some() {
+                Arc::make_mut(&mut self.actors_index_mut().retired_entity_ids).insert(dep_wire);
+                self.events_mut().retired_enemies.push(dep_wire);
+            }
+        }
         true
     }
 

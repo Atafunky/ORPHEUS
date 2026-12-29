@@ -20,11 +20,20 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             field(&node.fields, crate::schema::fields::PROXIMITY_PARAM_C),
             Value::Null,
         )?;
-        let Some(Value::Entity(target)) = target.filter(
-            |value| matches!(value, Value::Entity(entity) if script_expr::valid_entity(*entity)),
-        ) else {
-            return Ok(());
+        let targets: Vec<u32> = match target {
+            Some(Value::Entity(entity)) if script_expr::valid_entity(entity) => vec![entity],
+            Some(Value::Array(items)) => items
+                .into_iter()
+                .filter_map(|item| match item {
+                    Value::Entity(entity) if script_expr::valid_entity(entity) => Some(entity),
+                    _ => None,
+                })
+                .collect(),
+            _ => return Ok(()),
         };
+        if targets.is_empty() {
+            return Ok(());
+        }
         let rate = self
             .creation_scalar(
                 key.instance,
@@ -34,19 +43,25 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             )?
             .and_then(pool_number)
             .filter(|amount| amount.is_finite() && *amount >= 0.0);
-        if !rate.is_some_and(|rate| {
-            self.world.combat_mut().is_some_and(|__w| {
-                __w.summoner_beam_damage(
-                    site,
-                    target,
-                    f64::from((rate * elapsed_ms as f64 / 1000.0) as f32),
-                )
-            })
-        }) {
+        let Some(rate) = rate else {
             self.report(
                 site,
                 Issue::UnsupportedField("Summoner beam damage service"),
             );
+            return Ok(());
+        };
+        let amount = f64::from((rate * elapsed_ms as f64 / 1000.0) as f32);
+        for target in targets {
+            if !self
+                .world
+                .combat_mut()
+                .is_some_and(|__w| __w.summoner_beam_damage(site, target, amount))
+            {
+                self.report(
+                    site,
+                    Issue::UnsupportedField("Summoner beam damage service"),
+                );
+            }
         }
         Ok(())
     }

@@ -250,4 +250,74 @@ mod capability_tests {
         assert!(host.presentation().is_some());
         assert!(host.presentation_mut().is_some());
     }
+
+    #[test]
+    #[ignore = "tier:t3a-runtime: requires prepared 104319 runtime"]
+    fn biotic_field_attached_deployable_projects_zero_diagnostics() {
+        let rt = crate::test_support::runtime::shared_runtime_104319();
+        let graphs = rt.graphs();
+        let codecs = rt.codecs();
+        let mut sim = crate::game_combat::RoomSimulation::new(Vec::new()).expect("room");
+        sim.config_mut().script_graphs = Some((
+            Arc::clone(&graphs),
+            crate::game_content::PRACTICE_RANGE_MODE,
+        ));
+        sim.config_mut().script_codecs = Some(Arc::clone(&codecs));
+        let owner = crate::game_replication::BodyId {
+            entity: 0xa000_0100,
+            generation: 1,
+        };
+        let contact = Arc::new(
+            orpheus_collision::contact_world::ContactWorld::new(Vec::new()).expect("contact"),
+        );
+        let mover = orpheus_physics::mover::Mover::new(
+            orpheus_physics::mover_settings::MoverSettings::default(),
+            contact,
+            [0.0, 0.0, 0.0],
+            0,
+            0x08,
+        )
+        .expect("mover");
+        sim.spawn_player_body(crate::game_combat::PlayerBodyState::new(
+            owner,
+            owner.entity,
+            0,
+            0,
+            1,
+            mover,
+            None,
+            100,
+            None,
+        ))
+        .expect("spawn owner body");
+        sim.prepare_spatial_frame(100).expect("spatial frame");
+        let wire = sim
+            .spawn_attached_deployable(
+                owner.entity,
+                0,
+                crate::game_combat::BIOTIC_FIELD_ENTITY,
+                0xa000_0101,
+                0,
+                [0.0, 1.0, 0.0],
+                100,
+            )
+            .expect("spawn attached biotic field deployable");
+        let dep = sim.deployable(wire).expect("deployable must exist in ECS");
+        let comp = dep.component.as_ref().expect("deployable VM component");
+        let snapshot = comp.snapshot().expect("deployable VM snapshot");
+        let unexpected: Vec<_> = snapshot
+            .diagnostics
+            .iter()
+            .filter(|d| !matches!(d.issue, Issue::UnsupportedMessageRegistration))
+            .collect();
+        assert!(
+            unexpected.is_empty(),
+            "attached biotic field deployable had unexpected diagnostics: {unexpected:?}"
+        );
+        assert!(
+            !snapshot.instances.is_empty(),
+            "attached biotic field deployable must have active VM instances"
+        );
+        assert_eq!(snapshot.entity, wire);
+    }
 }

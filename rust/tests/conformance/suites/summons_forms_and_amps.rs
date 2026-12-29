@@ -65,7 +65,11 @@ fn verify_stage1_l2_mechanism(
     let before_entities: std::collections::BTreeSet<u32> =
         game.telemetry.entities.keys().copied().collect();
     game.pump_ticks(12, ability_btn, 0, 0, 0, 0)?;
-    game.pump_ticks(30, 0, 0, 0, 0, 0)?;
+    if let Err(err) = game.pump_ticks(30, 0, 0, 0, 0, 0) {
+        let log_tail = srv.recent_logs().join("\n");
+        game.disconnect();
+        return Err(format!("{err} | server_logs:\n{log_tail}"));
+    }
     let created: Vec<u32> = game
         .telemetry
         .entities

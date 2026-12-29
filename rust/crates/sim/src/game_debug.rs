@@ -545,6 +545,10 @@ pub struct Actor {
     pub damage_blocked: f64,
     pub script_active: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub ult_charge: Option<f32>,
+    #[serde(default)]
+    pub buttons: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_contact_clip: Option<ContactClip>,
 }
 

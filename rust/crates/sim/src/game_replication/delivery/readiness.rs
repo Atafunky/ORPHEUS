@@ -157,9 +157,9 @@ impl WorldDelivery {
                     }
                     Delivery::ProjectileDestroy { .. }
                         if self
-                            .biotic_views
+                            .attached_children
                             .values()
-                            .any(|view| view.parent == record.update.entity) =>
+                            .any(|&parent| parent == record.update.entity) =>
                     {
                         return None;
                     }

@@ -242,14 +242,12 @@ impl RoomSimulation {
                                 let (ctx, world_view) =
                                     self.build_mod_context_and_world(tick, now, Some(entity));
                                 let gen_id = self.services().mod_state.last_generation;
-                                let outcome = self.with_room_script(|script, _| {
-                                    script.on_emote_with_world(&ctx, &snap, slot, &world_view)
-                                });
-                                if let Some(res) = outcome {
-                                    match res {
-                                        Ok(follow) => self.apply_mod_actions(follow, tick, now),
-                                        Err(e) => self.log_mod_fault(gen_id, "on_emote", e),
-                                    }
+                                let actions =
+                                    self.with_room_script(gen_id, "on_emote", |script, _| {
+                                        script.on_emote_with_world(&ctx, &snap, slot, &world_view)
+                                    });
+                                if !actions.is_empty() {
+                                    self.apply_mod_actions(actions, tick, now);
                                 }
                             }
                         }
@@ -724,6 +722,7 @@ impl RoomSimulation {
                 ModAction::BroadcastChat { text }
                 | ModAction::SendChat { text, .. }
                 | ModAction::Announce { text } => {
+                    orpheus_core::log_info!("mod", "{text}");
                     self.record_diagnostic(format!("[mod] {text}"));
                     if self.services().mod_state.broadcast_log.len() >= MAX_BROADCAST_LOG {
                         self.services_mut().mod_state.broadcast_log.remove(0);

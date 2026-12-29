@@ -37,6 +37,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         features: [default, inspector, inspector-lua-mods, lua-debug]
     steps:
@@ -184,7 +185,7 @@ jobs:
       - name: Run portable crate and Linux UDP recovery tests
         run: |
           set -o pipefail
-          cargo +stable test --locked -p orpheus-relay -p orpheus-workshop -p orpheus-lua-mod -p orpheus-inspector -p orpheus-statescript --lib --quiet
+          cargo +stable test --locked -p orpheus-relay -p orpheus-workshop -p orpheus-lua-mod -p orpheus-inspector -p orpheus-stu -p orpheus-statescript --lib --quiet
           cargo +stable test --locked -p orpheus --features "inspector,lua-mods" --test cli_unified --quiet
           cargo +stable test --locked --color never -p orpheus-lobby --lib -- --exact \
             accounts::tests::accounts_keep_nicknames_and_identity_across_restarts \

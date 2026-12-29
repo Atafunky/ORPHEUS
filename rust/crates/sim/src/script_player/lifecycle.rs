@@ -55,6 +55,7 @@ pub struct PlayerBodyRuntime {
     pub(super) ult_charge_scale: f64,
     pub(super) ult_charge_inhibited: bool,
     pub(super) diagnostics: Vec<String>,
+    pub(super) foreign_var_cache: BTreeMap<(u32, u32), crate::script_wire::Value>,
 }
 
 /// One-shot cancellation classification for the owner movement drive:
@@ -278,6 +279,39 @@ impl PlayerBodyRuntime {
                     .push(format!("Owner health synchronization failed: {error}"));
             }
         }
+    }
+    fn sync_foreign_watched_variables(
+        &mut self,
+        frame: u32,
+    ) -> Result<(), crate::script_init::InitFault> {
+        let watched = self.component.foreign_watched_keys();
+        if watched.is_empty() {
+            if !self.foreign_var_cache.is_empty() {
+                self.foreign_var_cache.clear();
+            }
+            return Ok(());
+        }
+        let watched_set: BTreeSet<(u32, u32)> = watched.iter().copied().collect();
+        self.foreign_var_cache
+            .retain(|k, _| watched_set.contains(k));
+        let mut changed = Vec::new();
+        {
+            let mut world =
+                crate::room_script_world::RoomScriptWorld::new(&mut self.ecs, self.subject);
+            for (entity, id) in watched {
+                let current = crate::script_init::World::entity_variable(&mut world, entity, id)
+                    .unwrap_or(crate::script_wire::Value::Null);
+                let prev = self.foreign_var_cache.insert((entity, id), current.clone());
+                if prev.is_some_and(|old| old != current) {
+                    changed.push((entity, id));
+                }
+            }
+        }
+        for (entity, id) in changed {
+            self.component
+                .queue_foreign_variable_change(frame, entity, id)?;
+        }
+        Ok(())
     }
 }
 
@@ -1244,6 +1278,8 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
             self.report_move(command.frame, mover)
                 .map_err(unsupported)?;
             drive_before_vm = self.live_move();
+            self.sync_foreign_watched_variables(command.frame)
+                .map_err(unsupported)?;
             self.component
                 .advance_command(
                     command,
@@ -1258,6 +1294,8 @@ impl OwnerBodyRuntime for PlayerBodyRuntime {
             if boundary {
                 self.pose_mut().throttles = [0; 2];
             }
+            self.sync_foreign_watched_variables(command.frame)
+                .map_err(unsupported)?;
             self.component
                 .advance_unposed(
                     command.frame,

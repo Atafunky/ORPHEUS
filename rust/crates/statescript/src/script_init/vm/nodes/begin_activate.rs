@@ -630,19 +630,26 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
             | StateKind::RollMovementParameter
             | StateKind::AiWeaponFire(_) => (),
         }
-        if node.class == crate::schema::classes::SHAPE_CLASS_54FEB21C
+        let finish_unarmed_continuation = node.class
+            == crate::schema::classes::SHAPE_CLASS_54FEB21C
             && timed_graph_duration.is_none()
-            && node.links("m_subgraphPlug").next().is_none()
+            && (node.links("m_subgraphPlug").next().is_none()
+                || (field(&node.fields, crate::schema::fields::SHAPE_FIELD_ED97A97C).is_null()
+                    && !field(&node.fields, crate::schema::fields::SHAPE_FIELD_C7A42E2A)
+                        .is_null()
+                    && self
+                        .evaluate(
+                            id,
+                            node,
+                            field(&node.fields, crate::schema::fields::SHAPE_FIELD_C7A42E2A),
+                            Some(key),
+                        )
+                        .is_none_or(|v| matches!(v, Value::Null))))
             && ["m_onFinishedPlug", "m_onEndPlug"].into_iter().any(|out| {
-                node.links(out).any(|(target, plug)| {
-                    plug == "m_inPlug"
-                        || (plug == "m_beginPlug"
-                            && target
-                                .and_then(|pos| self.graph(id).node(pos))
-                                .is_some_and(|t| t.class == "STUStatescriptStateWait"))
-                })
-            })
-        {
+                node.links(out)
+                    .any(|(_, plug)| plug == "m_inPlug" || plug == "m_beginPlug")
+            });
+        if finish_unarmed_continuation {
             self.post(id, Event::Finish(key.raw))?;
         } else if node.class == crate::schema::classes::PLAYER_ABILITY_TRIGGER_STATE {
             let site = self.site(id, node);

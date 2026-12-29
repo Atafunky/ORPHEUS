@@ -128,10 +128,7 @@ impl PlayerBodyRuntime {
             let mine = impact_spawn.and_then(|spawn| spawn.scripted_handoff(&graphs_ref));
             if let Some(spawn) = impact_spawn.filter(|s| {
                 s.on_spawn_graph.is_none()
-                    && (s.definition == crate::game_combat::BIOTIC_FIELD_ENTITY
-                        || graphs_ref
-                            .entity_body(s.definition)
-                            .is_some_and(|b| b.components.contains("STUPetComponent")))
+                    && s.definition == crate::game_combat::BIOTIC_FIELD_ENTITY
             }) {
                 if let Some(Value::Asset(canister)) = node
                     .field("m_projectileEntity.m_entityDef")

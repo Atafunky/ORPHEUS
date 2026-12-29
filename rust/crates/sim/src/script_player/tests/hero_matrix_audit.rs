@@ -169,6 +169,7 @@ fn prepared_wheel_packet_bindings_reach_both_authored_handlers() {
             ult_charge_scale: 1.0,
             ult_charge_inhibited: false,
             diagnostics: Vec::new(),
+            foreign_var_cache: std::collections::BTreeMap::new(),
         };
         assert_eq!(
             runtime.wheel_actions_available(),

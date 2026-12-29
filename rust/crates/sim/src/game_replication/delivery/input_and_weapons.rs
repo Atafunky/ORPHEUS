@@ -752,187 +752,32 @@ impl WorldDelivery {
         let Some((pulses, expired_tokens)) = simulation.advance_player_fields(id, tick) else {
             return Ok(None);
         };
-        let Some(projectiles) = self
+        let Some(body) = self.body else {
+            return Ok((!pulses.is_empty()).then_some((id, pulses)));
+        };
+        let mut confirmed_parents = Vec::new();
+        let mut deliveries = Vec::new();
+        if let Some(projectiles) = self
             .body_script
             .as_mut()
             .and_then(|script| script.projectiles.as_mut())
-        else {
-            return Ok(None);
-        };
-        let mut deliveries = Vec::new();
-        for token in expired_tokens {
-            projectiles.cancel(token, &mut deliveries);
+        {
+            if let Some(state) = simulation.player_body(id) {
+                for (token, _) in &state.fields {
+                    for parent in projectiles.confirmed_entities(*token) {
+                        confirmed_parents.push((*token, parent));
+                    }
+                }
+            }
+            for token in expired_tokens {
+                projectiles.cancel(token, &mut deliveries);
+            }
+        }
+        if !confirmed_parents.is_empty() {
+            simulation.sync_player_field_deployables(id, &confirmed_parents, body.skin.guid, tick);
         }
         self.queue_projectiles(id, deliveries)?;
         Ok((!pulses.is_empty()).then_some((id, pulses)))
-    }
-
-    pub(in crate::game_replication) fn retire_biotic_views(
-        &mut self,
-        keep: impl Fn(&BioticView) -> bool,
-    ) {
-        for (&entity, view) in &mut self.biotic_views {
-            if !view.retiring && !keep(view) {
-                view.retiring = true;
-                self.queued.push(Arc::new(Record {
-                    update: EntityUpdate {
-                        entity,
-                        operation: Some(Operation::Destroy),
-                        ..EntityUpdate::default()
-                    },
-                    delivery: Delivery::BioticDestroy,
-                }));
-            }
-        }
-    }
-
-    pub fn advance_biotic_views(
-        &mut self,
-        simulation: &RoomSimulation,
-        tick: u32,
-    ) -> io::Result<()> {
-        let Some((body, script)) = self.body.zip(self.body_script.as_ref()) else {
-            return Ok(());
-        };
-        let Some(projectiles) = &script.projectiles else {
-            return Ok(());
-        };
-        let Some(state) = simulation.player_body(script.id) else {
-            return Ok(());
-        };
-        if state.fields.is_empty() && self.biotic_views.is_empty() {
-            return Ok(());
-        }
-        let mut active = Vec::new();
-        for (token, field) in &state.fields {
-            if let Some(faded) = field.presentation(tick) {
-                active.extend(
-                    projectiles
-                        .confirmed_entities(*token)
-                        .map(|parent| (*token, parent, faded, field.definition)),
-                );
-            }
-        }
-        // Retire the attached child before allowing its predicted parent to be destroyed.
-        self.retire_biotic_views(|view| {
-            active
-                .iter()
-                .any(|&(token, parent, _, _)| token == view.token && parent == view.parent)
-        });
-        for (token, parent, faded, field_definition) in active {
-            let mut pending_diag: Option<String> = None;
-            let existing = self
-                .biotic_views
-                .iter_mut()
-                .find(|(_, view)| view.token == token && view.parent == parent);
-            if let Some((_, view)) = existing {
-                if view.created && !view.retiring && view.faded != Some(faded) {
-                    let Some(runtime) = &state.runtime else {
-                        return Ok(());
-                    };
-                    let mut record = None;
-                    if let Some(component) = view.component.as_mut() {
-                        if let Err(e) =
-                            component.advance_frame(tick, &mut crate::script_init::EmptyWorld)
-                        {
-                            pending_diag = Some(format!("biotic view: {e}"));
-                        }
-                        if let Some(snapshot) = component.snapshot() {
-                            let encoder = runtime.encoder();
-                            let projected = encoder
-                                .project(snapshot, crate::script_snapshot_wire::View::Observer)
-                                .map_err(invalid)?;
-                            let payload = encoder.full(&projected).map_err(invalid)?;
-                            let chunk = view.stream.full(&payload).map_err(invalid)?;
-                            record = Some(Record {
-                                update: chunk.update,
-                                delivery: Delivery::BioticFrame { last: chunk.last },
-                            });
-                        }
-                    }
-                    view.faded = Some(faded);
-                    if let Some(msg) = pending_diag {
-                        self.record_diagnostic(msg);
-                    }
-                    if let Some(record) = record {
-                        self.push(record);
-                    }
-                }
-                continue;
-            }
-            if self.next_biotic_view == END_BIOTIC_VIEW {
-                continue;
-            }
-            let entity = self.next_biotic_view;
-            self.next_biotic_view += 1;
-            let mut create = Create::new(field_definition, Vec::new());
-            let component = simulation
-                .config()
-                .script_graphs
-                .as_ref()
-                .and_then(|(graphs, _)| {
-                    let body = graphs.entity_body(field_definition)?;
-                    let roots: Vec<_> = body
-                        .graphs
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(idx, binding)| {
-                            Some(crate::script_init::Root::new(
-                                u16::try_from(idx + 1).ok()?,
-                                binding.graph?,
-                            ))
-                        })
-                        .collect();
-                    if roots.is_empty() {
-                        return None;
-                    }
-                    crate::script_init::Component::start_with_public_schema(
-                        Arc::clone(graphs),
-                        entity,
-                        crate::script_wire::Variables::new(),
-                        roots,
-                        tick,
-                        &mut crate::script_init::EmptyWorld,
-                        crate::script_init::MAX_INIT_WORK,
-                    )
-                    .ok()
-                });
-            let supports_skin = simulation.script_graphs().is_some_and(|g| {
-                g.entity_create_components(field_definition)
-                    .has_skin_override
-            });
-            if supports_skin {
-                create.skin.guid = body.skin.guid;
-            }
-            create.movement_parent = Some(parent);
-            create.movement = Some(Movement {
-                flags: KEEP_MOVEMENT_ROTATION,
-                ..Movement::default()
-            });
-            create.frame_lead = Some(0);
-            self.biotic_views.insert(
-                entity,
-                BioticView {
-                    token,
-                    parent,
-                    created: false,
-                    faded: None,
-                    retiring: false,
-                    stream: Stream::new(entity),
-                    component,
-                },
-            );
-            self.push(Record {
-                update: EntityUpdate {
-                    entity,
-                    operation: Some(Operation::Create(Box::new(create))),
-                    ..EntityUpdate::default()
-                },
-                delivery: Delivery::BioticCreate,
-            });
-        }
-        self.remove_stale();
-        Ok(())
     }
 
     pub fn take_projectile_launches(

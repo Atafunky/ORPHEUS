@@ -12,7 +12,7 @@ use orpheus::game_messages::{self, EncodedMessage, Message};
 use orpheus::game_parameters::{CLIENT_GAME_MESSAGE, OPEN_OR_CLOSE, PICK_HERO};
 use orpheus::lobby_custom_room::{
     CREATE_GAME, CUSTOM_GAMES, CUSTOM_LOBBY, GAME_REQUEST, JOIN_MATCH_LOBBY, MATCH_LOBBY_OUT,
-    ROOM_ACTION,
+    ROOM_ACTION, SAVE_SETTINGS,
 };
 use orpheus::lobby_login::{LOGIN_MESSAGE, OUT_CONNECT};
 use orpheus::match_handoff::{HANDOFF, HANDOFF_MESSAGE, Handoff, MATCH_LOBBY};
@@ -191,6 +191,55 @@ impl LobbyClient {
             ]),
         )?;
         let _ = self.read_msg(MATCH_LOBBY, ROOM_JOINED, Duration::from_secs(15))?;
+        let _ = self.read_msg(MATCH_LOBBY, ROOM_ROSTER, Duration::from_secs(15))?;
+        Ok(())
+    }
+
+    pub fn set_start_immediately(&mut self) -> Result<(), String> {
+        let rules = || {
+            Value::Struct(Fields::from([
+                (0xa8, Value::Unsigned(0x0fd0_0000_0000_002c)), // HYBRID_PRESET
+                (0xb0, Value::Unsigned(0x0230_0000_0000_0010)), // SKIRMISH
+                (
+                    0xc0,
+                    Value::Array(
+                        [0u64, 1u64]
+                            .into_iter()
+                            .map(|team| {
+                                Value::Struct(Fields::from([
+                                    (0x60, Value::Unsigned(team)),
+                                    (0x61, Value::Unsigned(6)),
+                                ]))
+                            })
+                            .collect(),
+                    ),
+                ),
+                (
+                    0xd8,
+                    Value::Array(vec![Value::Struct(Fields::from([
+                        (0, Value::Unsigned(9673)), // START_IMMEDIATELY
+                        (4, Value::Unsigned(9672)), // SETTING_START_MODE
+                        (6, Value::Unsigned(3)),    // value_type = enum
+                    ]))]),
+                ),
+                (0x108, Value::Unsigned(1)),
+            ]))
+        };
+        let map = Value::Struct(Fields::from([
+            (0, rules()),
+            (0x138, Value::Unsigned(0x0800_0000_0000_00d4)), // KING_ROW
+        ]));
+        let access = Value::Struct(Fields::from([
+            (0, Value::Unsigned(3)),
+            (4, Value::Unsigned(1)),
+            (8, Value::Unsigned(2)),
+        ]));
+        let options = Value::Struct(Fields::from([
+            (0, Value::Array(vec![map])),
+            (0x18, Value::Array(vec![rules()])),
+            (0x1d0, access),
+        ]));
+        self.send(GAME_REQUEST, SAVE_SETTINGS, Fields::from([(0x78, options)]))?;
         let _ = self.read_msg(MATCH_LOBBY, ROOM_ROSTER, Duration::from_secs(15))?;
         Ok(())
     }

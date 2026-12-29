@@ -746,6 +746,7 @@ impl PlayerBodyFactory {
             ult_charge_scale: 1.0,
             ult_charge_inhibited: false,
             diagnostics: Vec::new(),
+            foreign_var_cache: std::collections::BTreeMap::new(),
         };
         runtime
             .sync_charge_admission(true)

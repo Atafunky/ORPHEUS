@@ -368,6 +368,11 @@ impl Component {
         self.queue_foreign_variable_change_at(self.machine.now_ms, entity, variable)
     }
 
+    /// Return the `(entity, variable)` pairs currently watched by active states.
+    pub fn foreign_watched_keys(&self) -> Vec<(u32, u32)> {
+        self.machine.foreign_watchers.keys().copied().collect()
+    }
+
     fn queue_foreign_variable_change_at(
         &mut self,
         due: u64,

@@ -394,4 +394,7 @@ pub const PROJECTILE_EXPIRY_FIELD: &str = "m_EEB99E41";
 pub const PVE_VOICE_FILTER: &str = "m_FC2F7AAA";
 
 mod vm_fields;
+/// `STUStatescriptStateGameMessageEntry` branch plug fired when the subscribed message arrives.
+pub const MESSAGE_ENTRY_BRANCH_PLUG: &str = "m_452862E6";
+
 pub use vm_fields::*;

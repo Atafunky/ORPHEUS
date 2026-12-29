@@ -273,6 +273,8 @@ fn serves_physics_navigation_and_script_overlays_read_only() {
                     anti_heal: false,
                     deflect: None,
                     damage_blocked: 0.0,
+                    ult_charge: None,
+                    buttons: 0,
                     script_active: true,
                     last_contact_clip: None,
                 }],

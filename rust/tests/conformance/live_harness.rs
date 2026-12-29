@@ -543,6 +543,7 @@ impl HybridLiveRig {
             &host_name,
         )?;
         let room_key = host_lobby.create_custom_game(&format!("HybridRig {seed:x}"))?;
+        host_lobby.set_start_immediately()?;
         lobbies.push((roles[0], host_name, host_lobby));
 
         for (idx, &role) in roles.iter().enumerate().skip(1) {
@@ -847,6 +848,9 @@ impl HybridLiveRig {
     pub fn poll_all_peers(&mut self, rounds: usize) -> Result<(), String> {
         for _ in 0..rounds {
             for peer in &mut self.wire_peers {
+                if let Err(err) = peer.game.send_frame_with_messages(0, 0, 0, 0, 0) {
+                    eprintln!("[HybridLiveRig] peer keepalive send failed: {err}");
+                }
                 let _polled = peer.game.poll_once()?;
                 if peer.entity_wire.is_none() {
                     peer.entity_wire = peer

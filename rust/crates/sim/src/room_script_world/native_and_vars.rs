@@ -900,17 +900,21 @@ impl RoomScriptWorld<'_> {
             return self.is_owner_site(site).then_some(true);
         }
         let sub = self.subject_comp()?;
-        (sub.owner == 0
-            && crate::script_expr::valid_entity(sub.entity)
-            && site.entity == sub.entity)
-            .then_some(false)
+        if !crate::script_expr::valid_entity(sub.entity) || site.entity != sub.entity {
+            return None;
+        }
+        Some(sub.owner != 0)
     }
 
     pub(super) fn ecs_player_stats_sink_ready(&self, site: Site) -> bool {
         if self.owner_input().is_some() {
             return self.is_owner_site(site);
         }
-        false
+        self.subject_comp().is_some_and(|sub| {
+            sub.owner != 0
+                && crate::script_expr::valid_entity(sub.entity)
+                && site.entity == sub.entity
+        })
     }
 
     pub(super) fn ecs_record_player_stat(
@@ -920,7 +924,13 @@ impl RoomScriptWorld<'_> {
         stat: u64,
         amount: f64,
     ) -> bool {
-        if !self.is_owner_site(site) {
+        let allowed = self.is_owner_site(site)
+            || self.subject_comp().is_some_and(|sub| {
+                sub.owner != 0
+                    && crate::script_expr::valid_entity(sub.entity)
+                    && site.entity == sub.entity
+            });
+        if !allowed {
             return false;
         }
         let frame = self.env().spatial_frame.clone();

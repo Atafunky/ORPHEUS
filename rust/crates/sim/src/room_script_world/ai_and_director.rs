@@ -220,7 +220,10 @@ impl RoomScriptWorld<'_> {
         if self.npc_pair().is_some() {
             return self.npc_summoner_beam_damage(site, target, amount);
         }
-        false
+        if !amount.is_finite() || amount <= 0.0 {
+            return false;
+        }
+        self.ecs_queue_modify_health(site, target, -amount, None)
     }
 
     pub(super) fn ecs_objective_route_active(&self, site: Site) -> Option<bool> {

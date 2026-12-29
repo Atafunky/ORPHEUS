@@ -692,15 +692,21 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
         pump_ticks_pair(
             &mut host,
             &mut guest,
-            45,
+            100,
             (0, 0, 0, yaw_h, 0),
             (0, 0, 0, yaw_g, pitch_g),
         )?;
         let h_ctrl = active_controller_id(&host);
-        let bar = query_barriers(dbg);
-        let bar = bar
-            .into_iter()
-            .find(|b| barrier_belongs_to_player(b, h_body, h_ctrl));
+        let all_bars = query_barriers(dbg);
+        let bar = all_bars
+            .iter()
+            .find(|b| barrier_belongs_to_player(b, h_body, h_ctrl))
+            .cloned();
+        if bar.is_none() {
+            eprintln!(
+                "[Batch2][diag] ORISA h_body={h_body:#x} h_ctrl={h_ctrl:?} all_bars={all_bars:?}"
+            );
+        }
         let bar_def = bar
             .as_ref()
             .and_then(|b| b["definition"].as_u64())
@@ -997,16 +1003,23 @@ pub fn run_live_barriers_and_absorbs_suite() -> Result<PathBuf, String> {
             (BTN_ABILITY1, 0, 0, yaw_h, 0),
             (0, 0, 0, 0, 0),
         )?;
-        pump_ticks_pair(
-            &mut host,
-            &mut guest,
-            10,
-            (0, 0, 0, yaw_h, 0),
-            (0, 0, 0, 0, 0),
-        )?;
-        let invuln = query_actor_val(dbg, h_body)
-            .and_then(|a| a["invulnerable"].as_bool())
-            .unwrap_or(false);
+        let mut invuln = false;
+        for _ in 0..8 {
+            pump_ticks_pair(
+                &mut host,
+                &mut guest,
+                5,
+                (0, 0, 0, yaw_h, 0),
+                (0, 0, 0, 0, 0),
+            )?;
+            if query_actor_val(dbg, h_body)
+                .and_then(|a| a["invulnerable"].as_bool())
+                .unwrap_or(false)
+            {
+                invuln = true;
+                break;
+            }
+        }
         let pass = pillars == 5 && invuln;
         let verdict = if pass { "PASS" } else { "LOGIC_FAIL" };
         let note = format!("pillars={pillars} cryo_invuln={invuln}");

@@ -11,9 +11,10 @@ use std::{
 use mlua::{ChunkMode, Function, HookTriggers, Lua, LuaOptions, StdLib, Table, Value};
 use thiserror::Error;
 
+#[cfg(any(test, feature = "lua-debug"))]
+use crate::game_combat::{PlayerBodyState, RoomSimulation};
 use crate::{
     game_clock::TICK_PERIOD,
-    game_combat::{PlayerBodyState, RoomSimulation},
     game_replication::BodyId,
     patrol_script::{AiActorSnapshot, AiPatrolSnapshot},
 };
@@ -76,7 +77,6 @@ pub struct AiSnapshot {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg(test)]
 pub enum AiEvent {
     Spawn { tick: u32 },
     Release { tick: u32 },
@@ -139,7 +139,7 @@ impl From<AiScriptError> for io::Error {
 }
 
 #[derive(Clone, Copy)]
-#[cfg(test)]
+#[cfg(any(test, feature = "lua-debug"))]
 pub enum HandleQueryResult<'a> {
     LivePlayer(&'a PlayerBodyState),
     StalePlayer(BodyId),
@@ -147,7 +147,7 @@ pub enum HandleQueryResult<'a> {
 }
 
 /// Validates a player `BodyId` handle read-only against `RoomSimulation`'s ECS world.
-#[cfg(test)]
+#[cfg(any(test, feature = "lua-debug"))]
 pub fn query_body_handle<'a>(sim: &'a RoomSimulation, id: BodyId) -> HandleQueryResult<'a> {
     if !sim.player_body_generation_current(id) {
         return HandleQueryResult::StalePlayer(id);
@@ -160,7 +160,7 @@ pub fn query_body_handle<'a>(sim: &'a RoomSimulation, id: BodyId) -> HandleQuery
     HandleQueryResult::UnknownHandle(id)
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "lua-debug"))]
 pub fn validate_player_body_handle(
     sim: &RoomSimulation,
     id: BodyId,
@@ -174,7 +174,7 @@ pub fn validate_player_body_handle(
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "lua-debug"))]
 pub fn validate_commands_against_simulation(
     commands: &[AiCommand],
     simulation: &RoomSimulation,

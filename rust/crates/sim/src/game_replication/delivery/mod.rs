@@ -101,7 +101,6 @@ pub(super) enum Delivery {
     ProjectilePosition {
         frame: u32,
     },
-    BioticCreate,
     MineActor {
         view: MineView,
         destroy: bool,
@@ -115,10 +114,6 @@ pub(super) enum Delivery {
         last: u32,
         destroy: bool,
     },
-    BioticFrame {
-        last: u32,
-    },
-    BioticDestroy,
     Script {
         last: u32,
         close: bool,
@@ -225,7 +220,7 @@ impl WorldDelivery {
             #[cfg(any(test, feature = "test-support"))]
             owner_script_fault: None,
             projectile_destroys: HashMap::new(),
-            biotic_views: BTreeMap::new(),
+            attached_children: BTreeMap::new(),
             scene_views: BTreeMap::new(),
             retiring_nameplate_chunks: HashSet::new(),
             pet_script_entities: HashSet::new(),
@@ -239,7 +234,6 @@ impl WorldDelivery {
             last_input_received: None,
             last_frame_us: 0,
             gate: None,
-            next_biotic_view: FIRST_BIOTIC_VIEW,
             mine_seen: HashMap::new(),
             mine_retiring: HashMap::new(),
             mine_notices: Vec::new(),
@@ -330,7 +324,7 @@ impl WorldDelivery {
         self.detached_motion = None;
         self.pending_owner_correction = None;
         self.projectile_destroys.clear();
-        self.biotic_views.clear();
+        self.attached_children.clear();
         self.scene_views.clear();
         self.retiring_nameplate_chunks.clear();
         self.pet_script_entities.clear();
@@ -623,6 +617,11 @@ impl WorldDelivery {
             return;
         }
         self.projectile_references.remap_create_update(&mut update);
+        if let Some(Operation::Create(create)) = &update.operation {
+            if let Some(parent) = create.movement_parent {
+                self.attached_children.insert(update.entity, parent);
+            }
+        }
         self.bots.insert(update.entity, BotLifetime::Live);
         self.push(Record {
             update,
@@ -816,10 +815,6 @@ impl WorldDelivery {
                 self.projectile_scene_ready(entity)
                     && self.projectile_position_frames.get(&entity) == Some(&frame)
             }
-            Delivery::BioticCreate => self
-                .biotic_views
-                .get(&entity)
-                .is_some_and(|view| !view.retiring && !view.created),
             Delivery::MineActor { view, destroy } => {
                 if destroy {
                     self.mine_retiring.get(&view.wire).is_some_and(|retiring| {
@@ -850,15 +845,6 @@ impl WorldDelivery {
                         stream.pending().any(|(pending, _, _)| pending == last)
                     })
             }
-            Delivery::BioticFrame { last } => self.biotic_views.get(&entity).is_some_and(|view| {
-                !view.retiring
-                    && view.stream.latest_data() == last
-                    && view.stream.delivered() < last
-            }),
-            Delivery::BioticDestroy => self
-                .biotic_views
-                .get(&entity)
-                .is_some_and(|view| view.retiring),
         }
     }
 
@@ -1124,6 +1110,7 @@ impl WorldDelivery {
                     }
                     (true, Delivery::BotDestroy) => {
                         self.bots.remove(&record.update.entity);
+                        self.attached_children.remove(&record.update.entity);
                         self.created.remove(&record.update.entity);
                         self.scene_views.remove(&record.update.entity);
                         self.pet_script_entities.remove(&record.update.entity);
@@ -1206,12 +1193,6 @@ impl WorldDelivery {
                             .remove(&record.update.entity);
                     }
                     (true, Delivery::ProjectilePosition { .. }) => {}
-                    (true, Delivery::BioticCreate) => {
-                        self.biotic_views
-                            .get_mut(&record.update.entity)
-                            .expect("current field view")
-                            .created = true;
-                    }
                     (
                         true,
                         Delivery::MineActor {
@@ -1228,16 +1209,6 @@ impl WorldDelivery {
                         if matches!(record.update.operation, Some(Operation::Create(_))) {
                             self.created.insert(record.update.entity);
                         }
-                    }
-                    (true, Delivery::BioticFrame { last }) => {
-                        self.biotic_views
-                            .get_mut(&record.update.entity)
-                            .expect("current field view")
-                            .stream
-                            .arrived(last);
-                    }
-                    (true, Delivery::BioticDestroy) => {
-                        self.biotic_views.remove(&record.update.entity);
                     }
                     (true, Delivery::ObjectiveScript { last }) => {
                         if let Some(view) = self.objective_views.get_mut(&record.update.entity) {

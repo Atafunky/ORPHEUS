@@ -58,9 +58,6 @@ const MAX_PENDING_INPUT: usize = 1024;
 // BodyScript.command retains this many intermediate VM frames before its
 // requested frame. The first neutral release runs even across a larger gap.
 const MAX_SCRIPT_TAIL: u32 = 256;
-const FIRST_BIOTIC_VIEW: u32 = 0xa008_0000;
-const END_BIOTIC_VIEW: u32 = 0xa00c_0000;
-const KEEP_MOVEMENT_ROTATION: u32 = 0x0100_0000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BodyId {
@@ -652,7 +649,7 @@ pub struct WorldDelivery {
     #[cfg(any(test, feature = "test-support"))]
     pub owner_script_fault: Option<OwnerScriptFault>,
     projectile_destroys: HashMap<u32, (BodyId, ProjectileToken)>,
-    biotic_views: BTreeMap<u32, BioticView>,
+    attached_children: BTreeMap<u32, u32>,
     pub(crate) scene_views: BTreeMap<u32, BodyStream<ProjectedSnapshot>>,
     retiring_nameplate_chunks: HashSet<(u32, u32)>,
     pub(in crate::game_replication) pet_script_entities: HashSet<u32>,
@@ -666,7 +663,6 @@ pub struct WorldDelivery {
     last_input_received: Option<Duration>,
     last_frame_us: u32,
     gate: Option<u32>,
-    next_biotic_view: u32,
     /// Deployed Venom Mine actors this connection has been shown.
     mine_seen: HashMap<u32, MineView>,
     mine_retiring: HashMap<u32, MineView>,
@@ -765,7 +761,7 @@ mod observed_projectiles;
 mod scripted_projectiles;
 
 pub use body::validate_body_baselines;
-use body::{BioticView, BodyScript, InputQueue};
+use body::{BodyScript, InputQueue};
 use delivery::{BotLifetime, Delivery, Lifetime};
 
 #[cfg(any(test, feature = "test-support"))]

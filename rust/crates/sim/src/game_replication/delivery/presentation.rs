@@ -150,7 +150,6 @@ impl WorldDelivery {
                     .filter(|history| history.impulse_correction().is_some())
                     .map(|history| (script.id, history));
             }
-            self.retire_biotic_views(|_| false);
             script.stream.retire();
             if let Some(sim) = simulation {
                 sim.clear_player_runtime(script.id);

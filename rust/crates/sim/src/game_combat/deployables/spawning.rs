@@ -813,6 +813,93 @@ impl RoomSimulation {
         self.events_mut().created.push(update);
     }
 
+    /// Spawn a scripted deployable attached as a movement child of an existing
+    /// confirmed entity (for example, a Biotic Field visual entity attached to
+    /// its confirmed canister projectile), running on the single `RoomScriptWorld`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn spawn_attached_deployable(
+        &mut self,
+        owner: u32,
+        team: u8,
+        definition: u64,
+        parent_wire: u32,
+        skin_guid: u64,
+        position: Vec3,
+        tick: u32,
+    ) -> Option<u32> {
+        let (graphs, mode) = self.deployable_graphs()?;
+        let entity = next_deployable_wire_id();
+        let ecs_entity = self.world.spawn_empty().id();
+        let spatial_frame = self
+            .spatial()
+            .spatial_frame
+            .as_ref()
+            .map(|(_, f)| Arc::clone(f));
+        let component = self.start_entity_vm_ecs(
+            ecs_entity,
+            Arc::clone(&graphs),
+            mode,
+            entity,
+            owner,
+            team,
+            definition,
+            position,
+            tick,
+            spatial_frame,
+            None,
+            false,
+            None,
+        );
+        let create_flags = resolve_entity_create_components(Some(&graphs), definition);
+        let mut create = Create::new(definition, Vec::new());
+        if skin_guid != 0 && create_flags.has_skin_override {
+            create.skin.guid = skin_guid;
+        }
+        create.movement_parent = Some(parent_wire);
+        create.movement = Some(Movement {
+            flags: crate::world::KEEP_MOVEMENT_ROTATION,
+            ..Movement::default()
+        });
+        create.frame_lead = Some(0);
+        let update = EntityUpdate {
+            entity,
+            operation: Some(Operation::Create(Box::new(create))),
+            ..EntityUpdate::default()
+        };
+        self.insert_deployable_entity(
+            entity,
+            RoomDeployable {
+                owner,
+                ecs_entity,
+                team,
+                definition,
+                position,
+                yaw: 0,
+                vitals: None,
+                create_components: (false, false),
+                pet_owner: None,
+                with_create_movement: true,
+                proximity: None,
+                spawned_tick: tick,
+                max_ticks: SCRIPTED_DEPLOYABLE_MAX_TICKS,
+                armed_effects: None,
+                observer_baseline: None,
+                receiver: None,
+                native_projectile_token: None,
+                projectile_controller_stopped: false,
+                retain_while_remote_active: false,
+                projectile_velocity: [0.0; 3],
+                pull: None,
+                fuse: None,
+                script_motion: motion::ScriptMotion::default(),
+                component,
+                retirement_requested: false,
+            },
+        );
+        self.events_mut().created.push(update);
+        Some(entity)
+    }
+
     /// Check whether a player's shot intersects one of their own active throwable
     /// explosive deployables (e.g. Ashe Dynamite) and detonate it immediately with
     /// splash + burn DoT.

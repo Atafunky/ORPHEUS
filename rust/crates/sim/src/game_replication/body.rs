@@ -799,13 +799,3 @@ impl InputQueue {
         self.closing = false;
     }
 }
-
-pub(super) struct BioticView {
-    pub(super) token: ProjectileToken,
-    pub(super) parent: u32,
-    pub(super) created: bool,
-    pub(super) faded: Option<bool>,
-    pub(super) retiring: bool,
-    pub(super) stream: Stream,
-    pub(super) component: Option<crate::script_init::Component>,
-}

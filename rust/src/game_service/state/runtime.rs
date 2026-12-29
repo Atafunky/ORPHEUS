@@ -432,8 +432,6 @@ impl State {
                                 &pulses,
                             )?;
                         }
-                        peer.world
-                            .advance_biotic_views(world.scene.simulation(), room_tick)?;
                         let Some((owner, launches)) = peer
                             .world
                             .take_projectile_launches(world.scene.simulation_mut())

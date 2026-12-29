@@ -17,6 +17,9 @@ use super::{
 };
 use crate::script_graph::{Graph, GraphStore, Node, asset_guid};
 
+#[path = "presentation_phase_bindings.rs"]
+mod phase_bindings;
+
 const TEXT_ASSET_PREFIX: u64 = 0x0DE0_0000_0000_0000;
 const EFFECT_ASSET_PREFIX: u64 = 0x0300_0000_0000_0000;
 const IDENTIFIER_ASSET_PREFIX: u64 = 0x0D80_0000_0000_0000;
@@ -1059,8 +1062,9 @@ fn mode_bindings_inner(
         MatchPhase::Complete,
     ] {
         let topic = phase_topic(phase).ok_or_else(|| invalid("unsupported payload phase"))?;
-        let mode_states = states_for_topic(root, topic, false);
-        let receiver_states = states_for_topic(receiver, topic, true);
+        let mut mode_states = states_for_topic(root, topic, false);
+        phase_bindings::extend_mode_phase_states(root, phase, &mut mode_states);
+        let receiver_states = phase_bindings::receiver_phase_states(receiver, topic);
         let (heading, defend_heading) = find_headings_for_topic(graphs, root, topic);
         phases.insert(
             phase.name().to_owned(),
@@ -1073,33 +1077,14 @@ fn mode_bindings_inner(
         );
     }
 
-    let receiver_remote = receiver.remote_positions();
-    let receiver_common: Vec<u16> = receiver
-        .nodes
-        .iter()
-        .filter(|n| {
-            n.state.is_some()
-                && receiver_remote.contains(&n.pos)
-                && n.class == "STUStatescriptStateGameMessageEntry"
-                && !matches!(
-                    n.literal_game_message_id(),
-                    Some(
-                        TOPIC_WAITING
-                            | TOPIC_ASSEMBLE
-                            | TOPIC_SETUP
-                            | TOPIC_ACTIVE
-                            | TOPIC_COMPLETE
-                    )
-                )
-        })
-        .filter_map(state_pos)
-        .collect();
+    let common = phase_bindings::mode_common_states(root);
+    let receiver_common = phase_bindings::receiver_common_states(receiver);
 
     Ok(ModeBindings {
         receiver_attachment,
         hud_values_attachment,
         hud_values,
-        common: Vec::new(),
+        common,
         receiver_common,
         phases,
         waiting_hud_attachment,
@@ -1171,30 +1156,48 @@ pub(super) fn control_bindings(graphs: &GraphStore, mode_guid: u64) -> io::Resul
     }
     let (active_heading, _) = headings_for_topic(root, TOPIC_ACTIVE);
     let (complete_heading, _) = headings_for_topic(root, TOPIC_COMPLETE);
-    // In Control (`0x0EC2`), the earlier `TOPIC_ACTIVE` state owns unlock while the later
-    // state activates for battle; similarly, the later `TOPIC_ROUND_ENDED` state is
-    // intermission and the earlier is final match end.
-    let unlock_mode: Vec<u16> = active_states.first().copied().into_iter().collect();
+    let phase_bindings::ControlPhaseStates {
+        assemble_mode,
+        unlock_mode: derived_unlock_mode,
+        active_mode: derived_active_mode,
+        round_result_mode: derived_round_result_mode,
+        match_result_mode: derived_match_result_mode,
+        match_result_receivers: derived_match_result_receivers,
+    } = phase_bindings::control_phase_states(root, receiver);
+    let _ = round_ended_states;
     let unlock = ControlPhase {
         heading: active_heading,
-        mode: unlock_mode.clone(),
+        mode: if derived_unlock_mode.is_empty() {
+            active_states.first().copied().into_iter().collect()
+        } else {
+            derived_unlock_mode
+        },
         receivers: active_receivers.clone(),
     };
     let active = ControlPhase {
         heading: active_heading,
-        mode: unlock_mode,
+        mode: if derived_active_mode.is_empty() {
+            active_states.first().copied().into_iter().collect()
+        } else {
+            derived_active_mode
+        },
         receivers: active_receivers,
     };
     let round_result = ControlPhase {
         heading: complete_heading,
-        mode: round_ended_states.last().copied().into_iter().collect(),
+        mode: derived_round_result_mode,
         receivers: complete_receivers.clone(),
     };
     let match_result = ControlPhase {
         heading: complete_heading,
-        mode: round_ended_states.first().copied().into_iter().collect(),
-        receivers: match_complete_receivers,
+        mode: derived_match_result_mode,
+        receivers: if derived_match_result_receivers.is_empty() {
+            match_complete_receivers
+        } else {
+            derived_match_result_receivers
+        },
     };
+    let _ = assemble_mode;
 
     let score_effect_actions: Vec<u16> = root
         .nodes

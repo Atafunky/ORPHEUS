@@ -144,7 +144,7 @@ impl RoomSimulation {
         pet
     }
 
-    pub(super) fn deployable(&self, wire: u32) -> Option<&deployables::RoomDeployable> {
+    pub(crate) fn deployable(&self, wire: u32) -> Option<&deployables::RoomDeployable> {
         let &entity = self.actors_index().deployable_entities.get(&wire)?;
         self.world.get::<deployables::RoomDeployable>(entity)
     }

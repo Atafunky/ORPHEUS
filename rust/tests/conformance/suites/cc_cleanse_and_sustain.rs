@@ -940,8 +940,8 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             .and_then(|a| a["health"].as_f64())
             .unwrap_or(g_hp0);
         let exp_after = query_explosions(dbg).len();
-        // Wait past the 3s Recall history window since Lua spawn teleport before testing Blink+Recall
-        pump_ticks_pair(&mut host, &mut guest, 95, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
+        // Wait past the 3s (187.5 ticks at 62.5Hz) Recall history window since Lua spawn teleport.
+        pump_ticks_pair(&mut host, &mut guest, 195, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
         // Verify right-strafe Blink direction (yaw=32768 -> forward=-Z, right=+X, open lane on Hollywood)
         let p_before = query_actor_val(dbg, h_body)
             .map(|a| actor_pos(&a))
@@ -973,7 +973,24 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
             (BTN_ABILITY2, 0, 0, 0, 0),
             (0, 0, 0, 0, 0),
         )?;
-        pump_ticks_pair(&mut host, &mut guest, 100, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
+        let mid_actor = query_actor_val(dbg, h_body);
+        let mut saw_recall_invuln = mid_actor
+            .as_ref()
+            .and_then(|a| a["invulnerable"].as_bool())
+            .unwrap_or(false);
+        let mid_btns = mid_actor
+            .as_ref()
+            .and_then(|a| a["buttons"].as_u64())
+            .unwrap_or(0);
+        for _ in 0..10 {
+            pump_ticks_pair(&mut host, &mut guest, 10, (0, 0, 0, 0, 0), (0, 0, 0, 0, 0))?;
+            if query_actor_val(dbg, h_body)
+                .and_then(|a| a["invulnerable"].as_bool())
+                .unwrap_or(false)
+            {
+                saw_recall_invuln = true;
+            }
+        }
         let p_recalled = query_actor_val(dbg, h_body)
             .map(|a| actor_pos(&a))
             .unwrap_or(p_after);
@@ -982,7 +999,7 @@ pub fn run_live_cc_cleanse_and_sustain_suite() -> Result<PathBuf, String> {
         let recall_ok = recall_dist < blink_dist - 2.0;
         let pass = g_hp1 <= 1.0 && exp_after > exp_before && blink_right_ok && recall_ok;
         let note = format!(
-            "pulse_hp={g_hp0:.0}->{g_hp1:.0} exp={exp_before}->{exp_after} blink_dx={dx:.2} recall_d={recall_dist:.2}"
+            "pulse_hp={g_hp0:.0}->{g_hp1:.0} exp={exp_before}->{exp_after} blink_dx={dx:.2} recall_d={recall_dist:.2} inv={saw_recall_invuln} btns={mid_btns:#x} p0={p_before:?} p1={p_after:?} p2={p_recalled:?}"
         );
         eprintln!(
             "[Batch3] B3-TRACER-KIT-01: {} {note}",

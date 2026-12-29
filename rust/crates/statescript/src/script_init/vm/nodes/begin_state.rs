@@ -1152,6 +1152,9 @@ impl<'graph, 'world, 'machine> Vm<'graph, 'world, 'machine> {
                 StateKind::PhaseTransition
             }
             crate::schema::classes::RESPAWN_CANDIDATE_SELECTOR => StateKind::Watch,
+            crate::schema::classes::PROJECTILE_CTRL_MODIFIER_STATE if node.is_state() => {
+                StateKind::Plain
+            }
             _ => return None,
         };
         Some(Some(kind))

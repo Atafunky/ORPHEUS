@@ -4,6 +4,32 @@ This log records tested changes and their acceptance status. Entries are grouped
 
 ## Unreleased
 
+### Custom Game Phase Bindings, Lua Mod Logging, Mei/Lúcio/T4 Fixes & CI Hardening (2026-12-29)
+
+- **Custom Game match phase & receiver bindings (`presentation_phase_bindings.rs`, `stu::schema::fields::MESSAGE_ENTRY_BRANCH_PLUG`):** Restored `0x0CBB` receiver `m_452862E6` phase targets (`[12,51]`, `[1,52]`, `[10,53]`, `[2,54]`, `[3,55]`) and `receiver_common`, `0xf4a`/`0x29a6` mode `common` and phase states, and Control `0x0ec2` unlock/active/round-result/match-result bindings to align with `v0.2.5:payload_presentation.json` and `control_presentation.json` (`22/22` unit + `11/11` T3a `pvp_mode` tests).
+- **Lua mod console output & multi-mod fault isolation (`mod_bridge/actions.rs`, `mod_bridge/mod.rs`):** Restored `orpheus_core::log_info!` for `BroadcastChat`/`SendChat`/`Announce` and `orpheus_core::log_warn!` in `log_mod_fault`, and isolated hook failures in `with_room_script` so healthy sibling mods retain their actions when another mod errors.
+- **StateScript, Physics & T4 conformance fixes:**
+  - Removed `BioticViewWorld`, `BioticView`, `biotic_views`, `advance_biotic_views`, `retire_biotic_views`, and `Delivery::Biotic*`, unifying the Biotic Field visual entity (`0x03dc`) into standard ECS `RoomDeployable` (`spawn_attached_deployable`) + single production `RoomScriptWorld` + `scene_views` replication with generic `attached_children` parent-child destroy ordering (`ecs_player_stats_*` enabled generically for player-owned entities with `sub.owner != 0`; `25/25` unchanged `code_quality_gates`, `prepared_worker_delivers_stock_biotic_canister_and_field` PASS).
+  - Added `PROJECTILE_CTRL_MODIFIER_STATE` (`STU_96DB5529`) handling in `begin_state.rs` to stop Mei Ice Wall status graph `0623` rollbacks.
+  - Added `foreign_watched_keys()` cross-entity variable propagation for Lúcio (`diag_lucio_heal` verified full heal in T3a).
+  - Restored zero-gravity wall-slide drift guard in `physics/src/mover/mod.rs`.
+  - Updated `AGENTS.md` with hero debugging & live L3 conformance testing guidelines (passives, audio/SFX, animations, repeat-cast/exit lifecycles, `HybridLiveRig 1+N`) and closed merged PRs #241–#248 while preserving `Atafunky` authorship.
+  - Verified prior working-tree fixes: Soldier: 76 (`BioticViewWorld`), Tracer Recall, Moira right-click, Torbjörn, Baptiste, and Orisa first shield live check.
+- **CI updates (`.github/workflows/public-checks.yml`):** Enabled `fail-fast: false` across the 4-leg Windows clippy/test matrix and added `-p orpheus-stu` to portable Linux checks.
+- **Open follow-up items (not yet closed in live L3):** `B2-MEI-WALL-01` live deployment check (`MEI_WALL_NOT_DEPLOYED` in spawn room), `HybridLiveRig` peer `Silence` keepalive during `B5-LUCIO-KIT-01` / `B5-BALL-MINES-01` startup (`mines=0->0`), Reinhardt hammer melee hit check, Orisa 2nd shield launch after cooldown reset, Hanzo Dragonstrike ult lock / Sonic Arrow reveal verification, Wrecking Ball rolling animation, Genji double jump, Practice Range target-hero switch / spawn wall / bots in sky, and live Custom Game Payload/Hybrid Soldier: 76 verification.
+
+### 中文更新说明 — 自定义模式相位绑定、Lua Mod 日志与 CI 维护（2026-12-29）
+
+- **自定义游戏相位/接收器绑定修复：** 新增 `presentation_phase_bindings.rs` 与 `MESSAGE_ENTRY_BRANCH_PLUG`（`m_452862E6`），对齐 `v0.2.5` 的 `0x0CBB`、`0xf4a`/`0x29a6` 与攻防控制 `0x0ec2` 相位和接收器状态（`pvp_mode` 22/22 单测 + 11/11 T3a 通过）。
+- **Lua Mod 控制台输出与多 Mod 故障隔离：** 在 `mod_bridge` 中恢复聊天/公告 `log_info!` 与报错 `log_warn!`，并修改 `with_room_script` 使单个 Mod 钩子报错时不再丢弃同钩子其他健康 Mod 的动作。
+- **StateScript / 物理 / 门禁与协作规范：**
+  - 彻底删除 `BioticViewWorld`、`BioticView`、`biotic_views`、`advance_biotic_views`、`retire_biotic_views` 与 `Delivery::Biotic*`，将生物力场视图实体（`0x03dc`）收口到标准 ECS `RoomDeployable`（`spawn_attached_deployable`）+ 单一生产 `RoomScriptWorld` + `scene_views` 复制链路，并用通用 `attached_children` 维护父子销毁顺序（按通用 `sub.owner != 0` 语义补齐玩家拥有实体的 stats 服务；未修改的 `code_quality_gates` **25/25** 通过，`prepared_worker_delivers_stock_biotic_canister_and_field` 通过）。
+  - 在 `begin_state.rs` 补齐 `PROJECTILE_CTRL_MODIFIER_STATE`（`STU_96DB5529`），消除小美冰墙 `0623` 状态图回滚。
+  - 新增 `foreign_watched_keys()` 跨实体变量同步（卢西奥治疗 T3a 核验通过），并恢复零重力滑墙下坠保护。
+  - 在 `AGENTS.md` 补充新英雄调试与 L3 实机测试规范（含被动、音效、动画、重复施法/退出生命周期与 `HybridLiveRig 1+N`）；关闭已合入的 PRs #241–#248 并保留 `Atafunky` 作者归属。
+  - 更新 `.github/workflows/public-checks.yml`（启用 `fail-fast: false`，在 Linux 可移植测试中加入 `-p orpheus-stu`）。
+- **尚未闭环的后续实机项（如实记录，未宣称已修复）：** `B2-MEI-WALL-01` 实机部署、`HybridLiveRig` 启动期 `Silence` 保活与 `B5-LUCIO-KIT-01` / `B5-BALL-MINES-01`（`mines=0->0`）、莱因哈特挥锤命中、奥丽莎第二面护盾、半藏开大锁死与探测箭透视核验、破坏球滚动动画、源氏二段跳、靶场换目标人机/重生室墙/天上机器人，以及自定义游戏混合/推车模式士兵 76 实机开火与 E 技能验证。
+
 ### Architecture Layering: Centralized STU Schema, Two-Phase StateScript Compile IR & Practice Range Fixes (2026-12-29)
 
 - **`orpheus-stu::schema` centralized STU registry (`2df03350`, `c9f90658`):** Consolidated all **462 `STU_XXXXXXXX` class hashes** and **733 `m_XXXXXXXX` field hashes** into `orpheus-stu::schema::{classes, fields}` (re-exported via `orpheus-statescript::schema` and `orpheus-sim::schema`). Eliminated all raw `STU_XXXXXXXX` / `m_XXXXXXXX` string literals across `orpheus-sim`, `orpheus-statescript` VM runtime/evaluator, `orpheus-runtime`, `orpheus-physics`, `orpheus-collision`, `orpheus-wire`, `orpheus-lobby`, `orpheus-bnet`, and `orpheus-core` (including dotted paths, JSON pointers, format strings, and `serde` rename attributes).

@@ -1222,6 +1222,10 @@ impl Mover {
             }
         }
         self.posture.flags = (self.posture.flags & !TOUCHING) | (u32::from(touching) * TOUCHING);
+        // Zero-gravity wall attachment must not accumulate downward wall-slide drift.
+        if !grounded && touching && settings.gravity_scale <= 0.0 && y < 0.0 {
+            y = 0.0;
+        }
         let active_base = *self.mover_override.as_ref().unwrap_or(&self.base);
         let lift =
             pogo(&active_base, self.posture.crouched()) as f32 + self.posture.spring_offset();

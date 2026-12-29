@@ -280,7 +280,7 @@ impl RoomSimulation {
             })
     }
 
-    #[cfg(any(test, feature = "inspector"))]
+    #[cfg(any(test, feature = "inspector", feature = "lua-mods"))]
     pub fn mod_stack_status(&self) -> Vec<String> {
         self.services()
             .mod_state
@@ -586,9 +586,9 @@ impl RoomSimulation {
             *entry
         };
         if count <= MAX_FAULTS_PER_HOOK {
-            self.record_diagnostic(format!(
-                "[mod] hook `{hook}` fault #{count} (gen {generation}): {error}"
-            ));
+            let msg = format!("[mod] hook `{hook}` fault #{count} (gen {generation}): {error}");
+            orpheus_core::log_warn!("mod", "{msg}");
+            self.record_diagnostic(msg);
         }
     }
 
@@ -604,15 +604,17 @@ impl RoomSimulation {
 
     fn with_room_script(
         &mut self,
+        gen_id: u64,
+        hook: &'static str,
         mut f: impl FnMut(
             &ModScript,
             &mut RoomSimulation,
         ) -> Result<Vec<ModAction>, crate::mod_script::ModScriptError>,
-    ) -> Option<Result<Vec<ModAction>, crate::mod_script::ModScriptError>> {
+    ) -> Vec<ModAction> {
         if self.services().mod_state.in_mod_callback
             || self.services().mod_state.room_scripts.is_empty()
         {
-            return None;
+            return Vec::new();
         }
         let scripts = std::mem::take(&mut self.services_mut().mod_state.room_scripts);
         self.services_mut().mod_state.in_mod_callback = true;
@@ -626,10 +628,10 @@ impl RoomSimulation {
         }
         self.services_mut().mod_state.in_mod_callback = false;
         self.services_mut().mod_state.room_scripts = scripts;
-        if let Some(first_err) = errors.into_iter().next() {
-            return Some(Err(first_err));
+        for err in errors {
+            self.log_mod_fault(gen_id, hook, err);
         }
-        Some(Ok(combined))
+        combined
     }
 
     pub(super) fn mod_on_player_spawn(&mut self, id: BodyId, tick: u32) {
@@ -651,18 +653,15 @@ impl RoomSimulation {
 
         // Fire on_player_join the first time this owner enters the room, or on_hero_switch on hero change.
         if prev_hero.is_none() && !self.hook_silenced("on_player_join") {
-            let outcome = self.with_room_script(|script, _| {
+            let actions = self.with_room_script(gen_id, "on_player_join", |script, _| {
                 script.on_player_join_with_world(&ctx, &snapshot, &world_view)
             });
-            if let Some(res) = outcome {
-                match res {
-                    Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                    Err(error) => self.log_mod_fault(gen_id, "on_player_join", error),
-                }
+            if !actions.is_empty() {
+                self.apply_mod_actions(actions, tick, now);
             }
         } else if let Some(old_hero) = prev_hero {
             if old_hero != snapshot.hero_guid && !self.hook_silenced("on_hero_switch") {
-                let outcome = self.with_room_script(|script, _| {
+                let actions = self.with_room_script(gen_id, "on_hero_switch", |script, _| {
                     script.on_hero_switch_with_world(
                         &ctx,
                         &snapshot,
@@ -671,24 +670,18 @@ impl RoomSimulation {
                         &world_view,
                     )
                 });
-                if let Some(res) = outcome {
-                    match res {
-                        Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                        Err(error) => self.log_mod_fault(gen_id, "on_hero_switch", error),
-                    }
+                if !actions.is_empty() {
+                    self.apply_mod_actions(actions, tick, now);
                 }
             }
         }
 
         if !self.hook_silenced("on_player_spawn") {
-            let outcome = self.with_room_script(|script, _| {
+            let actions = self.with_room_script(gen_id, "on_player_spawn", |script, _| {
                 script.on_player_spawn_with_world(&ctx, &snapshot, &world_view)
             });
-            if let Some(res) = outcome {
-                match res {
-                    Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                    Err(error) => self.log_mod_fault(gen_id, "on_player_spawn", error),
-                }
+            if !actions.is_empty() {
+                self.apply_mod_actions(actions, tick, now);
             }
         }
     }
@@ -710,14 +703,11 @@ impl RoomSimulation {
         };
         let now = Duration::from_secs_f64(f64::from(tick) * TICK_PERIOD.as_secs_f64());
         let (ctx, world_view) = self.build_mod_context_and_world(tick, now, Some(id.entity));
-        let outcome = self.with_room_script(|script, _| {
+        let actions = self.with_room_script(gen_id, "on_player_leave", |script, _| {
             script.on_player_leave_with_world(&ctx, &snapshot, &world_view)
         });
-        if let Some(res) = outcome {
-            match res {
-                Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                Err(error) => self.log_mod_fault(gen_id, "on_player_leave", error),
-            }
+        if !actions.is_empty() {
+            self.apply_mod_actions(actions, tick, now);
         }
     }
 
@@ -831,13 +821,11 @@ impl RoomSimulation {
             target,
             amount,
         };
-        let outcome =
-            self.with_room_script(|script, _| script.on_heal_with_world(&ctx, &event, &world_view));
-        if let Some(res) = outcome {
-            match res {
-                Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                Err(error) => self.log_mod_fault(gen_id, "on_heal", error),
-            }
+        let actions = self.with_room_script(gen_id, "on_heal", |script, _| {
+            script.on_heal_with_world(&ctx, &event, &world_view)
+        });
+        if !actions.is_empty() {
+            self.apply_mod_actions(actions, tick, now);
         }
     }
 
@@ -861,13 +849,11 @@ impl RoomSimulation {
             victim,
             headshot,
         };
-        let outcome =
-            self.with_room_script(|script, _| script.on_kill_with_world(&ctx, &event, &world_view));
-        if let Some(res) = outcome {
-            match res {
-                Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                Err(error) => self.log_mod_fault(gen_id, "on_kill", error),
-            }
+        let actions = self.with_room_script(gen_id, "on_kill", |script, _| {
+            script.on_kill_with_world(&ctx, &event, &world_view)
+        });
+        if !actions.is_empty() {
+            self.apply_mod_actions(actions, tick, now);
         }
     }
 
@@ -947,14 +933,11 @@ impl RoomSimulation {
             return Vec::new();
         }
         let (ctx, world_view) = self.build_mod_context_and_world(tick, now, sender_entity);
-        let outcome = self.with_room_script(|script, _| {
+        let actions = self.with_room_script(gen_id, "on_chat", |script, _| {
             script.on_chat_with_world(&ctx, sender_name, text, &world_view)
         });
-        if let Some(res) = outcome {
-            match res {
-                Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                Err(error) => self.log_mod_fault(gen_id, "on_chat", error),
-            }
+        if !actions.is_empty() {
+            self.apply_mod_actions(actions, tick, now);
         }
         self.drain_mod_chat_replies()
     }
@@ -978,13 +961,11 @@ impl RoomSimulation {
         if reloaded || self.services().mod_state.started_generation != gen_id {
             self.services_mut().mod_state.started_generation = gen_id;
             let (ctx, world_view) = self.build_mod_context_and_world(tick, now, None);
-            let outcome = self
-                .with_room_script(|script, _| script.on_room_start_with_world(&ctx, &world_view));
-            if let Some(res) = outcome {
-                match res {
-                    Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                    Err(error) => self.log_mod_fault(gen_id, "on_room_start", error),
-                }
+            let actions = self.with_room_script(gen_id, "on_room_start", |script, _| {
+                script.on_room_start_with_world(&ctx, &world_view)
+            });
+            if !actions.is_empty() {
+                self.apply_mod_actions(actions, tick, now);
             }
         } else {
             self.sync_player_mod_state();
@@ -1006,7 +987,7 @@ impl RoomSimulation {
                 let (ctx, world_view) = self.build_mod_context_and_world(tick, now, Some(wire));
                 for &(bit, name) in MOD_BUTTON_MAP {
                     if pressed_mask & bit != 0 {
-                        let outcome = self.with_room_script(|script, _| {
+                        let actions = self.with_room_script(gen_id, "on_button", |script, _| {
                             script.on_button_edge_with_world(
                                 &ctx,
                                 &snapshot,
@@ -1015,15 +996,12 @@ impl RoomSimulation {
                                 &world_view,
                             )
                         });
-                        if let Some(res) = outcome {
-                            match res {
-                                Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                                Err(error) => self.log_mod_fault(gen_id, "on_button", error),
-                            }
+                        if !actions.is_empty() {
+                            self.apply_mod_actions(actions, tick, now);
                         }
                     }
                     if released_mask & bit != 0 {
-                        let outcome = self.with_room_script(|script, _| {
+                        let actions = self.with_room_script(gen_id, "on_button", |script, _| {
                             script.on_button_edge_with_world(
                                 &ctx,
                                 &snapshot,
@@ -1032,11 +1010,8 @@ impl RoomSimulation {
                                 &world_view,
                             )
                         });
-                        if let Some(res) = outcome {
-                            match res {
-                                Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                                Err(error) => self.log_mod_fault(gen_id, "on_button", error),
-                            }
+                        if !actions.is_empty() {
+                            self.apply_mod_actions(actions, tick, now);
                         }
                     }
                 }
@@ -1054,13 +1029,11 @@ impl RoomSimulation {
         {
             let dt = TICK_PERIOD.as_secs_f64() * self.services().mod_state.active_rules.time_scale;
             let (ctx, world_view) = self.build_mod_context_and_world(tick, now, None);
-            let outcome =
-                self.with_room_script(|script, _| script.on_tick_with_world(&ctx, dt, &world_view));
-            if let Some(res) = outcome {
-                match res {
-                    Ok(actions) => self.apply_mod_actions(actions, tick, now),
-                    Err(error) => self.log_mod_fault(gen_id, "on_tick", error),
-                }
+            let actions = self.with_room_script(gen_id, "on_tick", |script, _| {
+                script.on_tick_with_world(&ctx, dt, &world_view)
+            });
+            if !actions.is_empty() {
+                self.apply_mod_actions(actions, tick, now);
             }
         }
     }
@@ -1259,3 +1232,45 @@ impl RoomSimulation {
 }
 
 mod actions;
+
+#[cfg(all(test, feature = "lua-mods"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn with_room_script_preserves_healthy_mod_actions_when_sibling_errors() {
+        let mut room = RoomSimulation::new(Vec::new()).expect("room");
+        let bad = ModScript::from_source(
+            "bad.lua",
+            r#"return { abi = 2, info = { name = "Bad", version = "1.0" }, on_chat = function() error("boom") end }"#,
+        )
+        .expect("compile bad mod");
+        let good = ModScript::from_source(
+            "good.lua",
+            r#"return { abi = 2, info = { name = "Good", version = "1.0" }, on_chat = function() return { { kind = "broadcast_chat", text = "hello from good" } } end }"#,
+        )
+        .expect("compile good mod");
+        room.services_mut().mod_state.room_scripts = vec![bad, good];
+        room.services_mut().mod_state.last_generation = 1;
+        let (ctx, world_view) = room.build_mod_context_and_world(1, Duration::from_secs(0), None);
+        let actions = room.with_room_script(1, "on_chat", |script, _| {
+            script.on_chat_with_world(&ctx, "tester", "hi", &world_view)
+        });
+        assert!(
+            actions.iter().any(|action| matches!(
+                action,
+                ModAction::BroadcastChat { text } if text == "hello from good"
+            )),
+            "healthy mod action must survive sibling error: {actions:?}"
+        );
+        assert_eq!(
+            room.services()
+                .mod_state
+                .fault_counts
+                .get("on_chat")
+                .copied()
+                .unwrap_or(0),
+            1
+        );
+    }
+}

@@ -396,6 +396,7 @@ struct Stage2HybridProbe {
     ult_percent: Option<f64>,
     setup_wounded_ally: bool,
     setup_enemy_target: bool,
+    pre_ability_key: Option<(u16, u16, u64, u64)>,
     ability_vk: u16,
     ability_sc: u16,
     ability_window_ms: (u64, u64),
@@ -420,52 +421,64 @@ struct RigActorSetup {
 }
 
 fn rig_set_actor_lua(setup: RigActorSetup) -> String {
-    let mut actions = Vec::new();
-    actions.push(format!(
-        "{{ kind = \"reset_cooldowns\", entity = {} }}",
+    let mut one_shot = Vec::new();
+    one_shot.push(format!(
+        "table.insert(actions, {{ kind = \"reset_cooldowns\", entity = {} }})",
         setup.hero_entity
     ));
-    actions.push(format!(
-        "{{ kind = \"teleport\", entity = {}, position = {{ {:.3}, {:.3}, {:.3} }} }}",
-        setup.hero_entity, setup.pos[0], setup.pos[1], setup.pos[2]
-    ));
-    actions.push(format!(
-        "{{ kind = \"set_facing\", entity = {}, yaw = {:.2}, pitch = 0.0 }}",
-        setup.hero_entity, setup.facing_yaw_deg
-    ));
+    let _ = setup.facing_yaw_deg;
     if let Some(ult) = setup.ult_pct {
-        actions.push(format!(
-            "{{ kind = \"set_ult_charge\", entity = {}, percent = {ult:.1} }}",
+        one_shot.push(format!(
+            "table.insert(actions, {{ kind = \"set_ult_charge\", entity = {}, percent = {ult:.1} }})",
             setup.hero_entity
         ));
     }
+    let mut persistent = Vec::new();
+    persistent.push(format!(
+        "do local p = find_p({}); if p ~= nil and p.alive then local dx=p.position[1]-({:.3}); local dy=p.position[2]-({:.3}); local dz=p.position[3]-({:.3}); if dx*dx+dy*dy+dz*dz > 0.25 then table.insert(actions, {{ kind = \"teleport\", entity = {}, position = {{ {:.3}, {:.3}, {:.3} }} }}) end end end",
+        setup.hero_entity,
+        setup.pos[0], setup.pos[1], setup.pos[2],
+        setup.hero_entity,
+        setup.pos[0], setup.pos[1], setup.pos[2],
+    ));
     if let Some((a, ap, hp)) = setup.ally {
-        actions.push(format!(
-            "{{ kind = \"teleport\", entity = {a}, position = {{ {:.3}, {:.3}, {:.3} }} }}",
-            ap[0], ap[1], ap[2]
-        ));
-        actions.push(format!(
-            "{{ kind = \"set_health\", entity = {a}, health = {hp:.1} }}"
+        persistent.push(format!(
+            "do local p = find_p({a}); if p ~= nil and p.alive then local dx=p.position[1]-({:.3}); local dy=p.position[2]-({:.3}); local dz=p.position[3]-({:.3}); if dx*dx+dy*dy+dz*dz > 0.25 then table.insert(actions, {{ kind = \"teleport\", entity = {a}, position = {{ {:.3}, {:.3}, {:.3} }} }}) end if p.health > {:.1} then table.insert(actions, {{ kind = \"set_health\", entity = {a}, health = {hp:.1} }}) end end end",
+            ap[0], ap[1], ap[2],
+            ap[0], ap[1], ap[2],
+            hp + 5.0,
         ));
     }
     if let Some((e, ep)) = setup.enemy {
-        actions.push(format!(
-            "{{ kind = \"teleport\", entity = {e}, position = {{ {:.3}, {:.3}, {:.3} }} }}",
-            ep[0], ep[1], ep[2]
+        persistent.push(format!(
+            "do local p = find_p({e}); if p ~= nil and p.alive then local dx=p.position[1]-({:.3}); local dy=p.position[2]-({:.3}); local dz=p.position[3]-({:.3}); if dx*dx+dy*dy+dz*dz > 0.25 then table.insert(actions, {{ kind = \"teleport\", entity = {e}, position = {{ {:.3}, {:.3}, {:.3} }} }}) end if p.health < 245.0 then table.insert(actions, {{ kind = \"set_health\", entity = {e}, health = 250.0 }}) end end end",
+            ep[0], ep[1], ep[2],
+            ep[0], ep[1], ep[2],
         ));
     }
     format!(
-        "local done = false\n\
+        "local did_once = false\n\
          return {{\n\
            abi = 2,\n\
            info = {{ name = \"Stage2HybridSetup\", version = \"1.0\" }},\n\
            on_tick = function(ctx, dt)\n\
-             if done then return {{}} end\n\
-             done = true\n\
-             return {{ {} }}\n\
+             local function find_p(ent)\n\
+               for _, pl in ipairs(ctx.players) do\n\
+                 if pl ~= nil and pl.entity == ent then return pl end\n\
+               end\n\
+               return nil\n\
+             end\n\
+             local actions = {{}}\n\
+             {}\n\
+             if not did_once then\n\
+               did_once = true\n\
+               {}\n\
+             end\n\
+             return actions\n\
            end\n\
          }}\n",
-        actions.join(", ")
+        persistent.join("\n             "),
+        one_shot.join("\n               "),
     )
 }
 
@@ -488,7 +501,7 @@ fn run_hybrid_stage2_probe(
     start_pos: [f32; 3],
     target_pos: [f32; 3],
 ) -> L3Result {
-    use orpheus_launcher::p5_input::{WindowInputGuard, hide_process_window};
+    use orpheus_launcher::p5_input::WindowInputGuard;
 
     let ally_idx = rig.find_peer_by_role(WirePeerRole::AllyWounded);
     let enemy_idx = rig.find_peer_by_role(WirePeerRole::EnemyTarget);
@@ -525,19 +538,38 @@ fn run_hybrid_stage2_probe(
            end\n\
          }}\n"
     );
+    let old_protag_ent = protag_ent;
     if let Err(e) = rig.apply_lua_mod(&swap_lua) {
         return L3Result::fail("SETUP_FAILED", format!("apply swap lua: {e}"));
     }
-    let _poll = rig.poll_all_peers(6);
-    std::thread::sleep(std::time::Duration::from_millis(600));
-    let protag_ent = match rig.list_player_actors() {
-        Ok(list) => match list.iter().find(|(ent, _, _, _)| !wire_set.contains(ent)) {
-            Some(&(ent, _, _, _)) => ent,
-            None => {
-                return L3Result::fail("SETUP_FAILED", "protagonist vanished after set_hero");
+    let swap_deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
+    let protag_ent = loop {
+        let _poll = rig.poll_all_peers(2);
+        if let Ok(list) = rig.list_player_actors() {
+            if let Some(&(ent, _, _, _)) = list
+                .iter()
+                .find(|(ent, _, _, _)| !wire_set.contains(ent) && *ent != old_protag_ent)
+            {
+                break ent;
             }
-        },
-        Err(e) => return L3Result::fail("SETUP_FAILED", format!("list_player_actors: {e}")),
+        }
+        if std::time::Instant::now() >= swap_deadline {
+            match rig.list_player_actors() {
+                Ok(list) => match list.iter().find(|(ent, _, _, _)| !wire_set.contains(ent)) {
+                    Some(&(ent, _, _, _)) => break ent,
+                    None => {
+                        return L3Result::fail(
+                            "SETUP_FAILED",
+                            "protagonist vanished after set_hero",
+                        );
+                    }
+                },
+                Err(e) => {
+                    return L3Result::fail("SETUP_FAILED", format!("list_player_actors: {e}"));
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(60));
     };
     let dx = target_pos[0] - start_pos[0];
     let dz = target_pos[2] - start_pos[2];
@@ -591,35 +623,67 @@ fn run_hybrid_stage2_probe(
     if let Err(e) = rig.apply_lua_mod(&setup_lua) {
         return L3Result::fail("SETUP_FAILED", format!("apply setup lua: {e}"));
     }
-    let _poll = rig.poll_all_peers(8);
-    std::thread::sleep(std::time::Duration::from_millis(450));
+    let tp_deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+    while std::time::Instant::now() < tp_deadline {
+        let _poll = rig.poll_all_peers(2);
+        let hero_ok = rig
+            .read_actor(protag_ent)
+            .is_some_and(|(p, _, _)| (p[0] - start_pos[0]).hypot(p[2] - start_pos[2]) < 0.75);
+        let ally_ok = match (ally_ent, ally_pos) {
+            (Some(ae), Some(ap)) => rig
+                .read_actor(ae)
+                .is_some_and(|(p, hp, _)| (p[0] - ap[0]).hypot(p[2] - ap[2]) < 0.75 && hp <= 60.0),
+            _ => true,
+        };
+        let enemy_ok = match (enemy_ent, enemy_pos) {
+            (Some(ee), Some(ep)) => rig
+                .read_actor(ee)
+                .is_some_and(|(p, _, _)| (p[0] - ep[0]).hypot(p[2] - ep[2]) < 0.75),
+            _ => true,
+        };
+        if hero_ok && ally_ok && enemy_ok {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let _poll = rig.poll_all_peers(4);
+    std::thread::sleep(std::time::Duration::from_millis(120));
     if let Err(e) = rig.clear_lua_mod() {
         return L3Result::fail("SETUP_FAILED", format!("clear setup lua: {e}"));
     }
 
-    let Some((p0, _, _)) = rig.read_actor(protag_ent) else {
+    let Some((p0, _, _p0_team)) = rig.read_actor(protag_ent) else {
         return L3Result::fail("SETUP_FAILED", "protagonist vanished after setup");
     };
-    let ally_hp_before = ally_ent
-        .and_then(|e| rig.read_actor(e))
-        .map(|(_, hp, _)| hp);
-    let enemy_hp_before = enemy_ent
-        .and_then(|e| rig.read_actor(e))
-        .map(|(_, hp, _)| hp);
+    let ally_before = ally_ent.and_then(|e| rig.read_actor(e));
+    let ally_hp_before = ally_before.map(|(_, hp, _)| hp);
+    let enemy_before = enemy_ent.and_then(|e| rig.read_actor(e));
+    let enemy_hp_before = enemy_before.map(|(_, hp, _)| hp);
+    let actors_j0 = rig
+        .debug_addr()
+        .ok()
+        .and_then(|addr| crate::control::LockstepClient::get_rust_state(addr).ok());
     let mines_before = probe
         .expect_mines
-        .and_then(|_| rig.read_actors_json().ok().map(|j| count_mine_entities(&j)));
+        .and_then(|_| actors_j0.as_ref().map(count_mine_entities));
 
     let mut input = WindowInputGuard::new(rig.client_pid());
-    let _hide = hide_process_window(rig.client_pid());
     let start = std::time::Instant::now();
     let mut fwd_down = false;
+    let mut ability_fired = false;
     let mut ability_down = false;
+    let mut ability_pressed_at = 0u64;
+    let mut pre_fired = false;
+    let mut pre_down = false;
+    let mut lmb_fired = false;
     let mut lmb_down = false;
+    let mut lmb_pressed_at = 0u64;
+    let mut next_peer_poll = 0u64;
     let (win_start, win_end) = probe.ability_window_ms;
     let mut max_xz = 0.0f32;
     let mut max_dy = 0.0f32;
     let mut min_y = p0[1];
+    let mut seen_buttons = 0u64;
 
     while start.elapsed().as_millis() < u128::from(probe.duration_ms) {
         let elapsed_ms = start.elapsed().as_millis() as u64;
@@ -630,23 +694,54 @@ fn run_hybrid_stage2_probe(
             );
             fwd_down = true;
         }
-        if (win_start..win_end).contains(&elapsed_ms) && !ability_down {
-            let _k = input.press_key(probe.ability_vk, probe.ability_sc);
-            ability_down = true;
-        } else if elapsed_ms >= win_end && ability_down {
-            let _k = input.release_key(probe.ability_vk, probe.ability_sc);
-            ability_down = false;
+        if let Some((pvk, psc, ps, pe)) = probe.pre_ability_key {
+            if elapsed_ms >= ps && !pre_fired {
+                let _k = input.press_key(pvk, psc);
+                pre_fired = true;
+                pre_down = true;
+            } else if pre_down && elapsed_ms >= pe {
+                let _k = input.release_key(pvk, psc);
+                pre_down = false;
+            }
+        }
+        if win_end > win_start {
+            if elapsed_ms >= win_start && !ability_fired {
+                let _k = input.press_key(probe.ability_vk, probe.ability_sc);
+                ability_fired = true;
+                ability_down = true;
+                ability_pressed_at = elapsed_ms;
+            } else if ability_down && elapsed_ms >= win_end.max(ability_pressed_at + 400) {
+                let _k = input.release_key(probe.ability_vk, probe.ability_sc);
+                ability_down = false;
+            }
         }
         if let Some((ls, le)) = probe.fire_lmb_ms {
-            if (ls..le).contains(&elapsed_ms) && !lmb_down {
+            if elapsed_ms >= ls && !lmb_fired {
                 let _k = input.press_mouse(false);
+                lmb_fired = true;
                 lmb_down = true;
-            } else if elapsed_ms >= le && lmb_down {
+                lmb_pressed_at = elapsed_ms;
+            } else if lmb_down && elapsed_ms >= le.max(lmb_pressed_at + 400) {
                 let _k = input.release_mouse(false);
                 lmb_down = false;
             }
         }
-        let _poll = rig.poll_all_peers(1);
+        if elapsed_ms >= next_peer_poll {
+            let _poll = rig.poll_all_peers(1);
+            next_peer_poll = elapsed_ms + 120;
+        }
+        if let Ok(j) = rig.read_actors_json() {
+            if let Some(btn) = j["rooms"].as_array().and_then(|rs| {
+                rs.iter().find_map(|room| {
+                    room["actors"].as_array()?.iter().find_map(|a| {
+                        (a["entity"].as_u64() == Some(u64::from(protag_ent)))
+                            .then(|| a["buttons"].as_u64().unwrap_or(0))
+                    })
+                })
+            }) {
+                seen_buttons |= btn;
+            }
+        }
         if let Some((p, _, _)) = rig.read_actor(protag_ent) {
             let xz = (p[0] - p0[0]).hypot(p[2] - p0[2]);
             if xz > max_xz {
@@ -661,6 +756,11 @@ fn run_hybrid_stage2_probe(
             }
         }
         std::thread::sleep(std::time::Duration::from_millis(16));
+    }
+    if pre_down {
+        if let Some((pvk, psc, _, _)) = probe.pre_ability_key {
+            let _k = input.release_key(pvk, psc);
+        }
     }
     if ability_down {
         let _k = input.release_key(probe.ability_vk, probe.ability_sc);
@@ -681,9 +781,12 @@ fn run_hybrid_stage2_probe(
     let enemy_hp_after = enemy_ent
         .and_then(|e| rig.read_actor(e))
         .map(|(_, hp, _)| hp);
-    let mines_after = probe
-        .expect_mines
-        .and_then(|_| rig.read_actors_json().ok().map(|j| count_mine_entities(&j)));
+    let mines_after = probe.expect_mines.and_then(|_| {
+        rig.debug_addr()
+            .ok()
+            .and_then(|addr| crate::control::LockstepClient::get_rust_state(addr).ok())
+            .map(|j| count_mine_entities(&j))
+    });
 
     let mut errs = Vec::new();
     if max_xz < probe.min_srv_xz {
@@ -725,7 +828,7 @@ fn run_hybrid_stage2_probe(
     }
 
     let summary = format!(
-        "srv_xz={max_xz:.2}m srv_dy={max_dy:.2}m min_y={min_y:.2}m ally_hp={ally_hp_before:?}->{ally_hp_after:?} enemy_hp={enemy_hp_before:?}->{enemy_hp_after:?} mines={mines_before:?}->{mines_after:?}"
+        "srv_xz={max_xz:.2}m srv_dy={max_dy:.2}m min_y={min_y:.2}m btns={seen_buttons:#x} ally_hp={ally_hp_before:?}->{ally_hp_after:?} enemy_hp={enemy_hp_before:?}->{enemy_hp_after:?} mines={mines_before:?}->{mines_after:?}"
     );
     if errs.is_empty() {
         L3Result::pass(summary)
@@ -768,9 +871,15 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             ult_percent: None,
             setup_wounded_ally: true,
             setup_enemy_target: false,
+            pre_ability_key: Some((
+                orpheus_launcher::p5_input::VK_SHIFT,
+                orpheus_launcher::p5_input::SC_LSHIFT,
+                100,
+                220,
+            )),
             ability_vk: orpheus_launcher::p5_input::VK_E,
             ability_sc: orpheus_launcher::p5_input::SC_E,
-            ability_window_ms: (200, 340),
+            ability_window_ms: (350, 490),
             hold_forward: true,
             fire_lmb_ms: None,
             duration_ms: 2_200,
@@ -787,12 +896,13 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             ult_percent: None,
             setup_wounded_ally: false,
             setup_enemy_target: true,
+            pre_ability_key: None,
             ability_vk: orpheus_launcher::p5_input::VK_SPACE,
             ability_sc: orpheus_launcher::p5_input::SC_SPACE,
             ability_window_ms: (300, 440),
             hold_forward: true,
-            fire_lmb_ms: Some((600, 950)),
-            duration_ms: 2_200,
+            fire_lmb_ms: Some((550, 1_100)),
+            duration_ms: 2_500,
             min_srv_xz: 3.0,
             min_srv_dy: 0.0,
             expect_ally_heal: false,
@@ -806,6 +916,7 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             ult_percent: None,
             setup_wounded_ally: false,
             setup_enemy_target: true,
+            pre_ability_key: None,
             ability_vk: orpheus_launcher::p5_input::VK_SHIFT,
             ability_sc: orpheus_launcher::p5_input::SC_LSHIFT,
             ability_window_ms: (250, 390),
@@ -820,30 +931,12 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             forbid_fall_below_y: None,
         },
         Stage2HybridProbe {
-            case_id: "B5-BASTION-KIT-01",
-            hero_slug: "bastion",
-            ult_percent: Some(100.0),
-            setup_wounded_ally: false,
-            setup_enemy_target: true,
-            ability_vk: orpheus_launcher::p5_input::VK_Q,
-            ability_sc: orpheus_launcher::p5_input::SC_Q,
-            ability_window_ms: (250, 390),
-            hold_forward: true,
-            fire_lmb_ms: Some((1_100, 1_400)),
-            duration_ms: 2_500,
-            min_srv_xz: 2.0,
-            min_srv_dy: 0.0,
-            expect_ally_heal: false,
-            expect_enemy_damage: true,
-            expect_mines: None,
-            forbid_fall_below_y: None,
-        },
-        Stage2HybridProbe {
             case_id: "B5-ZEN-KIT-01",
             hero_slug: "zenyatta",
             ult_percent: Some(100.0),
             setup_wounded_ally: true,
             setup_enemy_target: true,
+            pre_ability_key: None,
             ability_vk: orpheus_launcher::p5_input::VK_Q,
             ability_sc: orpheus_launcher::p5_input::SC_Q,
             ability_window_ms: (250, 390),
@@ -863,12 +956,13 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             ult_percent: Some(100.0),
             setup_wounded_ally: false,
             setup_enemy_target: true,
+            pre_ability_key: None,
             ability_vk: orpheus_launcher::p5_input::VK_Q,
             ability_sc: orpheus_launcher::p5_input::SC_Q,
             ability_window_ms: (150, 300),
             hold_forward: false,
-            fire_lmb_ms: Some((900, 1_500)),
-            duration_ms: 2_200,
+            fire_lmb_ms: Some((1_150, 2_100)),
+            duration_ms: 2_500,
             min_srv_xz: 0.0,
             min_srv_dy: 0.0,
             expect_ally_heal: false,
@@ -882,12 +976,13 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             ult_percent: Some(100.0),
             setup_wounded_ally: false,
             setup_enemy_target: true,
+            pre_ability_key: None,
             ability_vk: orpheus_launcher::p5_input::VK_Q,
             ability_sc: orpheus_launcher::p5_input::SC_Q,
             ability_window_ms: (150, 300),
             hold_forward: false,
-            fire_lmb_ms: Some((1_500, 1_700)),
-            duration_ms: 2_400,
+            fire_lmb_ms: Some((1_400, 1_900)),
+            duration_ms: 2_600,
             min_srv_xz: 0.0,
             min_srv_dy: 0.0,
             expect_ally_heal: false,
@@ -901,6 +996,7 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             ult_percent: None,
             setup_wounded_ally: false,
             setup_enemy_target: true,
+            pre_ability_key: None,
             ability_vk: orpheus_launcher::p5_input::VK_SHIFT,
             ability_sc: orpheus_launcher::p5_input::SC_LSHIFT,
             ability_window_ms: (0, 0),
@@ -915,17 +1011,38 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             forbid_fall_below_y: None,
         },
         Stage2HybridProbe {
+            case_id: "B5-BASTION-KIT-01",
+            hero_slug: "bastion",
+            ult_percent: Some(100.0),
+            setup_wounded_ally: false,
+            setup_enemy_target: true,
+            pre_ability_key: None,
+            ability_vk: orpheus_launcher::p5_input::VK_Q,
+            ability_sc: orpheus_launcher::p5_input::SC_Q,
+            ability_window_ms: (200, 360),
+            hold_forward: true,
+            fire_lmb_ms: Some((1_700, 2_300)),
+            duration_ms: 2_900,
+            min_srv_xz: 2.0,
+            min_srv_dy: 0.0,
+            expect_ally_heal: false,
+            expect_enemy_damage: true,
+            expect_mines: None,
+            forbid_fall_below_y: None,
+        },
+        Stage2HybridProbe {
             case_id: "B5-BALL-MINES-01",
             hero_slug: "wrecking_ball",
             ult_percent: Some(100.0),
             setup_wounded_ally: false,
             setup_enemy_target: false,
+            pre_ability_key: None,
             ability_vk: orpheus_launcher::p5_input::VK_Q,
             ability_sc: orpheus_launcher::p5_input::SC_Q,
-            ability_window_ms: (200, 350),
+            ability_window_ms: (200, 360),
             hold_forward: false,
             fire_lmb_ms: None,
-            duration_ms: 2_000,
+            duration_ms: 2_600,
             min_srv_xz: 0.0,
             min_srv_dy: 0.0,
             expect_ally_heal: false,
@@ -939,6 +1056,7 @@ pub fn run_live_mobility_edge_ults_and_stress_suite() -> Result<PathBuf, String>
             ult_percent: None,
             setup_wounded_ally: false,
             setup_enemy_target: false,
+            pre_ability_key: None,
             ability_vk: orpheus_launcher::p5_input::VK_E,
             ability_sc: orpheus_launcher::p5_input::SC_E,
             ability_window_ms: (200, 350),

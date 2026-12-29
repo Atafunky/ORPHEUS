@@ -2963,28 +2963,26 @@ pub fn run_batch3_l3_map() -> BTreeMap<&'static str, L3Result> {
             if case_enabled("B3-MOIRA-KIT-01") {
                 let mut s_dn = false;
                 let mut w_dn = false;
-                out.insert(
-                    "B3-MOIRA-KIT-01",
-                    solo.probe_ability_trace_export(
-                        MOIRA,
-                        PR_DEFAULT_OPEN_SPOT,
-                        None,
-                        1300,
-                        2.5,
-                        20.0,
-                        50.0,
-                        GoldenExportSpec {
-                            case_id: "B3-MOIRA-KIT-01",
-                            hero: "moira",
-                            mechanic: "fade",
-                            inputs: &["VK_W", "VK_SHIFT"],
-                        },
-                        |ms, g| {
-                            tap_key_once(g, ms, 0, 750, VK_W, SC_W, &mut w_dn);
-                            tap_key_once(g, ms, 100, 240, VK_SHIFT, SC_LSHIFT, &mut s_dn);
-                        },
-                    ),
+                let moira_res = solo.probe_ability_trace_export(
+                    MOIRA,
+                    PR_DEFAULT_OPEN_SPOT,
+                    None,
+                    1300,
+                    2.5,
+                    20.0,
+                    50.0,
+                    GoldenExportSpec {
+                        case_id: "B3-MOIRA-KIT-01",
+                        hero: "moira",
+                        mechanic: "fade",
+                        inputs: &["VK_W", "VK_SHIFT"],
+                    },
+                    |ms, g| {
+                        tap_key_once(g, ms, 0, 950, VK_W, SC_W, &mut w_dn);
+                        tap_key_once(g, ms, 100, 240, VK_SHIFT, SC_LSHIFT, &mut s_dn);
+                    },
                 );
+                out.insert("B3-MOIRA-KIT-01", moira_res);
             }
             if case_enabled("B3-REAPER-KIT-01") {
                 let mut s_dn = false;

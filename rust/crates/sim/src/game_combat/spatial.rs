@@ -1169,6 +1169,8 @@ impl RoomSimulation {
                     deflect: None,
                     damage_blocked: 0.0,
                     script_active: bot.patrol_active(),
+                    ult_charge: None,
+                    buttons: 0,
                     last_contact_clip: bot.last_contact_clip(),
                 }
             })

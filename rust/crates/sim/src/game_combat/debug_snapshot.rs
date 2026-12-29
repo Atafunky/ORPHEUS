@@ -138,6 +138,11 @@ impl RoomSimulation {
             deflect,
             damage_blocked,
             script_active: player.runtime.is_some(),
+            ult_charge: player
+                .runtime
+                .as_deref()
+                .map(|r| r.ult_charge_percent() as f32),
+            buttons: player.last_buttons,
             last_contact_clip: None,
         }
     }
@@ -155,6 +160,31 @@ impl RoomSimulation {
                 attached_to: pet.attach,
                 possessed_by: pet.control_mover.is_some().then_some(pet.owner),
             })
+            .chain(
+                self.world
+                    .iter_entities()
+                    .filter_map(|e| e.get::<super::mine_room::DeployedMineComponent>())
+                    .map(|mine| DebugPet {
+                        entity: mine.entity,
+                        definition: mine.definition,
+                        owner: mine.owner,
+                        position: mine.position,
+                        velocity: [0.0; 3],
+                        yaw: mine.receiver_yaw,
+                        attached_to: None,
+                        possessed_by: None,
+                    }),
+            )
+            .chain(self.iter_deployables().map(|(entity, dep)| DebugPet {
+                entity,
+                definition: dep.definition,
+                owner: dep.owner,
+                position: dep.position,
+                velocity: [0.0; 3],
+                yaw: dep.yaw,
+                attached_to: None,
+                possessed_by: None,
+            }))
             .collect();
         pets.sort_unstable_by_key(|p| p.entity);
         pets.truncate(MAX_DEBUG_PETS);

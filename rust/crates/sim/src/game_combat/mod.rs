@@ -165,6 +165,7 @@ pub struct BioticField {
     pub canister: u64,
     pub definition: u64,
     clock: Option<(u32, u32)>,
+    pub(crate) spawned_deployables: Vec<(u32, u32)>,
 }
 
 #[derive(Clone, Copy)]
@@ -197,6 +198,7 @@ impl BioticField {
             canister: BIOTIC_CANISTER,
             definition: BIOTIC_FIELD_ENTITY,
             clock: None,
+            spawned_deployables: Vec::new(),
         }
     }
 
@@ -206,7 +208,12 @@ impl BioticField {
             canister,
             definition,
             clock: None,
+            spawned_deployables: Vec::new(),
         }
+    }
+
+    pub fn centre(&self) -> Vec3 {
+        self.centre
     }
 
     pub fn presentation(&self, tick: u32) -> Option<bool> {

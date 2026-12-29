@@ -952,8 +952,6 @@ pub(crate) fn teleport_and_clear_entity(
         "local did_extra = false\nreturn {{\n  abi = 2,\n  info = {{ name = \"P5 Teleport\", version = \"1.0\" }},\n  on_tick = function(ctx, dt)\n    {select_player}\n    if p == nil or p.entity == nil or p.entity == 0 or not p.alive then return {{}} end\n    local actions = {{}}\n    local dx = p.position[1] - ({:.4})\n    local dy = p.position[2] - ({:.4})\n    local dz = p.position[3] - ({:.4})\n    if dx * dx + dy * dy + dz * dz > 0.25 then\n      table.insert(actions, {{ kind = \"teleport\", entity = p.entity, position = {{ {:.4}, {:.4}, {:.4} }} }})\n    end\n    if not did_extra then\n      did_extra = true\n      {ult_line}{cd_line}    end\n    return actions\n  end\n}}\n",
         tgt[0], tgt[1], tgt[2], tgt[0], tgt[1], tgt[2]
     );
-    fs::write(lua_path, tp_lua).map_err(|e| format!("write tp lua: {e}"))?;
-    reload_mods(debug_addr)?;
     let read_target = || {
         if let Some(ent) = target_entity {
             crate::l3_client::read_actor_by_entity(debug_addr, ent).map(|(p, _, _)| p)
@@ -961,29 +959,51 @@ pub(crate) fn teleport_and_clear_entity(
             read_first_player_actor_full(debug_addr).map(|(_, p, _, _)| p)
         }
     };
-    let deadline = Instant::now() + Duration::from_secs(12);
-    let cur_p = loop {
-        if let Some(pos) = read_target() {
-            if dist3(pos, tgt) < 0.55 {
-                break pos;
+    let mut last_actual = tgt;
+    let mut last_err = 0.0f32;
+    for attempt in 0..8 {
+        fs::write(lua_path, &tp_lua).map_err(|e| format!("write tp lua: {e}"))?;
+        reload_mods(debug_addr)?;
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let cur_p = loop {
+            if let Some(pos) = read_target() {
+                if dist3(pos, tgt) < 0.55 {
+                    break pos;
+                }
             }
+            if Instant::now() >= deadline {
+                break read_target().unwrap_or(tgt);
+            }
+            std::thread::sleep(Duration::from_millis(80));
+        };
+        std::thread::sleep(Duration::from_millis(40));
+        clear_mod_to_noop(debug_addr, lua_path)?;
+        std::thread::sleep(Duration::from_millis(450));
+        let mut actual_pos = read_target().unwrap_or(cur_p);
+        let mut err = dist3(actual_pos, tgt);
+        if err < 2.0 {
+            // Confirm position has settled (no lingering Charge/Boosters momentum).
+            std::thread::sleep(Duration::from_millis(150));
+            let settled_pos = read_target().unwrap_or(actual_pos);
+            if dist3(settled_pos, actual_pos) < 0.05 && dist3(settled_pos, tgt) < 2.0 {
+                return Ok(settled_pos);
+            }
+            actual_pos = settled_pos;
+            err = dist3(actual_pos, tgt);
         }
-        if Instant::now() >= deadline {
-            break read_target().unwrap_or(tgt);
+        last_actual = actual_pos;
+        last_err = err;
+        if attempt + 1 < 8 {
+            eprintln!(
+                "[P5] teleport retry {}/8: target={tgt:?} actual={actual_pos:?} dist={err:.3}m",
+                attempt + 1
+            );
+            std::thread::sleep(Duration::from_millis(600));
         }
-        std::thread::sleep(Duration::from_millis(80));
-    };
-    std::thread::sleep(Duration::from_millis(40));
-    clear_mod_to_noop(debug_addr, lua_path)?;
-    std::thread::sleep(Duration::from_millis(450));
-    let actual_pos = read_target().unwrap_or(cur_p);
-    let err = dist3(actual_pos, tgt);
-    if err >= 2.0 {
-        return Err(format!(
-            "TELEPORT_FAILED: target={tgt:?} actual={actual_pos:?} dist={err:.3}m"
-        ));
     }
-    Ok(actual_pos)
+    Err(format!(
+        "TELEPORT_FAILED: target={tgt:?} actual={last_actual:?} dist={last_err:.3}m"
+    ))
 }
 
 pub(crate) fn swap_hero_and_wait(

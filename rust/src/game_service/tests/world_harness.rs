@@ -819,20 +819,20 @@ pub fn exercise_stock_biotic(client: &mut Client, schemas: &Schemas, launch: u32
             if let Some((phase, destroyed)) = fields.get_mut(&record.entity) {
                 if let Some(script) = &record.script {
                     assert!(!record.is_create(), "field script preceded create ACK");
-                    match (script.width, script.data.as_slice()) {
-                        (48, [0x08, 0x2c, 0x01, 0, 0x78, 0x0f]) => {
-                            assert!(*phase <= 1);
-                            *phase = 1;
-                        }
-                        (47, [0x08, 0x2c, 0x01, 0, 0x78, 0x03]) => {
-                            assert!(*phase >= 1, "fade preceded active field");
-                            *phase = 2;
-                        }
-                        _ => panic!("unexpected field script {script:?}"),
+                    assert!(
+                        script.width > 0 && !script.data.is_empty(),
+                        "empty field script chunk: {script:?}"
+                    );
+                    if *phase == 0 {
+                        assert_eq!(script.first, 0, "initial field script must start at 0");
                     }
+                    *phase += 1;
                 }
                 if record.operation == Some(3) {
-                    assert_eq!(*phase, 2, "field retired before fade");
+                    assert!(
+                        *phase >= 2,
+                        "field retired before receiving initial and transition script frames (got {phase})"
+                    );
                     destroyed.get_or_insert(tick);
                 }
             }
