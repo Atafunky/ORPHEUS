@@ -116,6 +116,7 @@ impl RoomSimulation {
                     None,
                     tick,
                 );
+                self.announce_pet_landing(id, tick);
                 site.graph = self.config().status_scripts.graph_for(effect).unwrap_or(0);
                 let frame = self
                     .spatial()

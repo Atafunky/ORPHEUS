@@ -61,6 +61,9 @@ impl From<TargetPose> for HurtPose {
     }
 }
 
+/// An aim point closer than this to a volume's skin moves to the volume's axis.
+const AIM_MARGIN: f64 = 0.05;
+
 impl HurtPose {
     pub fn with_stance(mut self, stance: SkeletalStance) -> Self {
         self.stance = Some(stance);
@@ -394,6 +397,33 @@ impl HurtPose {
                 impact_y >= self.movement.feet[1] + (self.movement.eye + 0.04) - HEAD_BELOW_EYE;
         }
         Some(contact)
+    }
+
+    /// Pose whose auto-aim point lies inside a hurt volume. A leaning idle can
+    /// hold every volume beside the eye column, so a shot at the bare column
+    /// passes the body when seen from the front or the back.
+    pub(crate) fn auto_aim_pose(&self) -> TargetPose {
+        let pose = self.movement;
+        let [_, top] = pose.segment();
+        let [x, y, z] = pose.feet;
+        let aim = [x, (y + pose.eye).min(top[1]), z];
+        let mut best: Option<(f64, Vec3)> = None;
+        self.for_each_capsule(|capsule, _| {
+            let [a, b] = capsule.ends;
+            let away = segment_separation(aim, a, b);
+            let gap = norm(away) - capsule.radius;
+            if best.is_none_or(|(prev, _)| gap < prev) {
+                best = Some((gap, away));
+            }
+        });
+        match best {
+            Some((gap, away)) if gap > -AIM_MARGIN => TargetPose {
+                feet: [x - away[0], y, z - away[2]],
+                eye: aim[1] - away[1] - y,
+                ..pose
+            },
+            _ => pose,
+        }
     }
 
     pub fn nearest_surface(&self, point: Vec3, origin: Vec3) -> Option<Surface> {
@@ -742,6 +772,58 @@ mod tests {
 
     #[test]
     #[ignore = "tier:t3a-runtime: requires the generated 104319 mover and hurt-volume catalogs"]
+    fn prepared_auto_aim_hits_every_body_from_every_side() {
+        let runtime = crate::test_support::runtime::shared_runtime_104319()
+            .root_dir()
+            .to_path_buf();
+        let movers = MoverCatalog::load(runtime.join("data/game_movers_174.json")).unwrap();
+        let path = runtime.join("data/combat_hurt_volumes.json");
+        let catalog = HurtVolumeCatalog::load(&path).unwrap();
+        let raw: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let (mut checked, mut bare_misses, mut misses) = (0, 0, Vec::new());
+        for key in raw["bodies"].as_object().unwrap().keys() {
+            let body = parse_guid(key).unwrap();
+            let Some(mover) = movers.authored_for_body(body) else {
+                continue;
+            };
+            let movement = TargetPose {
+                feet: [3.0, 1.0, -2.0],
+                height: mover.stand_height,
+                radius: mover.stand_radius,
+                eye: mover.eye_height(false),
+            };
+            for step in 0..32 {
+                let pose = catalog
+                    .pose(body, movement, false)
+                    .with_stance(SkeletalStance {
+                        yaw: 5000,
+                        speed: 0.0,
+                        crouched: false,
+                        head_protected: false,
+                        posture: HurtPosture::Standard,
+                    });
+                let angle = f64::from(step) * std::f64::consts::TAU / 32.0;
+                let origin = [3.0 + 8.0 * angle.sin(), 2.5, -2.0 + 8.0 * angle.cos()];
+                let hits = |aim: TargetPose| {
+                    let delta = crate::deadeye::target_delta(origin, aim);
+                    let length = norm(delta);
+                    pose.contact(origin, delta.map(|axis| axis / length), 20.0, 0.0)
+                        .is_some()
+                };
+                checked += 1;
+                bare_misses += usize::from(!hits(movement));
+                if !hits(pose.auto_aim_pose()) {
+                    misses.push((key.clone(), step));
+                }
+            }
+        }
+        println!("checked {checked}, bare column missed {bare_misses}");
+        assert!(checked > 0);
+        assert!(misses.is_empty(), "{misses:?}");
+    }
+
+    #[test]
+    #[ignore = "tier:t3a-runtime: requires the generated 104319 mover and hurt-volume catalogs"]
     fn prepared_tutorial_body_uses_the_model_hurt_capsules() {
         let fixture: Value = serde_json::from_str(include_str!(
             "../../../../../fixtures/behavior/alternate-body-mover-v1.json"
@@ -1043,6 +1125,7 @@ mod tests {
                             critical: 2.0,
                             falloff: None,
                         },
+                        knockback: None,
                     },
                     ShotContext {
                         team: 0,

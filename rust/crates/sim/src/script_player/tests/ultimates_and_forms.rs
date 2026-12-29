@@ -724,6 +724,35 @@ fn impact_spawn_uses_declared_resources_on_a_relocated_volley() {
 }
 
 #[test]
+fn impact_spawn_without_a_named_script_still_deploys_its_entity() {
+    use crate::game_projectiles::ImpactSpawn;
+    use serde_json::json;
+
+    const DEPLOYED_ACTOR: u64 = 0x0400_0000_0000_28B7;
+    let parse = |script: Json| {
+        let mut fields = fixture_projectile_fields(40.0);
+        fields["m_49CBA3BC"] = json!({
+            "$": "STU_78BF9026",
+            "m_entityDefinition": {"$":"STU_8556841E", "m_entityDef":format!("0x{DEPLOYED_ACTOR:016X}")},
+            "m_410BF8BD": script,
+        });
+        let factory = fixture_volley_factory(29, true, fields);
+        let node = factory.graphs.graph(42).unwrap().state(1).unwrap();
+        ImpactSpawn::from_volley(node, |value| {
+            crate::script_expr::evaluate(value, &mut crate::script_expr::EmptyContext)
+        })
+    };
+    assert_eq!(
+        parse(json!({"$":"STU_105E1BCC", "m_graph":null, "m_resourceKey":null})).unwrap(),
+        Some(ImpactSpawn {
+            definition: DEPLOYED_ACTOR,
+            on_spawn_graph: None
+        })
+    );
+    assert!(parse(json!({"$":"STU_105E1BCC", "m_graph":"0x0400000000000001"})).is_err());
+}
+
+#[test]
 fn unleased_damaging_volley_poses_projectile_without_definition() {
     let (_, spawn) = fixture_body_factory();
     let mover = Mover::new(

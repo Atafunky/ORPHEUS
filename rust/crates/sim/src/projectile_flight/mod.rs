@@ -5,12 +5,14 @@
 //! The reference is ow174/game/combat.py.
 
 use serde_json::Value as Json;
+pub(crate) use terrain_rebound::TerrainRebound;
 
 pub use crate::script_init::Knockback;
 
 #[cfg(test)]
 #[path = "knockback.rs"]
 mod knockback_tests;
+mod terrain_rebound;
 
 mod deflection;
 
@@ -245,157 +247,6 @@ impl ProjectileBallistics {
             sticks_on_impact,
             terrain_rebound: TerrainRebound::from_authored(field("m_E365DB20"), &mut evaluate)?,
         }))
-    }
-}
-
-/// Static terrain response declared by the shared volley configuration.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TerrainRebound {
-    limit: u32,
-    rebound_wall: bool,
-    rebound_floor: bool,
-    rebound_ceiling: bool,
-    normal_retention: f64,
-    tangent_retention: f64,
-    sideways_retention: f64,
-    uphill_retention: f64,
-    tangent_loss: f64,
-    sideways_loss: f64,
-    uphill_loss: f64,
-    downhill_loss: f64,
-}
-
-impl TerrainRebound {
-    fn from_authored(
-        config: Option<&Json>,
-        evaluate: &mut impl FnMut(&Json) -> Result<Value, EvalError>,
-    ) -> Result<Option<Self>, EvalError> {
-        let Some(config) = config.filter(|config| config["$"] == "STU_3FE1A93B") else {
-            return Ok(None);
-        };
-        let rebound_wall = config
-            .get("m_D9EFD182")
-            .filter(|config| !config.is_null())
-            .map(|v| evaluate(v).map(|val| crate::script_expr::truthy(&val)))
-            .transpose()?
-            .unwrap_or(false);
-        let rebound_floor = match config.get("m_8BCA0BAF") {
-            None => rebound_wall,
-            Some(v) if v.is_null() => false,
-            Some(v) => crate::script_expr::truthy(&evaluate(v)?),
-        };
-        let rebound_ceiling = match config.get("m_E94D94BA") {
-            None => rebound_wall,
-            Some(v) if v.is_null() => false,
-            Some(v) => crate::script_expr::truthy(&evaluate(v)?),
-        };
-        if !rebound_wall && !rebound_floor && !rebound_ceiling {
-            return Ok(None);
-        }
-        let Some(limit) = config.get("m_360294F0").filter(|config| !config.is_null()) else {
-            return Ok(None);
-        };
-        let Value::Integer(limit) = evaluate(limit)? else {
-            return Err(EvalError::MalformedConfig("projectile rebound count"));
-        };
-        let limit = u32::try_from(limit)
-            .map_err(|_| EvalError::MalformedConfig("projectile rebound count"))?;
-        let normal_retention = authored_number(config.get("m_0D20DAFD"), 1.0, evaluate)?;
-        let tangent_retention = authored_number(config.get("m_C29D35E8"), 1.0, evaluate)?;
-        let sideways_retention = authored_number(config.get("m_2F054D7D"), 1.0, evaluate)?;
-        let uphill_retention = authored_number(config.get("m_A28234C2"), 1.0, evaluate)?;
-        let tangent_loss = authored_number(config.get("m_CE33458D"), 0.0, evaluate)? * 0.016;
-        let sideways_loss = authored_number(config.get("m_F28BB504"), 0.0, evaluate)? * 0.016;
-        let uphill_loss = authored_number(config.get("m_7D58A06F"), 0.0, evaluate)? * 0.016;
-        let downhill_loss = authored_number(config.get("m_446C07E6"), 0.0, evaluate)? * 0.016;
-        if [
-            normal_retention,
-            tangent_retention,
-            sideways_retention,
-            uphill_retention,
-        ]
-        .into_iter()
-        .any(|retention| !(0.0..=1.0).contains(&retention))
-            || [tangent_loss, sideways_loss, uphill_loss, downhill_loss]
-                .into_iter()
-                .any(|loss| !loss.is_finite() || loss < 0.0)
-        {
-            return Err(EvalError::MalformedConfig(
-                "projectile rebound coefficients",
-            ));
-        }
-        Ok(Some(Self {
-            limit,
-            rebound_wall,
-            rebound_floor,
-            rebound_ceiling,
-            normal_retention,
-            tangent_retention,
-            sideways_retention,
-            uphill_retention,
-            tangent_loss,
-            sideways_loss,
-            uphill_loss,
-            downhill_loss,
-        }))
-    }
-
-    fn reflect(self, incident: Vec3, normal: Vec3) -> Vec3 {
-        let approach = incident[0] * normal[0] + incident[1] * normal[1] + incident[2] * normal[2];
-        if approach >= 0.0 {
-            return incident;
-        }
-        let mut tangent = along(incident, normal, -approach);
-        let original_upward = tangent[1];
-        let projected_up = along([0.0, 1.0, 0.0], normal, -normal[1]);
-        let up_length = norm(projected_up);
-        let up = if up_length > EPSILON {
-            projected_up.map(|axis| axis / up_length)
-        } else {
-            [0.0, 1.0, 0.0]
-        };
-        let shrink = |vector: Vec3, loss: f64| {
-            let speed = norm(vector);
-            let scale = if speed > 0.0 {
-                (1.0 - loss / speed).max(0.0)
-            } else {
-                0.0
-            };
-            vector.map(|axis| axis * scale)
-        };
-        let dot =
-            |left: Vec3, right: Vec3| left.into_iter().zip(right).map(|(a, b)| a * b).sum::<f64>();
-        let has_sideways = |vector: Vec3| norm(vector) - vector[1].abs() > 0.004;
-        tangent = shrink(tangent, self.tangent_loss);
-        if self.sideways_loss > 0.0 && has_sideways(tangent) {
-            let vertical = dot(tangent, up);
-            let sideways = shrink(along(tangent, up, -vertical), self.sideways_loss);
-            tangent = along(sideways, up, vertical);
-        }
-        let vertical = dot(tangent, up);
-        let loss = if original_upward > 0.0 {
-            self.uphill_loss
-        } else if original_upward < 0.0 {
-            self.downhill_loss
-        } else {
-            0.0
-        };
-        let after_loss = vertical.signum() * (vertical.abs() - loss).max(0.0);
-        tangent = along(tangent, up, after_loss - vertical);
-        tangent = tangent.map(|axis| axis * self.tangent_retention);
-        if has_sideways(tangent) {
-            let vertical = dot(tangent, up);
-            tangent = along(
-                along(tangent, up, -vertical).map(|axis| axis * self.sideways_retention),
-                up,
-                vertical,
-            );
-        }
-        if original_upward > 0.0 {
-            let vertical = dot(tangent, up);
-            tangent = along(tangent, up, vertical * (self.uphill_retention - 1.0));
-        }
-        along(tangent, normal, -approach * self.normal_retention)
     }
 }
 
@@ -958,6 +809,10 @@ impl ProjectileFlight {
                 if self.piercing && !self.contact_interceptors.contains(entity) {
                     continue;
                 }
+                // A projectile bounces off the same actor once, then falls past it.
+                if !self.piercing && self.hit_actors.contains(entity) {
+                    continue;
+                }
                 if let Some(contact) = target.clone().into().contact(
                     self.position,
                     self.direction,
@@ -1105,18 +960,29 @@ impl ProjectileFlight {
                 None,
             )));
         }
+        // Harmless thrown devices (Concussion Mine) stick to the world but bounce
+        // off bodies.
+        let harmless = !self.ballistics.direct.is_some_and(|hit| hit.amount > 0.0);
+        let actor_normal = target
+            .as_ref()
+            .filter(|_| harmless)
+            .map(|(_, contact)| contact.hit.normal);
         let rebound = self.ballistics.terrain_rebound.filter(|response| {
-            spent > 0.0
+            (spent > 0.0 || actor_normal.is_some())
                 && spent < self.remaining
                 && range_left.is_none_or(|range| distance < range)
                 && self.terrain_rebounds < response.limit
         });
-        let hit_normal = wall_hit.and_then(|hit| hit.normal).map(|n| {
+        let surface_normal = wall_hit.and_then(|hit| hit.normal);
+        let hit_normal = surface_normal.or(actor_normal).map(|n| {
             let dot = n[0] * self.velocity[0] + n[1] * self.velocity[1] + n[2] * self.velocity[2];
             if dot > 0.0 { [-n[0], -n[1], -n[2]] } else { n }
         });
         let rebound = rebound.filter(|response| {
             let Some(n) = hit_normal else { return false };
+            if target.is_some() {
+                return response.rebound_actor;
+            }
             if n[1] >= 0.7 {
                 response.rebound_floor
             } else if n[1] <= -0.7 {
@@ -1132,6 +998,9 @@ impl ProjectileFlight {
                 gravity_step(self.velocity, self.gravity, spent)
             };
             self.velocity = rebound.reflect(incident, normal);
+            if let Some((entity, _)) = target.as_ref() {
+                self.hit_actors.push(*entity);
+            }
             let separation = if self.ballistics.terrain_radius > 0.0 {
                 f64::from(self.ballistics.terrain_radius) + REBOUND_SEPARATION
             } else {

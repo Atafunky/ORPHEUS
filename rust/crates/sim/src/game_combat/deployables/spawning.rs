@@ -53,6 +53,18 @@ impl RoomSimulation {
                 movement: Some(pet.presentation_movement()),
                 ..EntityUpdate::default()
             })
+            .chain(self.iter_deployables().filter_map(|(entity, dep)| {
+                let heading = self.world.get::<sentry::SentryHeading>(dep.ecs_entity)?.0;
+                Some(EntityUpdate {
+                    entity,
+                    movement: Some(Movement {
+                        position: dep.position,
+                        yaw: heading.yaw,
+                        ..Movement::default()
+                    }),
+                    ..EntityUpdate::default()
+                })
+            }))
     }
 
     /// Whether `entity` is an unattached, moving pet owned or created by this player.

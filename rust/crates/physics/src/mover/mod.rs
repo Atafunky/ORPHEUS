@@ -44,9 +44,12 @@ pub struct Mover {
     room_carry_remainder: [f64; 3],
     posture: Posture,
     landing_recovery: Option<GroundHit>,
+    /// The surface under a standing mover, without any recovery adjustment.
+    standing_on: Option<GroundHit>,
     modifiers: ModifierTimeline,
     cinematic_aim: Option<[i32; 2]>,
     yaw_steer: Option<orpheus_statescript::script_init::YawSteerConfig>,
+    yaw_steer_anchor: Option<i32>,
     yaw_steer_rate_deg: f64,
     cinematic_yaw_offset_deg: f64,
     pitch_lock: Option<i32>,
@@ -107,9 +110,11 @@ impl Mover {
             room_carry_remainder: [0.0; 3],
             posture: Posture::new(&base),
             landing_recovery: None,
+            standing_on: None,
             modifiers: ModifierTimeline::default(),
             cinematic_aim: None,
             yaw_steer: None,
+            yaw_steer_anchor: None,
             yaw_steer_rate_deg: 0.0,
             cinematic_yaw_offset_deg: 0.0,
             pitch_lock: None,
@@ -878,6 +883,7 @@ impl Mover {
             dt,
             self.category,
             self.landing_recovery,
+            self.standing_on,
         )?;
         #[cfg(any(test, feature = "inspector"))]
         {
@@ -1030,6 +1036,8 @@ impl Mover {
             } else {
                 None
             };
+        let hit = probe.landing_recovery.or(probe.ground);
+        self.standing_on = hit.filter(|_| self.posture.ground() == Ground::Standing);
 
         if input.throttles != [0; 2] {
             self.last_input = Some(command.frame);

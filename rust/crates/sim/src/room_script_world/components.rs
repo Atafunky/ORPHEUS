@@ -123,10 +123,10 @@ pub(super) struct TaggedPose {
 }
 
 /// Positions and target tags of the room's authored static placements.
-#[derive(Resource)]
+#[derive(Resource, Clone)]
 pub(crate) struct RoomTaggedPlacements {
-    pub(super) by_tag: BTreeMap<u64, BTreeSet<u32>>,
-    pub(super) poses: BTreeMap<u32, TaggedPose>,
+    pub(super) by_tag: Arc<BTreeMap<u64, BTreeSet<u32>>>,
+    pub(super) poses: Arc<BTreeMap<u32, TaggedPose>>,
 }
 
 impl RoomTaggedPlacements {
@@ -164,7 +164,10 @@ impl RoomTaggedPlacements {
                     .insert(MAP_ENTITY_BIT | placement.placeable);
             }
         }
-        Self { by_tag, poses }
+        Self {
+            by_tag: Arc::new(by_tag),
+            poses: Arc::new(poses),
+        }
     }
 }
 

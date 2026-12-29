@@ -213,6 +213,9 @@ impl ProjectedSnapshot {
         }
         for instance in self.instances.values_mut() {
             let instance = Arc::make_mut(instance);
+            if let Some(mapped) = instance.source_entity.and_then(&resolve) {
+                instance.source_entity = (mapped != 0).then_some(mapped);
+            }
             for value in instance.variables.values.values_mut() {
                 map_entity_value(value, &resolve);
             }

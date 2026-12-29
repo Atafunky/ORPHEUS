@@ -635,6 +635,27 @@ fn authored_rebound_preserves_sweep_order_and_remaining_time_and_range() {
     assert_eq!(end.contact, Some(42));
     assert_eq!(flight.terrain_rebounds, 0);
 
+    // A harmless device whose only rebound flag is the actor one bounces off a
+    // body once and still stops on the world.
+    let mut device = fields.clone();
+    for flag in ["m_D9EFD182", "m_8BCA0BAF", "m_E94D94BA"] {
+        device["m_E365DB20"][flag] = serde_json::json!({"$":"STUConfigVarBool", "m_value": 0});
+    }
+    device["m_E365DB20"]["m_DF0FE3D5"] = serde_json::json!({"$":"STUConfigVarBool", "m_value": 1});
+    let mut device = ProjectileBallistics::from_fields(&device, evaluate)
+        .unwrap()
+        .unwrap();
+    device.direct = None;
+    let mut flight = ProjectileFlight::new(device, start, direction, Some(0)).unwrap();
+    assert!(
+        flight
+            .advance_combat(1, &intervening_actor, None, wall)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(flight.terrain_rebounds, 1);
+    assert!(flight.velocity()[2] < 0.0);
+
     let short = ProjectileBallistics {
         max_distance: expected["short_range"].as_f64(),
         ..profile
@@ -1018,6 +1039,28 @@ fn terrain_response_applies_authored_directional_loss_and_retention() {
             );
         }
     }
+}
+
+#[test]
+fn enabled_rebound_without_a_count_bounces_once() {
+    let parse = |enabled: bool| {
+        let flag = serde_json::json!({"$": "STUConfigVarBool", "m_value": enabled});
+        let config = serde_json::json!({
+            "$": "STU_3FE1A93B",
+            "m_360294F0": null,
+            "m_D9EFD182": flag,
+            "m_8BCA0BAF": flag,
+            "m_E94D94BA": flag,
+        });
+        TerrainRebound::from_authored(Some(&config), &mut |value| {
+            crate::script_expr::evaluate(value, &mut crate::script_expr::EmptyContext)
+        })
+        .unwrap()
+    };
+    let response = parse(true).unwrap();
+    assert_eq!(response.limit, 1);
+    assert!(response.rebound_floor);
+    assert_eq!(parse(false), None);
 }
 
 #[test]

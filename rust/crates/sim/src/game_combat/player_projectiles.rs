@@ -1165,17 +1165,25 @@ impl RoomSimulation {
                                 active.flight.terrain_rebounds().saturating_add(1),
                             )
                         });
-                    outcomes.push(FlightOutcome::Ended {
-                        token,
-                        travelled: end.travelled,
-                        impact: end.impact,
-                        point: end.impact.then_some(end.point),
-                        authoritative_explosion: end.impact
-                            && (end.expired
-                                || has_rebounded
-                                || (end.contact.is_some() && has_blast)),
-                        impact_count,
-                    });
+                    // A landed reveal projectile keeps its owner-side identity while
+                    // its field lives: the client resolves the outline's creator
+                    // through that entity. The end of the field releases it.
+                    let reveals = self
+                        .projectile_field_bindings()
+                        .any(|(_, _, bound)| bound == token);
+                    if !reveals {
+                        outcomes.push(FlightOutcome::Ended {
+                            token,
+                            travelled: end.travelled,
+                            impact: end.impact,
+                            point: end.impact.then_some(end.point),
+                            authoritative_explosion: end.impact
+                                && (end.expired
+                                    || has_rebounded
+                                    || (end.contact.is_some() && has_blast)),
+                            impact_count,
+                        });
+                    }
                 }
                 // A query exceeding the bounded ray budget cancels only this
                 // flight. Broken geometry and ECS ownership are room faults.

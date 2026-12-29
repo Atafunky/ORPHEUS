@@ -44,3 +44,26 @@ pub(super) fn script(graphs: &GraphStore, body: &ProjectileDefinition) -> Option
             (timer && listens(LANDED) && listens(DAMAGED)).then_some(graph.index)
         })
 }
+
+impl crate::game_combat::RoomSimulation {
+    /// Tell a thrown pet's own script that its flight ended. Sonic Arrow's
+    /// looping scan effect hangs from this message.
+    pub(in crate::game_combat) fn announce_pet_landing(&mut self, wire: u32, tick: u32) {
+        if let Some(mut pet) = self.pet_mut(wire) {
+            let owner = pet.owner;
+            if let Some(vm) = pet.component.as_mut() {
+                if let Err(err) = vm.queue_frame_message_from(
+                    tick.saturating_add(1),
+                    owner,
+                    LANDED,
+                    crate::script_wire::Variables::new(),
+                ) {
+                    orpheus_core::log_warn!(
+                        "sim",
+                        "announce_pet_landing failed for pet={wire:#x} tick={tick}: {err:?}"
+                    );
+                }
+            }
+        }
+    }
+}

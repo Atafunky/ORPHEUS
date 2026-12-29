@@ -305,6 +305,8 @@ impl PlayerBodyRuntime {
                 let predicted = node.is_networked()
                     && local_prediction(node)
                     && predicted_sync(node, &mut evaluate).ok()?
+                    // The client ends its own copy on a body the server bounces off.
+                    && !ballistics.terrain_rebound.is_some_and(|r| r.off_actors())
                     && count == 1.0
                     && ballistics
                         .definition

@@ -22,7 +22,7 @@ use crate::{
         read_ray_cache,
     },
     collision_index::TriangleIndex,
-    collision_scene::CollisionScene,
+    collision_scene::{BreakableState, CollisionScene},
     combat_voice::CombatVoiceCatalog,
     contact_world::ContactWorld,
     game_bots::{Bot, BotCatalog, BotWalk},
@@ -783,7 +783,7 @@ impl SceneAssets {
             contacts,
             fracture_zones,
         } = self.map_collision(&map, true)?;
-        let breakables = Arc::new(crate::collision_scene::BreakableState::new());
+        let breakables = Arc::new(BreakableState::with_zones(&fracture_zones));
         if let Some(world) = &contacts {
             for bot in bots.iter_mut().filter(|bot| !bot.spawn.route.is_empty()) {
                 let category = mover_category(&map, bot.spawn.team);

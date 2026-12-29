@@ -17,6 +17,7 @@ mod dva;
 mod fault_shapes;
 mod grapple;
 mod lifecycle_voice;
+mod narrow_support;
 mod piledriver;
 mod wrecking_ball_combat;
 
@@ -617,6 +618,7 @@ fn exercise_final_blow_effect(projectile: bool) {
                         direction,
                         reach: 8.0,
                         hit,
+                        knockback: None,
                     },
                     context,
                     |entity| entity == target,

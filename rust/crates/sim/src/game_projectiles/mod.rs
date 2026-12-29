@@ -85,7 +85,7 @@ impl ImpactSpawn {
         )?;
         let on_spawn_graph = config
             .get("m_410BF8BD")
-            .filter(|value| !value.is_null())
+            .filter(|value| !value.is_null() && !names_no_script(value))
             .map(|graph| resource(evaluate(graph)?, 0x0580, "projectile impact script"))
             .transpose()?;
         Ok(Some(Self {
@@ -93,6 +93,14 @@ impl ImpactSpawn {
             on_spawn_graph,
         }))
     }
+}
+
+/// A literal script reference with nothing in it: the landed actor brings its
+/// own graphs (Torbjörn's turret).
+fn names_no_script(config: &Json) -> bool {
+    config["$"] == "STU_105E1BCC"
+        && config["m_graph"].is_null()
+        && config["m_resourceKey"].is_null()
 }
 
 #[derive(Clone, Debug, Default)]

@@ -124,11 +124,9 @@ impl CharacterBody {
         }
         newly_broken.sort_unstable();
         newly_broken.dedup();
+        newly_broken.retain(|&placement| breakables.mark_broken(placement));
         let broken = newly_broken.len();
         if broken > 0 {
-            for placement in newly_broken {
-                breakables.mark_broken(placement);
-            }
             self.contacts.retain(|(id, _)| {
                 self.world
                     .shape(*id)

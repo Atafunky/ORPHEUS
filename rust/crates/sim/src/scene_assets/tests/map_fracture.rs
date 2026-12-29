@@ -132,3 +132,21 @@ fn prepared_paris_fracture_clears_the_fence_support_and_sets_the_world_mask() {
         assert_eq!(mask[bit / 8] & (1 << (bit % 8)), 0);
     }
 }
+
+#[test]
+#[ignore = "tier:t3a-runtime: requires a derived 104319 runtime with fracture ranges"]
+fn prepared_practice_range_keeps_railings_the_client_cannot_break() {
+    let runtime = crate::test_support::runtime::shared_runtime_104319()
+        .root_dir()
+        .to_path_buf();
+    let assets = SceneAssets::load(&runtime).unwrap();
+    let scene = assets.prepare(GameMap::practice_range()).unwrap();
+    // The ramp railing has no fracture zone, so the client always shows it.
+    for railing in [242, 243, 255] {
+        assert!(!scene.fracture_zones.contains_key(&railing));
+        assert!(!scene.breakables.mark_broken(railing as usize));
+    }
+    let (&zoned, _) = scene.fracture_zones.iter().next().unwrap();
+    assert!(scene.breakables.mark_broken(zoned as usize));
+    assert_ne!(scene.map_fracture_mask(), [u8::MAX; 256]);
+}

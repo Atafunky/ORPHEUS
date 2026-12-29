@@ -39,6 +39,17 @@ This log records tested changes and their acceptance status. Entries are grouped
   (destroyed, triggered); the lifecycle was accepted on the original
   104319 client.
 
+### Bug Fixes (PRs #241–#248)
+
+- **Wrecking Ball's Grappling Claw (#241):** The hook publishes the point it will hit when it launches. It used to publish the launch point first, so the client measured a zero-length cable and snapped the ball next to the anchor.
+- **Hero hurt volumes & Deadeye (#242):** Heroes whose root blend tree only refers to other trees by alias now use their standing idle instead of the bind pose (guarded against seated/prone idles below 60% of bind height). Auto-aimed shots now aim at the volumes they are tested against, so they also hit a hero whose head leans away from the body axis.
+- **Sonic Arrow (#243):** The landed arrow receives the landing message its script waits for, which starts the six-second scan effect. The shooter's arrow also keeps its identity while the scan lives, and projected `source_entity` references are remapped for each peer.
+- **Breakable map props (#244):** Keep breakable map props whole when they have no authored fracture zone. The client is never told that such a prop broke, so the Practice Range railings vanished on the server alone and bounced a player who stood on one.
+- **Narrow ledge support (#245):** Standing on a narrow top beside a higher ledge retries the ground probe from just above the previous support surface, preventing fall/land loops.
+- **Torbjörn's Deploy Turret (#246):** A landed projectile whose spawn names no extra script (`STU_105E1BCC` with null `m_graph`/`m_resourceKey`) still deploys its entity, and an emplaced sentry aims at and fires on enemies in sight.
+- **D.Va's Call Mech & Echo Duplicate (#247):** A body summoned in play stays live until it lands and boards properly (retiring the boarded pet on swap). Player scripts can read the room's tagged placements from the captured room frame. Only a lethal hit ejects D.Va from her mech or ends Echo's Duplicate.
+- **Storm Arrows & Concussion Mine (#248):** An enabled rebound with no authored count now bounces once instead of never. Harmless thrown devices honour their authored "bounce off actors" flag (`m_DF0FE3D5`) and are no longer client-predicted into disappearing on actor contact.
+
 ## v0.2.4 (2026-12-26)
 
 ### Bug Fixes / 问题修复

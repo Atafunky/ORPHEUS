@@ -999,6 +999,7 @@ fn spatial_frame_honors_weapon_terrain_category() {
         sight_receivers: Vec::new(),
         actor_voice: None,
         map_guid: None,
+        tagged_placements: None,
         retired: Arc::default(),
         captured_tick: 1,
         #[cfg(any(test, feature = "inspector", feature = "test-support"))]
