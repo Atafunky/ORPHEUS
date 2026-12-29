@@ -33,7 +33,7 @@ Legacy `batch1`/`batch2`/`batch3` naming and the deprecated 3-way (`PythonZxym`/
 - `rust/tests/conformance/roster.rs` — Centralized runtime-roster hero GUID resolver (`hero_guid` / `hero_guid_hex`).
 - `rust/tests/conformance/suites/` — `ui_and_mobility.rs`, `barriers_and_absorbs.rs`, `cc_cleanse_and_sustain.rs`, `summons_forms_and_amps.rs`, `mobility_edge_ults_and_stress.rs`, plus 5 deep-water offline/UDP suites (`cross_hero_interactions.rs`, `late_join_and_ghost_state.rs`, `micro_los_and_real_maps.rs`, `netcode_fuzz_and_isolation.rs`, `soak_and_perf_sla.rs`).
 - `rust/tests/fuzz_spatial/` — Headless T3a 6-map × 32-hero hazard miner (`miner.rs`) and runner (`runner.rs`) with independent 2.5m–6.0m mid-range breakable railing checks (`doomfist`, `junkrat`, `pharah`, `reinhardt`), one-sided front-face tunnel detection, and corner-detour validation.
-- `fixtures/conformance/golden_traces/` — Pure-data Golden Trace JSON fixtures (input timelines + client prediction samples, zero copyrighted assets). See [GOLDEN_TRACE.md](GOLDEN_TRACE.md).
+- `fixtures/conformance/golden_traces/` — Pure-data Golden Trace JSON fixtures (currently **22** real `Overwatch.exe`-recorded traces; input timelines + client prediction samples, zero copyrighted assets). See [GOLDEN_TRACE.md](GOLDEN_TRACE.md).
 - `fixtures/conformance/synthetic_physics_traces/` — Synthetic offline physics regression traces separated from real client-recorded Golden Traces.
 - `fixtures/conformance/v2/` — Declarative V2 hero/slot cases and generated catalog.
 

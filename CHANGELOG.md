@@ -4,6 +4,12 @@ This log records tested changes and their acceptance status. Entries are grouped
 
 ## Unreleased
 
+### T4 Live Acceptance Baseline, `HybridLiveRig (1+N)` Live Wiring & `server_motion_in_flight` (2026-12-29)
+
+- **`server_motion_in_flight` 62.5 Hz high-rate streaming (`rust/crates/physics/src/mover/mod.rs`):** Kept `Mover::has_active_server_displacement()` active after scripted displacements/impulses until landing and horizontal settle (zero magic timeout). Cut `B1-REIN-PIN-01` duel victim error from `mean=852.1cm` (`cli=0.00m`) to `mean=26.4cm` (`cli=14.47m`), `B1-DF-PUNCH-KB-01` duel victim from `mean=23.4cm` to `mean=16.0cm`, and `B4-ASHE-KIT-01` from `mean=79.3cm` to `mean=62.7cm`.
+- **`HybridLiveRig (1+N)` live verification & `roster.rs` completeness:** Passed `live_hybrid_rig_smoke_test` (1/1, `10.32s`, 1 hidden `Overwatch.exe` + 5 Wire peers, zero VM kills). Fixed `pre_launch_logs` auto-join cursor in `live_harness.rs`, added missing canonical heroes (`widowmaker`, `bastion`, `zenyatta`, `lucio`) to `roster.rs`, migrated Stage 2 (`mobility_edge_ults_and_stress.rs`) onto `HybridLiveRig (1+2)`, and fixed `count_mine_entities()` to read `room["pets"]`.
+- **Golden Traces & 32-hero scan:** Exported 4 new real `Overwatch.exe` Golden Traces (**22 total**, offline regression PASS in `0.02s`). Full 32-hero scan (`live_p5_full_32_heroes_prediction_scan`) completed 30/32 with **19/32 100% GREEN** across all 5 abilities; open T4 items documented honestly in `docs/STATE.md` (no relaxed O4 thresholds).
+
 ### Testing Infrastructure, `HybridLiveRig (1+N)`, `fuzz-spatial` & MSRV 1.85.0
 
 - **`HybridLiveRig (1+N)` & hardened conformance gates:** Implemented the real `HybridLiveRig` (`1` hidden `Overwatch.exe` + `N` pure-Rust `LobbyClient`/`GameClient` peers with 5 `WirePeerRole`s, real server log `assert_zero_vm_kills`, 3-perspective `WireTelemetry` voice matrix, and Component 26 team coloring) in `rust/tests/conformance/live_harness.rs` with zero `#[allow(dead_code)]`. Upgraded Gate 21 (`no_fake_green_or_json_only_conformance_tests`) and separated 12 synthetic traces into `fixtures/conformance/synthetic_physics_traces/`.

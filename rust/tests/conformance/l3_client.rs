@@ -465,32 +465,6 @@ impl L3SoloSession {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn probe_ability_trace(
-        &mut self,
-        hero_guid: u64,
-        start_pos: [f32; 3],
-        ult_percent: Option<f64>,
-        total_ms: u64,
-        min_srv_xz: f32,
-        max_mean_cm: f64,
-        max_max_cm: f64,
-        on_ms: impl FnMut(u64, &mut WindowInputGuard),
-    ) -> L3Result {
-        self.probe_ability_trace_inner(
-            hero_guid,
-            start_pos,
-            ult_percent,
-            total_ms,
-            min_srv_xz,
-            max_mean_cm,
-            max_max_cm,
-            false,
-            None,
-            on_ms,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
     pub fn probe_ability_trace_export(
         &mut self,
         hero_guid: u64,

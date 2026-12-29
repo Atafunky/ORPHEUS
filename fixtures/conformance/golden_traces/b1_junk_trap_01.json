@@ -261,25 +261,25 @@
       "tick": 31,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31935,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.5548650568181818
+      "speed_scale": 0.5566377931456167
     },
     {
       "tick": 32,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31977,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.8766867897727273
+      "speed_scale": 0.8792116529553116
     },
     {
       "tick": 33,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32009,
       "pitch": 0,
       "buttons": 0
     },
@@ -287,25 +287,25 @@
       "tick": 34,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31990,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 1.1541193181818181
+      "speed_scale": 1.1907254154844968
     },
     {
       "tick": 35,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31990,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 1.1541193181818181
+      "speed_scale": 1.1907254154844968
     },
     {
       "tick": 36,
       "forward": 0,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31990,
       "pitch": 0,
       "buttons": 0
     },
@@ -313,43 +313,39 @@
       "tick": 37,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31892,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 1.1208274147727273
+      "buttons": 0
     },
     {
       "tick": 38,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.15
+      "buttons": 0
     },
     {
       "tick": 39,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.2996271306818182
+      "buttons": 0
     },
     {
       "tick": 40,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.6325461647727273
+      "buttons": 0
     },
     {
       "tick": 41,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
       "buttons": 0
     },
@@ -357,42 +353,39 @@
       "tick": 42,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 2.3637251420454546
+      "buttons": 0
     },
     {
       "tick": 43,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 1.4093572443181819
+      "buttons": 0
     },
     {
       "tick": 44,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 2.0086115056818183
+      "buttons": 0
     },
     {
       "tick": 45,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
       "buttons": 0
     },
     {
       "tick": 46,
-      "forward": 0,
+      "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
       "buttons": 0
     },
@@ -400,25 +393,23 @@
       "tick": 47,
       "forward": 127,
       "right": 0,
-      "yaw": 0,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 1.6202059659090908
+      "buttons": 0
     },
     {
       "tick": 48,
       "forward": 127,
       "right": 0,
-      "yaw": 0,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 1.3538707386363635
+      "buttons": 0
     },
     {
       "tick": 49,
-      "forward": 0,
+      "forward": 127,
       "right": 0,
-      "yaw": 0,
+      "yaw": 32001,
       "pitch": 0,
       "buttons": 0
     },
@@ -426,192 +417,184 @@
       "tick": 50,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 2.0308061079545454
+      "buttons": 0
     },
     {
       "tick": 51,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 2.474698153409091
+      "buttons": 0
     },
     {
       "tick": 52,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 3.085049715909091
+      "buttons": 0
     },
     {
       "tick": 53,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 1.708984375
+      "buttons": 0
     },
     {
       "tick": 54,
-      "forward": 127,
+      "forward": 0,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32001,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 1.8199573863636365
+      "buttons": 0
     },
     {
       "tick": 55,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31967,
       "pitch": 0,
-      "buttons": 0
+      "buttons": 0,
+      "speed_scale": 1.3022199406699182
     },
     {
       "tick": 56,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31967,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.17755681818181818
+      "speed_scale": 1.3022199406699182
     },
     {
       "tick": 57,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31958,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.7213245738636364
+      "buttons": 0
     },
     {
       "tick": 58,
       "forward": 127,
       "right": 0,
-      "yaw": 0,
+      "yaw": 31942,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.4549893465909091
+      "speed_scale": 0.7013283606767117
     },
     {
       "tick": 59,
       "forward": 127,
       "right": 0,
-      "yaw": 0,
+      "yaw": 31901,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.15
+      "speed_scale": 0.6681460060143096
     },
     {
       "tick": 60,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 32015,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.15
+      "buttons": 0
     },
     {
       "tick": 61,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31939,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.2663352272727273
+      "speed_scale": 1.2579660920581757
     },
     {
       "tick": 62,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31976,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.23304332386363635
+      "buttons": 0
     },
     {
       "tick": 63,
-      "forward": 0,
+      "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 31967,
       "pitch": 0,
-      "buttons": 0
+      "buttons": 0,
+      "speed_scale": 0.28938220903775963
     },
     {
       "tick": 64,
       "forward": 127,
       "right": 0,
-      "yaw": 0,
+      "yaw": 64735,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.1553622159090909
+      "speed_scale": 0.43407331355663936
     },
     {
       "tick": 65,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 64681,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.3995028409090909
+      "speed_scale": 0.8128346980304504
     },
     {
       "tick": 66,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 64686,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.6214488636363636
+      "speed_scale": 0.5455765515483777
     },
     {
       "tick": 67,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 64442,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.3440163352272727
+      "speed_scale": 0.2120136405200506
     },
     {
       "tick": 68,
       "forward": 0,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 64442,
       "pitch": 0,
       "buttons": 0
     },
     {
       "tick": 69,
-      "forward": 127,
+      "forward": 0,
       "right": 0,
-      "yaw": 0,
+      "yaw": 64442,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.2663352272727273
+      "buttons": 0
     },
     {
       "tick": 70,
-      "forward": 127,
+      "forward": 0,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 64442,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.2774325284090909
+      "buttons": 0
     }
   ],
   "max_mean_err_cm": 20.0,
   "max_peak_err_cm": 50.0,
-  "lag_ticks": 2,
+  "lag_ticks": 0,
   "server_samples": [
     {
       "tick": 0,
@@ -926,7 +909,7 @@
     {
       "tick": 31,
       "position": [
-        54.56543,
+        54.569336,
         1.0,
         42.09961
       ],
@@ -936,7 +919,7 @@
     {
       "tick": 32,
       "position": [
-        54.56543,
+        54.575195,
         1.0,
         42.02246
       ],
@@ -946,7 +929,7 @@
     {
       "tick": 33,
       "position": [
-        54.56543,
+        54.58203,
         1.0,
         41.93457
       ],
@@ -956,7 +939,7 @@
     {
       "tick": 34,
       "position": [
-        54.56543,
+        54.588867,
         1.0,
         41.84668
       ],
@@ -966,7 +949,7 @@
     {
       "tick": 35,
       "position": [
-        54.56543,
+        54.595703,
         1.0,
         41.75879
       ],
@@ -976,7 +959,7 @@
     {
       "tick": 36,
       "position": [
-        54.56543,
+        54.595703,
         1.0,
         41.75879
       ],
@@ -986,7 +969,7 @@
     {
       "tick": 37,
       "position": [
-        54.56543,
+        54.609375,
         1.0,
         41.583008
       ],
@@ -996,17 +979,7 @@
     {
       "tick": 38,
       "position": [
-        54.56543,
-        1.0,
-        41.583008
-      ],
-      "velocity": null,
-      "reticle": null
-    },
-    {
-      "tick": 39,
-      "position": [
-        54.56543,
+        54.61621,
         1.0,
         41.495117
       ],
@@ -1014,9 +987,9 @@
       "reticle": null
     },
     {
-      "tick": 40,
+      "tick": 39,
       "position": [
-        54.56543,
+        54.623047,
         1.0,
         41.407227
       ],
@@ -1024,9 +997,9 @@
       "reticle": null
     },
     {
-      "tick": 41,
+      "tick": 40,
       "position": [
-        54.56543,
+        54.629883,
         1.0,
         41.319336
       ],
@@ -1034,9 +1007,19 @@
       "reticle": null
     },
     {
+      "tick": 41,
+      "position": [
+        54.63672,
+        1.0,
+        41.231445
+      ],
+      "velocity": null,
+      "reticle": null
+    },
+    {
       "tick": 42,
       "position": [
-        54.56543,
+        54.643555,
         1.0,
         41.143555
       ],
@@ -1046,9 +1029,9 @@
     {
       "tick": 43,
       "position": [
-        54.56543,
+        54.65039,
         1.0,
-        41.143555
+        41.055664
       ],
       "velocity": null,
       "reticle": null
@@ -1056,7 +1039,7 @@
     {
       "tick": 44,
       "position": [
-        54.56543,
+        54.657227,
         1.0,
         40.967773
       ],
@@ -1066,7 +1049,7 @@
     {
       "tick": 45,
       "position": [
-        54.56543,
+        54.664062,
         1.0,
         40.879883
       ],
@@ -1076,7 +1059,7 @@
     {
       "tick": 46,
       "position": [
-        54.56543,
+        54.6709,
         1.0,
         40.791992
       ],
@@ -1086,17 +1069,7 @@
     {
       "tick": 47,
       "position": [
-        54.56543,
-        1.0,
-        40.791992
-      ],
-      "velocity": null,
-      "reticle": null
-    },
-    {
-      "tick": 48,
-      "position": [
-        54.56543,
+        54.677734,
         1.0,
         40.7041
       ],
@@ -1104,9 +1077,9 @@
       "reticle": null
     },
     {
-      "tick": 49,
+      "tick": 48,
       "position": [
-        54.56543,
+        54.68457,
         1.0,
         40.61621
       ],
@@ -1114,9 +1087,19 @@
       "reticle": null
     },
     {
+      "tick": 49,
+      "position": [
+        54.691406,
+        1.0,
+        40.52832
+      ],
+      "velocity": null,
+      "reticle": null
+    },
+    {
       "tick": 50,
       "position": [
-        54.56543,
+        54.698242,
         1.0,
         40.44043
       ],
@@ -1126,7 +1109,7 @@
     {
       "tick": 51,
       "position": [
-        54.56543,
+        54.70508,
         1.0,
         40.35254
       ],
@@ -1136,9 +1119,9 @@
     {
       "tick": 52,
       "position": [
-        54.56543,
+        54.711914,
         1.0,
-        40.176758
+        40.26465
       ],
       "velocity": null,
       "reticle": null
@@ -1146,9 +1129,9 @@
     {
       "tick": 53,
       "position": [
-        54.56543,
+        54.71875,
         1.0,
-        40.088867
+        40.176758
       ],
       "velocity": null,
       "reticle": null
@@ -1156,9 +1139,9 @@
     {
       "tick": 54,
       "position": [
-        54.56543,
+        54.71875,
         1.0,
-        39.913086
+        40.176758
       ],
       "velocity": null,
       "reticle": null
@@ -1166,9 +1149,9 @@
     {
       "tick": 55,
       "position": [
-        54.56543,
+        54.73242,
         1.0,
-        39.825195
+        40.000977
       ],
       "velocity": null,
       "reticle": null
@@ -1176,9 +1159,9 @@
     {
       "tick": 56,
       "position": [
-        54.56543,
+        54.739258,
         1.0,
-        39.737305
+        39.913086
       ],
       "velocity": null,
       "reticle": null
@@ -1186,9 +1169,9 @@
     {
       "tick": 57,
       "position": [
-        54.56543,
+        54.746094,
         1.0,
-        39.561523
+        39.825195
       ],
       "velocity": null,
       "reticle": null
@@ -1196,9 +1179,9 @@
     {
       "tick": 58,
       "position": [
-        54.56543,
+        54.75293,
         1.0,
-        39.561523
+        39.737305
       ],
       "velocity": null,
       "reticle": null
@@ -1206,9 +1189,9 @@
     {
       "tick": 59,
       "position": [
-        54.56543,
+        54.759766,
         1.0,
-        39.473633
+        39.649414
       ],
       "velocity": null,
       "reticle": null
@@ -1216,9 +1199,9 @@
     {
       "tick": 60,
       "position": [
-        54.56543,
+        54.7666,
         1.0,
-        39.407227
+        39.561523
       ],
       "velocity": null,
       "reticle": null
@@ -1226,9 +1209,9 @@
     {
       "tick": 61,
       "position": [
-        54.56543,
+        54.773438,
         1.0,
-        39.36133
+        39.473633
       ],
       "velocity": null,
       "reticle": null
@@ -1236,9 +1219,9 @@
     {
       "tick": 62,
       "position": [
-        54.56543,
+        54.77832,
         1.0,
-        39.336914
+        39.407227
       ],
       "velocity": null,
       "reticle": null
@@ -1246,9 +1229,9 @@
     {
       "tick": 63,
       "position": [
-        54.56543,
+        54.782227,
         1.0,
-        39.333008
+        39.36133
       ],
       "velocity": null,
       "reticle": null
@@ -1256,9 +1239,9 @@
     {
       "tick": 64,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
-        39.333008
+        39.336914
       ],
       "velocity": null,
       "reticle": null
@@ -1266,7 +1249,7 @@
     {
       "tick": 65,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -1276,7 +1259,7 @@
     {
       "tick": 66,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -1286,7 +1269,7 @@
     {
       "tick": 67,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -1296,7 +1279,7 @@
     {
       "tick": 68,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -1306,7 +1289,7 @@
     {
       "tick": 69,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -1316,7 +1299,7 @@
     {
       "tick": 70,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -1630,7 +1613,7 @@
       "position": [
         54.56543,
         1.0,
-        42.09961
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1638,9 +1621,9 @@
     {
       "tick": 31,
       "position": [
-        54.56543,
+        54.569336,
         1.0,
-        42.02246
+        42.09961
       ],
       "velocity": null,
       "reticle": null
@@ -1648,9 +1631,9 @@
     {
       "tick": 32,
       "position": [
-        54.56543,
+        54.575195,
         1.0,
-        41.93457
+        42.02246
       ],
       "velocity": null,
       "reticle": null
@@ -1658,9 +1641,9 @@
     {
       "tick": 33,
       "position": [
-        54.56543,
+        54.58203,
         1.0,
-        41.84668
+        41.93457
       ],
       "velocity": null,
       "reticle": null
@@ -1668,9 +1651,9 @@
     {
       "tick": 34,
       "position": [
-        54.56543,
+        54.588867,
         1.0,
-        41.75879
+        41.84668
       ],
       "velocity": null,
       "reticle": null
@@ -1678,9 +1661,9 @@
     {
       "tick": 35,
       "position": [
-        54.56543,
+        54.595703,
         1.0,
-        41.6709
+        41.75879
       ],
       "velocity": null,
       "reticle": null
@@ -1688,9 +1671,9 @@
     {
       "tick": 36,
       "position": [
-        54.56543,
+        54.60254,
         1.0,
-        41.583008
+        41.6709
       ],
       "velocity": null,
       "reticle": null
@@ -1698,9 +1681,9 @@
     {
       "tick": 37,
       "position": [
-        54.56543,
+        54.609375,
         1.0,
-        41.495117
+        41.583008
       ],
       "velocity": null,
       "reticle": null
@@ -1708,9 +1691,9 @@
     {
       "tick": 38,
       "position": [
-        54.56543,
+        54.61621,
         1.0,
-        41.407227
+        41.495117
       ],
       "velocity": null,
       "reticle": null
@@ -1718,9 +1701,9 @@
     {
       "tick": 39,
       "position": [
-        54.56543,
+        54.623047,
         1.0,
-        41.319336
+        41.407227
       ],
       "velocity": null,
       "reticle": null
@@ -1728,9 +1711,9 @@
     {
       "tick": 40,
       "position": [
-        54.56543,
+        54.629883,
         1.0,
-        41.231445
+        41.319336
       ],
       "velocity": null,
       "reticle": null
@@ -1738,9 +1721,9 @@
     {
       "tick": 41,
       "position": [
-        54.56543,
+        54.63672,
         1.0,
-        41.143555
+        41.231445
       ],
       "velocity": null,
       "reticle": null
@@ -1748,9 +1731,9 @@
     {
       "tick": 42,
       "position": [
-        54.56543,
+        54.643555,
         1.0,
-        41.055664
+        41.143555
       ],
       "velocity": null,
       "reticle": null
@@ -1758,9 +1741,9 @@
     {
       "tick": 43,
       "position": [
-        54.56543,
+        54.65039,
         1.0,
-        40.967773
+        41.055664
       ],
       "velocity": null,
       "reticle": null
@@ -1768,9 +1751,9 @@
     {
       "tick": 44,
       "position": [
-        54.56543,
+        54.657227,
         1.0,
-        40.879883
+        40.967773
       ],
       "velocity": null,
       "reticle": null
@@ -1778,9 +1761,9 @@
     {
       "tick": 45,
       "position": [
-        54.56543,
+        54.664062,
         1.0,
-        40.791992
+        40.879883
       ],
       "velocity": null,
       "reticle": null
@@ -1788,9 +1771,9 @@
     {
       "tick": 46,
       "position": [
-        54.56543,
+        54.6709,
         1.0,
-        40.7041
+        40.791992
       ],
       "velocity": null,
       "reticle": null
@@ -1798,9 +1781,9 @@
     {
       "tick": 47,
       "position": [
-        54.56543,
+        54.677734,
         1.0,
-        40.61621
+        40.7041
       ],
       "velocity": null,
       "reticle": null
@@ -1808,9 +1791,9 @@
     {
       "tick": 48,
       "position": [
-        54.56543,
+        54.68457,
         1.0,
-        40.52832
+        40.61621
       ],
       "velocity": null,
       "reticle": null
@@ -1818,9 +1801,9 @@
     {
       "tick": 49,
       "position": [
-        54.56543,
+        54.691406,
         1.0,
-        40.44043
+        40.52832
       ],
       "velocity": null,
       "reticle": null
@@ -1828,9 +1811,9 @@
     {
       "tick": 50,
       "position": [
-        54.56543,
+        54.698242,
         1.0,
-        40.26465
+        40.44043
       ],
       "velocity": null,
       "reticle": null
@@ -1838,9 +1821,9 @@
     {
       "tick": 51,
       "position": [
-        54.56543,
+        54.70508,
         1.0,
-        40.088867
+        40.35254
       ],
       "velocity": null,
       "reticle": null
@@ -1848,9 +1831,9 @@
     {
       "tick": 52,
       "position": [
-        54.56543,
+        54.711914,
         1.0,
-        40.000977
+        40.26465
       ],
       "velocity": null,
       "reticle": null
@@ -1858,9 +1841,9 @@
     {
       "tick": 53,
       "position": [
-        54.56543,
+        54.71875,
         1.0,
-        39.913086
+        40.176758
       ],
       "velocity": null,
       "reticle": null
@@ -1868,9 +1851,9 @@
     {
       "tick": 54,
       "position": [
-        54.56543,
+        54.725586,
         1.0,
-        39.737305
+        40.088867
       ],
       "velocity": null,
       "reticle": null
@@ -1878,9 +1861,9 @@
     {
       "tick": 55,
       "position": [
-        54.56543,
+        54.73242,
         1.0,
-        39.649414
+        40.000977
       ],
       "velocity": null,
       "reticle": null
@@ -1888,9 +1871,9 @@
     {
       "tick": 56,
       "position": [
-        54.56543,
+        54.739258,
         1.0,
-        39.561523
+        39.913086
       ],
       "velocity": null,
       "reticle": null
@@ -1898,9 +1881,9 @@
     {
       "tick": 57,
       "position": [
-        54.56543,
+        54.746094,
         1.0,
-        39.473633
+        39.825195
       ],
       "velocity": null,
       "reticle": null
@@ -1908,9 +1891,9 @@
     {
       "tick": 58,
       "position": [
-        54.56543,
+        54.75293,
         1.0,
-        39.407227
+        39.737305
       ],
       "velocity": null,
       "reticle": null
@@ -1918,9 +1901,9 @@
     {
       "tick": 59,
       "position": [
-        54.56543,
+        54.759766,
         1.0,
-        39.36133
+        39.649414
       ],
       "velocity": null,
       "reticle": null
@@ -1928,9 +1911,9 @@
     {
       "tick": 60,
       "position": [
-        54.56543,
+        54.7666,
         1.0,
-        39.36133
+        39.561523
       ],
       "velocity": null,
       "reticle": null
@@ -1938,9 +1921,9 @@
     {
       "tick": 61,
       "position": [
-        54.56543,
+        54.773438,
         1.0,
-        39.336914
+        39.473633
       ],
       "velocity": null,
       "reticle": null
@@ -1948,9 +1931,9 @@
     {
       "tick": 62,
       "position": [
-        54.56543,
+        54.77832,
         1.0,
-        39.333008
+        39.407227
       ],
       "velocity": null,
       "reticle": null
@@ -1958,9 +1941,9 @@
     {
       "tick": 63,
       "position": [
-        54.56543,
+        54.782227,
         1.0,
-        39.333008
+        39.36133
       ],
       "velocity": null,
       "reticle": null
@@ -1968,9 +1951,9 @@
     {
       "tick": 64,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
-        39.333008
+        39.336914
       ],
       "velocity": null,
       "reticle": null
@@ -1978,7 +1961,7 @@
     {
       "tick": 65,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -1988,7 +1971,7 @@
     {
       "tick": 66,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -1998,7 +1981,7 @@
     {
       "tick": 67,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -2008,7 +1991,7 @@
     {
       "tick": 68,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -2018,7 +2001,7 @@
     {
       "tick": 69,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],
@@ -2028,7 +2011,7 @@
     {
       "tick": 70,
       "position": [
-        54.56543,
+        54.78418,
         1.0,
         39.333008
       ],

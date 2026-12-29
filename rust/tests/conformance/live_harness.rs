@@ -427,6 +427,9 @@ impl WirePeerRole {
     }
 }
 
+/// Compact `(entity, position, health, team)` summary for player actors in a `HybridLiveRig` room.
+pub type PlayerActorSummary = (u32, [f32; 3], f32, u8);
+
 /// Connected pure-Rust Wire peer sharing the same custom room as the hidden `Overwatch.exe`.
 pub struct WirePeerSlot {
     pub role: WirePeerRole,
@@ -455,6 +458,8 @@ pub struct HybridLiveRig {
     server: crate::adapters::ManagedServer,
     client_pid: u32,
     _client_guard: RigClientGuard,
+    _lua_temp: Option<tempfile::TempDir>,
+    lua_path: PathBuf,
     pub wire_peers: Vec<WirePeerSlot>,
     pub server_log_cursor: usize,
 }
@@ -489,6 +494,20 @@ impl HybridLiveRig {
         if roles.is_empty() {
             return Err("HybridLiveRig::start requires at least one WirePeerRole".to_owned());
         }
+        let (_lua_temp, lua_path) = match mod_script {
+            Some(path) => (None, path),
+            None => {
+                let dir =
+                    tempfile::TempDir::new().map_err(|e| format!("hybrid rig lua tempdir: {e}"))?;
+                let path = dir.path().join("hybrid_rig.lua");
+                fs::write(
+                    &path,
+                    "return { abi = 2, info = { name = \"HybridRigNoop\", version = \"1.0\" }, on_tick = function() return {} end }\n",
+                )
+                .map_err(|e| format!("write hybrid rig noop lua: {e}"))?;
+                (Some(dir), path)
+            }
+        };
         let runtime_dir = default_runtime_dir();
         let lobby_schemas = Arc::new(
             Schemas::load(runtime_dir.join("data/schemas_174.json"))
@@ -509,7 +528,7 @@ impl HybridLiveRig {
             ServerKind::CurrentRust,
             &runtime_dir,
             &SpawnOptions {
-                mod_script,
+                mod_script: Some(lua_path.clone()),
                 enable_lockstep: true,
             },
             &[("ORPHEUS_AUTO_JOIN_CUSTOM", "1")],
@@ -536,6 +555,10 @@ impl HybridLiveRig {
             guest.join_custom_game(&room_key)?;
             lobbies.push((role, name, guest));
         }
+
+        // Record log cursor BEFORE launching Overwatch.exe so we strictly match
+        // Overwatch.exe's own auto-join line rather than Wire peer logins.
+        let pre_launch_logs = server.recent_logs().len();
 
         // Launch 1 hidden Overwatch.exe pointing at the ManagedServer.
         let launch_opts = LaunchOptions {
@@ -576,22 +599,68 @@ impl HybridLiveRig {
         };
 
         let auto_join_deadline = Instant::now() + Duration::from_secs(45);
+        let mut auto_joined = false;
         while Instant::now() < auto_join_deadline {
             let _hide = hide_process_window(client_pid);
-            if server
-                .recent_logs()
-                .iter()
-                .any(|l| l.contains("ORPHEUS_AUTO_JOIN_CUSTOM joined open custom room"))
-            {
+            let logs = server.recent_logs();
+            let slice = logs.get(pre_launch_logs..).unwrap_or(&logs);
+            if slice.iter().any(|l| {
+                l.contains("ORPHEUS_AUTO_JOIN_CUSTOM joined open custom room for ")
+                    && !l.contains("rig_")
+            }) {
+                auto_joined = true;
                 break;
             }
             std::thread::sleep(Duration::from_millis(250));
         }
+        if !auto_joined {
+            let tail = server.recent_logs().join("\n");
+            return Err(format!(
+                "Overwatch.exe did not auto-join custom room before deadline:\n{tail}"
+            ));
+        }
 
-        // Start match and connect all N pure-Rust GameClients into the same room.
-        lobbies[0].2.start_custom_game()?;
+        // Start match (with retry) and connect all N pure-Rust GameClients into the same room.
         let mut wire_peers = Vec::with_capacity(lobbies.len());
-        for (role, name, mut lobby) in lobbies {
+        let mut host_started = false;
+        let handoff_deadline = Instant::now() + Duration::from_secs(35);
+        let mut iter = lobbies.into_iter();
+        if let Some((role, name, mut host_lobby)) = iter.next() {
+            let mut handoff_opt = None;
+            while Instant::now() < handoff_deadline {
+                let _hide = hide_process_window(client_pid);
+                if !host_started {
+                    let _s = host_lobby.start_custom_game();
+                    host_started = true;
+                }
+                if let Ok(h) = host_lobby.receive_handoff(Duration::from_secs(2)) {
+                    handoff_opt = Some(h);
+                    break;
+                }
+                let _s = host_lobby.start_custom_game();
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            let (handoff, port) = handoff_opt
+                .ok_or_else(|| "timed out waiting for host custom game handoff".to_owned())?;
+            let game_addr: SocketAddr = format!("127.0.0.1:{port}")
+                .parse()
+                .map_err(|e| format!("parse game addr: {e}"))?;
+            let game = GameClient::connect(game_addr, &handoff, Arc::clone(&game_schemas))?;
+            let entity_wire = game
+                .telemetry
+                .local_controller
+                .and_then(|c| game.telemetry.entities.get(&c))
+                .and_then(|e| e.possessed_body);
+            wire_peers.push(WirePeerSlot {
+                role,
+                name,
+                team: role.default_team(),
+                lobby: host_lobby,
+                game,
+                entity_wire,
+            });
+        }
+        for (role, name, mut lobby) in iter {
             let _hide = hide_process_window(client_pid);
             let (handoff, port) = lobby.receive_handoff(Duration::from_secs(25))?;
             let game_addr: SocketAddr = format!("127.0.0.1:{port}")
@@ -618,6 +687,8 @@ impl HybridLiveRig {
             server,
             client_pid,
             _client_guard: client_guard,
+            _lua_temp,
+            lua_path,
             wire_peers,
             server_log_cursor,
         })
@@ -625,6 +696,138 @@ impl HybridLiveRig {
 
     pub fn client_pid(&self) -> u32 {
         self.client_pid
+    }
+
+    pub fn debug_addr(&self) -> Result<std::net::SocketAddrV4, String> {
+        self.server
+            .endpoints
+            .debug_addr
+            .ok_or_else(|| "HybridLiveRig server started without debug_addr".to_owned())
+    }
+
+    pub fn apply_lua_mod(&self, script: &str) -> Result<String, String> {
+        let debug_addr = self.debug_addr()?;
+        fs::write(&self.lua_path, script)
+            .map_err(|e| format!("write hybrid rig lua {}: {e}", self.lua_path.display()))?;
+        crate::p5_calibration::reload_mods(debug_addr)
+    }
+
+    pub fn clear_lua_mod(&self) -> Result<(), String> {
+        let debug_addr = self.debug_addr()?;
+        fs::write(
+            &self.lua_path,
+            "return { abi = 2, info = { name = \"HybridRigNoop\", version = \"1.0\" }, on_tick = function() return {} end }\n",
+        )
+        .map_err(|e| format!("clear hybrid rig lua {}: {e}", self.lua_path.display()))?;
+        let _reloaded = crate::p5_calibration::reload_mods(debug_addr)?;
+        Ok(())
+    }
+
+    pub fn find_peer_by_role(&self, role: WirePeerRole) -> Option<usize> {
+        self.wire_peers.iter().position(|p| p.role == role)
+    }
+
+    pub fn read_actors_json(&self) -> Result<serde_json::Value, String> {
+        crate::control::LockstepClient::get_rust_actors(self.debug_addr()?)
+    }
+
+    pub fn read_actor(&self, entity: u32) -> Option<([f32; 3], f32, u8)> {
+        let addr = self.debug_addr().ok()?;
+        crate::l3_client::read_actor_by_entity(addr, entity)
+    }
+
+    /// Wait until every connected Wire peer has resolved its possessed body wire entity.
+    pub fn wait_for_all_wire_entities(
+        &mut self,
+        timeout: std::time::Duration,
+    ) -> Result<(), String> {
+        let deadline = std::time::Instant::now() + timeout;
+        while std::time::Instant::now() < deadline {
+            self.poll_all_peers(2)?;
+            if self.wire_peers.iter().all(|p| p.entity_wire.is_some()) {
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let missing: Vec<&str> = self
+            .wire_peers
+            .iter()
+            .filter(|p| p.entity_wire.is_none())
+            .map(|p| p.name.as_str())
+            .collect();
+        Err(format!(
+            "timed out waiting for wire peer entity IDs (missing={missing:?})"
+        ))
+    }
+
+    /// Wait until the hidden `Overwatch.exe` protagonist spawns a player body
+    /// distinct from every connected Wire peer.
+    pub fn wait_for_protagonist_entity(
+        &mut self,
+        timeout: std::time::Duration,
+    ) -> Result<u32, String> {
+        let deadline = std::time::Instant::now() + timeout;
+        while std::time::Instant::now() < deadline {
+            let _hide = orpheus_launcher::p5_input::hide_process_window(self.client_pid);
+            let _polled = self.poll_all_peers(2);
+            let wire_set: std::collections::BTreeSet<u32> = self
+                .wire_peers
+                .iter()
+                .filter_map(|p| p.entity_wire)
+                .collect();
+            if let Ok(players) = self.list_player_actors() {
+                if let Some(&(ent, _, _, _)) = players
+                    .iter()
+                    .find(|(ent, _, _, _)| !wire_set.contains(ent))
+                {
+                    return Ok(ent);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let players = self.list_player_actors().unwrap_or_default();
+        let wire_ids: Vec<Option<u32>> = self.wire_peers.iter().map(|p| p.entity_wire).collect();
+        let tail = self.server_log_tail();
+        Err(format!(
+            "timed out waiting for protagonist entity (players={players:?} wire_ids={wire_ids:?})\n{tail}"
+        ))
+    }
+
+    /// Find all player actors in the room as `(entity, position, health, team)`.
+    pub fn list_player_actors(&self) -> Result<Vec<PlayerActorSummary>, String> {
+        let st = self.read_actors_json()?;
+        let mut out = Vec::new();
+        let Some(rooms) = st["rooms"].as_array() else {
+            return Ok(out);
+        };
+        for room in rooms {
+            let Some(actors) = room["actors"].as_array() else {
+                continue;
+            };
+            for actor in actors {
+                let is_player = actor["is_player"].as_bool().unwrap_or(false)
+                    || actor["player"].as_bool().unwrap_or(false)
+                    || actor["kind"].as_str() == Some("player");
+                if !is_player {
+                    continue;
+                }
+                if let (Some(ent), Some(p)) =
+                    (actor["entity"].as_u64(), actor["position"].as_array())
+                {
+                    if p.len() == 3 {
+                        let pos = [
+                            p[0].as_f64().unwrap_or(0.0) as f32,
+                            p[1].as_f64().unwrap_or(0.0) as f32,
+                            p[2].as_f64().unwrap_or(0.0) as f32,
+                        ];
+                        let hp = actor["health"].as_f64().unwrap_or(200.0) as f32;
+                        let team = actor["team"].as_u64().unwrap_or(0) as u8;
+                        out.push((ent as u32, pos, hp, team));
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Return the live server log lines appended since `HybridLiveRig::start` finished.

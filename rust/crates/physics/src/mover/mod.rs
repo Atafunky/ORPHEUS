@@ -65,6 +65,8 @@ pub struct Mover {
     script_velocity_changes: Vec<(u32, VelocityChange, bool)>,
     scripted_motion: std::collections::VecDeque<(u32, ScriptedMotion)>,
     scripted_motion_frame: Option<u32>,
+    /// True after a server-driven displacement or impulse until the body lands and settles.
+    server_motion_in_flight: bool,
     owner_move: Option<(MoveToKey, [f64; 3], f64)>,
     owner_move_result: Option<(u32, MoveToKey, MoveOutcome)>,
     /// measured velocity along the last posed drive; retired when its request leaves
@@ -130,6 +132,7 @@ impl Mover {
             script_velocity_changes: Vec::new(),
             scripted_motion: std::collections::VecDeque::new(),
             scripted_motion_frame: None,
+            server_motion_in_flight: false,
             owner_move: None,
             owner_move_result: None,
             owner_drive_velocity: [0.0; 3],
@@ -494,7 +497,8 @@ impl Mover {
     /// tether, or scripted velocity change.
     pub fn has_active_server_displacement(&self) -> bool {
         let frame = self.pose.frame.unwrap_or(0);
-        !self.scripted_motion.is_empty()
+        self.server_motion_in_flight
+            || !self.scripted_motion.is_empty()
             || !self.script_velocity_changes.is_empty()
             || !self.velocity_changes.is_empty()
             || self.tether.is_some()
@@ -1101,6 +1105,14 @@ impl Mover {
         self.pose.spring_speed = f64::from(self.posture.spring_speed());
         self.pose.fall = self.posture.fall;
         self.scripted_motion_frame = scripted_motion_changed.then_some(command.frame);
+        if scripted_motion_changed {
+            self.server_motion_in_flight = true;
+        } else if self.server_motion_in_flight
+            && self.posture.ground() == Ground::Standing
+            && self.pose.velocity[0].hypot(self.pose.velocity[2]) <= 0.1
+        {
+            self.server_motion_in_flight = false;
+        }
         // A clipped sweep can leave the snapped pose unchanged while still
         // needing to correct the owner's prediction of that displacement.
         self.actor_contact = swept_actor_contact || actor_contact;

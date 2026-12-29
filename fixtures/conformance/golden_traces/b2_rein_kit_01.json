@@ -323,21 +323,19 @@
     },
     {
       "tick": 39,
-      "forward": 127,
+      "forward": 0,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 0,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 1.4315518465909092
+      "buttons": 0
     },
     {
       "tick": 40,
-      "forward": 127,
+      "forward": 0,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 0,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.8766867897727273
+      "buttons": 0
     },
     {
       "tick": 41,
@@ -345,7 +343,8 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0
+      "buttons": 0,
+      "speed_scale": 0.5548650568181818
     },
     {
       "tick": 42,
@@ -354,7 +353,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 1.1541193181818181
+      "speed_scale": 0.8766867897727273
     },
     {
       "tick": 43,
@@ -362,8 +361,7 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 1.1541193181818181
+      "buttons": 0
     },
     {
       "tick": 44,
@@ -371,7 +369,8 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0
+      "buttons": 0,
+      "speed_scale": 1.1874112215909092
     },
     {
       "tick": 45,
@@ -380,7 +379,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.8433948863636364
+      "speed_scale": 1.1874112215909092
     },
     {
       "tick": 46,
@@ -388,8 +387,7 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.8433948863636364
+      "buttons": 0
     },
     {
       "tick": 47,
@@ -397,7 +395,8 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0
+      "buttons": 0,
+      "speed_scale": 0.8101029829545454
     },
     {
       "tick": 48,
@@ -406,7 +405,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 1.1541193181818181
+      "speed_scale": 0.8101029829545454
     },
     {
       "tick": 49,
@@ -414,8 +413,7 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 1.1541193181818181
+      "buttons": 0
     },
     {
       "tick": 50,
@@ -423,7 +421,8 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0
+      "buttons": 0,
+      "speed_scale": 1.1874112215909092
     },
     {
       "tick": 51,
@@ -432,7 +431,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.8433948863636364
+      "speed_scale": 1.1874112215909092
     },
     {
       "tick": 52,
@@ -440,8 +439,7 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.8433948863636364
+      "buttons": 0
     },
     {
       "tick": 53,
@@ -449,7 +447,8 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0
+      "buttons": 0,
+      "speed_scale": 0.8101029829545454
     },
     {
       "tick": 54,
@@ -458,7 +457,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 1.1541193181818181
+      "speed_scale": 0.8101029829545454
     },
     {
       "tick": 55,
@@ -466,8 +465,7 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.1553622159090909
+      "buttons": 0
     },
     {
       "tick": 56,
@@ -476,7 +474,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 1.3316761363636365
+      "speed_scale": 1.1874112215909092
     },
     {
       "tick": 57,
@@ -485,11 +483,11 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 1.0875355113636365
+      "speed_scale": 1.1874112215909092
     },
     {
       "tick": 58,
-      "forward": 0,
+      "forward": 127,
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
@@ -502,7 +500,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.17755681818181818
+      "speed_scale": 0.8101029829545454
     },
     {
       "tick": 60,
@@ -511,7 +509,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.17755681818181818
+      "speed_scale": 0.8101029829545454
     },
     {
       "tick": 61,
@@ -519,8 +517,7 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.35511363636363635
+      "buttons": 0
     },
     {
       "tick": 62,
@@ -529,7 +526,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.6991299715909091
+      "speed_scale": 0.18865411931818182
     },
     {
       "tick": 63,
@@ -537,7 +534,8 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0
+      "buttons": 0,
+      "speed_scale": 0.18865411931818182
     },
     {
       "tick": 64,
@@ -546,7 +544,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 1.2983842329545454
+      "speed_scale": 2.5634765625
     },
     {
       "tick": 65,
@@ -555,7 +553,7 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 1.2983842329545454
+      "speed_scale": 0.7435191761363636
     },
     {
       "tick": 66,
@@ -563,7 +561,8 @@
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0
+      "buttons": 0,
+      "speed_scale": 0.3329190340909091
     },
     {
       "tick": 67,
@@ -572,25 +571,24 @@
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.6991299715909091
+      "speed_scale": 1.3427734375
     },
     {
       "tick": 68,
-      "forward": 127,
+      "forward": 0,
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.4216974431818182
+      "buttons": 0
     },
     {
       "tick": 69,
       "forward": 127,
       "right": 0,
-      "yaw": 32768,
+      "yaw": 0,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.15
+      "speed_scale": 0.3440163352272727
     },
     {
       "tick": 70,
@@ -599,42 +597,41 @@
       "yaw": 0,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.5659623579545454
+      "speed_scale": 0.15
     },
     {
       "tick": 71,
       "forward": 127,
       "right": 0,
-      "yaw": 0,
+      "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
-      "speed_scale": 0.4660866477272727
+      "speed_scale": 0.19975142045454544
     },
     {
       "tick": 72,
-      "forward": 127,
-      "right": 0,
-      "yaw": 0,
-      "pitch": 0,
-      "buttons": 0,
-      "speed_scale": 0.3107244318181818
-    },
-    {
-      "tick": 73,
-      "forward": 0,
-      "right": 0,
-      "yaw": 0,
-      "pitch": 0,
-      "buttons": 0
-    },
-    {
-      "tick": 74,
       "forward": 127,
       "right": 0,
       "yaw": 32768,
       "pitch": 0,
       "buttons": 0,
       "speed_scale": 0.15
+    },
+    {
+      "tick": 73,
+      "forward": 0,
+      "right": 0,
+      "yaw": 32768,
+      "pitch": 0,
+      "buttons": 0
+    },
+    {
+      "tick": 74,
+      "forward": 0,
+      "right": 0,
+      "yaw": 32768,
+      "pitch": 0,
+      "buttons": 0
     }
   ],
   "max_mean_err_cm": 20.0,
@@ -646,7 +643,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -656,7 +653,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -666,7 +663,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -676,7 +673,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -686,7 +683,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -696,7 +693,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -706,7 +703,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -716,7 +713,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -726,7 +723,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -736,7 +733,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -746,7 +743,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -756,7 +753,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -766,7 +763,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -776,7 +773,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -786,7 +783,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -796,7 +793,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -806,7 +803,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -816,7 +813,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -826,7 +823,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -836,7 +833,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -846,7 +843,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -856,7 +853,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -866,7 +863,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -876,7 +873,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -886,7 +883,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -896,7 +893,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -906,7 +903,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -916,7 +913,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -926,7 +923,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -936,7 +933,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -946,7 +943,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -956,7 +953,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -966,7 +963,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -976,7 +973,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -986,7 +983,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -996,7 +993,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1006,7 +1003,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1016,7 +1013,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1026,7 +1023,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1036,7 +1033,7 @@
       "position": [
         54.56543,
         1.0,
-        41.791016
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1046,7 +1043,7 @@
       "position": [
         54.56543,
         1.0,
-        41.791016
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1056,7 +1053,7 @@
       "position": [
         54.56543,
         1.0,
-        41.703125
+        42.09961
       ],
       "velocity": null,
       "reticle": null
@@ -1066,7 +1063,7 @@
       "position": [
         54.56543,
         1.0,
-        41.615234
+        42.02246
       ],
       "velocity": null,
       "reticle": null
@@ -1076,7 +1073,7 @@
       "position": [
         54.56543,
         1.0,
-        41.527344
+        41.93457
       ],
       "velocity": null,
       "reticle": null
@@ -1086,7 +1083,7 @@
       "position": [
         54.56543,
         1.0,
-        41.439453
+        41.84668
       ],
       "velocity": null,
       "reticle": null
@@ -1096,7 +1093,7 @@
       "position": [
         54.56543,
         1.0,
-        41.351562
+        41.75879
       ],
       "velocity": null,
       "reticle": null
@@ -1106,7 +1103,7 @@
       "position": [
         54.56543,
         1.0,
-        41.26367
+        41.6709
       ],
       "velocity": null,
       "reticle": null
@@ -1116,7 +1113,7 @@
       "position": [
         54.56543,
         1.0,
-        41.17578
+        41.583008
       ],
       "velocity": null,
       "reticle": null
@@ -1126,7 +1123,7 @@
       "position": [
         54.56543,
         1.0,
-        41.08789
+        41.495117
       ],
       "velocity": null,
       "reticle": null
@@ -1136,7 +1133,7 @@
       "position": [
         54.56543,
         1.0,
-        41.0
+        41.407227
       ],
       "velocity": null,
       "reticle": null
@@ -1146,7 +1143,7 @@
       "position": [
         54.56543,
         1.0,
-        40.91211
+        41.319336
       ],
       "velocity": null,
       "reticle": null
@@ -1156,7 +1153,7 @@
       "position": [
         54.56543,
         1.0,
-        40.82422
+        41.231445
       ],
       "velocity": null,
       "reticle": null
@@ -1166,7 +1163,7 @@
       "position": [
         54.56543,
         1.0,
-        40.73633
+        41.143555
       ],
       "velocity": null,
       "reticle": null
@@ -1176,7 +1173,7 @@
       "position": [
         54.56543,
         1.0,
-        40.648438
+        41.055664
       ],
       "velocity": null,
       "reticle": null
@@ -1186,7 +1183,7 @@
       "position": [
         54.56543,
         1.0,
-        40.560547
+        40.967773
       ],
       "velocity": null,
       "reticle": null
@@ -1196,7 +1193,7 @@
       "position": [
         54.56543,
         1.0,
-        40.560547
+        40.879883
       ],
       "velocity": null,
       "reticle": null
@@ -1206,7 +1203,7 @@
       "position": [
         54.56543,
         1.0,
-        40.384766
+        40.791992
       ],
       "velocity": null,
       "reticle": null
@@ -1216,7 +1213,7 @@
       "position": [
         54.56543,
         1.0,
-        40.296875
+        40.7041
       ],
       "velocity": null,
       "reticle": null
@@ -1226,7 +1223,7 @@
       "position": [
         54.56543,
         1.0,
-        40.296875
+        40.61621
       ],
       "velocity": null,
       "reticle": null
@@ -1236,7 +1233,7 @@
       "position": [
         54.56543,
         1.0,
-        40.208984
+        40.52832
       ],
       "velocity": null,
       "reticle": null
@@ -1246,7 +1243,7 @@
       "position": [
         54.56543,
         1.0,
-        40.121094
+        40.44043
       ],
       "velocity": null,
       "reticle": null
@@ -1256,7 +1253,7 @@
       "position": [
         54.56543,
         1.0,
-        40.033203
+        40.35254
       ],
       "velocity": null,
       "reticle": null
@@ -1266,7 +1263,7 @@
       "position": [
         54.56543,
         1.0,
-        39.945312
+        40.35254
       ],
       "velocity": null,
       "reticle": null
@@ -1276,7 +1273,7 @@
       "position": [
         54.56543,
         1.0,
-        39.85742
+        40.26465
       ],
       "velocity": null,
       "reticle": null
@@ -1286,7 +1283,7 @@
       "position": [
         54.56543,
         1.0,
-        39.76953
+        40.000977
       ],
       "velocity": null,
       "reticle": null
@@ -1296,7 +1293,7 @@
       "position": [
         54.56543,
         1.0,
-        39.68164
+        40.000977
       ],
       "velocity": null,
       "reticle": null
@@ -1306,7 +1303,7 @@
       "position": [
         54.56543,
         1.0,
-        39.59375
+        39.913086
       ],
       "velocity": null,
       "reticle": null
@@ -1316,7 +1313,7 @@
       "position": [
         54.56543,
         1.0,
-        39.50586
+        39.737305
       ],
       "velocity": null,
       "reticle": null
@@ -1326,7 +1323,7 @@
       "position": [
         54.56543,
         1.0,
-        39.439453
+        39.737305
       ],
       "velocity": null,
       "reticle": null
@@ -1336,7 +1333,7 @@
       "position": [
         54.56543,
         1.0,
-        39.393555
+        39.6709
       ],
       "velocity": null,
       "reticle": null
@@ -1346,7 +1343,7 @@
       "position": [
         54.56543,
         1.0,
-        39.393555
+        39.625
       ],
       "velocity": null,
       "reticle": null
@@ -1356,7 +1353,7 @@
       "position": [
         54.56543,
         1.0,
-        39.365234
+        39.600586
       ],
       "velocity": null,
       "reticle": null
@@ -1366,7 +1363,7 @@
       "position": [
         54.56543,
         1.0,
-        39.365234
+        39.59668
       ],
       "velocity": null,
       "reticle": null
@@ -1376,7 +1373,7 @@
       "position": [
         54.56543,
         1.0,
-        39.365234
+        39.59668
       ],
       "velocity": null,
       "reticle": null
@@ -1386,7 +1383,7 @@
       "position": [
         54.56543,
         1.0,
-        39.365234
+        39.59668
       ],
       "velocity": null,
       "reticle": null
@@ -1398,7 +1395,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1408,7 +1405,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1418,7 +1415,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1428,7 +1425,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1438,7 +1435,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1448,7 +1445,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1458,7 +1455,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1468,7 +1465,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1478,7 +1475,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1488,7 +1485,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1498,7 +1495,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1508,7 +1505,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1518,7 +1515,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1528,7 +1525,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1538,7 +1535,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1548,7 +1545,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1558,7 +1555,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1568,7 +1565,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1578,7 +1575,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1588,7 +1585,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1598,7 +1595,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1608,7 +1605,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1618,7 +1615,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1628,7 +1625,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1638,7 +1635,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1648,7 +1645,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1658,7 +1655,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1668,7 +1665,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1678,7 +1675,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1688,7 +1685,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1698,7 +1695,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1708,7 +1705,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1718,7 +1715,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1728,7 +1725,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1738,7 +1735,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1748,7 +1745,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1758,7 +1755,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1768,7 +1765,7 @@
       "position": [
         54.56543,
         1.0,
-        41.916992
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1778,7 +1775,7 @@
       "position": [
         54.56543,
         1.0,
-        41.868164
+        42.148438
       ],
       "velocity": null,
       "reticle": null
@@ -1788,7 +1785,7 @@
       "position": [
         54.56543,
         1.0,
-        41.791016
+        42.144737
       ],
       "velocity": null,
       "reticle": null
@@ -1798,7 +1795,7 @@
       "position": [
         54.56543,
         1.0,
-        41.703125
+        42.090546
       ],
       "velocity": null,
       "reticle": null
@@ -1808,7 +1805,7 @@
       "position": [
         54.56543,
         1.0,
-        41.615234
+        42.00847
       ],
       "velocity": null,
       "reticle": null
@@ -1818,7 +1815,7 @@
       "position": [
         54.56543,
         1.0,
-        41.527344
+        41.916916
       ],
       "velocity": null,
       "reticle": null
@@ -1828,7 +1825,7 @@
       "position": [
         54.56543,
         1.0,
-        41.439453
+        41.82536
       ],
       "velocity": null,
       "reticle": null
@@ -1838,7 +1835,7 @@
       "position": [
         54.56543,
         1.0,
-        41.351562
+        41.7338
       ],
       "velocity": null,
       "reticle": null
@@ -1848,7 +1845,7 @@
       "position": [
         54.56543,
         1.0,
-        41.26367
+        41.642246
       ],
       "velocity": null,
       "reticle": null
@@ -1858,7 +1855,7 @@
       "position": [
         54.56543,
         1.0,
-        41.17578
+        41.642246
       ],
       "velocity": null,
       "reticle": null
@@ -1868,7 +1865,7 @@
       "position": [
         54.56543,
         1.0,
-        41.08789
+        41.550686
       ],
       "velocity": null,
       "reticle": null
@@ -1878,7 +1875,7 @@
       "position": [
         54.56543,
         1.0,
-        41.0
+        41.459126
       ],
       "velocity": null,
       "reticle": null
@@ -1888,7 +1885,7 @@
       "position": [
         54.56543,
         1.0,
-        40.91211
+        41.367577
       ],
       "velocity": null,
       "reticle": null
@@ -1898,7 +1895,7 @@
       "position": [
         54.56543,
         1.0,
-        40.82422
+        41.276024
       ],
       "velocity": null,
       "reticle": null
@@ -1908,7 +1905,7 @@
       "position": [
         54.56543,
         1.0,
-        40.73633
+        41.184467
       ],
       "velocity": null,
       "reticle": null
@@ -1918,7 +1915,7 @@
       "position": [
         54.56543,
         1.0,
-        40.648438
+        41.092915
       ],
       "velocity": null,
       "reticle": null
@@ -1928,7 +1925,7 @@
       "position": [
         54.56543,
         1.0,
-        40.560547
+        41.001358
       ],
       "velocity": null,
       "reticle": null
@@ -1938,7 +1935,7 @@
       "position": [
         54.56543,
         1.0,
-        40.560547
+        40.909805
       ],
       "velocity": null,
       "reticle": null
@@ -1948,7 +1945,7 @@
       "position": [
         54.56543,
         1.0,
-        40.384766
+        40.81825
       ],
       "velocity": null,
       "reticle": null
@@ -1958,7 +1955,7 @@
       "position": [
         54.56543,
         1.0,
-        40.384766
+        40.726696
       ],
       "velocity": null,
       "reticle": null
@@ -1968,7 +1965,7 @@
       "position": [
         54.56543,
         1.0,
-        40.296875
+        40.63514
       ],
       "velocity": null,
       "reticle": null
@@ -1978,7 +1975,7 @@
       "position": [
         54.56543,
         1.0,
-        40.208984
+        40.543587
       ],
       "velocity": null,
       "reticle": null
@@ -1988,7 +1985,7 @@
       "position": [
         54.56543,
         1.0,
-        40.121094
+        40.45203
       ],
       "velocity": null,
       "reticle": null
@@ -1998,7 +1995,7 @@
       "position": [
         54.56543,
         1.0,
-        40.033203
+        40.360477
       ],
       "velocity": null,
       "reticle": null
@@ -2008,7 +2005,7 @@
       "position": [
         54.56543,
         1.0,
-        39.945312
+        40.26892
       ],
       "velocity": null,
       "reticle": null
@@ -2018,7 +2015,7 @@
       "position": [
         54.56543,
         1.0,
-        39.85742
+        40.17737
       ],
       "velocity": null,
       "reticle": null
@@ -2028,7 +2025,7 @@
       "position": [
         54.56543,
         1.0,
-        39.76953
+        40.08581
       ],
       "velocity": null,
       "reticle": null
@@ -2038,7 +2035,7 @@
       "position": [
         54.56543,
         1.0,
-        39.68164
+        39.99426
       ],
       "velocity": null,
       "reticle": null
@@ -2048,7 +2045,7 @@
       "position": [
         54.56543,
         1.0,
-        39.68164
+        39.902702
       ],
       "velocity": null,
       "reticle": null
@@ -2058,7 +2055,7 @@
       "position": [
         54.56543,
         1.0,
-        39.50586
+        39.81115
       ],
       "velocity": null,
       "reticle": null
@@ -2068,7 +2065,7 @@
       "position": [
         54.56543,
         1.0,
-        39.439453
+        39.723923
       ],
       "velocity": null,
       "reticle": null
@@ -2078,7 +2075,7 @@
       "position": [
         54.56543,
         1.0,
-        39.393555
+        39.659737
       ],
       "velocity": null,
       "reticle": null
@@ -2088,7 +2085,7 @@
       "position": [
         54.56543,
         1.0,
-        39.393555
+        39.659737
       ],
       "velocity": null,
       "reticle": null
@@ -2098,7 +2095,7 @@
       "position": [
         54.56543,
         1.0,
-        39.365234
+        39.59931
       ],
       "velocity": null,
       "reticle": null
@@ -2108,7 +2105,7 @@
       "position": [
         54.56543,
         1.0,
-        39.365234
+        39.59931
       ],
       "velocity": null,
       "reticle": null
@@ -2118,7 +2115,7 @@
       "position": [
         54.56543,
         1.0,
-        39.365234
+        39.59668
       ],
       "velocity": null,
       "reticle": null
@@ -2128,7 +2125,7 @@
       "position": [
         54.56543,
         1.0,
-        39.365234
+        39.59668
       ],
       "velocity": null,
       "reticle": null
@@ -2138,7 +2135,7 @@
       "position": [
         54.56543,
         1.0,
-        39.365234
+        39.59668
       ],
       "velocity": null,
       "reticle": null

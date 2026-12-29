@@ -1,6 +1,21 @@
 # Verification & Parity State (`rust`)
 
-### Latest Pre-Merge Health Check (`feat/conformance-summons-forms-amps`, 2026-12-28)
+### Latest T4 Live Acceptance & Pre-Merge State (`feat/conformance-summons-forms-amps`, 2026-12-29)
+
+Verified locally on build `104319` (`runtime-104319-fresh`, `Overwatch.exe` `TimeDateStamp=0x63090299`, `SizeOfImage=0x03799000`):
+
+- **`HybridLiveRig (1+N)` live smoke**: `live_hybrid_rig_smoke_test` **1/1 PASS** (`10.32s`, 1 hidden `Overwatch.exe` + 5 pure-Rust Wire peers, zero VM kills). Fixed `pre_launch_logs` cursor in `live_harness.rs` so auto-join strictly waits for `Overwatch.exe` instead of matching Wire peer logins; added missing canonical heroes (`widowmaker`, `bastion`, `zenyatta`, `lucio`) to `roster.rs`.
+- **Golden Traces**: **`22` real `Overwatch.exe`-recorded traces** in `fixtures/conformance/golden_traces/` (added `b1_junk_frag_01`, `b1_junk_mine_01`, `b1_junk_trap_01`, `b2_genji_deflect_01`); `golden_trace_offline_client_prediction_regression` **PASS** (`0.02s`).
+- **Physics improvement (`server_motion_in_flight`)**: Added `server_motion_in_flight` to `Mover::has_active_server_displacement()` (`rust/crates/physics/src/mover/mod.rs`) so 62.5 Hz high-rate streaming stays active across the full ballistic knockback/dash arc instead of dropping after 2 frames (`32ms`). Result: `B1-REIN-PIN-01` duel victim dropped **`mean=852.1cm -> 26.4cm`** (`cli=0.00m -> 14.47m`, 32× better), `B1-DF-PUNCH-KB-01` duel victim dropped **`mean=23.4cm -> 16.0cm`** (`max=100.8cm`), `B4-ASHE-KIT-01` improved `mean=79.3cm -> 62.7cm`.
+- **5 T4 Live Suites (`--export-trace`, strict 20cm/50cm & 30cm/100cm thresholds untouched)**:
+  - `live_suite_ui_and_mobility`: **10/12 PASS** (`B1-DF-SLAM-GND-01` PASS `mean=4.8cm max=43.9cm`; remaining open: `B1-DF-PUNCH-KB-01`, `B1-REIN-PIN-01`).
+  - `live_suite_barriers_and_absorbs`: **9/11 PASS** (remaining open: `B2-ORISA-BARRIER-01` L1+L2 `def=0x0` [L3 PASS `0.0cm`], `B2-MEI-WALL-01` L1+L2 `cryo_invuln=false` / L3 `matched=0`).
+  - `live_suite_cc_cleanse_and_sustain`: **6/8 PASS** (`B3-MEI-CC-01` PASS `mean=0.0cm max=0.0cm`; remaining open: `B3-MOIRA-KIT-01` drain 0 dmg + Fade `52.4cm`, `B3-TRACER-KIT-01` L1+L2 Recall `recall_d=9.08` [L3 PASS `0.6cm/0.7cm`]).
+  - `live_suite_summons_forms_and_amps`: **1/7 PASS** (`B4-SYM-DEP-01` PASS `0.2cm/8.8cm`; `B4-TORB-KIT-01` L3 PASS `3.5cm/11.4cm` / L2 `pump_ticks` timeout; `B4-BAP-KIT-01` L2 PASS / L3 `G2_PRED_EMPTY`; `B4-ASHE-KIT-01` / `B4-DVA-ULT-01` / `B4-ECHO-KIT-01` / `B4-MERCY-KIT-01` L2 PASS, L3 lag/arc errors; `B4-DVA-ULT-01` coords match server bit-for-bit shifted `-96ms`).
+  - `live_suite_mobility_edge_ults_and_stress` (`HybridLiveRig 1+2`): **3/10 PASS** (`B5-LUCIO-KIT-01`, `B5-ZEN-KIT-01`, `B5-DF-RAILING-01`; `count_mine_entities` fixed to read `room["pets"]`; remaining 7 probes need longer post-`set_hero` readiness & background key-delivery verification).
+- **Full 32-Hero Real-Client Prediction Scan (`live_p5_full_32_heroes_prediction_scan`)**: **30/32 completed, 19/32 100% GREEN** across all 5 abilities (`Walk+Jump`, `RMB`, `E`, `LShift`, `Q` all `mean<=20cm, max<=50cm`). Open items: 9 high-speed dash/flight/leap O4 outliers (`doomfist`, `winston`, `echo`, `genji`, `ashe`, `mercy`, `moira`, `ana`, `pharah`), 2 `TELEPORT_FAILED` on isolated retry (`reinhardt`, `dva`), and 3 `NOT_OBSERVABLE` (`torbjorn/Q`, `soldier76/LShift`, `soldier76/Q`).
+
+### Previous Pre-Merge Health Check (`feat/conformance-summons-forms-amps`, 2026-12-28)
 
 Verified locally on build `104319` (`runtime-104319-fresh`), **without** launching live `Overwatch.exe` (`T4` remains opt-in and deferred until explicitly run):
 
