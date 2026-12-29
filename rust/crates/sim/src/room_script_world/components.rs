@@ -488,56 +488,6 @@ pub fn aggregate_combat_modifiers<'a>(
     )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const IN_DMG: u64 = 0x0d80_0000_0000_0318;
-    const OUT_DMG: u64 = 0x0d80_0000_0000_0317;
-
-    fn mod_entry(stat: u64, multiplicative: bool, value: f64, cc_immune: bool) -> CombatModEntry {
-        CombatModEntry {
-            stat,
-            multiplicative,
-            value,
-            cc_immune,
-            critical_profile: None,
-        }
-    }
-
-    #[test]
-    fn aggregate_combat_modifiers_caps_stacked_dr_at_fifty_percent() {
-        let nano = mod_entry(IN_DMG, false, -0.5, false);
-        let fortify = mod_entry(IN_DMG, false, -0.4, true);
-        let ironclad = mod_entry(IN_DMG, true, 0.8, false);
-        let discord = mod_entry(IN_DMG, true, 1.25, false);
-        let nano_out = mod_entry(OUT_DMG, false, 0.5, false);
-
-        // Single Nano = -50% DR (0.5x incoming).
-        let (out_d, in_d, _, _, _) = aggregate_combat_modifiers([&nano, &nano_out]);
-        assert!((out_d - 1.5).abs() < 1e-9);
-        assert!((in_d - 0.5).abs() < 1e-9);
-
-        // Nano (-50%) + Fortify (-40%) MUST cap at -50% DR (0.5x incoming, NOT 0.1x).
-        let (_, in_d, _, _, cc_immune) = aggregate_combat_modifiers([&nano, &fortify]);
-        assert!((in_d - 0.5).abs() < 1e-9, "expected 0.5, got {in_d}");
-        assert!(cc_immune);
-
-        // Ironclad (0.8x = -20%) + Nano (-50%) MUST cap at -50% DR (0.5x).
-        let (_, in_d, _, _, _) = aggregate_combat_modifiers([&ironclad, &nano]);
-        assert!((in_d - 0.5).abs() < 1e-9, "expected 0.5, got {in_d}");
-
-        // Fortify (-40% -> 0.6x) + Discord (1.25x) = 0.75x.
-        let (_, in_d, _, _, _) = aggregate_combat_modifiers([&fortify, &discord]);
-        assert!((in_d - 0.75).abs() < 1e-9, "expected 0.75, got {in_d}");
-
-        // Invulnerability (0.0x) overrides everything.
-        let invuln = mod_entry(IN_DMG, true, 0.0, false);
-        let (_, in_d, _, _, _) = aggregate_combat_modifiers([&invuln, &discord]);
-        assert_eq!(in_d, 0.0);
-    }
-}
-
 /// Script-emitted velocity changes, scripted motion, aim locks, and facing claims.
 #[derive(Component, Clone, Default)]
 pub(crate) struct ScriptMotionOutboxComponent {
@@ -652,4 +602,54 @@ pub(crate) fn mount_area_rules(
     // The opening owns this setting once the first playing seat loads.
     seed.shift_remove(&crate::pvp_mode::SETTING_START_MODE);
     world.insert_resource(AreaModeRules(seed));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IN_DMG: u64 = 0x0d80_0000_0000_0318;
+    const OUT_DMG: u64 = 0x0d80_0000_0000_0317;
+
+    fn mod_entry(stat: u64, multiplicative: bool, value: f64, cc_immune: bool) -> CombatModEntry {
+        CombatModEntry {
+            stat,
+            multiplicative,
+            value,
+            cc_immune,
+            critical_profile: None,
+        }
+    }
+
+    #[test]
+    fn aggregate_combat_modifiers_caps_stacked_dr_at_fifty_percent() {
+        let nano = mod_entry(IN_DMG, false, -0.5, false);
+        let fortify = mod_entry(IN_DMG, false, -0.4, true);
+        let ironclad = mod_entry(IN_DMG, true, 0.8, false);
+        let discord = mod_entry(IN_DMG, true, 1.25, false);
+        let nano_out = mod_entry(OUT_DMG, false, 0.5, false);
+
+        // Single Nano = -50% DR (0.5x incoming).
+        let (out_d, in_d, _, _, _) = aggregate_combat_modifiers([&nano, &nano_out]);
+        assert!((out_d - 1.5).abs() < 1e-9);
+        assert!((in_d - 0.5).abs() < 1e-9);
+
+        // Nano (-50%) + Fortify (-40%) MUST cap at -50% DR (0.5x incoming, NOT 0.1x).
+        let (_, in_d, _, _, cc_immune) = aggregate_combat_modifiers([&nano, &fortify]);
+        assert!((in_d - 0.5).abs() < 1e-9, "expected 0.5, got {in_d}");
+        assert!(cc_immune);
+
+        // Ironclad (0.8x = -20%) + Nano (-50%) MUST cap at -50% DR (0.5x).
+        let (_, in_d, _, _, _) = aggregate_combat_modifiers([&ironclad, &nano]);
+        assert!((in_d - 0.5).abs() < 1e-9, "expected 0.5, got {in_d}");
+
+        // Fortify (-40% -> 0.6x) + Discord (1.25x) = 0.75x.
+        let (_, in_d, _, _, _) = aggregate_combat_modifiers([&fortify, &discord]);
+        assert!((in_d - 0.75).abs() < 1e-9, "expected 0.75, got {in_d}");
+
+        // Invulnerability (0.0x) overrides everything.
+        let invuln = mod_entry(IN_DMG, true, 0.0, false);
+        let (_, in_d, _, _, _) = aggregate_combat_modifiers([&invuln, &discord]);
+        assert_eq!(in_d, 0.0);
+    }
 }
