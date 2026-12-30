@@ -1,10 +1,10 @@
-//! Workshop scripts from disk, in English or in the client's language.
+//! Workshop scripts from disk, in any language of the game.
 
-use std::{fs, io, path::Path};
+use std::{collections::BTreeMap, fs, io, path::Path};
 
 use orpheus_workshop::{ScriptName, ScriptNames, WorkshopProgram, parse_workshop};
 
-/// The client's Workshop words from the runtime pack's `data` directory.
+/// Every language's Workshop words from the runtime pack's `data` directory.
 pub(super) fn load_names(data: &Path) -> io::Result<ScriptNames> {
     let path = data.join("workshop_names_174.json");
     if !path.is_file() {
@@ -15,7 +15,7 @@ pub(super) fn load_names(data: &Path) -> io::Result<ScriptNames> {
         );
         return Ok(ScriptNames::default());
     }
-    let names: Vec<ScriptName> = serde_json::from_slice(&fs::read(path)?)?;
+    let names: BTreeMap<String, Vec<ScriptName>> = serde_json::from_slice(&fs::read(path)?)?;
     Ok(ScriptNames::new(names))
 }
 

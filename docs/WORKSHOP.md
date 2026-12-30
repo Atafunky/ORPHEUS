@@ -9,7 +9,7 @@ The Workshop is its own rule engine. It reads the text Overwatch copies to the c
 | Step | File |
 | --- | --- |
 | Import Code finds `assets/workshop/<CODE>.ow` | `rust/src/server/custom_rooms.rs` |
-| Names in the client's language | `rust/crates/assets/src/workshop_names.rs`, `rust/crates/workshop/src/names.rs` |
+| Names in every language | `rust/crates/assets/src/workshop_names.rs`, `rust/crates/workshop/src/names.rs` |
 | Text to rules and actions | `rust/crates/workshop/src/parser.rs`, `parser_actions.rs`, `ast.rs` |
 | Names that are not supported yet | `rust/crates/workshop/src/validate.rs` |
 | Running rules, waits and loops | `rust/crates/workshop/src/vm.rs`, `control_flow.rs` |
@@ -47,9 +47,10 @@ A translated line should not be much longer than the original, or it may not fit
 
 ## Scripts copied in another language
 
-Overwatch copies a script in the language of the client, so a Chinese client writes `规则` where an English one writes `rule`. The server reads both: it turns such a script into the English one before parsing. The words come from the client's own files when the runtime pack is prepared and end up in `data/workshop_names_174.json`.
+Overwatch copies a script in the language of the client, so a Chinese client writes `规则` where an English one writes `rule`. The server recognizes the language from the words in the script and turns it into the English one before parsing. No language is written into the code: the words come from the client's own files when the runtime pack is prepared and end up in `data/workshop_names_174.json`, one list per language.
 
-- The script must be English or in the language the server's runtime pack was prepared for.
+- The server's own language does not matter. It reads every language whose texts are in its Overwatch install.
+- Some languages leave part of the Workshop in English. Such a mixed script is read too.
 - Text in quotes, comments and the script's own variables are left as they are.
 - Where a language uses one word for two things, what follows the word decides: an opening parenthesis or an opening brace. This does not settle every case. French uses `Haut` for both `Up` and `Top`, and it is read as `Up`.
 - Newer versions of the game renamed some words. A word this client does not know is reported in the log like any unknown name.

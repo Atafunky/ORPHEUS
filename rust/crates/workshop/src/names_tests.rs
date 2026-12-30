@@ -2,11 +2,19 @@ use crate::{ScriptName, ScriptNameUse, ScriptNames, parse_workshop};
 use ScriptNameUse::{Block, Call, Plain};
 
 fn names(list: &[(&str, &str, ScriptNameUse)]) -> ScriptNames {
-    ScriptNames::new(list.iter().map(|(name, english, used)| ScriptName {
-        name: (*name).to_owned(),
-        english: (*english).to_owned(),
-        r#use: *used,
-    }))
+    languages(&[list])
+}
+
+fn languages(lists: &[&[(&str, &str, ScriptNameUse)]]) -> ScriptNames {
+    let languages = lists.iter().enumerate().map(|(index, list)| {
+        let names = list.iter().map(|(name, english, used)| ScriptName {
+            name: (*name).to_owned(),
+            english: (*english).to_owned(),
+            r#use: *used,
+        });
+        (index.to_string(), names.collect())
+    });
+    ScriptNames::new(languages.collect())
 }
 
 fn chinese() -> ScriptNames {
@@ -175,11 +183,74 @@ fn what_follows_a_word_picks_its_meaning() {
 
 #[test]
 fn an_english_script_is_left_alone() {
-    // A word can be one thing in English and another in the client's language.
-    let names = names(&[("rule", "Health", Plain), ("Total", "Sum", Plain)]);
+    // Italian says `Rose` for the plural of pink and `E` for `And`.
+    let names = names(&[
+        ("Rose", "Pink", Plain),
+        ("Rosa", "Rose", Plain),
+        ("E", "And", Call),
+    ]);
     assert_eq!(names.to_english(ENGLISH), ENGLISH);
-    let script = "rule(\"Total\") { actions { Total; } }";
+    let script = "rule(\"a\") { actions { Rose; Set Global Variable(E, 1); } }";
     assert_eq!(names.to_english(script), script);
+}
+
+#[test]
+fn a_word_does_not_match_inside_an_english_name() {
+    // French says `Direction` for `Direction Towards`.
+    let names = languages(&[
+        &[("Direction", "Direction Towards", Call)],
+        &[("Beschleunigen", "Start Throttle In Direction", Call)],
+    ]);
+    let script = "Start Throttle In Direction(1);";
+    assert_eq!(names.to_english(script), script);
+    assert_eq!(names.to_english("Direction(1);"), "Direction Towards(1);");
+}
+
+#[test]
+fn the_script_shows_its_language() {
+    // Korean keeps `rule`; Japanese and Chinese share words.
+    let names = languages(&[
+        &[
+            ("condition", "conditions", Block),
+            ("action", "actions", Block),
+        ],
+        &[
+            ("ルール", "rule", Block),
+            ("設定", "settings", Block),
+            ("無", "Null", Plain),
+        ],
+        &[
+            ("規則", "rule", Block),
+            ("設定", "settings", Block),
+            ("無", "None", Plain),
+        ],
+    ]);
+    for (script, english) in [
+        ("rule(\"a\") { action { } }", "rule(\"a\") { actions { } }"),
+        (
+            "設定 { } ルール(\"a\") { 無 }",
+            "settings { } rule(\"a\") { Null }",
+        ),
+        (
+            "設定 { } 規則(\"a\") { 無 }",
+            "settings { } rule(\"a\") { None }",
+        ),
+    ] {
+        assert_eq!(names.to_english(script), english);
+    }
+}
+
+#[test]
+fn the_modes_name_and_description_are_found() {
+    let names = names(&[
+        ("设置", "settings", Block),
+        ("模式名称", "Mode Name", Block),
+        ("描述", "Description", Block),
+    ]);
+    let script = "设置\n{\n主程序\n{\n描述: \"b\"\n模式名称: \"a\"\n}\n}";
+    let program = parse_workshop(&names.to_english(script)).expect("settings");
+    assert_eq!(program.setting_text("Mode Name"), Some("a"));
+    assert_eq!(program.setting_text("Description"), Some("b"));
 }
 
 #[test]

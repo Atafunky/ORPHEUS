@@ -1,11 +1,12 @@
-//! Workshop scripts in the client's language.
+//! Workshop scripts in any language of the game.
 //!
 //! The client exports a script with its own names: a Chinese client writes `规则` where an English
-//! one writes `rule`. [`ScriptNames`] turns such a script into the English one the parser reads.
+//! one writes `rule`. [`ScriptNames`] recognizes the language and turns such a script into the
+//! English one the parser reads. The languages are data; nothing here knows a particular one.
 
 use std::{
     borrow::Cow,
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
 };
 
 use serde::Deserialize;
@@ -30,22 +31,73 @@ pub struct ScriptName {
     pub r#use: ScriptNameUse,
 }
 
-/// The words of the client's language that differ from the English ones.
+/// The script words of every language, by locale.
 #[derive(Clone, Debug, Default)]
 pub struct ScriptNames {
+    languages: Vec<Language>,
+    /// The English words in lower case. In a script they tell nothing about its language.
+    english: HashSet<String>,
+}
+
+impl ScriptNames {
+    pub fn new(languages: BTreeMap<String, Vec<ScriptName>>) -> Self {
+        let english: HashMap<&str, ScriptNameUse> = languages
+            .values()
+            .flatten()
+            .map(|name| (name.english.as_str(), name.r#use))
+            .collect();
+        Self {
+            languages: languages
+                .values()
+                .map(|names| Language::new(names, &english))
+                .collect(),
+            english: english.keys().map(|name| name.to_lowercase()).collect(),
+        }
+    }
+
+    /// `source` in English. Strings, comments, line breaks and the script's own variables stay as
+    /// they are, and so does a script without a word of another language.
+    pub fn to_english<'a>(&self, source: &'a str) -> Cow<'a, str> {
+        let mut best = (0, Cow::Borrowed(source));
+        for language in &self.languages {
+            let (english, foreign) = language.to_english(source, &self.english);
+            if foreign > best.0 {
+                best = (foreign, Cow::Owned(english));
+            }
+        }
+        best.1
+    }
+}
+
+/// The words of one language. Many languages leave part of the words in English, so the English
+/// ones are listed too; otherwise a word could match in the middle of an English name.
+#[derive(Clone, Debug)]
+struct Language {
     /// By first character, the longest name first.
     by_first: HashMap<char, Vec<ScriptName>>,
 }
 
-impl ScriptNames {
-    pub fn new(names: impl IntoIterator<Item = ScriptName>) -> Self {
+impl Language {
+    fn new(names: &[ScriptName], english: &HashMap<&str, ScriptNameUse>) -> Self {
         let mut by_first: HashMap<char, Vec<ScriptName>> = HashMap::new();
-        for mut name in names {
-            name.name = one_quote(&name.name);
-            if let Some(first) = name.name.chars().next() {
-                if name.name != name.english {
-                    by_first.entry(first).or_default().push(name);
-                }
+        let mut listed = HashSet::new();
+        let mut add = |name: &str, english: &str, used| {
+            let name = one_quote(name);
+            if let Some(first) = name.chars().next() {
+                by_first.entry(first).or_default().push(ScriptName {
+                    name,
+                    english: english.to_owned(),
+                    r#use: used,
+                });
+            }
+        };
+        for name in names {
+            listed.insert(name.name.as_str());
+            add(&name.name, &name.english, name.r#use);
+        }
+        for (name, used) in english {
+            if !listed.contains(name) {
+                add(name, name, *used);
             }
         }
         for names in by_first.values_mut() {
@@ -54,12 +106,10 @@ impl ScriptNames {
         Self { by_first }
     }
 
-    /// `source` with the names of the client's language in English. Strings, comments, line breaks
-    /// and the script's own variables stay as they are, and so does a script already in English.
-    pub fn to_english<'a>(&self, source: &'a str) -> Cow<'a, str> {
-        if self.by_first.is_empty() || is_english(source) {
-            return Cow::Borrowed(source);
-        }
+    /// `source` with the names of this language in English, and how many of them are no English
+    /// words.
+    fn to_english(&self, source: &str, english: &HashSet<String>) -> (String, usize) {
+        let mut foreign = 0;
         let own = own_names(source);
         let quoted = one_quote(source);
         let mut out = String::with_capacity(source.len());
@@ -83,6 +133,7 @@ impl ScriptNames {
             let len = match self.name_at(&quoted[pos..]) {
                 Some(name) if !is_own => {
                     out.push_str(&name.english);
+                    foreign += usize::from(!english.contains(&name.name.to_lowercase()));
                     name.name.len()
                 }
                 _ => {
@@ -92,7 +143,7 @@ impl ScriptNames {
             };
             pos += len;
         }
-        Cow::Owned(out)
+        (out, foreign)
     }
 
     /// The longest name `rest` starts with, in the meaning that fits what follows it.
@@ -113,7 +164,8 @@ impl ScriptNames {
             .iter()
             .filter(|name| name.name == longest.name)
             .find(|name| name.r#use == wanted)
-            .or(Some(longest))
+            // `rule(` opens a block; a value or an action always has its arguments.
+            .or((longest.r#use != ScriptNameUse::Call).then_some(longest))
     }
 }
 
@@ -156,29 +208,6 @@ fn verbatim_len(text: &str) -> usize {
         }
     }
     text.len()
-}
-
-/// Whether a rule of the script opens with the English `rule(`.
-fn is_english(source: &str) -> bool {
-    let mut pos = 0;
-    while let Some(ch) = source[pos..].chars().next() {
-        let rest = &source[pos..];
-        let len = verbatim_len(rest);
-        if len > 0 {
-            pos += len;
-        } else if is_word(ch) {
-            let word = word_len(rest);
-            if rest[..word].eq_ignore_ascii_case("rule")
-                && rest[word..].trim_start().starts_with('(')
-            {
-                return true;
-            }
-            pos += word;
-        } else {
-            pos += ch.len_utf8();
-        }
-    }
-    false
 }
 
 /// The variables and subroutines a script declares, one `0: Name` a line.

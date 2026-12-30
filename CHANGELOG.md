@@ -4,10 +4,11 @@ This log records tested changes and their acceptance status. Entries are grouped
 
 ## Unreleased
 
-### Native Workshop: scripts in the client's language
+### Native Workshop: scripts in any language
 
-- A script copied from a client in another language, for example Chinese, now loads
-  from `Import Code` and `--workshop-script`. Before, only English scripts could be read.
+- A script copied from a client in any of its 13 languages now loads from `Import Code`
+  and `--workshop-script`, whatever language the server runs in. Before, only English
+  scripts could be read.
 - The names come from the client's own files. The first start after this update
   prepares the runtime pack again.
 - See [Workshop development](docs/WORKSHOP.md#scripts-copied-in-another-language) for
