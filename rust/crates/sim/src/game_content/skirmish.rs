@@ -40,7 +40,46 @@ impl MapCatalog {
             Some(listing.guid) == guid || listing.name.eq_ignore_ascii_case(wanted)
         })?;
         (map.guid != PRACTICE_RANGE_MAP)
-            .then(|| self.game_map(map.guid, MODE_SKIRMISH, "Skirmish", false, &[6, 6]))
+            .then(|| self.skirmish(map.guid))
             .flatten()
+    }
+
+    /// The map imported Workshop modes play on. Found by identity: display names follow the
+    /// language of the client install.
+    pub fn workshop_map(&self) -> Option<GameMap> {
+        self.skirmish(WORKSHOP_CHAMBER_MAP)
+    }
+
+    fn skirmish(&self, map_guid: u64) -> Option<GameMap> {
+        self.game_map(map_guid, MODE_SKIRMISH, "Skirmish", false, &[6, 6])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workshop_map_does_not_depend_on_the_client_language() {
+        for name in [
+            "Workshop Chamber",
+            "\u{5730}\u{56fe}\u{5de5}\u{574a}\u{5ba4}\u{5185}",
+            "[!! Wörkshöp !!]",
+        ] {
+            let catalog = MapCatalog::from_json(
+                &serde_json::json!({ format!("{WORKSHOP_CHAMBER_MAP:#018X}"): {
+                    "name": name,
+                    "modes": [format!("{MODE_SKIRMISH:#018X}")],
+                    "spawns": [{ "team": 0, "position": [0.0, 1.0, 2.0] }],
+                }})
+                .to_string(),
+            )
+            .unwrap();
+            let map = catalog.workshop_map().expect(name);
+            assert_eq!(
+                (map.map_guid, map.mode_guid),
+                (WORKSHOP_CHAMBER_MAP, MODE_SKIRMISH)
+            );
+        }
     }
 }

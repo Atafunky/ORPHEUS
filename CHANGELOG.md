@@ -4,6 +4,14 @@ This log records tested changes and their acceptance status. Entries are grouped
 
 ## Unreleased
 
+### Native Workshop: Import Code in every client language
+
+- `Import Code` looked up the Workshop Chamber by its English name, so it failed with
+  "no Workshop Chamber map" when the client's text language translates that name. It now
+  finds the map by its identity.
+- `ORPHEUS_PRACTICE_MAP` still takes the name in the client's language. Its GUID,
+  `0x0800000000000C48`, works in every language.
+
 ### Native Workshop: in-game texts, effects and three sample modes
 
 - **Drawn by the client:** HUD texts, in-world texts, effects (spheres, lights and
