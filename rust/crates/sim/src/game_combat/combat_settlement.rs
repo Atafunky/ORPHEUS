@@ -1380,6 +1380,10 @@ impl RoomSimulation {
         ) in prepared
         {
             let fresh_wire = fresh.entity;
+            let workshop_control = self
+                .world
+                .get_mut::<BotState>(previous)
+                .and_then(|mut state| state.bot.take_workshop_control());
             if !self.world.despawn(previous) {
                 return Err(CombatError::MissingBot {
                     wire: retired,
@@ -1456,6 +1460,8 @@ impl RoomSimulation {
             crate::owner_trace::playtest(format_args!(
                 "bot-respawn event=created tick={tick} old={retired:08x} new={fresh_wire:08x}"
             ));
+            // A shot from the old body can still land; its victim's script asks who owned it.
+            Arc::make_mut(&mut self.actors_index_mut().retired_entity_ids).insert(retired);
             // Keep the selector and lookup table on the same generation as by_wire.
             let registry = &mut self.actors_index_mut().entity_registry;
             registry.remove(retired);
@@ -1469,6 +1475,7 @@ impl RoomSimulation {
                     target.entity = fresh_wire;
                 }
             }
+            self.rebind_workshop_bot(retired, fresh_wire, workshop_control);
             replacements.push(BotReplacement {
                 retired,
                 created,

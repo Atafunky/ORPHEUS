@@ -43,6 +43,14 @@ pub(crate) fn parse_action_stmt(
     let lower = name.to_ascii_lowercase();
 
     match lower.as_str() {
+        "start forcing dummy bot name"
+        | "stop forcing dummy bot name"
+        | "resurrect"
+        | "start forcing player to be hero"
+        | "stop forcing player to be hero"
+        | "set match time"
+        | "pause match time"
+        | "unpause match time" => Ok(WorkshopAction::RoomAction { name: lower, args }),
         "disable game mode hud"
         | "enable game mode hud"
         | "disable hero hud"
@@ -473,6 +481,41 @@ pub(crate) fn parse_action_stmt(
                 step,
             })
         }
+        "create dummy bot" => {
+            if args.len() != 5 {
+                return Err(syntax_err(
+                    src,
+                    name_pos,
+                    "Create Dummy Bot expects 5 arguments",
+                ));
+            }
+            let mut it = args.into_iter();
+            Ok(WorkshopAction::CreateDummyBot {
+                hero: next_arg(&mut it, src, name_pos)?,
+                team: next_arg(&mut it, src, name_pos)?,
+                slot: next_arg(&mut it, src, name_pos)?,
+                position: next_arg(&mut it, src, name_pos)?,
+                facing: next_arg(&mut it, src, name_pos)?,
+            })
+        }
+        "destroy dummy bot" => {
+            if args.len() != 2 {
+                return Err(syntax_err(
+                    src,
+                    name_pos,
+                    "Destroy Dummy Bot expects 2 arguments",
+                ));
+            }
+            let mut it = args.into_iter();
+            Ok(WorkshopAction::DestroyDummyBot {
+                team: next_arg(&mut it, src, name_pos)?,
+                slot: next_arg(&mut it, src, name_pos)?,
+            })
+        }
+        "destroy all dummy bots" => {
+            expect_no_args(&args, "Destroy All Dummy Bots", src, name_pos)?;
+            Ok(WorkshopAction::DestroyAllDummyBots)
+        }
         "wait" => {
             if args.is_empty() {
                 return Err(syntax_err(src, name_pos, "Wait expects 1 or 2 arguments"));
@@ -659,6 +702,18 @@ pub(crate) fn parse_action_stmt(
                 turn_rate,
                 to_player,
                 reevaluate,
+            })
+        }
+        "set facing" => {
+            if args.len() != 3 {
+                return Err(syntax_err(src, name_pos, "Set Facing expects 3 arguments"));
+            }
+            let mut it = args.into_iter();
+            Ok(WorkshopAction::SetFacing {
+                target: next_arg(&mut it, src, name_pos)?,
+                direction: next_arg(&mut it, src, name_pos)?,
+                to_player: expr_as_label(&next_arg(&mut it, src, name_pos)?)
+                    .eq_ignore_ascii_case("to player"),
             })
         }
         "stop facing" => {

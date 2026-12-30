@@ -55,6 +55,7 @@ pub(super) enum Delivery {
     BotControllerCreate,
     BotPossession {
         body: u32,
+        renames: u32,
     },
     RemotePlayerCreate(BodyId),
     RemotePlayerDestroy(BodyId),
@@ -717,12 +718,11 @@ impl WorldDelivery {
                 .bot_controllers
                 .get(&entity)
                 .is_some_and(|state| !state.created),
-            Delivery::BotPossession { body } => {
+            Delivery::BotPossession { body, renames } => {
                 self.tracks_current_bot(body)
-                    && self
-                        .bot_controllers
-                        .get(&entity)
-                        .is_some_and(|state| state.possessed == Some(body))
+                    && self.bot_controllers.get(&entity).is_some_and(|state| {
+                        state.possessed == Some(body) && state.renames == renames
+                    })
             }
             Delivery::RemotePlayerCreate(id) => {
                 matches!(
@@ -1125,7 +1125,7 @@ impl WorldDelivery {
                             state.created = true;
                         }
                     }
-                    (true, Delivery::BotPossession { body }) => {
+                    (true, Delivery::BotPossession { body, .. }) => {
                         if let Some(state) = self
                             .bot_controllers
                             .values_mut()

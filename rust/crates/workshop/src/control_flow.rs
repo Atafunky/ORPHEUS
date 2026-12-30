@@ -2,10 +2,10 @@
 
 use crate::{
     ast::{WorkshopAction, WorkshopRule},
-    vm::{EvalContext, WorkshopValue, WorkshopVm},
+    vm::{EvalContext, WorkshopEffect, WorkshopValue, WorkshopVm},
 };
 
-/// Result of executing a control-flow action in `WorkshopVm`.
+/// Result of executing a control-flow or dummy-bot action in `WorkshopVm`.
 pub(crate) enum FlowOutcome {
     Unhandled,
     Next,
@@ -189,6 +189,20 @@ pub(crate) fn parse_team_index(val: &WorkshopValue) -> u8 {
     }
 }
 
+/// Parse an OW1 Workshop dummy-bot slot (`-1` = auto-allocate, `>= 0` = explicit slot).
+pub(crate) fn parse_slot_index(val: &WorkshopValue) -> i32 {
+    let n = val.as_f64();
+    if !n.is_finite() {
+        return -1;
+    }
+    let rounded = n.round();
+    if rounded < 0.0 {
+        -1
+    } else {
+        rounded.min(255.0) as i32
+    }
+}
+
 /// Resolve a facing argument from either a vector or a Workshop direction constant name.
 pub(crate) fn resolve_direction(val: &WorkshopValue) -> [f64; 3] {
     match val {
@@ -215,6 +229,7 @@ impl WorkshopVm {
         table: &BlockTable,
         ctx: &EvalContext<'_>,
         frames: &mut Vec<ExecFrame>,
+        effects: &mut Vec<WorkshopEffect>,
     ) -> FlowOutcome {
         let len = rule.actions.len();
         match action {
@@ -402,6 +417,42 @@ impl WorkshopVm {
                 }
             }
             WorkshopAction::End => self.step_end_action(rule, pc, ctx, frames),
+            WorkshopAction::CreateDummyBot {
+                hero,
+                team,
+                slot,
+                position,
+                facing,
+            } => {
+                let hero_name = self.eval_expr(hero, ctx).as_display_string();
+                let team_idx = parse_team_index(&self.eval_expr(team, ctx));
+                let slot_idx = parse_slot_index(&self.eval_expr(slot, ctx));
+                let pos = self.resolve_point(position, ctx);
+                let dir = resolve_direction(&self.eval_expr(facing, ctx));
+                effects.push(WorkshopEffect::CreateDummyBot {
+                    hero: hero_name,
+                    team: team_idx,
+                    slot: slot_idx,
+                    position: pos,
+                    facing: dir,
+                });
+                FlowOutcome::Next
+            }
+            WorkshopAction::DestroyDummyBot { team, slot } => {
+                let team_idx = parse_team_index(&self.eval_expr(team, ctx));
+                let slot_val = self.eval_expr(slot, ctx).as_f64();
+                if slot_val.is_finite() && slot_val >= 0.0 {
+                    effects.push(WorkshopEffect::DestroyDummyBot {
+                        team: team_idx,
+                        slot: slot_val.round().min(255.0) as u8,
+                    });
+                }
+                FlowOutcome::Next
+            }
+            WorkshopAction::DestroyAllDummyBots => {
+                effects.push(WorkshopEffect::DestroyAllDummyBots);
+                FlowOutcome::Next
+            }
             _ => FlowOutcome::Unhandled,
         }
     }

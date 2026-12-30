@@ -1,6 +1,6 @@
 use crate::{
-    WorkshopAction, WorkshopPlayerState, WorkshopValue, WorkshopVm, WorkshopWorldSnapshot,
-    parse_workshop,
+    WorkshopAction, WorkshopEffect, WorkshopPlayerState, WorkshopValue, WorkshopVm,
+    WorkshopWorldSnapshot, parse_workshop,
 };
 
 fn empty_world(tick: u32) -> WorkshopWorldSnapshot {
@@ -551,6 +551,67 @@ rule("Timed For Loop")
     assert_eq!(vm.global_var("K"), Some(&WorkshopValue::Number(4.0)));
     assert_eq!(vm.global_var("Finished"), Some(&WorkshopValue::Number(1.0)));
     assert_eq!(vm.status().pending_waits, 0);
+}
+
+#[test]
+fn parses_and_executes_dummy_bot_actions() {
+    let source = r#"
+rule("Dummy Bot Effects")
+{
+    event
+    {
+        Ongoing - Each Player;
+        All;
+        All;
+    }
+    actions
+    {
+        Create Dummy Bot(Hero(Unit: 76), Opposite Team Of(Team Of(Event Player)), 0, Position Of(Event Player), Vector(1, 0, 0));
+        Create Dummy Bot(Hero(Test Hero), Team(2), -1, Vector(0, 1, 2), Forward);
+        Destroy Dummy Bot(Team 2, 0);
+        Destroy All Dummy Bots;
+    }
+}
+"#;
+    let program = parse_workshop(source).expect("parse dummy bot actions");
+    assert_eq!(program.rules[0].actions.len(), 4);
+    assert!(matches!(
+        program.rules[0].actions[0],
+        WorkshopAction::CreateDummyBot { .. }
+    ));
+    assert!(matches!(
+        program.rules[0].actions[2],
+        WorkshopAction::DestroyDummyBot { .. }
+    ));
+    assert_eq!(
+        program.rules[0].actions[3],
+        WorkshopAction::DestroyAllDummyBots
+    );
+
+    let mut vm = WorkshopVm::new(program);
+    let world = single_player_world(1, 0x0400_0001, 0);
+    let effects = vm.step_tick(&world);
+    assert_eq!(
+        effects,
+        vec![
+            WorkshopEffect::CreateDummyBot {
+                hero: String::from("Unit: 76"),
+                team: 1,
+                slot: 0,
+                position: [2.0, 0.0, 5.0],
+                facing: [1.0, 0.0, 0.0],
+            },
+            WorkshopEffect::CreateDummyBot {
+                hero: String::from("Test Hero"),
+                team: 1,
+                slot: -1,
+                position: [0.0, 1.0, 2.0],
+                facing: [0.0, 0.0, 1.0],
+            },
+            WorkshopEffect::DestroyDummyBot { team: 1, slot: 0 },
+            WorkshopEffect::DestroyAllDummyBots,
+        ]
+    );
 }
 
 #[test]

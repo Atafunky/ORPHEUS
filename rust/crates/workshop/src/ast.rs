@@ -319,6 +319,18 @@ pub enum WorkshopAction {
         range_stop: WorkshopExpr,
         step: WorkshopExpr,
     },
+    CreateDummyBot {
+        hero: WorkshopExpr,
+        team: WorkshopExpr,
+        slot: WorkshopExpr,
+        position: WorkshopExpr,
+        facing: WorkshopExpr,
+    },
+    DestroyDummyBot {
+        team: WorkshopExpr,
+        slot: WorkshopExpr,
+    },
+    DestroyAllDummyBots,
     Wait {
         seconds: WorkshopExpr,
         behavior: WorkshopWaitBehavior,
@@ -373,6 +385,11 @@ pub enum WorkshopAction {
         turn_rate: WorkshopExpr,
         to_player: bool,
         reevaluate: bool,
+    },
+    SetFacing {
+        target: WorkshopExpr,
+        direction: WorkshopExpr,
+        to_player: bool,
     },
     StopFacing {
         target: WorkshopExpr,
@@ -438,6 +455,11 @@ pub enum WorkshopAction {
     },
     PresentationNoop {
         name: String,
+    },
+    /// A parsed room action whose effects are interpreted by the simulation bridge.
+    RoomAction {
+        name: String,
+        args: Vec<WorkshopExpr>,
     },
     /// Syntactically valid action whose name is not yet supported by the VM.
     Unknown {

@@ -4,6 +4,19 @@ This log records tested changes and their acceptance status. Entries are grouped
 
 ## Unreleased
 
+### Native Workshop: dummy bots
+
+- **Dummy bots:** `Create Dummy Bot` and its companions, with facing, throttle,
+  held buttons, health, ammo and cooldown control. Bots carry and fire their
+  weapon on every map, keep their slot, team and player variables when they
+  respawn, show their health bar when hit and are named in the kill feed.
+  `Start`/`Stop Forcing Dummy Bot Name`, `Set Facing`, `Resurrect` and
+  `Start Forcing Player To Be Hero` work on them.
+- **Late hits:** A bot's old body counts as retired after it respawns, so a shot
+  that lands late still names a known attacker.
+- **Known limits:** Dummy bots deal damage with travelling projectiles, not with
+  hitscan weapons. The match clock is not driven by scripts.
+
 ### Native Workshop: control flow, values, events and Import Code
 
 - **Rules:** Loops, `If`/`Else`, `For`, `While`, `Wait Until`, subroutines, array

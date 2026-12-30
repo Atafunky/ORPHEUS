@@ -123,6 +123,22 @@ impl WorkshopVm {
                 }
                 true
             }
+            WorkshopAction::SetFacing {
+                target,
+                direction,
+                to_player,
+            } => {
+                let entities = self.eval_expr(target, ctx).as_entities();
+                let direction = resolve_direction(&self.eval_expr(direction, ctx));
+                for entity in entities {
+                    effects.push(WorkshopEffect::SetFacing {
+                        entity,
+                        direction,
+                        to_player: *to_player,
+                    });
+                }
+                true
+            }
             WorkshopAction::StopFacing { target } => {
                 let entities = self.eval_expr(target, ctx).as_entities();
                 for entity in entities {
