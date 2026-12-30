@@ -434,6 +434,8 @@ impl Server {
                 dump_repro: Some(Box::new(move |note| repro_worker.debug_dump_repro(note))),
                 ..InspectorOptions::default()
             };
+            let hud_worker = Arc::clone(&game);
+            options.workshop_hud = Some(Box::new(move || hud_worker.workshop_hud()));
             if config.gm_events {
                 let publication = Arc::clone(&published_events);
                 options.event_publication = Some(Box::new(move |event| match event {

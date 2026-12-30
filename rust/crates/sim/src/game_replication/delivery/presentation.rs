@@ -323,6 +323,7 @@ impl WorldDelivery {
         {
             let chunk = self.mode.full(scene.mode_ui()).map_err(invalid)?;
             self.push(Record::script(chunk, false));
+            self.workshop_ui.forget_texts();
             self.note_custom_mode_view(scene.custom_mode_view());
         }
         self.presentation_due = self.controller.latest_data() == 0
@@ -445,6 +446,7 @@ impl WorldDelivery {
                 self.refresh_selection = false;
             }
             self.step_scripted_select(scene, tick)?;
+            self.step_workshop_ui(scene, now)?;
             self.sync_allow_select(scene, tick)?;
             self.sync_select_lock(scene, tick)?;
             self.sync_target_console(scene, tick)?;
@@ -473,6 +475,7 @@ impl WorldDelivery {
         }
         let phase_changed = previous.0 != current.0;
         let chunk = if phase_changed {
+            self.workshop_ui.forget_texts();
             self.mode.full(scene.mode_ui()).map_err(invalid)?
         } else {
             self.mode

@@ -4,6 +4,20 @@ This log records tested changes and their acceptance status. Entries are grouped
 
 ## Unreleased
 
+### Native Workshop: in-game texts, effects and three sample modes
+
+- **Drawn by the client:** HUD texts, in-world texts, effects (spheres, lights and
+  similar) and small messages use the game's own Workshop scripts. Texts are
+  re-evaluated while shown and are also served at `/workshop/hud` with
+  `--debug-port`.
+- **Sample modes:** `assets/workshop/VAXTA.ow` (Workshop Chamber),
+  `tracer_warmup.ow` and `genji_duel.ow` (Practice Range). Import Code `VAXTA`
+  opens the aim trainer.
+- **Guide:** [Workshop development](docs/WORKSHOP.md) explains how the layer is
+  built, how to add an action, how to translate a mode and what is still missing.
+- **Known limits:** The `Ring` effect stays invisible and custom colours fall back
+  to the nearest named colour.
+
 ### Native Workshop: dummy bots
 
 - **Dummy bots:** `Create Dummy Bot` and its companions, with facing, throttle,

@@ -781,6 +781,18 @@ impl UdpRouter {
                 };
                 if reply.send(replies).is_err() { /* receiver disconnected */ }
             }
+            #[cfg(feature = "inspector")]
+            Request::WorkshopHud { reply } => {
+                // The first room to answer wins. Waiting here would stop every room's traffic.
+                for resident in self.residents.values() {
+                    let reply = reply.clone();
+                    if resident
+                        .tx
+                        .send(RoomCommand::WorkshopHud { reply })
+                        .is_err()
+                    { /* room stopped */ }
+                }
+            }
             #[cfg(any(test, feature = "inspector"))]
             Request::Debug { reply } => {
                 let snapshot = self.debug_snapshot();

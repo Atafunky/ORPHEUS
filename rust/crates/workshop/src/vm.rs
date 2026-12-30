@@ -209,6 +209,11 @@ pub struct WorkshopVm {
     /// Rules this tick has yet to look at, last one first.
     resuming: Vec<SuspendedRule>,
     hud_texts: BTreeMap<u32, WorkshopHudText>,
+    pub(crate) hud_sources: BTreeMap<u32, crate::hud::HudSource>,
+    pub(crate) hud_views: Vec<crate::hud::WorkshopHudView>,
+    pub(crate) mark_sources: BTreeMap<u32, crate::marks::MarkSource>,
+    pub(crate) mark_views: Vec<crate::marks::WorkshopMarkView>,
+    pub(crate) eye_view: Option<crate::marks::WorkshopEyeView>,
     last_text_id: u32,
     global_chases: BTreeMap<String, ActiveChase>,
     pub(crate) player_chases: HashMap<(u32, String), ActiveChase>,
@@ -217,6 +222,8 @@ pub struct WorkshopVm {
     pub(crate) rng: WorkshopRng,
     pub(crate) last_step_actions: usize,
     pub setting_overrides: BTreeMap<String, f64>,
+    pub(crate) last_created_entity: u32,
+    pub(crate) created_entities: BTreeMap<u32, (String, Vec<WorkshopValue>)>,
     next_entity_id: u32,
 }
 
@@ -240,6 +247,11 @@ impl WorkshopVm {
             suspended: Vec::new(),
             resuming: Vec::new(),
             hud_texts: BTreeMap::new(),
+            hud_sources: BTreeMap::new(),
+            hud_views: Vec::new(),
+            mark_sources: BTreeMap::new(),
+            mark_views: Vec::new(),
+            eye_view: None,
             last_text_id: 0,
             global_chases: BTreeMap::new(),
             player_chases: HashMap::new(),
@@ -248,6 +260,8 @@ impl WorkshopVm {
             rng: WorkshopRng::new(seed),
             last_step_actions: 0,
             setting_overrides: BTreeMap::new(),
+            last_created_entity: 0,
+            created_entities: BTreeMap::new(),
             next_entity_id: 1,
         }
     }
@@ -464,6 +478,7 @@ impl WorkshopVm {
             }
         }
         self.reevaluate_continuous_controls(world, &mut effects);
+        self.refresh_hud(world);
         self.last_step_actions = MAX_ACTIONS_PER_STEP.saturating_sub(remaining_budget);
         effects
     }
@@ -936,6 +951,8 @@ impl WorkshopVm {
                     text,
                     location,
                     sort_order,
+                    colors,
+                    reevaluation,
                 } => {
                     if self.hud_texts.len() < MAX_HUD_TEXTS {
                         let id = self.next_entity_id;
@@ -951,17 +968,28 @@ impl WorkshopVm {
                             sort_order: self.eval_expr(sort_order, ctx).as_f64(),
                         };
                         self.hud_texts.insert(id, hud.clone());
+                        let args = crate::hud::HudArgs {
+                            visible_to,
+                            strings: [header, subheader, text],
+                            location,
+                            sort: sort_order,
+                            colors,
+                            reevaluation,
+                        };
+                        self.track_hud(id, &args, ctx);
                         effects.push(WorkshopEffect::CreateHudText { hud });
                     }
                 }
                 WorkshopAction::DestroyHudText { id } => {
                     let target_id = self.eval_expr(id, ctx).as_f64().round().max(0.0) as u32;
+                    self.hud_sources.remove(&target_id);
                     if self.hud_texts.remove(&target_id).is_some() {
                         effects.push(WorkshopEffect::DestroyHudText { id: target_id });
                     }
                 }
                 WorkshopAction::DestroyAllHudText => {
                     self.hud_texts.clear();
+                    self.hud_sources.clear();
                     effects.push(WorkshopEffect::DestroyAllHudText);
                 }
                 WorkshopAction::ChaseGlobalVariable {
@@ -1022,6 +1050,71 @@ impl WorkshopVm {
                             .remove(&(entity, name.to_ascii_lowercase()));
                     }
                 }
+                WorkshopAction::WorkshopEntity { name, args } => match name.as_str() {
+                    "create effect" | "create beam effect" | "create in-world text"
+                        if self.created_entities.len() < 128 =>
+                    {
+                        let id = self.next_entity_id;
+                        self.next_entity_id = self.next_entity_id.saturating_add(1);
+                        let values: Vec<WorkshopValue> =
+                            args.iter().map(|arg| self.eval_expr(arg, ctx)).collect();
+                        if name == "create in-world text" {
+                            self.last_text_id = id;
+                        } else {
+                            self.last_created_entity = id;
+                        }
+                        self.track_mark(id, name, args, ctx);
+                        self.created_entities
+                            .insert(id, (name.clone(), values.clone()));
+                        effects.push(WorkshopEffect::WorkshopEntity {
+                            id,
+                            name: name.clone(),
+                            args: values,
+                        });
+                    }
+                    "destroy effect" | "destroy in-world text" => {
+                        if let Some(id) = args.first().map(|arg| {
+                            let value = self.eval_expr(arg, ctx);
+                            match value.as_entity() {
+                                Some(entity) => entity,
+                                None => value.as_f64().round().max(0.0) as u32,
+                            }
+                        }) {
+                            self.mark_sources.remove(&id);
+                            if self.created_entities.remove(&id).is_some() {
+                                effects.push(WorkshopEffect::DestroyWorkshopEntity { id });
+                            }
+                        }
+                    }
+                    "destroy all in-world text" => {
+                        let texts: Vec<u32> = self
+                            .created_entities
+                            .iter()
+                            .filter(|(_, (name, _))| name == "create in-world text")
+                            .map(|(&id, _)| id)
+                            .collect();
+                        for id in texts {
+                            self.created_entities.remove(&id);
+                            self.mark_sources.remove(&id);
+                            effects.push(WorkshopEffect::DestroyWorkshopEntity { id });
+                        }
+                    }
+                    "destroy all effects" => {
+                        let mut gone = Vec::new();
+                        self.created_entities.retain(|&id, (name, _)| {
+                            let text = name == "create in-world text";
+                            if !text {
+                                gone.push(id);
+                            }
+                            text
+                        });
+                        for id in gone {
+                            self.mark_sources.remove(&id);
+                            effects.push(WorkshopEffect::DestroyWorkshopEntity { id });
+                        }
+                    }
+                    _ => {}
+                },
                 WorkshopAction::RoomAction { name, args } => {
                     effects.push(WorkshopEffect::RoomAction {
                         name: name.clone(),
@@ -1092,6 +1185,13 @@ impl WorkshopVm {
                     .min_by_key(|p| p.slot)
                     .map_or(WorkshopValue::Null, |p| WorkshopValue::Entity(p.entity)),
                 "current map" => WorkshopValue::String(ctx.world.map_name.clone()),
+                "last created entity" => {
+                    if self.last_created_entity == 0 {
+                        WorkshopValue::Null
+                    } else {
+                        WorkshopValue::Entity(self.last_created_entity)
+                    }
+                }
                 _ => WorkshopValue::String(s.clone()),
             },
             WorkshopExpr::Null => WorkshopValue::Null,

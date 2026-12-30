@@ -1381,6 +1381,8 @@ impl RoomSimulation {
                 .map_err(CombatError::ControlHudScript)?;
         } else if self.actors_index().encounter_entity.is_none()
             && !self.actors_index().players_by_wire.is_empty()
+            // A whole mode frame would drop the script's texts; their delivery sends the clock.
+            && !self.has_workshop_program()
         {
             // Replicate live TAB match elapsed time (var 2499) once per second for non-PvP modes
             // while keeping the authored mode graph + 06DF scoreboard state active.
