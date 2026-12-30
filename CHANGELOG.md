@@ -4,6 +4,15 @@ This log records tested changes and their acceptance status. Entries are grouped
 
 ## Unreleased
 
+### Native Workshop: scripts in the client's language
+
+- A script copied from a client in another language, for example Chinese, now loads
+  from `Import Code` and `--workshop-script`. Before, only English scripts could be read.
+- The names come from the client's own files. The first start after this update
+  prepares the runtime pack again.
+- See [Workshop development](docs/WORKSHOP.md#scripts-copied-in-another-language) for
+  the limits.
+
 ### Native Workshop: Import Code in every client language
 
 - `Import Code` looked up the Workshop Chamber by its English name, so it failed with
