@@ -228,9 +228,12 @@ impl WorldDelivery {
             }
         }
         if let Some((frame, step, error)) = fault {
-            self.record_diagnostic(format!(
-                "body owner statescript stopped at frame {frame} during {step:?}: {error}"
-            ));
+            let message = format!(
+                "body {:08X} owner statescript stopped at frame {frame} during {step:?}: {error}",
+                id.entity
+            );
+            orpheus_core::log_warn!("statescript", "{message}");
+            self.record_diagnostic(message);
             #[cfg(any(test, feature = "test-support"))]
             {
                 self.owner_script_fault = Some(OwnerScriptFault {
