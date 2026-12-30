@@ -1008,9 +1008,9 @@ impl SceneAssets {
                 Arc::clone(codecs),
                 map.mode_guid,
             );
-            if let Some(timing) = self.anim_timing.as_ref() {
-                simulation.set_stock_bot_anim_timing(Arc::clone(timing));
-            }
+        }
+        if let Some(timing) = self.anim_timing.as_ref() {
+            simulation.set_stock_bot_anim_timing(Arc::clone(timing));
         }
         if let Some(gate) = junkenstein_gate {
             simulation

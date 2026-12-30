@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::{
     ast::WorkshopEventKind,
-    vm::{TICKS_PER_SECOND, WorkshopHudText},
+    vm::{TICKS_PER_SECOND, WorkshopHudText, WorkshopValue},
 };
 
 /// Read-only snapshot of a player passed into the Workshop VM on each tick/event.
@@ -245,6 +245,18 @@ pub enum WorkshopEffect {
         id: u32,
     },
     DestroyAllHudText,
+    CreateDummyBot {
+        hero: String,
+        team: u8,
+        slot: i32,
+        position: [f64; 3],
+        facing: [f64; 3],
+    },
+    DestroyDummyBot {
+        team: u8,
+        slot: u8,
+    },
+    DestroyAllDummyBots,
     PressButton {
         entity: u32,
         button_mask: u32,
@@ -264,6 +276,11 @@ pub enum WorkshopEffect {
         to_player: bool,
     },
     /// Turns the actor once; it may look elsewhere right after.
+    SetFacing {
+        entity: u32,
+        direction: [f64; 3],
+        to_player: bool,
+    },
     StopFacingControl {
         entity: u32,
     },
@@ -321,5 +338,9 @@ pub enum WorkshopEffect {
     DisallowButton {
         entity: u32,
         button_mask: u32,
+    },
+    RoomAction {
+        name: String,
+        args: Vec<WorkshopValue>,
     },
 }

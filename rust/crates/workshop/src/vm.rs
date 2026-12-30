@@ -638,7 +638,7 @@ impl WorkshopVm {
             *remaining_budget -= 1;
             rule_steps += 1;
             let action = &rule.actions[pc];
-            match self.try_step_control_flow(rule, action, pc, table, ctx, &mut frames) {
+            match self.try_step_control_flow(rule, action, pc, table, ctx, &mut frames, effects) {
                 FlowOutcome::Unhandled => {}
                 FlowOutcome::Next => {
                     pc += 1;
@@ -879,7 +879,10 @@ impl WorkshopVm {
                 | WorkshopAction::End
                 | WorkshopAction::While { .. }
                 | WorkshopAction::ForGlobalVariable { .. }
-                | WorkshopAction::ForPlayerVariable { .. } => {}
+                | WorkshopAction::ForPlayerVariable { .. }
+                | WorkshopAction::CreateDummyBot { .. }
+                | WorkshopAction::DestroyDummyBot { .. }
+                | WorkshopAction::DestroyAllDummyBots => {}
                 WorkshopAction::Wait { seconds, behavior } => {
                     let secs = self.eval_expr(seconds, ctx).as_f64().max(0.016);
                     let wait_ticks = (secs * TICKS_PER_SECOND).round().max(1.0) as u32;
@@ -1019,10 +1022,17 @@ impl WorkshopVm {
                             .remove(&(entity, name.to_ascii_lowercase()));
                     }
                 }
+                WorkshopAction::RoomAction { name, args } => {
+                    effects.push(WorkshopEffect::RoomAction {
+                        name: name.clone(),
+                        args: args.iter().map(|arg| self.eval_expr(arg, ctx)).collect(),
+                    });
+                }
                 WorkshopAction::PressButton { .. }
                 | WorkshopAction::StartHoldingButton { .. }
                 | WorkshopAction::StopHoldingButton { .. }
                 | WorkshopAction::StartFacing { .. }
+                | WorkshopAction::SetFacing { .. }
                 | WorkshopAction::StopFacing { .. }
                 | WorkshopAction::StartThrottleInDirection { .. }
                 | WorkshopAction::StopThrottleInDirection { .. }

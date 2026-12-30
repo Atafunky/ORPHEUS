@@ -4,7 +4,10 @@ use std::collections::{HashMap, HashSet};
 
 use orpheus_workshop::{WorkshopEvent, WorkshopEventKind, WorkshopWorldSnapshot};
 
-use crate::game_combat::RoomSimulation;
+use crate::{
+    game_bots::WorkshopBotControl,
+    game_combat::{BotState, RoomSimulation},
+};
 
 const MAX_PENDING_HITS: usize = 1024;
 
@@ -24,6 +27,13 @@ pub(super) struct WorkshopEventLog {
     /// Who damaged a living player, for `Player Earned Elimination`.
     contributors: HashMap<u32, Vec<u32>>,
     known: HashSet<u32>,
+}
+
+impl WorkshopEventLog {
+    /// Whether the program has already seen this player join.
+    pub(super) fn knows(&self, entity: u32) -> bool {
+        self.known.contains(&entity)
+    }
 }
 
 impl RoomSimulation {
@@ -139,5 +149,162 @@ impl RoomSimulation {
         }
         log.known = present;
         events
+    }
+
+    /// A Workshop bot came back under a new id: its slot, variables, and settings follow it.
+    pub(super) fn rebind_workshop_bot(
+        &mut self,
+        old: u32,
+        new: u32,
+        control: Option<Box<WorkshopBotControl>>,
+    ) {
+        let state = &mut self.services_mut().workshop_state;
+        let Some(wire) = state.dummy_bots.values_mut().find(|wire| **wire == old) else {
+            return;
+        };
+        *wire = new;
+        if let Some(vm) = &mut state.vm {
+            vm.rebind_entity(old, new);
+        }
+        if state.events.known.remove(&old) {
+            state.events.known.insert(new);
+        }
+        let contributors = &mut state.events.contributors;
+        if let Some(helpers) = contributors.remove(&old) {
+            contributors.insert(new, helpers);
+        }
+        for helper in contributors.values_mut().flatten() {
+            if *helper == old {
+                *helper = new;
+            }
+        }
+        for scales in [
+            &mut state.damage_dealt_scales,
+            &mut state.damage_received_scales,
+            &mut state.player_gravity_scales,
+        ] {
+            if let Some(scale) = scales.remove(&old) {
+                scales.insert(new, scale);
+            }
+        }
+        for ammo in [&mut state.actor_ammo, &mut state.actor_max_ammo] {
+            for clip in 0..2 {
+                if let Some(count) = ammo.remove(&(old, clip)) {
+                    ammo.insert((new, clip), count);
+                }
+            }
+        }
+        if let Some(control) = control {
+            if let Some(&ecs) = self.actors_index().by_wire.get(&new) {
+                if let Some(mut bot) = self.world.get_mut::<BotState>(ecs) {
+                    *bot.bot.workshop_control_mut() = *control;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::Arc, time::Duration};
+
+    use orpheus_workshop::{WorkshopValue, parse_workshop};
+
+    use super::*;
+
+    #[test]
+    fn a_killed_bot_raises_events_and_keeps_its_variables() {
+        let heroes = crate::game_heroes::HeroCatalog::from_json(
+            r#"{"0x0000000000001001": {"name": "Dummy Alpha", "class": "Damage", "body": "0x0000000000002001"}}"#,
+        )
+        .unwrap();
+        let program = parse_workshop(
+            r#"
+rule("spawn")
+{
+    event { Ongoing - Global; }
+    actions
+    {
+        Create Dummy Bot(Hero(Dummy Alpha), Team 2, 0, Vector(0, 0, 5), Forward);
+        Create Dummy Bot(Hero(Dummy Alpha), Team 1, 0, Vector(0, 0, 9), Forward);
+        Wait(0.016, Ignore Condition);
+        Global.Bot = Players In Slot(0, Team 2);
+        Set Player Variable(Global.Bot, Mark, 7);
+        Damage(Global.Bot, Players In Slot(0, Team 1), 5);
+        Wait(0.048, Ignore Condition);
+        Kill(Global.Bot, Players In Slot(0, Team 1));
+    }
+}
+rule("took")
+{
+    event
+    {
+        Player Took Damage;
+        All;
+        All;
+    }
+    actions { Global.Took += 1; }
+}
+rule("died")
+{
+    event
+    {
+        Player Died;
+        All;
+        All;
+    }
+    actions { Global.Died += 1; Global.Mark = Player Variable(Event Player, Mark); }
+}
+rule("final")
+{
+    event
+    {
+        Player Dealt Final Blow;
+        Team 1;
+        All;
+    }
+    actions { Global.Final += 1; }
+}
+rule("elimination")
+{
+    event
+    {
+        Player Earned Elimination;
+        Team 1;
+        All;
+    }
+    actions { Global.Elim += 1; }
+}
+"#,
+        )
+        .expect("parse");
+        assert_eq!(program.unknown_summary_line(), None);
+        let mut room = RoomSimulation::new(Vec::new()).unwrap();
+        room.set_workshop_heroes(Arc::new(heroes));
+        room.attach_workshop_program(program);
+        for tick in 1..=8 {
+            room.step_workshop_tick(tick);
+        }
+        let number = |room: &RoomSimulation, name: &str| {
+            room.workshop_vm()
+                .and_then(|vm| vm.global_var(name))
+                .map(WorkshopValue::as_f64)
+        };
+        assert_eq!(number(&room, "took"), Some(2.0));
+        for name in ["died", "final", "elim"] {
+            assert_eq!(number(&room, name), Some(1.0), "{name}");
+        }
+        assert_eq!(number(&room, "mark"), Some(7.0));
+
+        let old = room.services().workshop_state.dummy_bots[&(1, 0)];
+        room.respawn_due(2000, Duration::from_secs(60)).unwrap();
+        let new = room.services().workshop_state.dummy_bots[&(1, 0)];
+        assert_ne!(old, new);
+        let vm = room.workshop_vm().unwrap();
+        assert_eq!(
+            vm.player_var(new, "mark"),
+            Some(&WorkshopValue::Number(7.0))
+        );
+        assert_eq!(vm.player_var(old, "mark"), None);
     }
 }

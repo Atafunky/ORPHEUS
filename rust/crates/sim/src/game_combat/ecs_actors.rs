@@ -1055,6 +1055,7 @@ impl RoomSimulation {
                 }
             }
         }
+        let team_member_counts = self.team_member_counts();
         let bot_entities: Vec<Entity> = self.actors_index().by_wire.values().copied().collect();
         for entity in bot_entities {
             if let Some(mut state) = self.world.get_mut::<BotState>(entity) {
@@ -1063,6 +1064,9 @@ impl RoomSimulation {
                 }
                 if let Some(script) = state.stock_script.as_mut() {
                     script.set_spatial_frame(Arc::clone(&spatial));
+                    if let Some(counts) = team_member_counts {
+                        script.set_team_member_counts(counts);
+                    }
                 }
             }
         }

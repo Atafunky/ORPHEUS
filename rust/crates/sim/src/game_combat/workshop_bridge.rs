@@ -17,29 +17,39 @@ use orpheus_workshop::{
 
 use crate::{
     commands::Command,
-    game_bots::{WorkshopBotControl, WorkshopFacingControl, WorkshopThrottleControl},
-    game_combat::{PlayerBodyState, PlayerDeath, RoomSimulation},
+    game_bots::{
+        BOT_ENTITY, Bot, WorkshopBotControl, WorkshopFacingControl, WorkshopThrottleControl,
+    },
+    game_combat::{
+        BotState, PlayerBodyState, PlayerDeath, RoomSimulation, bot_create, eye_height,
+        stock_bot::{BodyEntry, StockBotScript},
+    },
     game_heroes::HeroCatalog,
-    game_hitscan::direction_for_angles,
+    game_hitscan::{TargetHistory, direction_for_angles},
+    game_instance::PARTICIPANTS,
     game_replication::OwnerBodyRuntime,
     mover::VelocityChange,
-    mover_posture::IN_AIR,
+    mover_posture::{CROUCHED, IN_AIR},
     pvp_mode::MatchPhase,
     room_membership::ModeFacts,
     scene_assets::BotQueries,
     script_init::{Relocation, ScriptedMotion},
     script_runtime::held_button_mask,
-    vitals::Death,
+    sim_ecs::CombatActorKind,
+    vitals::{Death, Vitals},
     world::{EntityUpdate, Operation},
 };
 
 const MAX_WORKSHOP_MESSAGES: usize = 64;
+
+const MAX_WORKSHOP_DUMMY_BOTS: usize = 24;
 
 #[derive(Default)]
 pub(super) struct RoomWorkshopState {
     pub(super) vm: Option<WorkshopVm>,
     pub(super) heroes: Option<Arc<HeroCatalog>>,
     pub(super) rays: Option<Arc<crate::collision_scene::CollisionScene>>,
+    pub(super) bot_anim_timing: Option<Arc<crate::anim_timing::AnimationTiming>>,
     pub(super) player_gravity_scales: HashMap<u32, f64>,
     /// The longest wait before a player comes back, by owner.
     pub(super) respawn_limits: HashMap<u32, Duration>,
@@ -54,6 +64,9 @@ pub(super) struct RoomWorkshopState {
     pub(super) actor_ammo: HashMap<(u32, u8), f64>,
     pub(super) actor_max_ammo: HashMap<(u32, u8), f64>,
     pub(super) messages: Vec<String>,
+    pub(super) dummy_bots: HashMap<(u8, u8), u32>,
+    /// Names a script forced on its dummy bots, by team and slot, so they survive a respawn.
+    pub(super) dummy_bot_names: HashMap<(u8, u8), String>,
     pub(super) events: super::workshop_events::WorkshopEventLog,
 }
 
@@ -62,7 +75,27 @@ impl RoomSimulation {
         self.services_mut().workshop_state.heroes = Some(heroes);
     }
 
+    /// Only Practice Range rooms load the bot weapon scripts on their own. Dummy bots need them on
+    /// every map, or a bot told to hold Primary Fire never shoots.
+    fn enable_workshop_bot_scripts(&mut self) {
+        if self.config().stock_bots.is_some() {
+            return;
+        }
+        let (Some((graphs, mode)), Some(codecs)) = (
+            self.config().script_graphs.clone(),
+            self.config().script_codecs.clone(),
+        ) else {
+            return;
+        };
+        self.enable_stock_bot_scripts(graphs, codecs, mode);
+        if let Some(timing) = self.services_mut().workshop_state.bot_anim_timing.clone() {
+            self.set_stock_bot_anim_timing(timing);
+        }
+    }
+
     pub fn attach_workshop_program(&mut self, program: WorkshopProgram) {
+        self.destroy_all_workshop_dummy_bots();
+        self.enable_workshop_bot_scripts();
         let ws = &mut self.services_mut().workshop_state;
         ws.vm = Some(WorkshopVm::new(program));
         ws.player_gravity_scales.clear();
@@ -260,8 +293,9 @@ impl RoomSimulation {
         queries: Option<&BotQueries<'_>>,
     ) -> WorkshopWorldSnapshot {
         let players_by_wire = &self.actors_index().players_by_wire;
+        let dummy_bots = &self.services().workshop_state.dummy_bots;
         let heroes = self.services().workshop_state.heroes.as_deref();
-        let mut players = Vec::with_capacity(players_by_wire.len());
+        let mut players = Vec::with_capacity(players_by_wire.len() + dummy_bots.len());
         for &ecs in players_by_wire.values() {
             let Some(state) = self.world.get::<PlayerBodyState>(ecs) else {
                 continue;
@@ -372,6 +406,94 @@ impl RoomSimulation {
                 in_spawn_room: self.player_in_spawn_room(state.owner),
                 statuses: Vec::new(),
                 shots: self.workshop_shots(state.owner),
+            });
+        }
+        for (&(_, slot), &wire) in dummy_bots {
+            let Some(&ecs) = self.actors_index().by_wire.get(&wire) else {
+                continue;
+            };
+            let Some(bot_state) = self.world.get::<BotState>(ecs) else {
+                continue;
+            };
+            let hero_name = heroes
+                .and_then(|cat| cat.get(bot_state.bot.spawn.hero))
+                .map(|h| h.script_name().to_owned())
+                .unwrap_or_else(|| bot_state.bot.spawn.name.clone());
+            let movement = bot_state.bot.movement(tick);
+            let alive = !bot_state.bot.dead && bot_state.vitals.death().is_none();
+            let grounded = movement.flags & IN_AIR == 0;
+            let crouching = movement.flags & CROUCHED != 0;
+            let eye_position = [
+                bot_state.bot.position[0],
+                bot_state.bot.position[1] + eye_height(bot_state.bot.spawn.hero, crouching),
+                bot_state.bot.position[2],
+            ];
+            let facing = direction_for_angles(movement.yaw, movement.pitch);
+            let altitude = if grounded {
+                0.0
+            } else {
+                queries
+                    .and_then(|q| q.floor_below(bot_state.bot.position))
+                    .map_or(bot_state.bot.position[1].max(0.0), |floor_y| {
+                        (bot_state.bot.position[1] - floor_y).max(0.0)
+                    })
+            };
+            players.push(WorkshopPlayerState {
+                entity: wire,
+                slot,
+                team: bot_state.bot.spawn.team,
+                hero_name,
+                position: bot_state.bot.position,
+                eye_position,
+                facing,
+                velocity: bot_state.bot.velocity,
+                altitude,
+                health: bot_state.vitals.total(),
+                max_health: bot_state.vitals.maximum(),
+                ult_charge: 0.0,
+                alive,
+                grounded,
+                crouching,
+                is_dummy_bot: true,
+                // Joining comes first: a bot counts as spawned from its second tick.
+                has_spawned: self.services().workshop_state.events.knows(wire),
+                using_ultimate: false,
+                using_ability_1: false,
+                using_ability_2: false,
+                in_alternate_form: false,
+                ammo: [
+                    self.services()
+                        .workshop_state
+                        .actor_ammo
+                        .get(&(wire, 0))
+                        .copied()
+                        .unwrap_or(0.0),
+                    self.services()
+                        .workshop_state
+                        .actor_ammo
+                        .get(&(wire, 1))
+                        .copied()
+                        .unwrap_or(0.0),
+                ],
+                max_ammo: [
+                    self.services()
+                        .workshop_state
+                        .actor_max_ammo
+                        .get(&(wire, 0))
+                        .copied()
+                        .unwrap_or(0.0),
+                    self.services()
+                        .workshop_state
+                        .actor_max_ammo
+                        .get(&(wire, 1))
+                        .copied()
+                        .unwrap_or(0.0),
+                ],
+                held_buttons: bot_state.bot.workshop_effective_buttons(tick),
+                throttle: [0.0; 3],
+                in_spawn_room: false,
+                statuses: Vec::new(),
+                shots: Vec::new(),
             });
         }
         players.sort_unstable_by_key(|p| (p.team, p.slot, p.entity));
@@ -487,6 +609,12 @@ impl RoomSimulation {
     }
 
     fn mutate_workshop_control(&mut self, entity: u32, f: impl FnOnce(&mut WorkshopBotControl)) {
+        if let Some(&ecs) = self.actors_index().by_wire.get(&entity) {
+            if let Some(mut bot_state) = self.world.get_mut::<BotState>(ecs) {
+                f(bot_state.bot.workshop_control_mut());
+            }
+            return;
+        }
         if let Some(ecs) = self.resolve_workshop_player_ecs(entity) {
             if let Some(owner) = self.world.get::<PlayerBodyState>(ecs).map(|s| s.owner) {
                 let ctrl = self
@@ -538,7 +666,17 @@ impl RoomSimulation {
         for effect in effects {
             match effect {
                 WorkshopEffect::Teleport { entity, position } => {
-                    if let (Some(reloc), Some(ecs)) = (
+                    if let Some(&ecs) = self.actors_index().by_wire.get(&entity) {
+                        if position.iter().all(|v| v.is_finite()) {
+                            if let Some(mut state) = self.world.get_mut::<BotState>(ecs) {
+                                state.bot.position = position;
+                                // A bot on its way back returns where the program just put it.
+                                if let Some((place, _, _)) = &mut state.resurrect_pending {
+                                    *place = position;
+                                }
+                            }
+                        }
+                    } else if let (Some(reloc), Some(ecs)) = (
                         Relocation::new(position),
                         self.resolve_workshop_player_ecs(entity),
                     ) {
@@ -552,7 +690,11 @@ impl RoomSimulation {
                 WorkshopEffect::ApplyImpulse { entity, velocity } => {
                     let change = VelocityChange::Impulse(velocity);
                     if change.valid() {
-                        if let Some(ecs) = self.resolve_workshop_player_ecs(entity) {
+                        if let Some(&ecs) = self.actors_index().by_wire.get(&entity) {
+                            if let Some(mut state) = self.world.get_mut::<BotState>(ecs) {
+                                state.bot.queue_velocity_changes(vec![(tick, change)]);
+                            }
+                        } else if let Some(ecs) = self.resolve_workshop_player_ecs(entity) {
                             if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(ecs) {
                                 state.mover.queue_velocity_change(tick, change);
                             }
@@ -565,6 +707,19 @@ impl RoomSimulation {
                         .workshop_state
                         .player_gravity_scales
                         .insert(entity, scale);
+                    if let Some(&ecs) = self.actors_index().by_wire.get(&entity) {
+                        if let Some(mut state) = self.world.get_mut::<BotState>(ecs) {
+                            state.bot.workshop_control_mut().gravity_scale = scale;
+                        }
+                    }
+                }
+                WorkshopEffect::SetMoveSpeedPercent { entity, percent } => {
+                    let scale = (percent / 100.0).clamp(0.1, 5.0);
+                    if let Some(&ecs) = self.actors_index().by_wire.get(&entity) {
+                        if let Some(mut state) = self.world.get_mut::<BotState>(ecs) {
+                            state.bot.workshop_control_mut().speed_scale = scale;
+                        }
+                    }
                 }
                 WorkshopEffect::Damage {
                     target,
@@ -572,9 +727,15 @@ impl RoomSimulation {
                     amount,
                 } => {
                     let attacker = attacker.map(|id| self.workshop_body_wire(id));
+                    if self.apply_workshop_bot_damage(target, attacker, amount, tick) {
+                        continue;
+                    }
                     self.damage_workshop_player(target, attacker, amount, tick);
                 }
                 WorkshopEffect::Heal { target, amount, .. } => {
+                    if self.apply_workshop_bot_heal(target, amount, tick) {
+                        continue;
+                    }
                     if let Some(ecs) = self.resolve_workshop_player_ecs(target) {
                         let mut health_update = None;
                         if let Some(state) = self.world.get_mut::<PlayerBodyState>(ecs) {
@@ -597,6 +758,9 @@ impl RoomSimulation {
                 }
                 WorkshopEffect::Kill { target, killer } => {
                     let killer = killer.map(|id| self.workshop_body_wire(id));
+                    if self.apply_workshop_bot_damage(target, killer, 10_000.0, tick) {
+                        continue;
+                    }
                     self.damage_workshop_player(target, killer, 10_000.0, tick);
                 }
                 WorkshopEffect::SetUltimateCharge { entity, percent } => {
@@ -617,6 +781,21 @@ impl RoomSimulation {
                 WorkshopEffect::SmallMessage { text, .. }
                 | WorkshopEffect::BigMessage { text, .. } => {
                     self.push_workshop_message(text);
+                }
+                WorkshopEffect::CreateDummyBot {
+                    hero,
+                    team,
+                    slot,
+                    position,
+                    facing,
+                } => {
+                    self.spawn_workshop_dummy_bot(&hero, team, slot, position, facing, tick);
+                }
+                WorkshopEffect::DestroyDummyBot { team, slot } => {
+                    self.destroy_workshop_dummy_bot(team, slot);
+                }
+                WorkshopEffect::DestroyAllDummyBots => {
+                    self.destroy_all_workshop_dummy_bots();
                 }
                 WorkshopEffect::PressButton {
                     entity,
@@ -654,6 +833,11 @@ impl RoomSimulation {
                         });
                     });
                 }
+                WorkshopEffect::SetFacing {
+                    entity,
+                    direction,
+                    to_player,
+                } => self.turn_workshop_bot(entity, direction, to_player),
                 WorkshopEffect::StopFacingControl { entity } => {
                     self.mutate_workshop_control(entity, |ctrl| ctrl.facing = None);
                 }
@@ -728,16 +912,211 @@ impl RoomSimulation {
                         ctrl.disallowed_buttons |= button_mask;
                     });
                 }
-                // TODO: `Set Move Speed`. A speed scale other than 1 in the movement record makes the
-                // client drop the connection, so the wire field has to be fixed first.
-                WorkshopEffect::SetMoveSpeedPercent { .. }
-                | WorkshopEffect::Respawn { .. }
+                WorkshopEffect::Respawn { .. }
                 | WorkshopEffect::SetStatus { .. }
                 | WorkshopEffect::ClearStatus { .. }
                 | WorkshopEffect::CreateHudText { .. }
                 | WorkshopEffect::DestroyHudText { .. }
                 | WorkshopEffect::DestroyAllHudText => {}
+                WorkshopEffect::RoomAction { name, args } => {
+                    self.apply_workshop_room_action(&name, &args);
+                }
             }
+        }
+    }
+
+    fn spawn_workshop_dummy_bot(
+        &mut self,
+        hero_query: &str,
+        team: u8,
+        slot: i32,
+        position: [f64; 3],
+        facing: [f64; 3],
+        tick: u32,
+    ) {
+        if !position.iter().all(|axis| axis.is_finite()) {
+            return;
+        }
+        let team = team.min(1);
+        let resolved_slot = {
+            let dummy_bots = &self.services().workshop_state.dummy_bots;
+            if dummy_bots.len() >= MAX_WORKSHOP_DUMMY_BOTS {
+                return;
+            }
+            if slot < 0 {
+                let Some(free) = (0u8..MAX_WORKSHOP_DUMMY_BOTS as u8)
+                    .find(|&candidate| !dummy_bots.contains_key(&(team, candidate)))
+                else {
+                    return;
+                };
+                free
+            } else {
+                let Ok(explicit) = u8::try_from(slot) else {
+                    return;
+                };
+                if usize::from(explicit) >= MAX_WORKSHOP_DUMMY_BOTS
+                    || dummy_bots.contains_key(&(team, explicit))
+                {
+                    return;
+                }
+                explicit
+            }
+        };
+
+        let resolved = self
+            .services()
+            .workshop_state
+            .heroes
+            .as_deref()
+            .and_then(|cat| cat.find_hero(hero_query))
+            .map(|h| (h.guid, h.body, h.name.clone()));
+        let (hero, body, display_name, hero_body) = match resolved {
+            Some((hero, body, name)) => (hero, body, name, true),
+            None => {
+                // Fall back to an existing room bot template when HeroCatalog has no match.
+                let Some(template) = self
+                    .actors_index()
+                    .by_wire
+                    .values()
+                    .find_map(|&e| self.world.get::<BotState>(e))
+                    .map(|s| {
+                        (
+                            s.bot.spawn.hero,
+                            s.bot.spawn.body,
+                            s.bot.spawn.name.clone(),
+                            s.bot.spawn.hero_body,
+                        )
+                    })
+                else {
+                    return;
+                };
+                template
+            }
+        };
+
+        let wire = self.actors_index().next_bot;
+        if !(BOT_ENTITY..0xd000_0000).contains(&wire)
+            || self.actors_index().by_wire.contains_key(&wire)
+        {
+            return;
+        }
+        self.actors_index_mut().next_bot = wire.saturating_add(1);
+
+        let yaw = if facing[0].is_finite()
+            && facing[2].is_finite()
+            && facing[0].hypot(facing[2]) > 1e-6
+        {
+            (facing[0].atan2(facing[2]) * 65_536.0 / std::f64::consts::TAU).round() as i32
+        } else {
+            0
+        };
+        let health = 200.0;
+        let mut bot = Bot::workshop_dummy(
+            wire,
+            hero,
+            body,
+            display_name,
+            team,
+            health,
+            position,
+            yaw,
+            hero_body,
+            tick,
+        );
+        // The client names a bot in the kill feed by its controller.
+        bot.slot = self.free_dummy_seat(team);
+        let mut stock_script = self
+            .config()
+            .stock_bots
+            .as_ref()
+            .and_then(|catalog| StockBotScript::start(catalog, &bot, tick, BodyEntry::Initial));
+        if let (Some(controller), Some(script)) = (bot.controller(), stock_script.as_mut()) {
+            script.set_controller(controller);
+        }
+        let vitals = Vitals::new(health, 0.0, 0.0);
+        if let Ok(update) = bot_create(&bot, Some(&vitals)) {
+            let state = BotState {
+                bot,
+                vitals,
+                history: TargetHistory::new(None),
+                respawn_at: None,
+                resurrect_pending: None,
+                enemy: None,
+                stock_script,
+                base_target_tags: Default::default(),
+            };
+            let entity = self.world.spawn(state).id();
+            self.actors_index_mut().by_wire.insert(wire, entity);
+            self.actors_index_mut().entity_registry.register(
+                wire,
+                entity,
+                CombatActorKind::StockBot,
+            );
+            self.events_mut().created.push(update);
+            self.services_mut()
+                .workshop_state
+                .dummy_bots
+                .insert((team, resolved_slot), wire);
+        }
+    }
+
+    /// A participant seat no bot uses. The teams search from opposite ends, because a controller
+    /// keeps its team when the next bot takes over the seat.
+    fn free_dummy_seat(&self, team: u8) -> Option<u8> {
+        let players = self.actors_index().players_by_wire.values();
+        let taken: HashSet<u8> = players
+            .filter_map(|&ecs| Some(self.world.get::<PlayerBodyState>(ecs)?.slot))
+            .chain(self.seated_bots().iter().map(|bot| bot.slot))
+            .collect();
+        let first = self.actors_index().players_by_wire.len() as u8;
+        let mut free = (first..PARTICIPANTS as u8).filter(|seat| !taken.contains(seat));
+        if team == 0 {
+            free.next()
+        } else {
+            free.next_back()
+        }
+    }
+
+    fn destroy_workshop_dummy_bot(&mut self, team: u8, slot: u8) {
+        let key = (team.min(1), slot);
+        self.services_mut()
+            .workshop_state
+            .dummy_bot_names
+            .remove(&key);
+        if let Some(wire) = self.services_mut().workshop_state.dummy_bots.remove(&key) {
+            self.despawn_workshop_dummy_bot_wire(wire);
+        }
+    }
+
+    fn destroy_all_workshop_dummy_bots(&mut self) {
+        self.services_mut().workshop_state.dummy_bot_names.clear();
+        let mut wires: Vec<u32> = self
+            .services_mut()
+            .workshop_state
+            .dummy_bots
+            .drain()
+            .map(|(_, wire)| wire)
+            .collect();
+        wires.sort_unstable();
+        for wire in wires {
+            self.despawn_workshop_dummy_bot_wire(wire);
+        }
+    }
+
+    fn despawn_workshop_dummy_bot_wire(&mut self, wire: u32) {
+        if let Some(ecs_entity) = self.actors_index_mut().by_wire.shift_remove(&wire) {
+            self.world.despawn(ecs_entity);
+            self.actors_index_mut().entity_registry.remove(wire);
+            self.remove_actor_status(wire);
+            let ws = &mut self.services_mut().workshop_state;
+            ws.damage_dealt_scales.remove(&wire);
+            ws.damage_received_scales.remove(&wire);
+            ws.actor_ammo.remove(&(wire, 0));
+            ws.actor_ammo.remove(&(wire, 1));
+            ws.actor_max_ammo.remove(&(wire, 0));
+            ws.actor_max_ammo.remove(&(wire, 1));
+            Arc::make_mut(&mut self.actors_index_mut().retired_entity_ids).insert(wire);
+            self.events_mut().retired_enemies.push(wire);
         }
     }
 }

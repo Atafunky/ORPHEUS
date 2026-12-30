@@ -14,6 +14,7 @@ mod math;
 mod missing_values;
 pub mod parser;
 mod parser_actions;
+mod rebind;
 mod validate;
 mod values;
 pub mod vm;
@@ -29,6 +30,8 @@ mod control_flow_tests;
 mod missing_tests;
 #[cfg(test)]
 mod subroutine_tests;
+#[cfg(test)]
+mod task_regression_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

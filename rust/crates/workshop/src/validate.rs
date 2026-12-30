@@ -314,6 +314,7 @@ fn validate_action(action: &WorkshopAction, unknowns: &mut Vec<String>) {
         | WorkshopAction::AbortIfConditionIsFalse
         | WorkshopAction::Else
         | WorkshopAction::End
+        | WorkshopAction::DestroyAllDummyBots
         | WorkshopAction::DestroyAllHudText
         | WorkshopAction::StopChasingGlobalVariable { .. } => {}
         WorkshopAction::LoopIf { condition }
@@ -347,6 +348,23 @@ fn validate_action(action: &WorkshopAction, unknowns: &mut Vec<String>) {
             validate_expr(range_start, unknowns);
             validate_expr(range_stop, unknowns);
             validate_expr(step, unknowns);
+        }
+        WorkshopAction::CreateDummyBot {
+            hero,
+            team,
+            slot,
+            position,
+            facing,
+        } => {
+            validate_expr(hero, unknowns);
+            validate_expr(team, unknowns);
+            validate_expr(slot, unknowns);
+            validate_expr(position, unknowns);
+            validate_expr(facing, unknowns);
+        }
+        WorkshopAction::DestroyDummyBot { team, slot } => {
+            validate_expr(team, unknowns);
+            validate_expr(slot, unknowns);
         }
         WorkshopAction::Wait { seconds, .. } => validate_expr(seconds, unknowns),
         WorkshopAction::CreateHudText {
@@ -399,6 +417,12 @@ fn validate_action(action: &WorkshopAction, unknowns: &mut Vec<String>) {
             validate_expr(target, unknowns);
             validate_expr(direction, unknowns);
             validate_expr(turn_rate, unknowns);
+        }
+        WorkshopAction::SetFacing {
+            target, direction, ..
+        } => {
+            validate_expr(target, unknowns);
+            validate_expr(direction, unknowns);
         }
         WorkshopAction::StopFacing { target }
         | WorkshopAction::StopThrottleInDirection { target } => {
@@ -462,6 +486,11 @@ fn validate_action(action: &WorkshopAction, unknowns: &mut Vec<String>) {
             }
         }
         WorkshopAction::PresentationNoop { .. } => {}
+        WorkshopAction::RoomAction { args, .. } => {
+            for arg in args {
+                validate_expr(arg, unknowns);
+            }
+        }
     }
 }
 

@@ -101,11 +101,14 @@ pub struct Body {
     pub skin: SkinTheme,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 struct BotControllerState {
     created: bool,
     possessed: Option<u32>,
     possessed_acked: Option<u32>,
+    /// Counts name changes, so a lost record cannot bring an old name back.
+    renames: u32,
+    name: String,
 }
 
 /// A running owner VM and the authored data used to encode its snapshots.
