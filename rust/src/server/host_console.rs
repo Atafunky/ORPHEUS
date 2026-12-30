@@ -53,6 +53,9 @@ fn reload_mods(
         let source = fs::read_to_string(path)?;
         let program = orpheus_workshop::parse_workshop(&source)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+        if let Some(summary) = program.unknown_summary_line() {
+            orpheus_core::log_warn!("workshop", "{summary}");
+        }
         let count = program.rules.len();
         console_game.set_workshop_program(Arc::new(program))?;
         parts.push(format!("workshop reloaded ({count} rules)"));

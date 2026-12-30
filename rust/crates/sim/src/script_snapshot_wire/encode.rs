@@ -665,14 +665,28 @@ impl<'a> SnapshotEncoder<'a> {
                 if introduced {
                     delta.keys.insert(ChangeKey::VolleyIntroduction(id, raw));
                 }
-                if let Some((variable, ammo)) = volley.ammo.filter(|_| {
-                    now.active && (introduced || !was.is_some_and(|state| state.active))
-                }) {
-                    let owner = match variable.scope {
-                        Scope::Entity => 0,
-                        Scope::Instance => id,
+                let was_active = was.is_some_and(|state| state.active);
+                if let Some((variable, ammo)) = volley.ammo {
+                    let (owner, variables) = match variable.scope {
+                        Scope::Entity => (0, &current.variables),
+                        Scope::Instance => (id, &next.variables),
                     };
-                    delta.ammo_seeds.insert((owner, variable.id), ammo);
+                    if now.active && (introduced || !was_active) {
+                        delta.ammo_seeds.insert((owner, variable.id), ammo);
+                    } else if !now.active && (introduced || was_active) {
+                        // The client counted this volley down by itself, so it needs the
+                        // final count even when that equals the count before the volley.
+                        if let Some(Value::Integer(left)) = variables
+                            .values
+                            .get(&variable.id)
+                            .filter(|_| !variables.bindings.contains_key(&variable.id))
+                        {
+                            delta
+                                .ammo_seeds
+                                .entry((owner, variable.id))
+                                .or_insert(*left);
+                        }
+                    }
                 }
             }
             if descriptor || !variables.values.is_empty() || !states.is_empty() {

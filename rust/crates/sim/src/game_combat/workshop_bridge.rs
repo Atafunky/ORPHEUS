@@ -4,7 +4,11 @@
 //! Layer 3 (`orpheus-lua-mod` Super-Mod overlay), keeping Workshop variables and
 //! rule execution completely isolated from Lua Super-Mods.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use orpheus_workshop::{
     WorkshopEffect, WorkshopEvent, WorkshopEventKind, WorkshopPlayerState, WorkshopProgram,
@@ -12,10 +16,19 @@ use orpheus_workshop::{
 };
 
 use crate::{
-    game_combat::{PlayerBodyState, RoomSimulation},
+    commands::Command,
+    game_bots::{WorkshopBotControl, WorkshopFacingControl, WorkshopThrottleControl},
+    game_combat::{PlayerBodyState, PlayerDeath, RoomSimulation},
     game_heroes::HeroCatalog,
+    game_hitscan::direction_for_angles,
+    game_replication::OwnerBodyRuntime,
     mover::VelocityChange,
+    mover_posture::IN_AIR,
+    pvp_mode::MatchPhase,
+    room_membership::ModeFacts,
+    scene_assets::BotQueries,
     script_init::{Relocation, ScriptedMotion},
+    script_runtime::held_button_mask,
     vitals::Death,
     world::{EntityUpdate, Operation},
 };
@@ -26,9 +39,22 @@ const MAX_WORKSHOP_MESSAGES: usize = 64;
 pub(super) struct RoomWorkshopState {
     pub(super) vm: Option<WorkshopVm>,
     pub(super) heroes: Option<Arc<HeroCatalog>>,
+    pub(super) rays: Option<Arc<crate::collision_scene::CollisionScene>>,
     pub(super) player_gravity_scales: HashMap<u32, f64>,
-    pub(super) player_speed_scales: HashMap<u32, f64>,
+    /// The longest wait before a player comes back, by owner.
+    pub(super) respawn_limits: HashMap<u32, Duration>,
+    pub(super) player_controls: HashMap<u32, WorkshopBotControl>,
+    pub(super) allowed_heroes: HashMap<u32, HashSet<u64>>,
+    /// Players whose hero left their allowed list and who still have to be shown the picker.
+    pub(super) hero_select_due: HashSet<u32>,
+    /// Each player's last movement (forward, right) and buttons, before the script changes them.
+    pub(super) player_input: HashMap<u32, (i8, i8, u32)>,
+    pub(super) damage_dealt_scales: HashMap<u32, f64>,
+    pub(super) damage_received_scales: HashMap<u32, f64>,
+    pub(super) actor_ammo: HashMap<(u32, u8), f64>,
+    pub(super) actor_max_ammo: HashMap<(u32, u8), f64>,
     pub(super) messages: Vec<String>,
+    pub(super) events: super::workshop_events::WorkshopEventLog,
 }
 
 impl RoomSimulation {
@@ -40,8 +66,125 @@ impl RoomSimulation {
         let ws = &mut self.services_mut().workshop_state;
         ws.vm = Some(WorkshopVm::new(program));
         ws.player_gravity_scales.clear();
-        ws.player_speed_scales.clear();
+        ws.respawn_limits.clear();
+        ws.player_controls.clear();
+        ws.allowed_heroes.clear();
+        ws.hero_select_due.clear();
+        ws.player_input.clear();
+        ws.damage_dealt_scales.clear();
+        ws.damage_received_scales.clear();
+        ws.actor_ammo.clear();
+        ws.actor_max_ammo.clear();
         ws.messages.clear();
+        ws.events = super::workshop_events::WorkshopEventLog::default();
+        self.clear_workshop_tick_latches();
+    }
+
+    /// Safely apply Workshop forced buttons, facing, and throttle onto a human player's `Command`.
+    pub fn apply_workshop_player_command(&mut self, owner: u32, command: &mut Command) {
+        if self.has_workshop_program() {
+            let input = (command.forward, command.right, command.buttons);
+            self.services_mut()
+                .workshop_state
+                .player_input
+                .insert(owner, input);
+            #[cfg(feature = "lua-mods")]
+            let lua_sets_scales = self.services().mod_host.is_some();
+            #[cfg(not(feature = "lua-mods"))]
+            let lua_sets_scales = false;
+            if !lua_sets_scales {
+                self.apply_workshop_player_scales(owner);
+            }
+        }
+        if !self
+            .services()
+            .workshop_state
+            .player_controls
+            .contains_key(&owner)
+        {
+            return;
+        }
+        let (cur_yaw, cur_pitch) = self
+            .resolve_workshop_player_ecs(owner)
+            .and_then(|ecs| self.world.get::<PlayerBodyState>(ecs))
+            .map_or((command.yaw, command.pitch), |state| {
+                let pose = state.mover.pose();
+                (pose.yaw, pose.pitch)
+            });
+        if let Some(ctrl) = self
+            .services_mut()
+            .workshop_state
+            .player_controls
+            .get_mut(&owner)
+        {
+            ctrl.apply_to_command(cur_yaw, cur_pitch, command.frame, command);
+        }
+    }
+
+    /// Keep `Set Gravity` on the player's mover. Runs with every command, since a respawn or a hero
+    /// change starts a new mover.
+    // TODO: `Set Move Speed` too. A speed scale other than 1 in the movement record makes the client
+    // drop the connection, so the wire field has to be fixed first.
+    fn apply_workshop_player_scales(&mut self, owner: u32) {
+        let state = &self.services().workshop_state;
+        let gravity = state.player_gravity_scales.get(&owner).copied();
+        let Some(gravity) = gravity else {
+            return;
+        };
+        let Some(ecs) = self.resolve_workshop_player_ecs(owner) else {
+            return;
+        };
+        if let Some(mut body) = self.world.get_mut::<PlayerBodyState>(ecs) {
+            let (old_gravity, old_speed) = body.mover.mod_scales();
+            if gravity != old_gravity {
+                if let Err(error) = body.mover.set_mod_scales(gravity, old_speed) {
+                    orpheus_core::log_warn!("workshop", "gravity scale for {owner:08X}: {error}");
+                }
+            }
+        }
+    }
+
+    fn set_workshop_allowed_heroes(&mut self, entity: u32, heroes: Option<Vec<String>>) {
+        let current = self
+            .resolve_workshop_player_ecs(entity)
+            .and_then(|ecs| self.world.get::<PlayerBodyState>(ecs))
+            .map(|state| state.hero);
+        let ws = &mut self.services_mut().workshop_state;
+        let Some(heroes) = heroes else {
+            ws.allowed_heroes.remove(&entity);
+            return;
+        };
+        let Some(catalog) = ws.heroes.as_deref() else {
+            return;
+        };
+        let allowed = heroes
+            .iter()
+            .filter_map(|name| catalog.find_hero(name))
+            .map(|hero| hero.guid)
+            .collect();
+        ws.allowed_heroes.insert(entity, allowed);
+        if current.is_some_and(|hero| !self.workshop_allows_hero(entity, hero)) {
+            self.services_mut()
+                .workshop_state
+                .hero_select_due
+                .insert(entity);
+        }
+    }
+
+    /// Whether the script lets this player pick `hero`; true without a list.
+    pub(crate) fn workshop_allows_hero(&self, owner: u32, hero: u64) -> bool {
+        self.services()
+            .workshop_state
+            .allowed_heroes
+            .get(&owner)
+            .is_none_or(|allowed| allowed.contains(&hero))
+    }
+
+    pub(crate) fn take_workshop_hero_select(&mut self, owner: u32) -> bool {
+        self.services_mut()
+            .workshop_state
+            .hero_select_due
+            .remove(&owner)
     }
 
     pub fn has_workshop_program(&self) -> bool {
@@ -56,17 +199,27 @@ impl RoomSimulation {
             .map(WorkshopVm::status)
     }
 
-    #[cfg(all(test, feature = "lua-mods"))]
+    fn push_workshop_message(&mut self, text: String) {
+        let messages = &mut self.services_mut().workshop_state.messages;
+        if messages.len() >= MAX_WORKSHOP_MESSAGES {
+            messages.remove(0);
+        }
+        messages.push(text);
+    }
+
     pub fn workshop_messages(&self) -> &[String] {
         &self.services().workshop_state.messages
     }
 
-    #[cfg(all(test, feature = "lua-mods"))]
+    #[cfg(test)]
     pub fn workshop_vm(&self) -> Option<&WorkshopVm> {
         self.services().workshop_state.vm.as_ref()
     }
 
-    fn resolve_workshop_player_ecs(&self, wire_or_owner: u32) -> Option<bevy_ecs::entity::Entity> {
+    pub(super) fn resolve_workshop_player_ecs(
+        &self,
+        wire_or_owner: u32,
+    ) -> Option<bevy_ecs::entity::Entity> {
         let players = &self.actors_index().players_by_wire;
         players.get(&wire_or_owner).copied().or_else(|| {
             players.values().copied().find(|&ecs| {
@@ -77,7 +230,35 @@ impl RoomSimulation {
         })
     }
 
-    fn build_workshop_snapshot(&self, tick: u32) -> WorkshopWorldSnapshot {
+    /// The body scripts see as the source of a hit. A program names a player by owner, and the
+    /// victim's script stops when it looks that number up as a body.
+    fn workshop_body_wire(&self, wire_or_owner: u32) -> u32 {
+        self.resolve_workshop_player_ecs(wire_or_owner)
+            .and_then(|ecs| self.world.get::<PlayerBodyState>(ecs))
+            .map_or(wire_or_owner, |state| state.id.entity)
+    }
+
+    fn workshop_shots(&self, owner: u32) -> Vec<(String, [u32; 2])> {
+        let heroes = self.services().workshop_state.heroes.as_deref();
+        let Some(board) = self.services().scoreboard.player(owner) else {
+            return Vec::new();
+        };
+        board
+            .per_hero
+            .iter()
+            .filter_map(|(&guid, record)| {
+                let shots = [record.shots_fired, record.shots_hit]
+                    .map(|count| u32::try_from(count).unwrap_or(u32::MAX));
+                Some((heroes?.get(guid)?.script_name().to_owned(), shots))
+            })
+            .collect()
+    }
+
+    fn build_workshop_snapshot(
+        &self,
+        tick: u32,
+        queries: Option<&BotQueries<'_>>,
+    ) -> WorkshopWorldSnapshot {
         let players_by_wire = &self.actors_index().players_by_wire;
         let heroes = self.services().workshop_state.heroes.as_deref();
         let mut players = Vec::with_capacity(players_by_wire.len());
@@ -87,44 +268,175 @@ impl RoomSimulation {
             };
             let hero_name = heroes
                 .and_then(|cat| cat.get(state.hero))
-                .map(|h| h.name.clone())
+                .map(|h| h.script_name().to_owned())
                 .unwrap_or_else(|| format!("0x{:016X}", state.hero));
             let (health, max_health) = state
                 .vitals()
                 .map(|v| (v.total(), v.maximum()))
                 .unwrap_or((200.0, 200.0));
             let pose = state.mover.pose();
-            let ult_charge = state
-                .runtime
-                .as_deref()
-                .map_or(0.0, |r| r.ult_charge_percent());
+            let runtime = state.runtime.as_deref();
+            let ult_charge = runtime.map_or(0.0, OwnerBodyRuntime::ult_charge_percent);
+            let using_ultimate = runtime.is_some_and(OwnerBodyRuntime::is_ult_active);
+            let using_ability_1 =
+                runtime.is_some_and(|r| runtime_ability_running_for_mask(r, 0x0008));
+            let using_ability_2 =
+                runtime.is_some_and(|r| runtime_ability_running_for_mask(r, 0x0010));
+            let clip = runtime.and_then(OwnerBodyRuntime::weapon_clip);
+            let ws = &self.services().workshop_state;
+            let ammo = [
+                // The weapon counts its own rounds; a scripted count goes stale with the
+                // next shot.
+                clip.map_or_else(
+                    || ws.actor_ammo.get(&(state.owner, 0)).copied().unwrap_or(0.0),
+                    |[left, _]| left as f64,
+                ),
+                ws.actor_ammo.get(&(state.owner, 1)).copied().unwrap_or(0.0),
+            ];
+            let max_ammo = [
+                // The weapon knows its own size too; a scripted one belongs to the last hero.
+                clip.map_or_else(
+                    || {
+                        ws.actor_max_ammo
+                            .get(&(state.owner, 0))
+                            .copied()
+                            .unwrap_or(0.0)
+                    },
+                    |[_, size]| size as f64,
+                ),
+                ws.actor_max_ammo
+                    .get(&(state.owner, 1))
+                    .copied()
+                    .unwrap_or(0.0),
+            ];
+            let alive = state.alive();
+            let grounded_jump = alive && state.workshop_grounded_jump;
+            // What the player presses, before the script takes buttons away.
+            let (forward, right, pressed) = ws
+                .player_input
+                .get(&state.owner)
+                .copied()
+                .unwrap_or_default();
+            let axis = |value: i8| (f64::from(value) / 127.0).clamp(-1.0, 1.0);
+            let throttle = [-axis(right), 0.0, axis(forward)];
+            let held_buttons = state.last_buttons
+                | pressed
+                | if grounded_jump {
+                    state.workshop_grounded_jump_buttons
+                } else {
+                    0
+                };
+            let grounded = pose.flags & IN_AIR == 0 || grounded_jump;
+            let crouching = state.mover.crouched();
+            let eye_position = state.script_eye_position().unwrap_or([
+                pose.position[0],
+                pose.position[1] + state.mover.eye_height(),
+                pose.position[2],
+            ]);
+            let facing = direction_for_angles(pose.yaw, pose.pitch);
+            let altitude = if grounded {
+                0.0
+            } else {
+                queries
+                    .and_then(|q| q.floor_below(pose.position))
+                    .map_or(pose.position[1].max(0.0), |floor_y| {
+                        (pose.position[1] - floor_y).max(0.0)
+                    })
+            };
             players.push(WorkshopPlayerState {
                 entity: state.owner,
+                slot: state.slot,
                 team: state.team,
                 hero_name,
                 position: pose.position,
+                eye_position,
+                facing,
                 velocity: pose.velocity,
+                altitude,
                 health,
                 max_health,
                 ult_charge,
-                alive: state.alive(),
-                grounded: pose.flags & crate::mover_posture::IN_AIR == 0,
-                crouching: state.mover.crouched(),
-                held_buttons: state.last_buttons,
+                alive,
+                grounded,
+                crouching,
+                is_dummy_bot: false,
+                has_spawned: true,
+                using_ultimate,
+                using_ability_1,
+                using_ability_2,
+                in_alternate_form: false,
+                ammo,
+                max_ammo,
+                held_buttons,
+                throttle,
+                in_spawn_room: self.player_in_spawn_room(state.owner),
                 statuses: Vec::new(),
+                shots: self.workshop_shots(state.owner),
             });
         }
-        WorkshopWorldSnapshot { tick, players }
+        players.sort_unstable_by_key(|p| (p.team, p.slot, p.entity));
+        let game_in_progress = self
+            .pvp_objective()
+            .is_none_or(|pvp| matches!(pvp.phase(), MatchPhase::Active | MatchPhase::Unlock));
+        let objective_index =
+            self.pvp_objective()
+                .map_or(0, |pvp| match pvp.membership_objective() {
+                    ModeFacts::Submap(stage) | ModeFacts::Objective(stage, _, _) => stage,
+                    ModeFacts::Global => 0,
+                });
+        let elapsed_seconds = f64::from(tick) * crate::game_clock::TICK_PERIOD.as_secs_f64();
+        WorkshopWorldSnapshot {
+            tick,
+            players,
+            game_in_progress,
+            elapsed_seconds,
+            server_load: 0.0,
+            map_name: self.config().map_name.clone(),
+            objective_index,
+            ground: self.workshop_ground(),
+            sight: self.workshop_sight(),
+        }
+    }
+
+    fn clear_workshop_tick_latches(&mut self) {
+        let entities: Vec<bevy_ecs::entity::Entity> = self
+            .actors_index()
+            .players_by_wire
+            .values()
+            .copied()
+            .collect();
+        for ecs in entities {
+            if let Some(mut state) = self.world.get_mut::<PlayerBodyState>(ecs) {
+                state.clear_workshop_grounded_jump();
+            }
+        }
     }
 
     /// Execute Layer 2 OW1 Workshop `Ongoing` rules and pending `Wait` timers for this tick.
     pub fn step_workshop_tick(&mut self, tick: u32) {
+        self.step_workshop_tick_with_queries(tick, None);
+    }
+
+    pub(super) fn step_workshop_tick_with_queries(
+        &mut self,
+        tick: u32,
+        queries: Option<&BotQueries<'_>>,
+    ) {
         if self.services().workshop_state.vm.is_none() {
             return;
         }
-        let snapshot = self.build_workshop_snapshot(tick);
+        let snapshot = self.build_workshop_snapshot(tick, queries);
+        self.clear_workshop_tick_latches();
+        let events = self.take_workshop_events(&snapshot);
         let effects = match self.services_mut().workshop_state.vm.as_mut() {
-            Some(vm) => vm.step_tick(&snapshot),
+            Some(vm) => {
+                let mut effects = Vec::new();
+                for event in events {
+                    effects.extend(vm.dispatch_event(&snapshot, event));
+                }
+                effects.extend(vm.step_tick(&snapshot));
+                effects
+            }
             None => return,
         };
         self.apply_workshop_effects(effects, tick);
@@ -141,7 +453,7 @@ impl RoomSimulation {
         if self.services().workshop_state.vm.is_none() {
             return;
         }
-        let snapshot = self.build_workshop_snapshot(tick);
+        let snapshot = self.build_workshop_snapshot(tick, None);
         let mut effects = Vec::new();
         if let Some(vm) = self.services_mut().workshop_state.vm.as_mut() {
             if let Some(att) = attacker {
@@ -153,6 +465,7 @@ impl RoomSimulation {
                         attacker: Some(att),
                         victim: Some(victim),
                         healer: None,
+                        critical: false,
                         damage,
                     },
                 ));
@@ -165,11 +478,60 @@ impl RoomSimulation {
                     attacker,
                     victim: Some(victim),
                     healer: None,
+                    critical: false,
                     damage,
                 },
             ));
         }
         self.apply_workshop_effects(effects, tick);
+    }
+
+    fn mutate_workshop_control(&mut self, entity: u32, f: impl FnOnce(&mut WorkshopBotControl)) {
+        if let Some(ecs) = self.resolve_workshop_player_ecs(entity) {
+            if let Some(owner) = self.world.get::<PlayerBodyState>(ecs).map(|s| s.owner) {
+                let ctrl = self
+                    .services_mut()
+                    .workshop_state
+                    .player_controls
+                    .entry(owner)
+                    .or_default();
+                f(ctrl);
+            }
+        }
+    }
+
+    /// A death is reported to the room, which brings the player back later.
+    fn damage_workshop_player(&mut self, target: u32, source: Option<u32>, amount: f64, tick: u32) {
+        let Some((body, team)) = self
+            .resolve_workshop_player_ecs(target)
+            .and_then(|ecs| self.world.get::<PlayerBodyState>(ecs))
+            .map(|state| (state.id, state.team))
+        else {
+            return;
+        };
+        let wire = body.entity;
+        let killer = source.unwrap_or(0);
+        let death = Death {
+            time: Self::sim_now_secs(tick),
+            frame: tick,
+            killer,
+        };
+        let Some((owner, outcome, health)) =
+            self.damage_player_body_by_wire(body, amount, death, None)
+        else {
+            return;
+        };
+        self.events_mut().scripted_health.extend(health);
+        if outcome.killed {
+            self.remove_actor_status(wire);
+            self.events_mut().player_deaths.push(PlayerDeath {
+                owner,
+                body,
+                source: killer,
+                killed_by: killer != 0 && killer != wire,
+            });
+            self.record_enemy_elimination(killer, wire, team, tick);
+        }
     }
 
     fn apply_workshop_effects(&mut self, effects: Vec<WorkshopEffect>, tick: u32) {
@@ -204,34 +566,13 @@ impl RoomSimulation {
                         .player_gravity_scales
                         .insert(entity, scale);
                 }
-                WorkshopEffect::SetMoveSpeedPercent { entity, percent } => {
-                    let scale = (percent / 100.0).clamp(0.1, 5.0);
-                    self.services_mut()
-                        .workshop_state
-                        .player_speed_scales
-                        .insert(entity, scale);
-                }
                 WorkshopEffect::Damage {
                     target,
                     attacker,
                     amount,
                 } => {
-                    if let Some(ecs) = self.resolve_workshop_player_ecs(target) {
-                        if let Some(id) = self.world.get::<PlayerBodyState>(ecs).map(|s| s.id) {
-                            let now_secs =
-                                f64::from(tick) * crate::game_clock::TICK_PERIOD.as_secs_f64();
-                            self.damage_player_body_by_wire(
-                                id,
-                                amount,
-                                Death {
-                                    time: now_secs,
-                                    frame: tick,
-                                    killer: attacker.unwrap_or(0),
-                                },
-                                None,
-                            );
-                        }
-                    }
+                    let attacker = attacker.map(|id| self.workshop_body_wire(id));
+                    self.damage_workshop_player(target, attacker, amount, tick);
                 }
                 WorkshopEffect::Heal { target, amount, .. } => {
                     if let Some(ecs) = self.resolve_workshop_player_ecs(target) {
@@ -255,22 +596,8 @@ impl RoomSimulation {
                     }
                 }
                 WorkshopEffect::Kill { target, killer } => {
-                    if let Some(ecs) = self.resolve_workshop_player_ecs(target) {
-                        if let Some(id) = self.world.get::<PlayerBodyState>(ecs).map(|s| s.id) {
-                            let now_secs =
-                                f64::from(tick) * crate::game_clock::TICK_PERIOD.as_secs_f64();
-                            self.damage_player_body_by_wire(
-                                id,
-                                10_000.0,
-                                Death {
-                                    time: now_secs,
-                                    frame: tick,
-                                    killer: killer.unwrap_or(0),
-                                },
-                                None,
-                            );
-                        }
-                    }
+                    let killer = killer.map(|id| self.workshop_body_wire(id));
+                    self.damage_workshop_player(target, killer, 10_000.0, tick);
                 }
                 WorkshopEffect::SetUltimateCharge { entity, percent } => {
                     let mut diag = None;
@@ -289,13 +616,122 @@ impl RoomSimulation {
                 }
                 WorkshopEffect::SmallMessage { text, .. }
                 | WorkshopEffect::BigMessage { text, .. } => {
-                    let messages = &mut self.services_mut().workshop_state.messages;
-                    if messages.len() >= MAX_WORKSHOP_MESSAGES {
-                        messages.remove(0);
-                    }
-                    messages.push(text);
+                    self.push_workshop_message(text);
                 }
-                WorkshopEffect::Respawn { .. }
+                WorkshopEffect::PressButton {
+                    entity,
+                    button_mask,
+                } => {
+                    self.mutate_workshop_control(entity, |ctrl| ctrl.press_button(button_mask));
+                }
+                WorkshopEffect::StartHoldingButton {
+                    entity,
+                    button_mask,
+                } => {
+                    self.mutate_workshop_control(entity, |ctrl| {
+                        ctrl.start_holding_button(button_mask)
+                    });
+                }
+                WorkshopEffect::StopHoldingButton {
+                    entity,
+                    button_mask,
+                } => {
+                    self.mutate_workshop_control(entity, |ctrl| {
+                        ctrl.stop_holding_button(button_mask)
+                    });
+                }
+                WorkshopEffect::SetFacingControl {
+                    entity,
+                    direction,
+                    turn_rate,
+                    to_player,
+                } => {
+                    self.mutate_workshop_control(entity, |ctrl| {
+                        ctrl.facing = Some(WorkshopFacingControl {
+                            direction,
+                            turn_rate,
+                            to_player,
+                        });
+                    });
+                }
+                WorkshopEffect::StopFacingControl { entity } => {
+                    self.mutate_workshop_control(entity, |ctrl| ctrl.facing = None);
+                }
+                WorkshopEffect::SetThrottleControl {
+                    entity,
+                    direction,
+                    magnitude,
+                    to_player,
+                    add_to_existing,
+                } => {
+                    self.mutate_workshop_control(entity, |ctrl| {
+                        ctrl.throttle = Some(WorkshopThrottleControl {
+                            direction,
+                            magnitude,
+                            to_player,
+                            add_to_existing,
+                        });
+                    });
+                }
+                WorkshopEffect::StopThrottleControl { entity } => {
+                    self.mutate_workshop_control(entity, |ctrl| ctrl.throttle = None);
+                }
+                WorkshopEffect::SetRespawnMaxTime { entity, seconds } => {
+                    let owner = self
+                        .resolve_workshop_player_ecs(entity)
+                        .and_then(|ecs| self.world.get::<PlayerBodyState>(ecs))
+                        .map(|state| state.owner);
+                    if let (Some(owner), Ok(limit)) = (owner, Duration::try_from_secs_f64(seconds))
+                    {
+                        let state = &mut self.services_mut().workshop_state;
+                        state.respawn_limits.insert(owner, limit);
+                    }
+                }
+                WorkshopEffect::SetAllowedHeroes { entity, heroes } => {
+                    self.set_workshop_allowed_heroes(entity, heroes);
+                }
+                WorkshopEffect::SetPlayerHealth { entity, amount } => {
+                    self.apply_workshop_player_health(entity, amount, tick);
+                }
+                WorkshopEffect::SetDamageDealtPercent { entity, percent } => {
+                    self.set_workshop_damage_dealt(entity, percent);
+                }
+                WorkshopEffect::SetDamageReceivedPercent { entity, percent } => {
+                    self.set_workshop_damage_received(entity, percent);
+                }
+                WorkshopEffect::SetAmmo { entity, clip, ammo } => {
+                    self.apply_workshop_ammo(entity, clip, ammo);
+                }
+                WorkshopEffect::SetMaxAmmo { entity, clip, ammo } => {
+                    self.apply_workshop_max_ammo(entity, clip, ammo);
+                }
+                WorkshopEffect::SetAbilityCooldown {
+                    entity,
+                    button_mask,
+                    cooldown,
+                } => {
+                    self.apply_workshop_ability_cooldown(entity, button_mask, cooldown);
+                }
+                WorkshopEffect::AllowButton {
+                    entity,
+                    button_mask,
+                } => {
+                    self.mutate_workshop_control(entity, |ctrl| {
+                        ctrl.disallowed_buttons &= !button_mask;
+                    });
+                }
+                WorkshopEffect::DisallowButton {
+                    entity,
+                    button_mask,
+                } => {
+                    self.mutate_workshop_control(entity, |ctrl| {
+                        ctrl.disallowed_buttons |= button_mask;
+                    });
+                }
+                // TODO: `Set Move Speed`. A speed scale other than 1 in the movement record makes the
+                // client drop the connection, so the wire field has to be fixed first.
+                WorkshopEffect::SetMoveSpeedPercent { .. }
+                | WorkshopEffect::Respawn { .. }
                 | WorkshopEffect::SetStatus { .. }
                 | WorkshopEffect::ClearStatus { .. }
                 | WorkshopEffect::CreateHudText { .. }
@@ -305,3 +741,46 @@ impl RoomSimulation {
         }
     }
 }
+
+/// The logical button a graph field names: the bare number, or the authored `STUConfigVarLogicalButton`.
+fn authored_button(value: &serde_json::Value) -> Option<u8> {
+    value
+        .as_u64()
+        .or_else(|| value.get("m_logicalButton")?.as_u64())
+        .and_then(|button| u8::try_from(button).ok())
+}
+
+fn runtime_ability_running_for_mask(runtime: &dyn OwnerBodyRuntime, button_mask: u32) -> bool {
+    let Some(snapshot) = runtime.snapshot() else {
+        return false;
+    };
+    let graphs = runtime.encoder().graphs;
+    snapshot.instances.values().any(|inst| {
+        let Some(graph) = graphs.graph(inst.graph) else {
+            return false;
+        };
+        inst.states.iter().any(|(&raw, state)| {
+            if !state.ability_running() {
+                return false;
+            }
+            let Some(node) = graph.state(usize::from(raw)) else {
+                return false;
+            };
+            [
+                crate::schema::fields::VM_FIELD_A5F1A77B,
+                crate::schema::fields::VM_FIELD_A368407D,
+            ]
+            .iter()
+            .any(|field_name| {
+                let Some(val) = node.fields.get(*field_name) else {
+                    return false;
+                };
+                let btn = authored_button(val);
+                btn.and_then(held_button_mask) == Some(button_mask)
+            })
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests;

@@ -37,7 +37,7 @@ use crate::{
     bnet_session_key::session_key,
     catalog::ItemDb,
     collection::Collection,
-    game_content::{GameMap, MapCatalog},
+    game_content::MapCatalog,
     game_service::{AiPolicyStatus, AiReloadReport, GameService},
     jam_codec::{Fields, Schemas, Value},
     lobby_arcade::Arcade,
@@ -250,15 +250,7 @@ impl Server {
             assets.enable_contact_trace();
         }
         let maps = MapCatalog::load(data.join("game_maps_174.json"))?;
-        let practice_map = maps
-            .game_map(
-                crate::game_content::PRACTICE_RANGE_MAP,
-                crate::game_content::PRACTICE_RANGE_MODE,
-                "Practice Range",
-                false,
-                &[1, 0],
-            )
-            .unwrap_or_else(GameMap::practice_range);
+        let practice_map = maps.practice_launch_map();
         let scene = assets.prepare(practice_map)?;
         if !scene.movement_ready() {
             return Err(io::Error::new(
@@ -361,6 +353,9 @@ impl Server {
                 path.display(),
                 program.rules.len()
             );
+            if let Some(summary) = program.unknown_summary_line() {
+                orpheus_core::log_warn!("workshop", "{summary}");
+            }
             game.set_workshop_program(Arc::new(program))?;
         }
         #[cfg(feature = "lua-mods")]
