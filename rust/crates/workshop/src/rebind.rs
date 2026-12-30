@@ -58,6 +58,15 @@ impl WorkshopVm {
                 }
             }
         }
+        for hud in self.hud_sources.values_mut() {
+            swap(&mut hud.event_player);
+            swap(&mut hud.attacker);
+            swap(&mut hud.victim);
+            swap(&mut hud.healer);
+        }
+        for mark in self.mark_sources.values_mut() {
+            swap(&mut mark.event_player);
+        }
         if let Some(facing) = self.active_facings.remove(&old) {
             self.active_facings.insert(new, facing);
         }

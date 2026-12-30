@@ -342,6 +342,9 @@ pub enum WorkshopAction {
         text: WorkshopExpr,
         location: String,
         sort_order: WorkshopExpr,
+        /// Header, subheader and text.
+        colors: [WorkshopExpr; 3],
+        reevaluation: String,
     },
     DestroyHudText {
         id: WorkshopExpr,
@@ -455,6 +458,10 @@ pub enum WorkshopAction {
     },
     PresentationNoop {
         name: String,
+    },
+    WorkshopEntity {
+        name: String,
+        args: Vec<WorkshopExpr>,
     },
     /// A parsed room action whose effects are interpreted by the simulation bridge.
     RoomAction {

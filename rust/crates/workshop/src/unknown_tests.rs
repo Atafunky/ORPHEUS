@@ -96,7 +96,7 @@ rule("Valid After")
     assert!(!program.rules[0].disabled);
     assert!(program.rules[1].disabled);
     assert!(program.rules[2].disabled);
-    assert!(program.rules[3].disabled);
+    assert!(!program.rules[3].disabled);
     assert!(program.rules[4].disabled);
     assert!(!program.rules[5].disabled);
 
@@ -107,11 +107,11 @@ rule("Valid After")
     ));
     assert!(matches!(
         &program.rules[1].actions[1],
-        WorkshopAction::Unknown { name, args }
+        WorkshopAction::WorkshopEntity { name, args }
             if name == "create effect" && args.len() == 6
     ));
 
-    assert_eq!(program.unknown_names.get("create effect"), Some(&2));
+    assert_eq!(program.unknown_names.get("create effect"), None);
     assert_eq!(
         program
             .unknown_names
@@ -133,14 +133,14 @@ rule("Valid After")
         .unknown_summary_line()
         .expect("summary line expected");
     assert!(!summary.contains('\n'), "summary must be a single line");
-    assert!(summary.contains("disabled 4 rule(s)"));
-    assert!(summary.contains("create effect (2)"));
+    assert!(summary.contains("disabled 3 rule(s)"));
+    assert!(!summary.contains("create effect"));
     assert!(!summary.contains("host player"));
     assert!(summary.contains("ray cast hit position (1)"));
 
     let mut vm = WorkshopVm::new(program);
     assert_eq!(vm.status().rule_count, 6);
-    assert_eq!(vm.status().active_rules, 2);
+    assert_eq!(vm.status().active_rules, 3);
     let effects = vm.step_tick(&empty_world(1));
     assert_eq!(vm.global_var("Before"), Some(&WorkshopValue::Number(10.0)));
     assert_eq!(vm.global_var("After"), Some(&WorkshopValue::Number(15.0)));
@@ -223,7 +223,25 @@ rule("Written By The Game")
 
 #[test]
 fn shipped_sample_modes_have_no_disabled_rules() {
-    let source = include_str!("../../../../assets/workshop/parkour_and_arena.ow");
-    let program = parse_workshop(source).unwrap();
-    assert_eq!(program.unknown_summary_line(), None);
+    for (name, source) in [
+        (
+            "parkour_and_arena",
+            include_str!("../../../../assets/workshop/parkour_and_arena.ow"),
+        ),
+        (
+            "tracer_warmup",
+            include_str!("../../../../assets/workshop/tracer_warmup.ow"),
+        ),
+        (
+            "genji_duel",
+            include_str!("../../../../assets/workshop/genji_duel.ow"),
+        ),
+        (
+            "aim_trainer",
+            include_str!("../../../../assets/workshop/VAXTA.ow"),
+        ),
+    ] {
+        let program = parse_workshop(source).unwrap();
+        assert_eq!(program.unknown_summary_line(), None, "{name}");
+    }
 }

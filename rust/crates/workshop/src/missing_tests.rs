@@ -98,6 +98,20 @@ fn fallback_queries_are_known() {
 }
 
 #[test]
+fn presentation_effects_store_capped_ids_and_emit() {
+    let program = parse_workshop("rule(\"r\") { event { Ongoing - Global; } actions { Create Effect(Red, Spark, Vector(0, 0, 0), 1); } }").expect("parses");
+    let mut vm = WorkshopVm::new(program);
+    let effects = vm.step_tick(&WorkshopWorldSnapshot::default());
+    assert_eq!(vm.last_created_entity, 1);
+    assert_eq!(vm.created_entities.len(), 1);
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, crate::WorkshopEffect::WorkshopEntity { id: 1, .. }))
+    );
+}
+
+#[test]
 fn presentation_actions_are_enabled_noops() {
     let vm = run(
         "rule(\"r\") { event { Ongoing - Global; } actions { Disable Game Mode HUD(All Players(All Teams)); Enable Hero HUD(Host Player); Disable Inspector Recording(); } }",

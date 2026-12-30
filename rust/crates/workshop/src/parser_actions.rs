@@ -51,6 +51,13 @@ pub(crate) fn parse_action_stmt(
         | "set match time"
         | "pause match time"
         | "unpause match time" => Ok(WorkshopAction::RoomAction { name: lower, args }),
+        "create effect"
+        | "create beam effect"
+        | "create in-world text"
+        | "destroy effect"
+        | "destroy all effects"
+        | "destroy in-world text"
+        | "destroy all in-world text" => Ok(WorkshopAction::WorkshopEntity { name: lower, args }),
         "disable game mode hud"
         | "enable game mode hud"
         | "disable hero hud"
@@ -551,6 +558,10 @@ pub(crate) fn parse_action_stmt(
                 .map(|e| expr_as_label(&e))
                 .unwrap_or_else(|| "Left".into());
             let sort_order = it.next().unwrap_or(WorkshopExpr::Number(0.0));
+            let colors = std::array::from_fn(|_| it.next().unwrap_or(WorkshopExpr::Null));
+            let reevaluation = it
+                .next()
+                .map_or_else(|| "Visible To and String".into(), |e| expr_as_label(&e));
             Ok(WorkshopAction::CreateHudText {
                 visible_to,
                 header,
@@ -558,6 +569,8 @@ pub(crate) fn parse_action_stmt(
                 text,
                 location,
                 sort_order,
+                colors,
+                reevaluation,
             })
         }
         "destroy hud text" => {

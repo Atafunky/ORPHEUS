@@ -4,6 +4,9 @@ mod readiness;
 mod remote_control;
 mod scene_presentation;
 mod scripted_select;
+mod workshop_ui;
+
+pub(super) use workshop_ui::WorkshopUi;
 
 pub(in crate::game_replication) use readiness::{
     command_prefix, ensure_script_chunk_fits, invalid,
@@ -175,6 +178,7 @@ impl WorldDelivery {
             payload_mode_view: None,
             objective_views: BTreeMap::new(),
             objective_placements: BTreeMap::new(),
+            workshop_ui: WorkshopUi::default(),
             practice_target_picker_open: false,
             practice_console_pos: None,
             payload_pose: None,
@@ -300,6 +304,7 @@ impl WorldDelivery {
         self.payload_mode_view = None;
         self.objective_views.clear();
         self.objective_placements.clear();
+        self.workshop_ui = WorkshopUi::default();
         self.payload_pose = None;
         self.payload_cart_phase = None;
         self.payload_progress_bound = false;
@@ -749,11 +754,12 @@ impl WorldDelivery {
                         stream.pending().any(|(pending, _, _)| pending == last)
                     })
             }
-            Delivery::ObjectiveScript { last } => {
-                self.objective_views.get(&entity).is_some_and(|view| {
-                    view.stream.latest_data() == last && view.stream.delivered() < last
-                })
-            }
+            Delivery::ObjectiveScript { last } => self
+                .objective_views
+                .get(&entity)
+                .map(|view| &view.stream)
+                .or_else(|| self.workshop_ui.effect_stream(entity))
+                .is_some_and(|stream| stream.latest_data() == last && stream.delivered() < last),
             Delivery::ObjectivePlacement { appearing } => {
                 self.objective_placements.get(&entity) == Some(&appearing)
             }
@@ -1215,6 +1221,8 @@ impl WorldDelivery {
                     (true, Delivery::ObjectiveScript { last }) => {
                         if let Some(view) = self.objective_views.get_mut(&record.update.entity) {
                             view.stream.arrived(last);
+                        } else {
+                            self.workshop_ui.effect_arrived(record.update.entity, last);
                         }
                     }
                     (true, Delivery::ObjectivePlacement { appearing }) => {

@@ -24,6 +24,7 @@ pub(crate) fn is_known_bare_value(lower: &str) -> bool {
             | "local player"
             | "host player"
             | "current map"
+            | "last created entity"
             | "server load average"
             | "server load peak"
             | "event was critical hit"
@@ -373,7 +374,7 @@ fn validate_action(action: &WorkshopAction, unknowns: &mut Vec<String>) {
             subheader,
             text,
             sort_order,
-            location: _,
+            ..
         } => {
             validate_expr(visible_to, unknowns);
             validate_expr(header, unknowns);
@@ -486,6 +487,13 @@ fn validate_action(action: &WorkshopAction, unknowns: &mut Vec<String>) {
             }
         }
         WorkshopAction::PresentationNoop { .. } => {}
+        WorkshopAction::WorkshopEntity { args, .. } => {
+            for arg in args {
+                if !matches!(arg, WorkshopExpr::Ident(_)) {
+                    validate_expr(arg, unknowns);
+                }
+            }
+        }
         WorkshopAction::RoomAction { args, .. } => {
             for arg in args {
                 validate_expr(arg, unknowns);

@@ -10,6 +10,8 @@ mod array_vars;
 pub mod ast;
 mod bot_control;
 mod control_flow;
+mod hud;
+mod marks;
 mod math;
 mod missing_values;
 pub mod parser;
@@ -27,6 +29,10 @@ mod bot_control_tests;
 #[cfg(test)]
 mod control_flow_tests;
 #[cfg(test)]
+mod hud_tests;
+#[cfg(test)]
+mod marks_tests;
+#[cfg(test)]
 mod missing_tests;
 #[cfg(test)]
 mod subroutine_tests;
@@ -43,6 +49,8 @@ pub use ast::{
     WorkshopAction, WorkshopBinOp, WorkshopEventKind, WorkshopExpr, WorkshopModifyOp,
     WorkshopProgram, WorkshopRule, WorkshopTeamFilter, WorkshopUnaryOp, WorkshopWaitBehavior,
 };
+pub use hud::WorkshopHudView;
+pub use marks::{WorkshopEyeView, WorkshopMarkView, WorkshopOverlay};
 pub use parser::{WorkshopParseError, parse_workshop};
 pub use vm::{
     WorkshopEffect, WorkshopEvent, WorkshopGround, WorkshopHudText, WorkshopPlayerState,

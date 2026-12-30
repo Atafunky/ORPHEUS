@@ -339,8 +339,16 @@ pub enum WorkshopEffect {
         entity: u32,
         button_mask: u32,
     },
+    WorkshopEntity {
+        id: u32,
+        name: String,
+        args: Vec<WorkshopValue>,
+    },
     RoomAction {
         name: String,
         args: Vec<WorkshopValue>,
+    },
+    DestroyWorkshopEntity {
+        id: u32,
     },
 }

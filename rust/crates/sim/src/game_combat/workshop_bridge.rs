@@ -42,6 +42,12 @@ use crate::{
 
 const MAX_WORKSHOP_MESSAGES: usize = 64;
 
+/// One `Small Message` or `Big Message`, kept until every viewer had time to be sent it.
+pub(crate) struct WorkshopMessage {
+    pub(crate) id: u64,
+    pub(crate) audience: Vec<u32>,
+    pub(crate) text: String,
+}
 const MAX_WORKSHOP_DUMMY_BOTS: usize = 24;
 
 #[derive(Default)]
@@ -63,7 +69,9 @@ pub(super) struct RoomWorkshopState {
     pub(super) damage_received_scales: HashMap<u32, f64>,
     pub(super) actor_ammo: HashMap<(u32, u8), f64>,
     pub(super) actor_max_ammo: HashMap<(u32, u8), f64>,
-    pub(super) messages: Vec<String>,
+    pub(super) messages: Vec<WorkshopMessage>,
+    /// Counts every message since the room opened; script reloads do not reset it.
+    pub(super) message_count: u64,
     pub(super) dummy_bots: HashMap<(u8, u8), u32>,
     /// Names a script forced on its dummy bots, by team and slot, so they survive a respawn.
     pub(super) dummy_bot_names: HashMap<(u8, u8), String>,
@@ -220,6 +228,18 @@ impl RoomSimulation {
             .remove(&owner)
     }
 
+    /// The running script and the graphs that hold the game's own Workshop presenters.
+    pub(crate) fn workshop_presentation(
+        &self,
+    ) -> Option<(&crate::script_graph::GraphStore, &WorkshopVm)> {
+        let (graphs, _) = self.config().script_graphs.as_ref()?;
+        Some((graphs, self.services().workshop_state.vm.as_ref()?))
+    }
+
+    pub(crate) fn recent_workshop_messages(&self) -> &[WorkshopMessage] {
+        &self.services().workshop_state.messages
+    }
+
     pub fn has_workshop_program(&self) -> bool {
         self.services().workshop_state.vm.is_some()
     }
@@ -232,16 +252,36 @@ impl RoomSimulation {
             .map(WorkshopVm::status)
     }
 
-    fn push_workshop_message(&mut self, text: String) {
-        let messages = &mut self.services_mut().workshop_state.messages;
-        if messages.len() >= MAX_WORKSHOP_MESSAGES {
-            messages.remove(0);
-        }
-        messages.push(text);
+    /// HUD texts and world marks the local player sees now; empty without a Workshop script.
+    pub fn workshop_hud(&self) -> orpheus_workshop::WorkshopOverlay {
+        self.services()
+            .workshop_state
+            .vm
+            .as_ref()
+            .map(WorkshopVm::overlay)
+            .unwrap_or_default()
     }
 
-    pub fn workshop_messages(&self) -> &[String] {
-        &self.services().workshop_state.messages
+    fn push_workshop_message(&mut self, audience: Vec<u32>, text: String) {
+        let state = &mut self.services_mut().workshop_state;
+        state.message_count += 1;
+        let message = WorkshopMessage {
+            id: state.message_count,
+            audience,
+            text,
+        };
+        if state.messages.len() >= MAX_WORKSHOP_MESSAGES {
+            state.messages.remove(0);
+        }
+        state.messages.push(message);
+    }
+
+    #[cfg(test)]
+    pub fn workshop_messages(&self) -> Vec<&str> {
+        self.recent_workshop_messages()
+            .iter()
+            .map(|message| message.text.as_str())
+            .collect()
     }
 
     #[cfg(test)]
@@ -778,9 +818,10 @@ impl RoomSimulation {
                         self.record_diagnostic(msg);
                     }
                 }
-                WorkshopEffect::SmallMessage { text, .. }
-                | WorkshopEffect::BigMessage { text, .. } => {
-                    self.push_workshop_message(text);
+                // The large centred form has no known presenter for server text yet.
+                WorkshopEffect::SmallMessage { audience, text }
+                | WorkshopEffect::BigMessage { audience, text } => {
+                    self.push_workshop_message(audience, text);
                 }
                 WorkshopEffect::CreateDummyBot {
                     hero,
@@ -918,6 +959,8 @@ impl RoomSimulation {
                 | WorkshopEffect::CreateHudText { .. }
                 | WorkshopEffect::DestroyHudText { .. }
                 | WorkshopEffect::DestroyAllHudText => {}
+                WorkshopEffect::WorkshopEntity { .. }
+                | WorkshopEffect::DestroyWorkshopEntity { .. } => {}
                 WorkshopEffect::RoomAction { name, args } => {
                     self.apply_workshop_room_action(&name, &args);
                 }

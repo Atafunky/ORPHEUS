@@ -354,6 +354,7 @@ mod placed_pickups;
 mod placed_voice;
 mod workshop_actions;
 mod workshop_bridge;
+pub(crate) use workshop_bridge::WorkshopMessage;
 mod workshop_events;
 mod workshop_room;
 pub(crate) use movement::MovementContactFrame;

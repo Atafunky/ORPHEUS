@@ -634,6 +634,7 @@ pub struct WorldDelivery {
     payload_mode_view: Option<ProjectedSnapshot>,
     objective_views: BTreeMap<u32, ObjectiveView>,
     objective_placements: BTreeMap<u32, bool>,
+    workshop_ui: delivery::WorkshopUi,
     practice_target_picker_open: bool,
     practice_console_pos: Option<[f64; 3]>,
     payload_pose: Option<crate::world::Movement>,
