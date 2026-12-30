@@ -31,9 +31,6 @@ use crate::{
     scene_assets::PreparedScene,
 };
 
-/// Imported modes play Skirmish here; a script cannot name its own map yet.
-const WORKSHOP_MAP: &str = "Workshop Chamber";
-
 struct PreparedRoom {
     scene: PreparedScene,
     capacity: Capacity,
@@ -588,9 +585,10 @@ fn workshop_mode(code: &str, lobby: &Lobby) -> io::Result<(WorkshopProgram, Game
     let source = fs::read_to_string(script)?;
     let program = orpheus_workshop::parse_workshop(&source)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    // A script cannot name its own map yet.
     let map = lobby
         .maps
-        .skirmish_map(WORKSHOP_MAP)
+        .workshop_map()
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no Workshop Chamber map"))?;
     orpheus_core::log_info!(
         "workshop",
