@@ -89,10 +89,9 @@ impl WorldDelivery {
             Ok(Some(record)) => record,
             Ok(None) => return,
             Err(error) => {
-                self.record_diagnostic(format!(
-                    "body {:08X} owner statescript stopped: {error}",
-                    id.entity
-                ));
+                let message = format!("body {:08X} owner statescript stopped: {error}", id.entity);
+                orpheus_core::log_warn!("statescript", "{message}");
+                self.record_diagnostic(message);
                 #[cfg(any(test, feature = "test-support"))]
                 {
                     self.owner_script_fault =

@@ -985,7 +985,17 @@ impl StockBotScript {
         }
     }
 
-    pub(super) fn stop_script(&mut self, _reason: impl std::fmt::Display) {
+    pub(super) fn stop_script(&mut self, reason: impl std::fmt::Display) {
+        if !self.faulted {
+            let subject = self.subject_comp();
+            orpheus_core::log_warn!(
+                "statescript",
+                "bot {:08X} (hero {:016X}) stopped at frame {}: {reason}",
+                subject.entity,
+                subject.hero,
+                self.frame
+            );
+        }
         self.faulted = true;
     }
 

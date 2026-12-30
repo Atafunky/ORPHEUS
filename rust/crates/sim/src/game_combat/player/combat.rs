@@ -415,7 +415,9 @@ impl RoomSimulation {
             );
         }
         if let Some(error) = death_script_fault {
-            self.record_diagnostic(format!("player {entity:08X} death script stopped: {error}"));
+            let message = format!("player {entity:08X} death script stopped: {error}");
+            orpheus_core::log_warn!("statescript", "{message}");
+            self.record_diagnostic(message);
             self.retire_faulted_player_script(id);
         }
         Some((owner, outcome, health))
