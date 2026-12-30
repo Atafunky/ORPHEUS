@@ -913,8 +913,9 @@ impl RoomSimulation {
         &mut self,
         tick: u32,
         now: Duration,
-        rays: &crate::collision_index::TriangleIndex,
+        queries: &BotQueries<'_>,
     ) -> Result<(), CombatError> {
+        let rays = queries.ground_triangles();
         let now_secs = now.as_secs_f64();
         let mut interact_positions = Vec::new();
         let mut melee_centers = Vec::new();
@@ -1059,7 +1060,7 @@ impl RoomSimulation {
             }
             // Layer 2: Native OW1 Workshop runs strictly before Layer 3 Lua Super-Mods.
             if has_workshop {
-                self.step_workshop_tick(tick);
+                self.step_workshop_tick_with_queries(tick, Some(queries));
             }
             // Layer 3: Privileged Lua 5.4 Super-Mod overlay (deterministic post-Workshop arbitration).
             #[cfg(feature = "lua-mods")]

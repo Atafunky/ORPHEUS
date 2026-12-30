@@ -418,10 +418,6 @@ impl RoomSimulation {
             self.record_diagnostic(format!("player {entity:08X} death script stopped: {error}"));
             self.retire_faulted_player_script(id);
         }
-        if outcome.dealt > 0.0 {
-            let attacker = (source.killer != 0).then_some(source.killer);
-            self.workshop_dispatch_damage(attacker, owner, outcome.dealt, source.frame);
-        }
         Some((owner, outcome, health))
     }
 

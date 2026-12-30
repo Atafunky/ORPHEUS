@@ -279,6 +279,7 @@ impl RoomSimulation {
         self.record_recent_attacker(source, entity, context.tick);
         let attacker_owner = self.resolve_player_owner(source).map(|(owner, _)| owner);
         if let Some(attacker_owner) = attacker_owner {
+            self.record_bot_damage_nameplate(attacker_owner, entity, context.tick);
             self.services_mut().scoreboard.record_damage(
                 attacker_owner,
                 entity,
@@ -490,7 +491,7 @@ impl RoomSimulation {
             self.collect_local_health_events();
             self.settle_authored_requests(tick, now)?;
             self.settle_environment(tick, now)?;
-            self.step_interactive_props_and_pvp(tick, now, queries.ground_triangles())?;
+            self.step_interactive_props_and_pvp(tick, now, queries)?;
             self.flush_health_events();
             return self.respawn_due(tick, now);
         }
@@ -985,7 +986,7 @@ impl RoomSimulation {
             self.collect_local_health_events();
         }
         self.settle_environment(tick, now)?;
-        self.step_interactive_props_and_pvp(tick, now, queries.ground_triangles())?;
+        self.step_interactive_props_and_pvp(tick, now, queries)?;
         let replacements = self.respawn_due(tick, now);
         self.record_poses(queries, tick)?;
         let replacements = replacements?;

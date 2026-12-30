@@ -3,6 +3,7 @@ mod frame_send;
 mod readiness;
 mod remote_control;
 mod scene_presentation;
+mod scripted_select;
 
 pub(in crate::game_replication) use readiness::{
     command_prefix, ensure_script_chunk_fits, invalid,
@@ -198,6 +199,7 @@ impl WorldDelivery {
             assembly_choice: None,
             assembly_confirmed: false,
             refresh_selection: false,
+            scripted_select: Default::default(),
             deferred_hero_pick: None,
             picker: None,
             team_controller_refresh: None,

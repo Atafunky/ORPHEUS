@@ -659,8 +659,10 @@ impl RoomSimulation {
         }
     }
 
-    pub fn set_map_guid(&mut self, map: u64) {
-        self.config_mut().map_guid = Some(map);
+    pub fn set_map(&mut self, map: u64, name: &str) {
+        let config = self.config_mut();
+        config.map_guid = Some(map);
+        name.clone_into(&mut config.map_name);
     }
 
     pub fn enable_actor_voice(&mut self, catalog: Arc<ActorVoiceCatalog>) {
@@ -710,6 +712,7 @@ impl RoomSimulation {
                     bot.entity,
                     super::DeadCombatBody {
                         position: bot.position,
+                        controller: bot.controller(),
                         script_state,
                     },
                 );
@@ -823,6 +826,7 @@ impl RoomSimulation {
                     wire,
                     super::DeadCombatBody {
                         position: state.mover.pose().position,
+                        controller: Some(state.owner),
                         script_state: player_script_state.clone(),
                     },
                 );

@@ -1107,6 +1107,11 @@ impl ResidentRoom {
                         .scene
                         .simulation_mut()
                         .set_workshop_heroes(workshop_heroes);
+                    let workshop_rays = world.scene.combat_rays_arc();
+                    world
+                        .scene
+                        .simulation_mut()
+                        .set_workshop_rays(workshop_rays);
                     world
                         .scene
                         .simulation_mut()

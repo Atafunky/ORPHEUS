@@ -443,7 +443,6 @@ impl PreparedScene {
         Arc::clone(&self.heroes)
     }
 
-    #[cfg(feature = "lua-mods")]
     pub fn combat_rays_arc(&self) -> Arc<CollisionScene> {
         Arc::clone(&self.combat_rays)
     }

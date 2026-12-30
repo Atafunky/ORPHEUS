@@ -420,6 +420,8 @@ pub struct Bot {
 }
 
 mod movement;
+mod workshop_control;
+pub use workshop_control::{WorkshopBotControl, WorkshopFacingControl, WorkshopThrottleControl};
 #[cfg(test)]
 mod tests;
 

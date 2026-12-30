@@ -6,12 +6,35 @@
 
 #![forbid(unsafe_code)]
 
+mod array_vars;
 pub mod ast;
+mod bot_control;
+mod control_flow;
+mod math;
+mod missing_values;
 pub mod parser;
+mod parser_actions;
+mod validate;
+mod values;
 pub mod vm;
+mod world;
 
 #[cfg(test)]
+mod actions_tests;
+#[cfg(test)]
+mod bot_control_tests;
+#[cfg(test)]
+mod control_flow_tests;
+#[cfg(test)]
+mod missing_tests;
+#[cfg(test)]
+mod subroutine_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unknown_tests;
+#[cfg(test)]
+mod values_tests;
 
 pub use ast::{
     WorkshopAction, WorkshopBinOp, WorkshopEventKind, WorkshopExpr, WorkshopModifyOp,
@@ -19,6 +42,7 @@ pub use ast::{
 };
 pub use parser::{WorkshopParseError, parse_workshop};
 pub use vm::{
-    WorkshopEffect, WorkshopEvent, WorkshopHudText, WorkshopPlayerState, WorkshopStatus,
-    WorkshopValue, WorkshopVm, WorkshopWorldSnapshot, workshop_button_mask,
+    WorkshopEffect, WorkshopEvent, WorkshopGround, WorkshopHudText, WorkshopPlayerState,
+    WorkshopSight, WorkshopSightBarriers, WorkshopStatus, WorkshopValue, WorkshopVm,
+    WorkshopWorldSnapshot, workshop_button_mask,
 };

@@ -4,6 +4,39 @@ This log records tested changes and their acceptance status. Entries are grouped
 
 ## Unreleased
 
+### Native Workshop: control flow, values, events and Import Code
+
+- **Rules:** Loops, `If`/`Else`, `For`, `While`, `Wait Until`, subroutines, array
+  variables, vector math and the `a ? b : c` form of If-Then-Else. An unknown
+  action or value now switches off only its own rule and is named in the log.
+- **Ammo:** `Ammo`, `Max Ammo` and `Set Ammo` use the weapon's own clip, also while
+  it fires. The count left when a volley ends is always sent to its owner, because
+  the client keeps the one it predicted. Checked in the client with Cassidy,
+  Tracer, Soldier: 76, Ana and Pharah: a rule that refills the clip after every shot
+  holds the count at its maximum and no reload starts.
+- **Events:** Damage, healing, final blows, eliminations, deaths, joins and
+  leaves raise their rules.
+- **Players:** `Set Player Allowed Heroes` and `Reset Player Hero Availability`
+  open the hero screen when needed. `Set Respawn Max Time` is honoured. Player
+  actions accept an array of players. Buttons, facing, throttle, health, damage
+  scales and ability cooldowns can be set.
+- **Teleports** are flagged in the movement record, so the client cuts to the
+  destination instead of sliding there.
+- **Late and scripted hits:** `Damage` and `Kill` name the attacker by body. A shot
+  that lands after its shooter died still names a known attacker. Before, either
+  one could stop the victim's script.
+- **Import Code:** In a custom game, `Settings` > `Import Code` loads
+  `assets/workshop/<CODE>.ow` from the server. The code is the file name, up to
+  eight letters or digits. The room moves to the Workshop Chamber in Skirmish, and
+  only the host can import, before the match starts. The mode belongs to that room
+  and wins over `--workshop-script`. `Mode Name` and `Description` from the
+  script's `settings` block fill the summary, and an unknown code shows the game's
+  own import error.
+- **Workshop Chamber:** `ORPHEUS_PRACTICE_MAP="Workshop Chamber"` opens the
+  Practice Range entry on that map in Skirmish.
+- **Known limit:** `Set Move Speed` does nothing for players: a speed scale other
+  than 1 in the movement record makes the client leave the match.
+
 ### Custom Game Phase Bindings, Lua Mod Logging, Mei/Lúcio/T4 Fixes & CI Hardening (2026-12-29)
 
 - **Custom Game match phase & receiver bindings (`presentation_phase_bindings.rs`, `stu::schema::fields::MESSAGE_ENTRY_BRANCH_PLUG`):** Restored `0x0CBB` receiver `m_452862E6` phase targets (`[12,51]`, `[1,52]`, `[10,53]`, `[2,54]`, `[3,55]`) and `receiver_common`, `0xf4a`/`0x29a6` mode `common` and phase states, and Control `0x0ec2` unlock/active/round-result/match-result bindings to align with `v0.2.5:payload_presentation.json` and `control_presentation.json` (`22/22` unit + `11/11` T3a `pvp_mode` tests).

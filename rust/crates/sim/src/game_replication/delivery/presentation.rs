@@ -444,6 +444,7 @@ impl WorldDelivery {
                 self.queue_controller(scene, tick, self.select_open, self.assembly_choice)?;
                 self.refresh_selection = false;
             }
+            self.step_scripted_select(scene, tick)?;
             self.sync_allow_select(scene, tick)?;
             self.sync_select_lock(scene, tick)?;
             self.sync_target_console(scene, tick)?;
